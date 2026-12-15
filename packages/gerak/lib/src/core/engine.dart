@@ -1,0 +1,1113 @@
+import 'dart:math' as math;
+
+import '../moves/math/spring.dart';
+import 'element.dart';
+import 'envelope.dart';
+import 'starts.dart';
+import 'types.dart';
+import 'value.dart';
+
+const _main = 'main';
+const LaneWeight _full = FixedLaneWeight(1);
+
+typedef _OnError = void Function(Object error, StackTrace stack);
+
+/// What a watcher reads: a value, or the clock's time.
+sealed class _Watched {
+  const _Watched();
+}
+
+final class _WatchedValue extends _Watched {
+  final ValueState state;
+  const _WatchedValue(this.state);
+}
+
+final class _WatchedTime extends _Watched {
+  const _WatchedTime();
+}
+
+final class _Watcher {
+  final _Watched source;
+  final void Function(double value) fn;
+  final bool stopOnError;
+
+  /// The number it last passed, once it has passed one.
+  ({double n})? passed;
+
+  _Watcher(this.source, this.fn, this.stopOnError);
+}
+
+final class _Crossing {
+  final double at;
+  final int order;
+  final void Function(Direction direction) listener;
+  const _Crossing(this.at, this.order, this.listener);
+}
+
+final class _CrossGroup {
+  final Set<_Crossing> entries;
+  final void Function() stop;
+  const _CrossGroup(this.entries, this.stop);
+}
+
+/// An error caught to be thrown again once the work that met it is done.
+final class _Caught {
+  final Object error;
+  final StackTrace stack;
+  const _Caught(this.error, this.stack);
+
+  Never rethrowIt() => Error.throwWithStackTrace(error, stack);
+}
+
+void _fireCrossings(
+  Set<_Crossing> entries,
+  double prev,
+  double next,
+  _OnError onError,
+) {
+  if (entries.isEmpty || next == prev || prev.isNaN || next.isNaN) return;
+  final direction = next > prev ? Direction.forward : Direction.back;
+  final passed = <_Crossing>[];
+  for (final entry in entries) {
+    final crossed = switch (direction) {
+      Direction.forward => prev < entry.at && next >= entry.at,
+      Direction.back => prev >= entry.at && next < entry.at,
+    };
+    if (crossed) passed.add(entry);
+  }
+  if (passed.isEmpty) return;
+  passed.sort((a, b) {
+    final byAt = switch (direction) {
+      Direction.forward => a.at.compareTo(b.at),
+      Direction.back => b.at.compareTo(a.at),
+    };
+    return byAt != 0 ? byAt : a.order.compareTo(b.order);
+  });
+  for (final entry in passed) {
+    if (!entries.contains(entry)) continue;
+    try {
+      entry.listener(direction);
+    } catch (error, stack) {
+      entries.remove(entry);
+      onError(error, stack);
+    }
+  }
+}
+
+final class _DerivedParams<N> {
+  final List<Element<N>> inputs;
+  final Pose Function(List<Pose> poses) fn;
+  const _DerivedParams(this.inputs, this.fn);
+}
+
+bool _samePose(Pose a, Pose? b) {
+  if (b == null || a.length != b.length) return false;
+  for (final MapEntry(key: name, :value) in a.entries) {
+    if (b[name] != value) return false;
+  }
+  return true;
+}
+
+void _drop<N>(RunState<N> run) {
+  run.dropped = true;
+  final lane = run.lane;
+  lane.runs.remove(run);
+  lane.events = lane.events.where((event) => !_startedBy(event, run)).toList();
+}
+
+bool _startedBy<N>(FadeEvent event, RunState<N> run) {
+  switch (event) {
+    case ReleaseEvent():
+      return false;
+    case StartEvent(:final seq):
+      return seq == run.seq;
+  }
+}
+
+/// Makes an engine that writes every element's pose through [writer] on [clock]'s frames.
+Engine<N> createEngine<N>({required Clock clock, required Writer<N> writer}) =>
+    _Engine<N>(clock, writer);
+
+final class _TimeSignal implements Signal {
+  final Clock _clock;
+  const _TimeSignal(this._clock);
+
+  @override
+  double get current => _clock.now();
+
+  @override
+  double get speed => 1000;
+}
+
+final class _EngineWorld<N> implements World {
+  final _Engine<N> _engine;
+  const _EngineWorld(this._engine);
+
+  @override
+  Pose poseOf(Identified element, double time) {
+    final engine = _engine;
+    final state = engine._byId[element.id];
+    if (state == null) {
+      throw RangeError(
+        "gerak: element ${element.id} is not in this engine's page",
+      );
+    }
+    if (time < engine._horizon) {
+      throw RangeError(
+        'gerak: $time is older than the engine keeps (${engine._horizon})',
+      );
+    }
+    if (engine._reading.contains(element.id)) {
+      throw RangeError(
+        'gerak: element ${element.id} follows itself through a loop',
+      );
+    }
+    engine._reading.add(element.id);
+    try {
+      return compose(state, time);
+    } finally {
+      engine._reading.remove(element.id);
+    }
+  }
+}
+
+/// The world a move of one element sees: reading another element marks it as a reader.
+final class _OwnWorld<N> implements World {
+  final _Engine<N> _engine;
+  final ElementState<N> _state;
+  const _OwnWorld(this._engine, this._state);
+
+  @override
+  Pose poseOf(Identified element, double time) {
+    _engine._readers.add(_state);
+    return _engine._world.poseOf(element, time);
+  }
+}
+
+final class _Engine<N> implements Engine<N> {
+  final Clock _clock;
+  final Writer<N> _writer;
+  final Set<ElementState<N>> _elements = {};
+  final Expando<bool> _ownHandles = Expando();
+  final Set<ElementState<N>> _pendingCuts = {};
+
+  /// Elements one of whose moves has read another element through `world.poseOf`.
+  final Set<ElementState<N>> _readers = {};
+
+  /// Elements with a segment that may not have learned yet, by the time it starts.
+  final Starts<ElementState<N>> _starts = Starts();
+
+  /// For each value, the elements that run on it or weight a lane by it, and the other way round.
+  final Expando<Set<ElementState<N>>> _users = Expando();
+  final Map<ElementState<N>, Set<ValueState>> _uses = {};
+  final Map<int, ElementState<N>> _byId = {};
+
+  /// For each element, the elements derived from it.
+  final Map<ElementState<N>, Set<ElementState<N>>> _derivedFrom = {};
+  final Set<int> _reading = {};
+  double _horizon = double.negativeInfinity;
+  late final World _world = _EngineWorld<N>(this);
+  final Set<void Function(Call<N> call)> _listeners = {};
+  final Expando<ValueState> _values = Expando();
+  int _ids = 0;
+  int _seq = 0;
+  bool _scheduled = false;
+  bool _dirty = false;
+  RunState<N>? _failed;
+
+  final Set<_Watcher> _watchers = {};
+  final Expando<Set<_Crossing>> _setCrossings = Expando();
+  final Expando<_CrossGroup> _watchedCrossings = Expando();
+  int _crossOrder = 0;
+  late final Signal _timeSignal = _TimeSignal(_clock);
+  late final Move<_DerivedParams<N>> _derived = Move(
+    (t, start, params, world) => params.fn(
+      params.inputs.map((input) => world.poseOf(input, start.at + t)).toList(),
+    ),
+    name: 'derived',
+  );
+
+  _Engine(this._clock, this._writer);
+
+  Step _guard(RunState<N> run, Step step) => (t, start) {
+    try {
+      return step(t, start);
+    } catch (_) {
+      _failed ??= run;
+      rethrow;
+    }
+  };
+
+  /// The step a run on [time] takes: on a smoothed value, a move that returns null throws.
+  Step _stepOn(ValueState? time, Step step) {
+    switch (time) {
+      case null:
+      case SetValueState():
+        return step;
+      case SmoothValueState():
+        return (t, start) {
+          final pose = step(t, start);
+          if (pose == null) {
+            throw RangeError(
+              'gerak: a move on a smoothed value must not return null; wrap it with scrub',
+            );
+          }
+          return pose;
+        };
+    }
+  }
+
+  void _emit(Call<N> call) {
+    for (final listener in [..._listeners]) {
+      listener(call);
+    }
+  }
+
+  void _schedule() {
+    if (_scheduled) return;
+    _scheduled = true;
+    _clock.schedule(_tick);
+  }
+
+  ValueState _stateOf(Signal value) {
+    if (identical(value, _timeSignal)) {
+      throw ArgumentError(
+        "gerak: engine.time() cannot be a run's time, a lane's weight or a smooth source",
+      );
+    }
+    final state = _values[value];
+    if (state == null) {
+      throw ArgumentError('gerak: this value was not made by this engine');
+    }
+    return state;
+  }
+
+  Weight? _weightCall(LaneWeight? weight) {
+    switch (weight) {
+      case null:
+        return null;
+      case FixedLaneWeight(:final n):
+        return FixedWeight(n);
+      case ValueLaneWeight(:final value):
+        return ValueWeight(value.id);
+    }
+  }
+
+  bool _weightSettling(LaneWeight weight, double now) {
+    switch (weight) {
+      case FixedLaneWeight():
+        return false;
+      case ValueLaneWeight(:final value):
+        return settling(value, now);
+    }
+  }
+
+  bool _removedBy(ElementState<N> element, double now) {
+    final at = element.removeAt;
+    return at != null && now >= at;
+  }
+
+  bool _active(ElementState<N> element, double now) {
+    if (element.written == null || element.removeAt != null) return true;
+    for (final lane in lanesInOrder(element)) {
+      if (_weightSettling(lane.weight, now) ||
+          envelopeAt(lane.events, now, lane.epoch).fading ||
+          lane.events.any((event) => event.at > now)) {
+        return true;
+      }
+      for (final run in lane.runs) {
+        if (run.startAt > now || moving(element, run, now)) return true;
+      }
+    }
+    return false;
+  }
+
+  /// Cuts the element and every element derived from it, transitively, at the next frame.
+  void _markCut(ElementState<N> element) {
+    final cutting = [element];
+    final seen = <ElementState<N>>{};
+    while (cutting.isNotEmpty) {
+      final cut = cutting.removeLast();
+      if (!seen.add(cut)) continue;
+      _pendingCuts.add(cut);
+      cutting.addAll(_derivedFrom[cut] ?? const {});
+    }
+  }
+
+  void _detach(ElementState<N> element) {
+    _elements.remove(element);
+    _starts.forget(element);
+    _readers.remove(element);
+    for (final used in _uses[element] ?? const <ValueState>{}) {
+      _users[used]?.remove(element);
+    }
+    _uses.remove(element);
+    _derivedFrom.remove(element);
+    for (final dependents in _derivedFrom.values) {
+      dependents.remove(element);
+    }
+    _byId.remove(element.id);
+    _writer.detach(element.node);
+    _dirty = true;
+  }
+
+  void _use(ElementState<N> element, ValueState value) {
+    (_users[value] ??= {}).add(element);
+    (_uses[element] ??= {}).add(value);
+  }
+
+  /// Fixes what every started segment learned, before a call at now changes them.
+  double _settleBefore() {
+    final now = _clock.now();
+    for (
+      var next = _starts.first();
+      next != null && next.at <= now;
+      next = _starts.first()
+    ) {
+      if (_elements.contains(next.item)) learnStarted(next.item, now);
+      _starts.shift();
+    }
+    return now;
+  }
+
+  /// After a call at now: the elements it can have changed forget and relearn what started at or
+  /// after it. Every other element neither changed nor reads one that did.
+  void _relearn(double now, [Set<ElementState<N>>? changed]) {
+    final which = changed ?? _elements;
+    for (final element in which) {
+      forget(element, now);
+    }
+    for (final element in which) {
+      learnStarted(element, now);
+    }
+  }
+
+  /// The element a call changed, and every element that may read it.
+  Set<ElementState<N>> _around(ElementState<N> element) => {
+    element,
+    ..._readers,
+  };
+
+  /// The run the last throw was blamed on, clearing the mark.
+  RunState<N>? _takeFailed() {
+    final run = _failed;
+    _failed = null;
+    return run;
+  }
+
+  /// Runs [work]; when a move throws, drops its run, relearns every element and runs [work] again.
+  T _recover<T>(double now, T Function() work, _OnError onError) {
+    while (true) {
+      _failed = null;
+      try {
+        return work();
+      } catch (error, stack) {
+        var bad = _takeFailed();
+        // A dropped run never runs again, so its mark here would only repeat the same throw.
+        if (bad == null || bad.dropped) rethrow;
+        onError(error, stack);
+        while (bad != null) {
+          _drop(bad);
+          try {
+            _relearn(now);
+            break;
+          } catch (_) {
+            bad = _takeFailed();
+            if (bad == null || bad.dropped) rethrow;
+          }
+        }
+      }
+    }
+  }
+
+  double _watchedAt(_Watched source, double now) {
+    switch (source) {
+      case _WatchedValue(:final state):
+        return valueAt(state, now);
+      case _WatchedTime():
+        return now;
+    }
+  }
+
+  bool _watchedMoving(_Watched source, double now) {
+    switch (source) {
+      case _WatchedValue(:final state):
+        return settling(state, now);
+      case _WatchedTime():
+        return true;
+    }
+  }
+
+  /// Calls each watcher whose value changed since it last passed one; a throwing watcher is stopped.
+  bool _runWatchers(double now, _OnError onError) {
+    var fired = false;
+    for (final watcher in [..._watchers]) {
+      if (!_watchers.contains(watcher)) continue;
+      final n = _watchedAt(watcher.source, now);
+      final last = watcher.passed;
+      if (last != null && (last.n == n || (last.n.isNaN && n.isNaN))) continue;
+      watcher.passed = (n: n);
+      fired = true;
+      try {
+        watcher.fn(n);
+      } catch (error, stack) {
+        if (watcher.stopOnError) _watchers.remove(watcher);
+        onError(error, stack);
+      }
+    }
+    return fired;
+  }
+
+  void Function() _addWatcher(
+    _Watched source,
+    void Function(double value) fn,
+    bool stopOnError,
+  ) {
+    final watcher = _Watcher(source, fn, stopOnError);
+    _watchers.add(watcher);
+    _schedule();
+    return () {
+      _watchers.remove(watcher);
+    };
+  }
+
+  ValueState _watchedState(Signal signal) {
+    final state = _values[signal];
+    if (state == null) {
+      throw ArgumentError('gerak: this value was not made by this engine');
+    }
+    return state;
+  }
+
+  @override
+  void Function() watch(Signal signal, void Function(double value) fn) {
+    final _Watched source = identical(signal, _timeSignal)
+        ? const _WatchedTime()
+        : _WatchedValue(_watchedState(signal));
+    return _addWatcher(source, fn, true);
+  }
+
+  void Function() _crossWatched(
+    Signal signal,
+    _Watched source,
+    double initial,
+    _Crossing entry,
+  ) {
+    var group = _watchedCrossings[signal];
+    if (group == null) {
+      final entries = <_Crossing>{};
+      var prev = initial;
+      late final _CrossGroup made;
+      late final void Function() stop;
+      stop = _addWatcher(source, (n) {
+        final before = prev;
+        prev = n;
+        _Caught? caught;
+        _fireCrossings(entries, before, n, (error, stack) {
+          caught ??= _Caught(error, stack);
+        });
+        if (entries.isEmpty && identical(_watchedCrossings[signal], made)) {
+          _watchedCrossings[signal] = null;
+          stop();
+        }
+        caught?.rethrowIt();
+      }, false);
+      made = _CrossGroup(entries, stop);
+      group = made;
+      _watchedCrossings[signal] = made;
+    }
+    group.entries.add(entry);
+    final activeGroup = group;
+    return () {
+      activeGroup.entries.remove(entry);
+      if (activeGroup.entries.isEmpty &&
+          identical(_watchedCrossings[signal], activeGroup)) {
+        _watchedCrossings[signal] = null;
+        activeGroup.stop();
+      }
+    };
+  }
+
+  @override
+  void Function() cross(
+    Signal signal,
+    double at,
+    void Function(Direction direction) listener,
+  ) {
+    final entry = _Crossing(at, _crossOrder++, listener);
+    if (identical(signal, _timeSignal)) {
+      return _crossWatched(signal, const _WatchedTime(), _clock.now(), entry);
+    }
+    final state = _watchedState(signal);
+    switch (state) {
+      case SetValueState():
+        final entries = _setCrossings[state] ??= {};
+        entries.add(entry);
+        return () {
+          entries.remove(entry);
+        };
+      case SmoothValueState():
+        return _crossWatched(
+          signal,
+          _WatchedValue(state),
+          valueAt(state, _clock.now()),
+          entry,
+        );
+    }
+  }
+
+  @override
+  void draw() {
+    _failed = null;
+    final now = _clock.now();
+    var again = false;
+    _Caught? caught;
+    // A drop can change elements already written this tick, so the next tick draws them again.
+    void onError(Object error, StackTrace stack) {
+      caught ??= _Caught(error, stack);
+      again = true;
+    }
+
+    void onWatchError(Object error, StackTrace stack) {
+      caught ??= _Caught(error, stack);
+    }
+
+    final leaving = <ElementState<N>>[];
+    for (final element in [..._elements]) {
+      if (_removedBy(element, now) && element.exit.runs.isEmpty) {
+        leaving.add(element);
+        continue;
+      }
+      final pose = _recover(now, () => compose(element, now), onError);
+      final cut = _pendingCuts.contains(element);
+      if (element.written == null || cut || !_samePose(pose, element.written)) {
+        if (cut) _writer.cut(element.node);
+        _writer.write(element.node, pose);
+        element.written = pose;
+        _dirty = true;
+      }
+      bool exitMoving() {
+        if (element.exit.runs.isEmpty) return false;
+        return moving(element, element.exit.runs[0], now);
+      }
+
+      if (_removedBy(element, now) && !_recover(now, exitMoving, onError)) {
+        leaving.add(element);
+        continue;
+      }
+      if (_recover(now, () => _active(element, now), onError)) again = true;
+    }
+    for (final element in leaving) {
+      _detach(element);
+    }
+    for (final element in [..._elements]) {
+      _recover(now, () => prune(element, now - 1), onError);
+    }
+    _horizon = now - 1;
+    if (_runWatchers(now, onWatchError)) _dirty = true;
+    for (final watcher in _watchers) {
+      if (_watchedMoving(watcher.source, now)) again = true;
+    }
+    if (_dirty) {
+      _dirty = false;
+      _writer.flush();
+    }
+    _pendingCuts.clear();
+    if (again) _schedule();
+    caught?.rethrowIt();
+  }
+
+  void _tick() {
+    _scheduled = false;
+    draw();
+  }
+
+  LaneState<N> _declare(
+    ElementState<N> element,
+    String name,
+    LaneMode mode,
+    double? order,
+    LaneWeight? weight,
+  ) {
+    for (final existing in element.lanes) {
+      if (existing.name != name) continue;
+      existing.mode = mode;
+      existing.order = order ?? existing.order;
+      existing.weight = weight ?? existing.weight;
+      return existing;
+    }
+    final highest = element.lanes
+        .map((candidate) => candidate.order)
+        .fold(double.negativeInfinity, math.max<double>);
+    final created = LaneState<N>(
+      name,
+      mode,
+      order ?? highest + 1,
+      element.lanes.length,
+      weight ?? _full,
+    );
+    element.lanes.add(created);
+    return created;
+  }
+
+  LaneState<N>? _laneNamed(ElementState<N> element, String name) {
+    for (final candidate in element.lanes) {
+      if (candidate.name == name) return candidate;
+    }
+    return null;
+  }
+
+  RunState<N> _begin(
+    ElementState<N> state,
+    LaneState<N> lane,
+    int runId,
+    Step step,
+    double startAt,
+    ValueState? time,
+    String moveName,
+  ) {
+    final run = RunState<N>(
+      id: runId,
+      seq: _seq++,
+      lane: lane,
+      move: moveName == '' ? 'anonymous' : moveName,
+      startAt: startAt,
+      time: time,
+    );
+    run.segments.add(MoveSegment(startAt, _guard(run, _stepOn(time, step))));
+    insertRun(lane, run);
+    insertEvent(lane.events, StartEvent(startAt, run.seq));
+    _starts.push(startAt, state);
+    return run;
+  }
+
+  @override
+  Element<N> element(N node, Pose rest) {
+    final id = _ids++;
+    final state = ElementState<N>(
+      id: id,
+      node: node,
+      rest: Pose.of(rest),
+      lanes: [LaneState<N>(_main, LaneMode.replace, 0, 0, _full)],
+      exit: LaneState<N>('', LaneMode.replace, double.infinity, -1, _full),
+    );
+    _elements.add(state);
+    _byId[id] = state;
+    _emit(ElementCall(_clock.now(), id, node, Pose.of(rest)));
+    final written = Pose.of(state.rest);
+    state.written = written;
+    _writer.write(node, written);
+    _dirty = true;
+    _schedule();
+    final handle = _ElementHandle<N>(this, state, _OwnWorld<N>(this, state));
+    _ownHandles[handle] = true;
+    return handle;
+  }
+
+  @override
+  Element<N> derive(
+    N node,
+    List<Element<N>> inputs,
+    Pose Function(List<Pose> poses) fn,
+  ) {
+    if (inputs.isEmpty) {
+      throw RangeError('gerak: derive requires at least one input element');
+    }
+    for (final input in inputs) {
+      if (_ownHandles[input] != true) {
+        throw RangeError(
+          'gerak: derive input ${input.id} is not an element of this engine',
+        );
+      }
+    }
+    final now = _clock.now();
+    final initialPoses = [
+      for (final input in inputs) _world.poseOf(input, now),
+    ];
+    final handle = element(node, fn(initialPoses));
+    handle.run(_derived, _DerivedParams<N>([...inputs], fn));
+    final state = _byId[handle.id];
+    if (state != null) {
+      for (final input in inputs) {
+        final inputState = _byId[input.id];
+        if (inputState == null) continue;
+        (_derivedFrom[inputState] ??= {}).add(state);
+      }
+    }
+    return handle;
+  }
+
+  @override
+  Value value(double initial) {
+    final state = SetValueState(_ids++, initial);
+    final handle = _ValueHandle<N>(this, state);
+    _values[handle] = state;
+    _emit(ValueCall(_clock.now(), state.id, initial));
+    return handle;
+  }
+
+  void _set(SetValueState state, double n, bool jump) {
+    _failed = null;
+    final now = _clock.now();
+    _emit(SetCall(now, state.id, n, jump));
+    _Caught? caught;
+    void onError(Object error, StackTrace stack) {
+      caught ??= _Caught(error, stack);
+    }
+
+    _recover(now, _settleBefore, onError);
+    final previous = valueAt(state, now);
+    setValue(state, now, n, now - 200, jump);
+    final using = _users[state] ?? <ElementState<N>>{};
+    if (jump) {
+      for (final element in using) {
+        _markCut(element);
+      }
+      for (final child in state.smoothed) {
+        for (final element in _users[child] ?? const <Never>{}) {
+          _markCut(element);
+        }
+      }
+    }
+    _recover(now, () {
+      for (final element in using) {
+        endValueRuns(element, state, now, previous);
+      }
+    }, onError);
+    final changed = <ElementState<N>>{...using, ..._readers};
+    for (final child in state.smoothed) {
+      changed.addAll(_users[child] ?? const {});
+    }
+    _recover(now, () => _relearn(now, changed), onError);
+    _schedule();
+    final entries = _setCrossings[state];
+    if (entries != null) _fireCrossings(entries, previous, n, onError);
+    caught?.rethrowIt();
+  }
+
+  @override
+  Signal smooth(Value source, {double? stiffness, double? damping}) {
+    final sourceState = _stateOf(source);
+    if (sourceState is! SetValueState) {
+      throw ArgumentError(
+        'gerak: smooth source must be a value, not a smoothed value',
+      );
+    }
+    final k = stiffness ?? springStiffness;
+    final c = damping ?? springDamping;
+    if (!k.isFinite || !(k > 0) || !c.isFinite || !(c > 0)) {
+      throw RangeError(
+        'gerak: smooth stiffness and damping must be finite and above 0',
+      );
+    }
+    final now = _clock.now();
+    final state = SmoothValueState(
+      _ids++,
+      sourceState,
+      now,
+      SpringOptions(stiffness: k, damping: c),
+    );
+    final handle = _SignalHandle(_clock, state);
+    _values[handle] = state;
+    _emit(SmoothCall(now, state.id, sourceState.id, k, c));
+    return handle;
+  }
+
+  @override
+  Signal time() => _timeSignal;
+
+  @override
+  void Function() onCall(void Function(Call<N> call) listener) {
+    _listeners.add(listener);
+    return () {
+      _listeners.remove(listener);
+    };
+  }
+}
+
+final class _SignalHandle implements Signal {
+  final Clock _clock;
+  final ValueState _state;
+  const _SignalHandle(this._clock, this._state);
+
+  @override
+  double get current => valueAt(_state, _clock.now());
+
+  @override
+  double get speed => speedAt(_state, _clock.now());
+}
+
+final class _ValueHandle<N> implements Value {
+  final _Engine<N> _engine;
+  final SetValueState _state;
+  const _ValueHandle(this._engine, this._state);
+
+  @override
+  double get current => valueAt(_state, _engine._clock.now());
+
+  @override
+  double get speed => speedAt(_state, _engine._clock.now());
+
+  @override
+  void set(double n, {bool jump = false}) => _engine._set(_state, n, jump);
+}
+
+final class _ElementHandle<N> implements Element<N> {
+  final _Engine<N> _engine;
+  final ElementState<N> _state;
+  final World _own;
+
+  _ElementHandle(this._engine, this._state, this._own);
+
+  @override
+  int get id => _state.id;
+
+  @override
+  N get node => _state.node;
+
+  bool _live() =>
+      _engine._elements.contains(_state) &&
+      !_engine._removedBy(_state, _engine._clock.now());
+
+  @override
+  void lane(
+    String name, {
+    required LaneMode mode,
+    double? order,
+    double? weight,
+    Signal? weightBy,
+  }) {
+    final engine = _engine;
+    engine._failed = null;
+    if (weight != null && weightBy != null) {
+      throw ArgumentError('gerak: a lane takes weight or weightBy, not both');
+    }
+    final LaneWeight? laneWeight = weight != null
+        ? FixedLaneWeight(weight)
+        : weightBy != null
+        ? ValueLaneWeight(engine._stateOf(weightBy))
+        : null;
+    engine._emit(
+      LaneCall(
+        engine._clock.now(),
+        id,
+        name,
+        mode,
+        order,
+        engine._weightCall(laneWeight),
+      ),
+    );
+    if (!_live()) return;
+    final now = engine._settleBefore();
+    engine._declare(_state, name, mode, order, laneWeight);
+    if (laneWeight is ValueLaneWeight) engine._use(_state, laneWeight.value);
+    engine._relearn(now, engine._around(_state));
+    engine._schedule();
+  }
+
+  @override
+  void release(String name, {required double ms, double? at}) {
+    final engine = _engine;
+    engine._failed = null;
+    engine._emit(ReleaseCall(engine._clock.now(), id, name, ms, at));
+    final lane = engine._laneNamed(_state, name);
+    if (!_live() || lane == null) return;
+    final now = engine._settleBefore();
+    final from = math.max(at ?? now, now);
+    insertEvent(lane.events, ReleaseEvent(from, ms, engine._seq++));
+    engine._relearn(now, engine._around(_state));
+    engine._schedule();
+  }
+
+  @override
+  Run<P> run<P>(
+    Move<P> move,
+    P params, {
+    String? lane,
+    double? at,
+    Signal? time,
+  }) {
+    final engine = _engine;
+    engine._failed = null;
+    final timeState = time == null ? null : engine._stateOf(time);
+    final runId = engine._ids++;
+    final laneName = lane ?? _main;
+    R bound<R>(R Function<Q>(Move<Q> move, Q params) use) =>
+        use<P>(move, params);
+    engine._emit(
+      RunCall(
+        engine._clock.now(),
+        id,
+        runId,
+        laneName,
+        at,
+        timeState?.id,
+        bound,
+      ),
+    );
+    RunState<N>? runState;
+    if (_live()) {
+      final now = engine._settleBefore();
+      final laneState =
+          engine._laneNamed(_state, laneName) ??
+          engine._declare(_state, laneName, LaneMode.add, null, null);
+      final startAt = math.max(at ?? now, now);
+      final made = engine._begin(
+        _state,
+        laneState,
+        runId,
+        (t, start) => move(t, start, params, _own),
+        startAt,
+        timeState,
+        move.name,
+      );
+      if (timeState != null) engine._use(_state, timeState);
+      try {
+        engine._relearn(now, engine._around(_state));
+      } catch (_) {
+        _drop(made);
+        engine._relearn(now, engine._around(_state));
+        rethrow;
+      }
+      engine._schedule();
+      runState = made;
+    }
+    return _RunHandle<N, P>(this, move, runId, runState);
+  }
+
+  @override
+  void cut() {
+    final engine = _engine;
+    engine._emit(CutCall(engine._clock.now(), id));
+    if (!_live()) return;
+    engine._markCut(_state);
+    engine._schedule();
+  }
+
+  @override
+  List<RunInfo> runs() {
+    final engine = _engine;
+    if (!engine._elements.contains(_state)) return const [];
+    final now = engine._clock.now();
+    final held = [
+      for (final lane in lanesInOrder(_state))
+        for (final run in lane.runs)
+          if (!run.dropped) run,
+    ]..sort((a, b) => a.seq.compareTo(b.seq));
+    return [
+      for (final run in held)
+        RunInfo(
+          lane: run.lane.name,
+          move: run.move,
+          at: run.startAt,
+          state: runStatus(_state, run, now),
+        ),
+    ];
+  }
+
+  @override
+  void remove({double? at}) => _remove(null, null, '', at);
+
+  @override
+  void removeWith<P>(Move<P> exit, P params, {double? at}) {
+    R bound<R>(R Function<Q>(Move<Q> move, Q params) use) =>
+        use<P>(exit, params);
+    _remove(bound, (t, start) => exit(t, start, params, _own), exit.name, at);
+  }
+
+  void _remove(Bound? bound, Step? step, String exitName, double? at) {
+    final engine = _engine;
+    engine._failed = null;
+    engine._emit(RemoveCall(engine._clock.now(), id, bound, at));
+    if (!_live() || _state.removeAt != null) return;
+    final now = engine._settleBefore();
+    final from = math.max(at ?? now, now);
+    final exitRun = step == null
+        ? null
+        : engine._begin(
+            _state,
+            _state.exit,
+            engine._ids++,
+            step,
+            from,
+            null,
+            exitName,
+          );
+    _state.removeAt = from;
+    try {
+      engine._relearn(now, engine._around(_state));
+    } catch (_) {
+      if (exitRun != null) _drop(exitRun);
+      _state.removeAt = null;
+      engine._relearn(now, engine._around(_state));
+      rethrow;
+    }
+    engine._schedule();
+  }
+}
+
+final class _RunHandle<N, P> implements Run<P> {
+  final _ElementHandle<N> _element;
+  final Move<P> _move;
+  final int _runId;
+  final RunState<N>? _runState;
+
+  const _RunHandle(this._element, this._move, this._runId, this._runState);
+
+  @override
+  void change(P next) {
+    final engine = _element._engine;
+    final state = _element._state;
+    engine._failed = null;
+    engine._emit(ChangeCall(engine._clock.now(), _runId, next));
+    final runState = _runState;
+    if (runState == null || runState.dropped || !_element._live()) return;
+    final now = engine._settleBefore();
+    final saved = [...runState.segments];
+    final step = engine._guard(
+      runState,
+      engine._stepOn(
+        runState.time,
+        (t, start) => _move(t, start, next, _element._own),
+      ),
+    );
+    if (now < runState.startAt) {
+      runState.segments = [MoveSegment(runState.startAt, step)];
+      engine._starts.push(runState.startAt, state);
+    } else if (takenOver(state, runState, now)) {
+      return;
+    } else {
+      runState.segments.add(MoveSegment(now, step));
+      engine._starts.push(now, state);
+    }
+    try {
+      engine._relearn(now, engine._around(state));
+    } catch (_) {
+      runState.segments = saved;
+      engine._relearn(now, engine._around(state));
+      rethrow;
+    }
+    engine._schedule();
+  }
+
+  @override
+  void stop() {
+    final engine = _element._engine;
+    final state = _element._state;
+    engine._failed = null;
+    engine._emit(StopCall(engine._clock.now(), _runId));
+    final runState = _runState;
+    if (runState == null || runState.dropped || !_element._live()) return;
+    final now = engine._settleBefore();
+    if (now < runState.startAt) {
+      _drop(runState);
+    } else if (takenOver(state, runState, now)) {
+      return;
+    } else {
+      runState.segments.add(StopSegment(now));
+      engine._starts.push(now, state);
+    }
+    engine._relearn(now, engine._around(state));
+    engine._schedule();
+  }
+}

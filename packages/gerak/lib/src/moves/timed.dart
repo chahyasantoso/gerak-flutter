@@ -1,0 +1,137 @@
+import '../core/compose.dart';
+import '../core/types.dart';
+import 'check.dart';
+import 'math/ease.dart';
+import 'math/numbers.dart';
+
+final class EaseToParams {
+  /// Where each named property goes.
+  final Pose to;
+
+  /// How long it takes, in ms; above 0.
+  final double ms;
+
+  /// A curve from [Eases], [backEase], [springEase] or [cubicBezier], or any (u) => number; default
+  /// `Eases.cubicInOut`.
+  final Ease? ease;
+
+  const EaseToParams({required this.to, required this.ms, this.ease});
+}
+
+final class ArcParams {
+  /// Where each named property goes; a `y` left out stays where it is, but the path still lifts.
+  final Pose to;
+
+  /// How long it takes, in ms; above 0.
+  final double ms;
+
+  /// How far the path's middle sits off the straight line toward negative `y`, in `y`'s units.
+  final double height;
+
+  const ArcParams({required this.to, required this.ms, required this.height});
+}
+
+final class ThrowOutParams {
+  /// Speed added to the element's own in x, in px per second.
+  final double vx;
+
+  /// Speed added to the element's own in y, in px per second; up is negative.
+  final double vy;
+
+  /// How long the throw lasts, in ms; above 0.
+  final double ms;
+
+  /// Pull down in px per second squared; default 1200.
+  final double? gravity;
+
+  /// Turn in degrees per second, added to the element's own; default none.
+  final double? spin;
+
+  /// Whether opacity falls to 0 over the throw; default true.
+  final bool fade;
+
+  const ThrowOutParams({
+    required this.vx,
+    required this.vy,
+    required this.ms,
+    this.gravity,
+    this.spin,
+    this.fade = true,
+  });
+}
+
+/// The share of the move done at [t], or null once it has held its end for 1 ms.
+double? _shareAt(double t, double ms) =>
+    t >= ms + 1 ? null : clamp(t / ms, 0, 1);
+
+/// Eases each property of `to` there over `ms`, from where it is; it sets its own speed.
+final easeTo = Move<EaseToParams>((t, start, params, _) {
+  checkMs('easeTo', params.ms);
+  checkFinite('easeTo', params.to);
+  final u = _shareAt(t, params.ms);
+  if (u == null) return null;
+  if (u == 1) return Pose.of(params.to);
+  final eased = (params.ease ?? Eases.cubicInOut)(u);
+  return {
+    for (final MapEntry(key: name, value: target) in params.to.entries)
+      name: mix(start.pose[name] ?? identity(name), target, eased),
+  };
+}, name: 'easeTo');
+
+/// Travels to `to` over `ms` along a path lifted by `height`, leaving at the speed it had and arriving
+/// at rest. It always moves `y`, so it takes `y` over even when `to` has none.
+final arc = Move<ArcParams>((t, start, params, _) {
+  checkMs('arc', params.ms);
+  checkFinite('arc', {...params.to, 'height': params.height});
+  final u = _shareAt(t, params.ms);
+  if (u == null) return null;
+  if (u == 1) {
+    return {...params.to, 'y': params.to['y'] ?? start.pose['y'] ?? 0};
+  }
+  final seconds = params.ms / 1000;
+  final u2 = u * u;
+  final u3 = u2 * u;
+  final h00 = 2 * u3 - 3 * u2 + 1;
+  final h10 = u3 - 2 * u2 + u;
+  final h01 = -2 * u3 + 3 * u2;
+  final Pose pose = {};
+  final names = {...params.to.keys, 'y'};
+  for (final name in names) {
+    final from = start.pose[name] ?? identity(name);
+    final target = params.to[name] ?? from;
+    pose[name] =
+        h00 * from + h10 * seconds * (start.speed[name] ?? 0) + h01 * target;
+  }
+  pose['y'] = (pose['y'] ?? 0) - params.height * 16 * u * u * (1 - u) * (1 - u);
+  return pose;
+}, name: 'arc');
+
+/// Flies off from where it is with its own speed plus `vx`, `vy`, falling under gravity, turning by
+/// `spin` and fading out, over `ms`: an exit for `removeWith`.
+final throwOut = Move<ThrowOutParams>((t, start, params, _) {
+  checkMs('throwOut', params.ms);
+  final gravity = params.gravity ?? 1200;
+  final spin = params.spin ?? 0;
+  checkFinite('throwOut', {
+    'vx': params.vx,
+    'vy': params.vy,
+    'gravity': gravity,
+    'spin': spin,
+  });
+  final u = _shareAt(t, params.ms);
+  if (u == null) return null;
+  final s = (u * params.ms) / 1000;
+  final Pose pose = {
+    'x': (start.pose['x'] ?? 0) + ((start.speed['x'] ?? 0) + params.vx) * s,
+    'y':
+        (start.pose['y'] ?? 0) +
+        ((start.speed['y'] ?? 0) + params.vy) * s +
+        0.5 * gravity * s * s,
+  };
+  if (params.spin != null) {
+    pose['rotate'] =
+        (start.pose['rotate'] ?? 0) + ((start.speed['rotate'] ?? 0) + spin) * s;
+  }
+  if (params.fade) pose['opacity'] = (start.pose['opacity'] ?? 1) * (1 - u);
+  return pose;
+}, name: 'throwOut');

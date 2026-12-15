@@ -1,0 +1,580 @@
+import 'dart:math' as math;
+
+import 'compose.dart';
+import 'envelope.dart';
+import 'types.dart';
+import 'value.dart';
+
+typedef Step = Pose? Function(double t, Start start);
+
+/// What a move segment learns at its start: the start it gets, and the properties it returns.
+final class Learned {
+  final Start start;
+  final Set<String> props;
+  Pose? rest;
+
+  /// The latest run time at which the move was seen returning a pose.
+  double seen;
+
+  /// What earlier segments of the run wrote that this one does not, held where it was at the change.
+  final Pose held;
+
+  /// For a run on a value, the time of the set that made the move return null.
+  double? endedAt;
+
+  Learned({
+    required this.start,
+    required this.props,
+    required this.held,
+    required this.rest,
+    required this.endedAt,
+    required this.seen,
+  });
+}
+
+sealed class LaneWeight {
+  const LaneWeight();
+}
+
+final class FixedLaneWeight extends LaneWeight {
+  final double n;
+  const FixedLaneWeight(this.n);
+}
+
+final class ValueLaneWeight extends LaneWeight {
+  final ValueState value;
+  const ValueLaneWeight(this.value);
+}
+
+sealed class Segment {
+  final double from;
+  Segment(this.from);
+}
+
+final class MoveSegment extends Segment {
+  final Step step;
+  Learned? learned;
+  MoveSegment(super.from, this.step);
+}
+
+final class StopSegment extends Segment {
+  Pose? frozen;
+  StopSegment(super.from);
+}
+
+final class RunState<N> {
+  final int id;
+  final int seq;
+  final LaneState<N> lane;
+
+  /// The move's name, or "anonymous".
+  final String move;
+  final double startAt;
+  final ValueState? time;
+  List<Segment> segments = [];
+
+  /// Properties claimed by segments that were folded away.
+  final Set<String> claimed = {};
+  bool dropped = false;
+
+  RunState({
+    required this.id,
+    required this.seq,
+    required this.lane,
+    required this.move,
+    required this.startAt,
+    required this.time,
+  });
+}
+
+final class LaneState<N> {
+  final String name;
+  LaneMode mode;
+  double order;
+  final int index;
+  LaneWeight weight;
+  final List<RunState<N>> runs = [];
+  List<FadeEvent> events = [];
+  double epoch = double.negativeInfinity;
+
+  LaneState(this.name, this.mode, this.order, this.index, this.weight);
+}
+
+final class ElementState<N> {
+  final int id;
+  final N node;
+  final Pose rest;
+  final List<LaneState<N>> lanes;
+  final LaneState<N> exit;
+  double? removeAt;
+  Pose? written;
+
+  ElementState({
+    required this.id,
+    required this.node,
+    required this.rest,
+    required this.lanes,
+    required this.exit,
+  });
+}
+
+/// The lanes from the lowest order up, ties in the order they were declared, the exit lane last.
+List<LaneState<N>> lanesInOrder<N>(ElementState<N> element) {
+  final sorted = [...element.lanes]
+    ..sort((a, b) {
+      final byOrder = a.order.compareTo(b.order);
+      return byOrder != 0 ? byOrder : a.index.compareTo(b.index);
+    });
+  return [...sorted, element.exit];
+}
+
+/// Inserts a run, keeping the lane's runs ordered by start time and then by when they were made.
+void insertRun<N>(LaneState<N> lane, RunState<N> run) {
+  var i = lane.runs.length;
+  while (i > 0) {
+    if (lane.runs[i - 1].startAt <= run.startAt) break;
+    i -= 1;
+  }
+  lane.runs.insert(i, run);
+}
+
+double _weightAt<N>(LaneState<N> lane, double time) {
+  switch (lane.weight) {
+    case FixedLaneWeight(:final n):
+      return math.min(1, math.max(0, n));
+    case ValueLaneWeight(:final value):
+      return math.min(1, math.max(0, readValue(value, time)));
+  }
+}
+
+/// The element's pose at [time]: every lane below [stop] composed over the rest pose.
+Pose compose<N>(ElementState<N> element, double time, [LaneState<N>? stop]) {
+  var pose = Pose.of(element.rest);
+  for (final lane in lanesInOrder(element)) {
+    if (identical(lane, stop)) break;
+    final envelope = envelopeAt(lane.events, time, lane.epoch);
+    final own = lanePose(element, lane, time, null, envelope.epoch);
+    if (own.isNotEmpty) {
+      pose = applyLane(
+        pose,
+        own,
+        lane.mode,
+        _weightAt(lane, time) * envelope.weight,
+      );
+    }
+  }
+  return pose;
+}
+
+final class LaneCut<N> {
+  final RunState<N> run;
+  final int before;
+  const LaneCut(this.run, this.before);
+}
+
+/// A lane's own pose at [time]: for each property, the latest run that has claimed it. With a cut,
+/// only the runs before the cut's run and that run's segments before `before` count.
+Pose lanePose<N>(
+  ElementState<N> element,
+  LaneState<N> lane,
+  double time, [
+  LaneCut<N>? cut,
+  double? epochGiven,
+]) {
+  final epoch = epochGiven ?? envelopeAt(lane.events, time, lane.epoch).epoch;
+  final counted = <(RunState<N>, int)>[];
+  for (final run in lane.runs) {
+    if (cut != null && identical(run, cut.run)) {
+      if (run.startAt <= time && run.startAt >= epoch) {
+        counted.add((run, cut.before));
+      }
+      break;
+    }
+    if (run.startAt > time || run.startAt < epoch) continue;
+    counted.add((run, run.segments.length));
+  }
+  final claimed = <String>{};
+  final Pose pose = {};
+  for (var i = counted.length - 1; i >= 0; i -= 1) {
+    final (run, limit) = counted[i];
+    final own = runPose(element, run, time, limit);
+    if (own != null) {
+      for (final MapEntry(key: name, :value) in own.entries) {
+        if (!claimed.contains(name)) pose[name] = value;
+      }
+    }
+    claimed.addAll(claims(element, run, time, limit));
+  }
+  return pose;
+}
+
+/// Every property the run has returned by [time], in segments before [limit].
+Set<String> claims<N>(
+  ElementState<N> element,
+  RunState<N> run,
+  double time, [
+  int? limit,
+]) {
+  final last = limit ?? run.segments.length;
+  final names = {...run.claimed};
+  for (var i = 0; i < run.segments.length; i += 1) {
+    final segment = run.segments[i];
+    if (i >= last || segment.from > time) continue;
+    switch (segment) {
+      case MoveSegment():
+        names.addAll(learn(element, run, i).props);
+      case StopSegment():
+        break;
+    }
+  }
+  return names;
+}
+
+int _segmentAt<N>(RunState<N> run, double time, int limit) {
+  for (var i = math.min(limit, run.segments.length) - 1; i >= 0; i -= 1) {
+    if (run.segments[i].from <= time) return i;
+  }
+  return -1;
+}
+
+/// The run's own pose at [time] from its segments before [limit], or null before it starts.
+Pose? runPose<N>(
+  ElementState<N> element,
+  RunState<N> run,
+  double time, [
+  int? limit,
+]) {
+  final i = _segmentAt(run, time, limit ?? run.segments.length);
+  if (i < 0) return null;
+  final segment = run.segments[i];
+  switch (segment) {
+    case StopSegment():
+      return segment.frozen ??= runPose(element, run, segment.from, i) ?? {};
+    case MoveSegment():
+      final learned = learn(element, run, i);
+      return {
+        ...learned.held,
+        ..._movePose(
+          segment.step,
+          learned,
+          run.time,
+          time - segment.from,
+          time,
+        ),
+      };
+  }
+}
+
+Pose _movePose(
+  Step step,
+  Learned learned,
+  ValueState? value,
+  double t,
+  double time,
+) {
+  if (value == null) {
+    final pose = step(t, learned.start);
+    if (pose == null) return _restOf(step, learned, t);
+    if (t > learned.seen) learned.seen = t;
+    return pose;
+  }
+  if (!_ended(learned, time)) {
+    final pose = step(readValue(value, time), learned.start);
+    if (pose != null) return pose;
+  }
+  return learned.rest ?? _pick(learned.start.pose, learned.props);
+}
+
+/// Whether the run's segment at [time] is still moving: started, on the clock and not yet null,
+/// or on a smoothed value that has not yet landed.
+bool moving<N>(ElementState<N> element, RunState<N> run, double time) {
+  final i = _segmentAt(run, time, run.segments.length);
+  if (i < 0) return false;
+  final segment = run.segments[i];
+  switch (segment) {
+    case StopSegment():
+      return false;
+    case MoveSegment():
+      final on = run.time;
+      if (on != null) return settling(on, time);
+      final learned = learn(element, run, i);
+      return segment.step(time - segment.from, learned.start) != null;
+  }
+}
+
+/// Where the run is at clock [time]: before its start, moving, past the null of its move, or stopped.
+RunStatus runStatus<N>(ElementState<N> element, RunState<N> run, double time) {
+  final i = _segmentAt(run, time, run.segments.length);
+  if (i < 0) return RunStatus.waiting;
+  final segment = run.segments[i];
+  switch (segment) {
+    case StopSegment():
+      return RunStatus.stopped;
+    case MoveSegment():
+      final learned = learn(element, run, i);
+      if (run.time != null) {
+        return _ended(learned, time) ? RunStatus.ended : RunStatus.running;
+      }
+      return segment.step(time - segment.from, learned.start) == null
+          ? RunStatus.ended
+          : RunStatus.running;
+  }
+}
+
+bool _ended(Learned learned, double time) {
+  final endedAt = learned.endedAt;
+  return endedAt != null && sampleTime(time) >= endedAt;
+}
+
+/// Marks each run on [value] whose move returns null for the number set at [at] as ended there,
+/// resting at the pose it had for [before], the number the value had until then.
+void endValueRuns<N>(
+  ElementState<N> element,
+  ValueState value,
+  double at,
+  double before,
+) {
+  for (final lane in lanesInOrder(element)) {
+    for (final run in lane.runs) {
+      if (!identical(run.time, value)) continue;
+      final i = _segmentAt(run, at, run.segments.length);
+      if (i < 0) continue;
+      final segment = run.segments[i];
+      switch (segment) {
+        case StopSegment():
+          break;
+        case MoveSegment():
+          final learned = learn(element, run, i);
+          if (learned.endedAt != null) break;
+          if (segment.step(valueAt(value, at), learned.start) != null) break;
+          learned.endedAt = at;
+          learned.rest =
+              segment.step(before, learned.start) ??
+              _pick(learned.start.pose, learned.props);
+      }
+    }
+  }
+}
+
+/// The pose at the last whole ms of the move's time at which it returned one; [t] is a time it returned
+/// null. The search starts from the last whole ms at or before a time it was seen returning one.
+Pose _restOf(Step step, Learned learned, double t) {
+  final known = learned.rest;
+  if (known != null) return known;
+  var low = learned.seen.floorToDouble();
+  final first = step(low, learned.start);
+  if (first == null) {
+    final empty = <String, double>{};
+    learned.rest = empty;
+    return empty;
+  }
+  var lowPose = first;
+  var high = math.max(1.0, t.ceilToDouble());
+  while (high - low > 1) {
+    final middle = ((low + high) / 2).floorToDouble();
+    final pose = step(middle, learned.start);
+    if (pose == null) {
+      high = middle;
+    } else {
+      low = middle;
+      lowPose = pose;
+    }
+  }
+  learned.rest = lowPose;
+  return lowPose;
+}
+
+Pose _pick(Pose pose, Set<String> names) {
+  final Pose out = {};
+  for (final name in names) {
+    final value = pose[name];
+    if (value != null) out[name] = value;
+  }
+  return out;
+}
+
+/// The segment's start, learned once: its lane's own pose and speed at its start per property;
+/// one nothing in the lane has written comes from below, or is the identity.
+Learned learn<N>(ElementState<N> element, RunState<N> run, int i) {
+  if (i < 0 || i >= run.segments.length) {
+    throw RangeError('gerak: run ${run.id} has no segment $i');
+  }
+  final segment = run.segments[i];
+  switch (segment) {
+    case StopSegment():
+      throw RangeError('gerak: segment $i of run ${run.id} is a stop');
+    case MoveSegment():
+      return segment.learned ?? _learnMove(element, run, i, segment);
+  }
+}
+
+Learned _learnMove<N>(
+  ElementState<N> element,
+  RunState<N> run,
+  int i,
+  MoveSegment segment,
+) {
+  final lane = run.lane;
+  final at = segment.from;
+  final epoch = envelopeAt(lane.events, at, lane.epoch).epoch;
+  Pose viewAt(double time) {
+    final own = lanePose(element, lane, time, LaneCut(run, i), epoch);
+    final below = compose(element, time, lane);
+    final names = {...element.rest.keys, ...below.keys, ...own.keys};
+    final Pose view = {};
+    for (final name in names) {
+      view[name] = own[name] ?? _fallback(lane.mode, below, name);
+    }
+    return view;
+  }
+
+  return withSample(null, () {
+    final now = viewAt(at);
+    final before = withSample(at, () => viewAt(at - 1));
+    final Pose speed = {};
+    for (final MapEntry(key: name, :value) in now.entries) {
+      speed[name] = (value - (before[name] ?? value)) * 1000;
+    }
+    final mode = lane.mode;
+    final probe = segment.step(
+      0,
+      Start(at: at, pose: now, speed: speed, mode: mode),
+    );
+    final props = probe == null ? <String>{} : probe.keys.toSet();
+    // A key the move returns that nothing has written starts at its identity, at rest.
+    for (final name in props) {
+      if (!now.containsKey(name)) {
+        now[name] = identity(name);
+        speed[name] = 0;
+      }
+    }
+    final Pose held = {};
+    if (i > 0) {
+      for (final MapEntry(key: name, :value)
+          in (runPose(element, run, at, i) ?? const <String, double>{})
+              .entries) {
+        if (!props.contains(name)) held[name] = value;
+      }
+    }
+    final begun = Start(
+      at: at,
+      pose: _pick(now, props),
+      speed: _pick(speed, props),
+      mode: mode,
+    );
+    final on = run.time;
+    final done = on != null && segment.step(readValue(on, at), begun) == null;
+    final learned = Learned(
+      start: begun,
+      props: props,
+      held: held,
+      rest: null,
+      endedAt: done ? at : null,
+      seen: 0,
+    );
+    segment.learned = learned;
+    return learned;
+  });
+}
+
+double _fallback(LaneMode mode, Pose below, String name) {
+  switch (mode) {
+    case LaneMode.replace:
+      return below[name] ?? identity(name);
+    case LaneMode.add:
+      return identity(name);
+  }
+}
+
+/// Forgets what segments starting at or after [time] learned, since a call at [time] may change it.
+void forget<N>(ElementState<N> element, double time) {
+  for (final lane in lanesInOrder(element)) {
+    for (final run in lane.runs) {
+      for (final segment in run.segments) {
+        if (segment.from < time) continue;
+        switch (segment) {
+          case MoveSegment():
+            segment.learned = null;
+          case StopSegment():
+            segment.frozen = null;
+        }
+      }
+    }
+  }
+}
+
+/// Learns, now, every segment that starts at or before [now] and has not learned yet.
+void learnStarted<N>(ElementState<N> element, double now) {
+  for (final lane in lanesInOrder(element)) {
+    for (final run in lane.runs) {
+      for (var i = 0; i < run.segments.length; i += 1) {
+        final segment = run.segments[i];
+        if (segment.from > now) continue;
+        switch (segment) {
+          case MoveSegment():
+            learn(element, run, i);
+          case StopSegment():
+            runPose(element, run, segment.from, i + 1);
+        }
+      }
+    }
+  }
+}
+
+/// Whether every property the run has claimed by [time] has been claimed by a later run in its lane.
+bool takenOver<N>(ElementState<N> element, RunState<N> run, double time) {
+  if (run.dropped) return true;
+  if (run.startAt > time || run.segments.any((s) => s.from > time)) {
+    return false;
+  }
+  final lane = run.lane;
+  final at = lane.runs.indexOf(run);
+  if (at < 0) return true;
+  final later = <String>{};
+  for (final other in lane.runs.sublist(at + 1)) {
+    if (other.startAt <= time) later.addAll(claims(element, other, time));
+  }
+  for (final name in claims(element, run, time)) {
+    if (!later.contains(name)) return false;
+  }
+  return true;
+}
+
+/// Drops what no query at or after [time] can see: runs a release emptied out, runs a later run
+/// has fully taken over, and segments a later segment replaced.
+void prune<N>(ElementState<N> element, double time) {
+  for (final lane in lanesInOrder(element)) {
+    final envelope = envelopeAt(lane.events, time, lane.epoch);
+    if (!envelope.fading && envelope.weight == 1) {
+      lane.epoch = envelope.epoch;
+      lane.events = lane.events.where((event) => event.at > time).toList();
+    }
+    final kept = lane.runs.where((run) {
+      final gone =
+          run.startAt < envelope.epoch || takenOver(element, run, time);
+      if (gone) run.dropped = true;
+      return !gone;
+    }).toList();
+    lane.runs
+      ..clear()
+      ..addAll(kept);
+    for (final run in lane.runs) {
+      _fold(element, run, time);
+    }
+  }
+}
+
+void _fold<N>(ElementState<N> element, RunState<N> run, double time) {
+  final last = run.segments.length - 1;
+  if (last < 1) return;
+  final latest = run.segments[last];
+  if (latest.from > time) return;
+  switch (latest) {
+    case MoveSegment():
+      learn(element, run, last);
+    case StopSegment():
+      runPose(element, run, latest.from, last + 1);
+  }
+  run.claimed.addAll(claims(element, run, time, last));
+  run.segments = [latest];
+}
