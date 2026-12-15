@@ -1,0 +1,551 @@
+import 'dart:collection';
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gerak/gerak.dart' show Pose;
+import 'package:gerak/tools.dart'
+    show buildMotionJumpSteps, formatNumber, jumpsIn;
+
+import '../clock.dart';
+import '../widget.dart';
+import 'capture.dart';
+import 'scene_script.dart';
+
+/// What [checkScene] found.
+final class SceneReport {
+  /// True when there are no errors, jumps or findings, and at least one node was followed.
+  final bool clean;
+  final List<String> errors;
+
+  /// How many [Moved] nodes the check followed, and how many of them moved.
+  final int nodes;
+  final int moved;
+
+  /// A node drawn much further from one frame to the next than in the frames around it, or drawn
+  /// somewhere else for a single frame.
+  final List<String> jumps;
+
+  /// "drawn differs" (something other than the pose changed a transform or opacity inside a
+  /// `Moved`) and "held over text" (a node that moved came to rest over text it paints over).
+  final List<String> findings;
+
+  /// Nodes still moving when the final wait reached `settle`: reported, but not a fault.
+  final List<String> stillMoving;
+
+  final int frames;
+
+  /// The contact sheet's path, when one was written.
+  final String? sheet;
+
+  const SceneReport({
+    required this.clean,
+    required this.errors,
+    required this.nodes,
+    required this.moved,
+    required this.jumps,
+    required this.findings,
+    required this.stillMoving,
+    required this.frames,
+    this.sheet,
+  });
+
+  Map<String, Object?> toJson() => {
+    'clean': clean,
+    'errors': errors,
+    'followed': {'nodes': nodes, 'moved': moved},
+    'jumps': jumps,
+    'findings': findings,
+    'stillMoving': stillMoving,
+    'frames': frames,
+    'sheet': ?sheet,
+  };
+
+  @override
+  String toString() {
+    final lines = <String>[
+      '${clean ? 'clean' : 'not clean'}: followed $nodes nodes, $moved moved, $frames frames',
+    ];
+    void section(String title, List<String> items) {
+      if (items.isEmpty) return;
+      lines.add('$title:');
+      lines.addAll(items.map((item) => '  $item'));
+    }
+
+    section('errors', errors);
+    section('jumps', jumps);
+    section('findings', findings);
+    section('still moving', stillMoving);
+    if (sheet != null) lines.add('sheet: $sheet');
+    return lines.join('\n');
+  }
+}
+
+final class _Sample {
+  final int frame;
+  final double time;
+  final Pose drawn;
+  const _Sample(this.frame, this.time, this.drawn);
+}
+
+final class _Track {
+  final String name;
+  final String base;
+  final List<_Sample> samples = [];
+  Pose? lastPose;
+  String? lastOwners;
+  bool reportedDrawn = false;
+  final Set<String> reportedOver = {};
+  _Track(this.name, this.base);
+
+  bool get moved {
+    if (samples.length < 2) return false;
+    final first = samples.first.drawn;
+    return samples.any(
+      (s) =>
+          _distance(first, s.drawn) > 0.5 ||
+          _opacityStep(first, s.drawn) > 0.01,
+    );
+  }
+
+  bool restingAt(int frame, {int frames = 3}) {
+    if (samples.length < frames + 1 || samples.last.frame != frame) {
+      return false;
+    }
+    final tail = samples.sublist(samples.length - frames - 1);
+    for (var i = 1; i < tail.length; i += 1) {
+      if (tail[i].frame != tail[i - 1].frame + 1) return false;
+      if (_distance(tail[i - 1].drawn, tail[i].drawn) > 0.01) return false;
+    }
+    return true;
+  }
+}
+
+double _distance(Pose a, Pose b) {
+  final dx = (b['x'] ?? 0) - (a['x'] ?? 0);
+  final dy = (b['y'] ?? 0) - (a['y'] ?? 0);
+  return math.sqrt(dx * dx + dy * dy);
+}
+
+double _opacityStep(Pose a, Pose b) =>
+    ((b['opacity'] ?? 1) - (a['opacity'] ?? 1)).abs();
+
+bool _samePose(Pose? a, Pose b) {
+  if (a == null || a.length != b.length) return false;
+  for (final MapEntry(:key, :value) in b.entries) {
+    if (a[key] != value) return false;
+  }
+  return true;
+}
+
+String _number(double value) => value.toStringAsFixed(3);
+
+/// The values of the transforms and opacities inside a `Moved`, below its own, stopping at a
+/// nested `Moved`.
+String _ownersInside(Element moved) {
+  Element? offstage;
+  void findOffstage(Element element) {
+    if (offstage != null) return;
+    if (element.widget is Offstage) {
+      offstage = element;
+      return;
+    }
+    element.visitChildElements(findOffstage);
+  }
+
+  moved.visitChildElements(findOffstage);
+  if (offstage == null) return '';
+  final parts = <String>[];
+  void visit(Element element) {
+    final widget = element.widget;
+    if (widget is Moved) return;
+    switch (widget) {
+      case Transform(:final transform):
+        parts.add('T${transform.storage.map(_number).join(',')}');
+      case Opacity(:final opacity):
+        parts.add('O${_number(opacity)}');
+      case FadeTransition(:final opacity):
+        parts.add('F${_number(opacity.value)}');
+      case FractionalTranslation(:final translation):
+        parts.add('S${_number(translation.dx)},${_number(translation.dy)}');
+    }
+    element.visitChildElements(visit);
+  }
+
+  offstage!.visitChildElements(visit);
+  return parts.join(';');
+}
+
+/// The box a `Moved` draws its child in: below its own transform, opacity and offstage.
+RenderBox? _drawnBox(Element moved) {
+  var render = moved.renderObject;
+  while (render is RenderTransform ||
+      render is RenderOpacity ||
+      render is RenderOffstage) {
+    final child = (render! as RenderObjectWithChildMixin<RenderObject>).child;
+    if (child == null) break;
+    render = child;
+  }
+  return render is RenderBox && render.attached && render.hasSize
+      ? render
+      : null;
+}
+
+bool _isInside(RenderObject inner, RenderObject outer) {
+  for (RenderObject? at = inner; at != null; at = at.parent) {
+    if (identical(at, outer)) return true;
+  }
+  return false;
+}
+
+/// Plays [script] on the app that [app] builds, a frame at a time on the test's fake clock, and
+/// reports what would look wrong on screen: jumps of any `Moved` as it is drawn (layout and
+/// transform together), a transform or opacity inside a `Moved` changed by something other than
+/// its pose, and a node that moved and came to rest over text. With [sheet], writes a contact
+/// sheet of each `frame` step as a PNG.
+///
+/// Call it inside `testWidgets`. Every `FrameClock` reads the test's frame time while it runs, so
+/// the app needs no clock of its own. Name nodes (`GerakNode(name: ...)`) so findings can name
+/// them; a repeated name is numbered `name#2` and on. [allowOverlap] names nodes meant to rest
+/// over text.
+Future<SceneReport> checkScene(
+  WidgetTester tester,
+  Widget Function() app,
+  SceneScript script, {
+  String? sheet,
+  Size size = const Size(800, 600),
+  double fps = 60,
+  Set<String> allowOverlap = const {},
+  bool loadFonts = true,
+}) async {
+  final errors = <String>[];
+  final findings = <String>[];
+  final tracks = LinkedHashMap<GerakNode, _Track>.identity();
+  final nameCounts = <String, int>{};
+  final captured = <CapturedFrame>[];
+  final boundaryKey = GlobalKey();
+  final frameMicros = 1e6 / fps;
+  var frame = 0;
+  var startMicros = 0;
+
+  double timeMs() => frame * 1000 / fps;
+  String at() => '${formatNumber(timeMs())} ms';
+
+  _Track trackOf(GerakNode node) => tracks.putIfAbsent(node, () {
+    final base = node.name.isEmpty ? 'node' : node.name;
+    final count = (nameCounts[base] ?? 0) + 1;
+    nameCounts[base] = count;
+    return _Track(count == 1 ? base : '$base#$count', base);
+  });
+
+  void takeErrors() {
+    for (
+      var error = tester.takeException();
+      error != null;
+      error = tester.takeException()
+    ) {
+      errors.add('at ${at()}: $error');
+    }
+  }
+
+  void record() {
+    for (final element in find.byType(Moved, skipOffstage: false).evaluate()) {
+      final node = (element.widget as Moved).node;
+      if (node.state != NodeState.placed) continue;
+      final box = _drawnBox(element);
+      if (box == null) continue;
+      final track = trackOf(node);
+      final centre = MatrixUtils.transformPoint(
+        box.getTransformTo(null),
+        box.size.center(Offset.zero),
+      );
+      track.samples.add(
+        _Sample(frame, timeMs(), {
+          'x': centre.dx,
+          'y': centre.dy,
+          'opacity': node.opacity,
+        }),
+      );
+      final owners = _ownersInside(element);
+      final pose = node.pose;
+      if (!track.reportedDrawn &&
+          track.lastOwners != null &&
+          owners != track.lastOwners &&
+          _samePose(track.lastPose, pose)) {
+        track.reportedDrawn = true;
+        findings.add(
+          'drawn differs: ${track.name} has a transform or opacity inside its Moved that changed '
+          'at ${at()} while its pose did not; let the pose carry it',
+        );
+      }
+      track.lastOwners = owners;
+      track.lastPose = pose;
+    }
+  }
+
+  Future<void> pumpFrame() async {
+    frame += 1;
+    final target = startMicros + (frame * frameMicros).round();
+    final now = tester.binding.currentSystemFrameTimeStamp.inMicroseconds;
+    await tester.pump(Duration(microseconds: math.max(0, target - now)));
+    takeErrors();
+    record();
+  }
+
+  Future<void> frames(double ms) async {
+    final count = (ms / (1000 / fps)).round();
+    for (var i = 0; i < count; i += 1) {
+      await pumpFrame();
+    }
+  }
+
+  void checkOverText() {
+    final root = boundaryKey.currentContext?.findRenderObject();
+    if (root == null) return;
+    final order = <RenderObject, int>{};
+    final paragraphs = <RenderParagraph>[];
+    void visit(RenderObject object) {
+      order[object] = order.length;
+      if (object is RenderParagraph && object.attached && object.hasSize) {
+        paragraphs.add(object);
+      }
+      object.visitChildren(visit);
+    }
+
+    visit(root);
+    for (final element in find.byType(Moved, skipOffstage: false).evaluate()) {
+      final node = (element.widget as Moved).node;
+      final track = tracks[node];
+      if (track == null ||
+          node.state != NodeState.placed ||
+          node.opacity < 0.1) {
+        continue;
+      }
+      if (!track.moved || !track.restingAt(frame)) continue;
+      if (allowOverlap.contains(track.name) ||
+          allowOverlap.contains(track.base)) {
+        continue;
+      }
+      final box = _drawnBox(element);
+      final boxOrder = box == null ? null : order[box];
+      if (box == null || boxOrder == null) continue;
+      final drawn = MatrixUtils.transformRect(
+        box.getTransformTo(null),
+        Offset.zero & box.size,
+      );
+      for (final paragraph in paragraphs) {
+        final text = paragraph.text.toPlainText().trim();
+        if (text.isEmpty || _isInside(paragraph, box)) continue;
+        if ((order[paragraph] ?? 0) > boxOrder) continue;
+        final textRect = MatrixUtils.transformRect(
+          paragraph.getTransformTo(null),
+          Offset.zero & paragraph.size,
+        );
+        final overlap = drawn.intersect(textRect);
+        if (overlap.width <= 0 || overlap.height <= 0) continue;
+        // A share of the smaller of the two, so a node over one word of a long line counts.
+        final smaller = math.min(
+          textRect.width * textRect.height,
+          drawn.width * drawn.height,
+        );
+        if (overlap.width * overlap.height < 0.2 * smaller) continue;
+        final shown = text.length > 24 ? '${text.substring(0, 24)}…' : text;
+        if (!track.reportedOver.add(shown)) continue;
+        findings.add(
+          'held over text: ${track.name} rests over "$shown" at ${at()}; move its path or the '
+          'text, or pass "${track.base}" in allowOverlap if it is meant',
+        );
+      }
+    }
+  }
+
+  Future<void> capture(String label) async {
+    if (sheet == null) return;
+    captured.add(
+      CapturedFrame(
+        await captureBoundaryImage(tester, boundaryKey),
+        '$label · ${at()}',
+      ),
+    );
+  }
+
+  tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1;
+  final binding = tester.binding;
+  FrameClock.debugNowOverride = () =>
+      binding.currentSystemFrameTimeStamp.inMicroseconds / 1000;
+  try {
+    if (loadFonts) await loadSdkFonts(tester);
+    await tester.pumpWidget(captureBoundary(boundaryKey, app()));
+    startMicros = binding.currentSystemFrameTimeStamp.inMicroseconds;
+    takeErrors();
+    record();
+
+    for (final step in script.steps) {
+      switch (step) {
+        case TapStep(:final target):
+          final found = target.finder.hitTestable();
+          if (found.evaluate().isEmpty) {
+            errors.add('tap at ${at()}: no widget to tap with $target');
+            continue;
+          }
+          await tester.tapAt(tester.getCenter(found.first));
+          await pumpFrame();
+        case DragStep(:final target, :final by, :final ms):
+          final found = target.finder.hitTestable();
+          if (found.evaluate().isEmpty) {
+            errors.add('drag at ${at()}: no widget to drag with $target');
+            continue;
+          }
+          final gesture = await tester.startGesture(
+            tester.getCenter(found.first),
+          );
+          final count = math.max(1, (ms / (1000 / fps)).round());
+          for (var i = 0; i < count; i += 1) {
+            await gesture.moveBy(by / count.toDouble());
+            await pumpFrame();
+          }
+          await gesture.up();
+          await pumpFrame();
+        case WaitStep(:final ms):
+          await frames(ms);
+          checkOverText();
+        case FrameStep(:final label):
+          await capture(label);
+      }
+    }
+
+    final stillMoving = <String>[];
+    final settleFrames = (script.settle / (1000 / fps)).round();
+    var quiet = 0;
+    for (var i = 0; i < settleFrames && quiet < 10; i += 1) {
+      await pumpFrame();
+      final moving = tracks.values.any(
+        (t) =>
+            t.samples.length > 1 &&
+            t.samples.last.frame == frame &&
+            t.samples[t.samples.length - 2].frame == frame - 1 &&
+            (_distance(
+                      t.samples[t.samples.length - 2].drawn,
+                      t.samples.last.drawn,
+                    ) >
+                    0.01 ||
+                _opacityStep(
+                      t.samples[t.samples.length - 2].drawn,
+                      t.samples.last.drawn,
+                    ) >
+                    0.001),
+      );
+      quiet = moving ? 0 : quiet + 1;
+    }
+    if (quiet < 10) {
+      for (final track in tracks.values) {
+        if (!track.restingAt(frame) &&
+            track.samples.lastOrNull?.frame == frame) {
+          stillMoving.add(track.name);
+        }
+      }
+    }
+    checkOverText();
+    if (sheet != null && captured.isEmpty) await capture('end');
+    if (sheet != null) await writeSheet(tester, captured, sheet);
+
+    final jumps = <String>[
+      for (final track in tracks.values) ..._jumpsOf(track),
+    ];
+    final moved = tracks.values.where((t) => t.moved).length;
+    if (tracks.isEmpty) {
+      errors.add('followed no Moved node: the app showed nothing gerak moves');
+    }
+    return SceneReport(
+      clean: errors.isEmpty && jumps.isEmpty && findings.isEmpty,
+      errors: errors,
+      nodes: tracks.length,
+      moved: moved,
+      jumps: jumps,
+      findings: findings,
+      stillMoving: stillMoving,
+      frames: frame + 1,
+      sheet: sheet,
+    );
+  } finally {
+    // The app's engines outlive its widgets: unmount it and drop the frames they still asked for.
+    await tester.pumpWidget(const SizedBox.shrink());
+    FrameClock.debugCancelPending();
+    FrameClock.debugNowOverride = null;
+    for (final shot in captured) {
+      shot.image.dispose();
+    }
+  }
+}
+
+/// The track's samples cut into runs of neighbouring frames.
+List<List<_Sample>> _runsOf(_Track track) {
+  final runs = <List<_Sample>>[];
+  for (final sample in track.samples) {
+    if (runs.isEmpty || runs.last.last.frame != sample.frame - 1) {
+      runs.add([sample]);
+    } else {
+      runs.last.add(sample);
+    }
+  }
+  return runs;
+}
+
+List<String> _jumpsOf(_Track track) {
+  final found = <String>[];
+  var count = 0;
+  var largest = 0.0;
+  double? first;
+  var blinks = 0;
+  double? firstBlink;
+  for (final run in _runsOf(track)) {
+    final poses = [for (final s in run) s.drawn];
+    var span = 0.0;
+    for (final pose in poses) {
+      span = math.max(span, _distance(poses.first, pose));
+    }
+    final allowed = math.max(0.05 * span, 2.0);
+    final steps = buildMotionJumpSteps(
+      poses,
+      'position',
+      limit: allowed,
+      distance: (a, b) =>
+          (a['opacity'] ?? 1) < 0.05 || (b['opacity'] ?? 1) < 0.05
+          ? 0
+          : _distance(a, b),
+    );
+    for (final index in jumpsIn(steps)) {
+      count += 1;
+      largest = math.max(largest, steps[index].size);
+      first ??= run[index + 1].time;
+    }
+    // Drawn somewhere else for one frame and back: both steps are large, so neither stands out
+    // from its neighbour, and only the round trip shows it.
+    for (var i = 1; i + 1 < poses.length; i += 1) {
+      final out = _distance(poses[i - 1], poses[i]);
+      final back = _distance(poses[i], poses[i + 1]);
+      final across = _distance(poses[i - 1], poses[i + 1]);
+      if (math.min(out, back) > allowed &&
+          across < 0.25 * math.min(out, back)) {
+        blinks += 1;
+        firstBlink ??= run[i].time;
+      }
+    }
+  }
+  if (count > 0) {
+    found.add(
+      '${track.name} drawn position jumps $count ${count == 1 ? 'time' : 'times'}, the largest '
+      '${formatNumber(largest)} px, the first at ${formatNumber(first!)} ms',
+    );
+  }
+  if (blinks > 0) {
+    found.add(
+      '${track.name} is drawn somewhere else for one frame $blinks '
+      '${blinks == 1 ? 'time' : 'times'}, the first at ${formatNumber(firstBlink!)} ms',
+    );
+  }
+  return found;
+}

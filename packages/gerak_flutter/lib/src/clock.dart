@@ -18,15 +18,34 @@ final class FrameClock implements Clock {
     return () => watch.elapsedMicroseconds / 1000;
   }
 
+  /// When set, every [FrameClock] reads its time from it instead, as the scene check and reel
+  /// render do so an app that makes its own clock runs on the test's fake time. Tests only.
+  static double Function()? debugNowOverride;
+
   @override
-  double now() => _now();
+  double now() => (debugNowOverride ?? _now)();
 
   @override
   void schedule(void Function() tick) {
     if (!_waiting.add(tick)) return;
-    (binding ?? SchedulerBinding.instance).scheduleFrameCallback((_) {
+    final scheduler = binding ?? SchedulerBinding.instance;
+    late final int id;
+    id = scheduler.scheduleFrameCallback((_) {
+      _debugPending.remove(id);
       _waiting.remove(tick);
       tick();
     });
+    if (debugNowOverride != null) _debugPending[id] = scheduler;
+  }
+
+  static final Map<int, SchedulerBinding> _debugPending = {};
+
+  /// Cancels every frame a [FrameClock] asked for while [debugNowOverride] was set, so a scene
+  /// whose engines outlive its widgets leaves no frame behind when a test ends. Tests only.
+  static void debugCancelPending() {
+    for (final MapEntry(key: id, value: scheduler) in _debugPending.entries) {
+      scheduler.cancelFrameCallbackWithId(id);
+    }
+    _debugPending.clear();
   }
 }

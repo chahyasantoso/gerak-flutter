@@ -16,10 +16,12 @@ golden test, frame probe or screenshot loop.
 | After every change to the motion file | `dart run gerak:check motion.dart script.json --name <function>` (pure Dart, about a second) |
 | Once the motion is clean, to see the app's looks and wiring | `checkScene(tester, () => const MyApp(), script, sheet: 'build/sheet.png')` in a `flutter test`, with `frame` steps |
 | A layout that must work on a phone too | the same scene check with `size: const Size(390, 844)` as well |
-| A reel or video | `renderReel(tester, () => const MyReel(), ms: ..., out: 'build/reel', verify: true, sheet: ...)` |
+| A reel or video | `renderReel(tester, () => const MyReel(), ms: ..., out: 'build/reel', verify: true, sheet: ..., mp4: 'build/reel.mp4')` |
 
 `dart run gerak_flutter:check` is the same command for an app that depends only on gerak_flutter. The motion file
-must not import Flutter; the command says so if it does.
+must not import Flutter; the command says so if it does. `checkScene` and `renderReel` come from
+`package:gerak_flutter/testing.dart`, run inside `testWidgets`, need no clock of the app's own (every `FrameClock`
+reads the test's frame time while they run), and unmount the app when done.
 
 ## Writing the motion script (JSON)
 
@@ -44,8 +46,11 @@ Read in this order, and stop as soon as one says the check did not run as meant.
 1. **`errors`.** An input that throws, a finder that matches nothing, an exception from the app, or a script error.
 2. **`followed`** (scene check). 0 nodes means nothing was checked, however clean the rest looks. `moved` 0 means the
    app never ran the motion: fix the wiring, not the motion.
-3. **`jumps`.** A node moved too far in one frame. The finding names the node and the time; open that moment in the
-   motion, usually a run that starts from a place the node is not at, or a state change a frame before its offset.
+3. **`jumps`.** A node moved too far in one frame, or (scene check) was "drawn somewhere else for one frame": it
+   showed at a new place for a single frame and came back. The finding names the node and the time; open that
+   moment in the motion. A jump is usually a run that starts from a place the node is not at. A one-frame blink is
+   usually a layout change (an item removed, a slot moved) drawn a frame before the offset that hides it: write the
+   offset in the same frame as the state change, with `engine.draw()` after the runs.
 4. **`settledOff`** (motion check). Hurried input ends somewhere else than patient input. The final pose must follow
    from the inputs alone, never from the order or timing of the calls.
 5. **`frameRate`** (motion check). A pose differs between 60 and 30 fps: `DateTime.now()`, `Random()` or frame counting

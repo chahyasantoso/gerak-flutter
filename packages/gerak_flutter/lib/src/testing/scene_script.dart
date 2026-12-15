@@ -1,0 +1,140 @@
+import 'dart:convert';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// How a step finds its widget: by a `ValueKey<String>`, by its text, by its tooltip or by a
+/// semantics label.
+final class SceneTarget {
+  final String by;
+  final String value;
+  const SceneTarget(this.by, this.value);
+
+  Finder get finder => switch (by) {
+    'key' => find.byKey(ValueKey<String>(value)),
+    'text' => find.text(value),
+    'tooltip' => find.byTooltip(value),
+    _ => find.bySemanticsLabel(value),
+  };
+
+  @override
+  String toString() => '$by "$value"';
+}
+
+/// One step of a scene script.
+sealed class SceneStep {
+  const SceneStep();
+}
+
+/// Taps the centre of the target.
+final class TapStep extends SceneStep {
+  final SceneTarget target;
+  const TapStep(this.target);
+}
+
+/// Drags from the target's centre by [by] over [ms], a frame at a time.
+final class DragStep extends SceneStep {
+  final SceneTarget target;
+  final Offset by;
+  final double ms;
+  const DragStep(this.target, this.by, this.ms);
+}
+
+/// Lets [ms] pass, a frame at a time.
+final class WaitStep extends SceneStep {
+  final double ms;
+  const WaitStep(this.ms);
+}
+
+/// Keeps the current frame for the contact sheet, under [label].
+final class FrameStep extends SceneStep {
+  final String label;
+  const FrameStep(this.label);
+}
+
+/// What the scene check plays: `{"steps": [...], "settle": 3000}`. A step is
+/// `{"tap": {"key": "add"}}`, `{"drag": {"text": "Card 1"}, "by": [0, -300], "ms": 300}`,
+/// `{"wait": 500}` or `{"frame": "after add"}`; a target is `key`, `text`, `tooltip` or
+/// `semantics`.
+@immutable
+final class SceneScript {
+  final List<SceneStep> steps;
+
+  /// The longest wait, in ms, for the scene to come to rest after the last step.
+  final double settle;
+
+  const SceneScript(this.steps, {this.settle = 3000});
+
+  /// Reads a script from JSON; a script that does not fit throws a [FormatException] naming the
+  /// step.
+  factory SceneScript.parse(String json) {
+    final Object? raw;
+    try {
+      raw = jsonDecode(json);
+    } on FormatException catch (error) {
+      throw FormatException('scene script is not JSON: ${error.message}');
+    }
+    final Object? stepsRaw = raw is List
+        ? raw
+        : (raw is Map ? raw['steps'] : null);
+    if (stepsRaw is! List) {
+      throw const FormatException('scene script: "steps" must be a list');
+    }
+    final settle = raw is Map ? raw['settle'] ?? 3000 : 3000;
+    if (settle is! num || settle <= 0) {
+      throw const FormatException(
+        'scene script: "settle" must be a number above 0',
+      );
+    }
+    return SceneScript([
+      for (var i = 0; i < stepsRaw.length; i += 1) _step(stepsRaw[i], i),
+    ], settle: settle.toDouble());
+  }
+}
+
+SceneStep _step(Object? raw, int index) {
+  final where = 'scene script step ${index + 1}';
+  if (raw is! Map) throw FormatException('$where must be an object');
+  double number(String key, double otherwise) {
+    final value = raw[key] ?? otherwise;
+    if (value is! num || value < 0) {
+      throw FormatException('$where: "$key" must be a number');
+    }
+    return value.toDouble();
+  }
+
+  if (raw.containsKey('tap')) return TapStep(_target(raw['tap'], where));
+  if (raw.containsKey('drag')) {
+    final by = raw['by'];
+    if (by is! List || by.length != 2 || by.any((v) => v is! num)) {
+      throw FormatException('$where: "by" must be [dx, dy]');
+    }
+    return DragStep(
+      _target(raw['drag'], where),
+      Offset((by[0] as num).toDouble(), (by[1] as num).toDouble()),
+      number('ms', 300),
+    );
+  }
+  if (raw.containsKey('wait')) return WaitStep(number('wait', 0));
+  if (raw.containsKey('frame')) {
+    final label = raw['frame'];
+    if (label is! String) {
+      throw FormatException('$where: "frame" must be a label');
+    }
+    return FrameStep(label);
+  }
+  throw FormatException('$where must have "tap", "drag", "wait" or "frame"');
+}
+
+SceneTarget _target(Object? raw, String where) {
+  if (raw is Map && raw.length == 1) {
+    final MapEntry(:key, :value) = raw.entries.single;
+    if (const ['key', 'text', 'tooltip', 'semantics'].contains(key) &&
+        value is String) {
+      return SceneTarget(key as String, value);
+    }
+  }
+  throw FormatException(
+    '$where: a target is {"key" | "text" | "tooltip" | "semantics": "..."}',
+  );
+}

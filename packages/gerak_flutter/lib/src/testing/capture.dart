@@ -1,0 +1,166 @@
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// One captured frame: its image and the label it gets on a sheet.
+final class CapturedFrame {
+  final ui.Image image;
+  final String label;
+  const CapturedFrame(this.image, this.label);
+}
+
+/// The boundary every capture reads: the scene check and reel render wrap the app in it.
+Widget captureBoundary(GlobalKey key, Widget app) =>
+    RepaintBoundary(key: key, child: app);
+
+/// The current picture of the app under [key], at its logical size.
+Future<ui.Image> captureBoundaryImage(
+  WidgetTester tester,
+  GlobalKey key,
+) async {
+  final boundary =
+      key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  final image = await tester.runAsync(() => boundary.toImage());
+  return image!;
+}
+
+/// The image as PNG bytes.
+Future<Uint8List> pngBytes(WidgetTester tester, ui.Image image) async {
+  final data = await tester.runAsync(
+    () => image.toByteData(format: ui.ImageByteFormat.png),
+  );
+  return data!.buffer.asUint8List();
+}
+
+/// A 64-bit FNV-1a hash of the image's pixels, to compare two renders of one frame.
+Future<String> pixelHash(WidgetTester tester, ui.Image image) async {
+  final data = await tester.runAsync(
+    () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+  );
+  final bytes = data!.buffer.asUint8List();
+  var hash = 0xcbf29ce484222325;
+  const prime = 0x100000001b3;
+  for (final byte in bytes) {
+    hash ^= byte;
+    hash = (hash * prime) & 0xFFFFFFFFFFFFFFFF;
+  }
+  return hash.toUnsigned(64).toRadixString(16).padLeft(16, '0');
+}
+
+Future<void> writePng(WidgetTester tester, ui.Image image, String path) async {
+  final file = File(path);
+  file.parent.createSync(recursive: true);
+  file.writeAsBytesSync(await pngBytes(tester, image));
+}
+
+bool _fontsLoaded = false;
+
+/// Loads Roboto and the Material icons from the Flutter SDK, so the app's text and the sheet's
+/// labels draw as letters rather than the test font's boxes. Does nothing when the SDK's fonts
+/// can't be found.
+Future<void> loadSdkFonts(WidgetTester tester) async {
+  if (_fontsLoaded) return;
+  final root = Platform.environment['FLUTTER_ROOT'];
+  if (root == null) return;
+  final dir = '$root/bin/cache/artifacts/material_fonts';
+  Future<void> load(String family, List<String> files) async {
+    final present = files
+        .map((f) => File('$dir/$f'))
+        .where((f) => f.existsSync())
+        .toList();
+    if (present.isEmpty) return;
+    // Every future of the load is made inside runAsync: one made in the test's fake zone would
+    // never complete there.
+    await tester.runAsync(() async {
+      final loader = FontLoader(family);
+      for (final file in present) {
+        loader.addFont(
+          Future.value(ByteData.sublistView(file.readAsBytesSync())),
+        );
+      }
+      await loader.load();
+    });
+  }
+
+  await load('Roboto', [
+    'Roboto-Regular.ttf',
+    'Roboto-Medium.ttf',
+    'Roboto-Bold.ttf',
+  ]);
+  await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
+  _fontsLoaded = true;
+}
+
+/// A contact sheet: [frames] in a grid of up to [columns], each scaled to [cellWidth] with its
+/// label under it, written as a PNG to [path].
+Future<void> writeSheet(
+  WidgetTester tester,
+  List<CapturedFrame> frames,
+  String path, {
+  int columns = 4,
+  double cellWidth = 320,
+}) async {
+  if (frames.isEmpty) return;
+  const pad = 12.0;
+  const labelHeight = 22.0;
+  final first = frames.first.image;
+  final scale = cellWidth / first.width;
+  final cellHeight = first.height * scale;
+  final cols = math.min(columns, frames.length);
+  final rows = (frames.length / cols).ceil();
+  final width = pad + cols * (cellWidth + pad);
+  final height = pad + rows * (cellHeight + labelHeight + pad);
+
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)
+    ..drawRect(
+      Rect.fromLTWH(0, 0, width, height),
+      Paint()..color = const Color(0xFFF2F2F2),
+    );
+  for (var i = 0; i < frames.length; i += 1) {
+    final left = pad + (i % cols) * (cellWidth + pad);
+    final top = pad + (i ~/ cols) * (cellHeight + labelHeight + pad);
+    final image = frames[i].image;
+    final dest = Rect.fromLTWH(
+      left,
+      top,
+      cellWidth,
+      image.height * cellWidth / image.width,
+    );
+    canvas
+      ..drawRect(dest.inflate(1), Paint()..color = const Color(0xFFBDBDBD))
+      ..drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        dest,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    final label = TextPainter(
+      text: TextSpan(
+        text: frames[i].label,
+        style: const TextStyle(
+          fontFamily: 'Roboto',
+          fontSize: 13,
+          color: Color(0xFF212121),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: cellWidth);
+    label.paint(canvas, Offset(left, top + cellHeight + 4));
+    label.dispose();
+  }
+  final picture = recorder.endRecording();
+  final sheet = await tester.runAsync(
+    () => picture.toImage(width.ceil(), height.ceil()),
+  );
+  picture.dispose();
+  await writePng(tester, sheet!, path);
+  sheet.dispose();
+}

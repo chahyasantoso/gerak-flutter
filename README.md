@@ -13,7 +13,8 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
 - `packages/gerak_flutter`: a frame clock, a widget writer (`GerakNode` and `Moved`), a canvas
   writer (`CanvasWriter` and `GerakCanvas`), `composeWriters` / `routeWriters`, `splitText` with
   its `SplitText` widget, the `Scrubber` widget for timelines, and `DepthStack` with `Perspective`
-  for 3D scenes. It exports the
+  for 3D scenes, and the scene check and reel render in `package:gerak_flutter/testing.dart`.
+  It exports the
   core too, with `Element` as `GerakElement` so Flutter's own `Element` keeps its name.
 - `packages/gerak_flutter/example`: the cookie jar demo, with cookies as widgets, crumbs on a canvas
   and a split title.
@@ -122,6 +123,36 @@ dart run gerak:docs                        # every documented name, by file
 dart run gerak:check motion.dart script.json --name jar   # the motion check as JSON; --text for a summary
 ```
 
+In a `flutter test`, `package:gerak_flutter/testing.dart` checks the real app:
+
+```dart
+testWidgets('delete draws nothing out of place', (tester) async {
+  final report = await checkScene(
+    tester,
+    () => const ListsApp(),
+    SceneScript.parse('{"steps": [{"tap": {"tooltip": "Delete"}}, {"wait": 1500}, {"frame": "after"}]}'),
+    sheet: 'build/sheet.png',
+  );
+  expect(report.clean, isTrue, reason: '$report');
+});
+
+testWidgets('the tour renders the same twice', (tester) async {
+  final reel = await renderReel(tester, () => const Tour(), ms: 4000, out: 'build/tour',
+      verify: true, sheet: 'build/tour.png', mp4: 'build/tour.mp4');
+  expect(reel.clean, isTrue, reason: '$reel');
+});
+```
+
+`checkScene` pumps the app a frame at a time on the test's fake clock through taps, drags, waits
+and `frame` steps, follows every `Moved` as it is drawn (layout and transform together), and
+reports jumps, a node drawn somewhere else for a single frame, a transform or opacity inside a
+`Moved` changed by something other than its pose ("drawn differs"), and a node that came to rest
+over text ("held over text"), with a contact sheet of the `frame` steps. `renderReel` writes each
+frame as a PNG, joins them into an MP4 with ffmpeg, and with `verify` renders again from a fresh
+app and lists the frames that differ. Both make every `FrameClock` read the test's frame time, so
+the app needs no clock of its own. The lists example's scene check guards the delete flicker: with
+that fix undone it reports each item below as drawn somewhere else for one frame.
+
 `check` exits 0 when clean, 1 with findings and 2 when it could not run. The motion file must import
 only pure Dart packages (`package:gerak/...`), never Flutter, which is what lets it run on numbers in
 about a second. The skills ship in `packages/gerak/skills`.
@@ -133,7 +164,7 @@ than `1000`, and `<String, double>{'x': 60}` for a pose literal passed as params
 
 ## Not ported yet
 
-Frame export, path and 3D math, the three.js writer (a flutter_scene writer is the planned
+Path and 3D math, the three.js writer (a flutter_scene writer is the planned
 counterpart), the page tools (including the global timeline registry they read) and scroll values.
 The browser-only checks (a module reading `document`,
 or asking its scene for more than engine and node) have no Dart counterpart, since the types rule

@@ -1,0 +1,18 @@
+/// Checks for Flutter apps that gerak moves, run inside `flutter test`: [checkScene] plays a
+/// script of taps, drags and waits on the test's fake clock and reports jumps, a second owner of
+/// a node's transform or opacity, and motion that comes to rest over text, with a contact sheet;
+/// [renderReel] renders a scene frame by frame to PNG and MP4 and can verify it renders the same
+/// twice. Import it from tests only: it depends on flutter_test.
+library;
+
+export 'src/testing/reel.dart' show ReelReport, renderReel;
+export 'src/testing/scene_check.dart' show SceneReport, checkScene;
+export 'src/testing/scene_script.dart'
+    show
+        DragStep,
+        FrameStep,
+        SceneScript,
+        SceneStep,
+        SceneTarget,
+        TapStep,
+        WaitStep;
