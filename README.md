@@ -18,6 +18,9 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
   and a split title.
 - `packages/gerak_flutter/examples/helix`: a list builder on a 3D helix that you drag, fling, scroll
   or tap, and a tour of one full turn with a scrubber.
+- `packages/gerak_flutter/examples/lists`: gerak with Flutter lists, three ways in one app: items
+  that spring in and are thrown out in a `ListView`, a cover flow posed by a `ListView`'s scroll, and
+  the helix turned by a real scroll view with snapping.
 
 ## Split text
 
@@ -35,6 +38,7 @@ cd packages/gerak && dart pub get && dart test
 cd ../gerak_flutter && flutter pub get && flutter test
 cd example && flutter run -d windows   # or chrome, or an Android device
 cd ../examples/helix && flutter run -d windows
+cd ../lists && flutter run -d windows
 ```
 
 ## 3D
