@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'list_item.dart';
 import 'lists_effect.dart';
 import 'lists_event.dart';
@@ -13,6 +15,10 @@ ListsStep transition(ListsState state, ListsEvent event) => switch (event) {
     effect: SectionShown(section),
   ),
   AddItem() => _add(state),
+  ShuffleItems(:final seed) when state.items.length > 1 => _shuffle(
+    state,
+    seed,
+  ),
   RemoveItem(:final id)
       when state.indexOf(id) >= 0 && !state.leaving.contains(id) =>
     (
@@ -36,6 +42,30 @@ ListsStep _add(ListsState state) {
       below: [for (final old in state.items) old.id],
     ),
   );
+}
+
+ListsStep _shuffle(ListsState state, int seed) {
+  final items = [...state.items];
+  final random = Random(seed);
+  // A shuffle that lands on the same order would show nothing, so try a few seeds' worth.
+  for (var tries = 0; tries < 8; tries++) {
+    items.shuffle(random);
+    if (!_sameOrder(items, state.items)) break;
+  }
+  if (_sameOrder(items, state.items)) {
+    items.add(items.removeAt(0));
+  }
+  return (
+    state: state.copyWith(items: items),
+    effect: ItemsReordered([for (final item in items) item.id]),
+  );
+}
+
+bool _sameOrder(List<ListItem> a, List<ListItem> b) {
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].id != b[i].id) return false;
+  }
+  return true;
 }
 
 ListsStep _drop(ListsState state, int id) {

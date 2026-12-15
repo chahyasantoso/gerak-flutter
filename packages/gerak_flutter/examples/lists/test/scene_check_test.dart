@@ -6,7 +6,9 @@ import 'package:lists/app.dart';
 void main() {
   // Guards the delete flicker: with the slide offsets written a frame late, every item below the
   // deleted one is drawn in its new slot for one frame, which this reports as a jump.
-  testWidgets('deleting in the Animated tab draws no item out of place', (tester) async {
+  testWidgets('deleting in the Animated tab draws no item out of place', (
+    tester,
+  ) async {
     final report = await checkScene(
       tester,
       () => const ListsApp(count: 12),

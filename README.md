@@ -13,7 +13,7 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
 - `packages/gerak_flutter`: a frame clock, a widget writer (`GerakNode` and `Moved`), a canvas
   writer (`CanvasWriter` and `GerakCanvas`), `composeWriters` / `routeWriters`, `splitText` with
   its `SplitText` widget, the `Scrubber` widget for timelines, `scrollValue` for scroll-driven
-  motion, and `DepthStack` with `Perspective`
+  motion, `place` and `relayout` for layout moves, and `DepthStack` with `Perspective`
   for 3D scenes, and the scene check and reel render in `package:gerak_flutter/testing.dart`.
   It exports the
   core too, with `Element` as `GerakElement` so Flutter's own `Element` keeps its name.
@@ -22,7 +22,7 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
 - `packages/gerak_flutter/examples/helix`: a list builder on a 3D helix that you drag, fling, scroll
   or tap, and a tour of one full turn with a scrubber.
 - `packages/gerak_flutter/examples/lists`: gerak with Flutter lists, three ways in one app: items
-  that spring in and are thrown out in a `ListView`, a cover flow posed by a `ListView`'s scroll, and
+  that spring in, are thrown out and glide to new places on a shuffle in a `ListView`, a cover flow posed by a `ListView`'s scroll, and
   the helix turned by a real scroll view with snapping.
 - `packages/gerak_scene`: `SceneWriter`, which moves [flutter_scene](https://pub.dev/packages/flutter_scene)
   nodes from gerak poses, so the same moves drive real 3D models.
@@ -122,6 +122,26 @@ meeting the view's start to its end meeting the view's end. `cross` fires once p
 a threshold, never at creation, and `stop` lets go of the controller. `scrollShare` is the same
 math on plain numbers, and `reducedMotion(context)` reads the platform's setting to turn
 animations off. The lists example's cover flow fills a progress bar from a scroll value.
+
+## Layout moves
+
+```dart
+// Measure, change the layout, and let every listed element glide from its old place to its new one.
+relayout([for (final tile in tiles) tile.element], () => setState(() => items.shuffle()));
+final centre = place(node); // the node's layout centre in the view, without its own pose
+final inCard = place(node, origin: cardNode); // the same, from the top left of another node's box
+```
+
+`relayout` measures each element's `Moved` box, runs the change, and after the next layout runs
+`shift` by the old place less the new one on an add lane (`'layout'` by default), so each element is
+drawn where it was in the very frame the layout changed and springs into its new place. A second
+`relayout` mid-glide adds to what is left, so the speed stays continuous. When an element and one of
+its ancestors are both listed, the child moves only by its change inside the ancestor. Elements not
+laid out before or after the change are skipped. The change can also be empty when the rebuild is
+already on its way, as in the lists example, where the controller tells its listeners right after
+the motion plays the effect. `place` reads where a `Moved` was laid out, before its pose: the
+Flutter take on gerak's `place(node, origin)`. Tap the shuffle button on the lists example's
+Animated tab to see it.
 
 ## Timeline and scrubber
 

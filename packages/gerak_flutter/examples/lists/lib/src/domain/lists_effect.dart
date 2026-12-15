@@ -39,3 +39,10 @@ final class ItemRemoved extends ListsEffect {
 
   const ItemRemoved(this.id, this.index, {this.below = const []});
 }
+
+/// The items are in a new order, [ids], with the same items as before.
+final class ItemsReordered extends ListsEffect {
+  final List<int> ids;
+
+  const ItemsReordered(this.ids);
+}

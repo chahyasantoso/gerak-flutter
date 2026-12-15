@@ -82,4 +82,31 @@ void main() {
     state = transition(state, const AddItem()).state;
     expect(ids(state), [5, 1, 2, 3]);
   });
+
+  test(
+    'a shuffle keeps the same items in a new order, the same for the same seed',
+    () {
+      final step = transition(start, const ShuffleItems(7));
+      expect(ids(step.state), isNot([1, 2, 3, 4]));
+      expect(ids(step.state).toSet(), {1, 2, 3, 4});
+      expect((step.effect as ItemsReordered).ids, ids(step.state));
+      expect(
+        ids(transition(start, const ShuffleItems(7)).state),
+        ids(step.state),
+      );
+    },
+  );
+
+  test('every seed gives a new order, and one item has nothing to shuffle', () {
+    for (var seed = 0; seed < 50; seed++) {
+      expect(
+        ids(transition(start, ShuffleItems(seed)).state),
+        isNot([1, 2, 3, 4]),
+      );
+    }
+    final one = ListsState.initial(count: 1);
+    final step = transition(one, const ShuffleItems(3));
+    expect(identical(step.state, one), isTrue);
+    expect(step.effect, isA<Unchanged>());
+  });
 }

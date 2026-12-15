@@ -7,7 +7,8 @@ import 'animated_section.dart';
 import 'cover_section.dart';
 import 'helix_section.dart';
 
-/// The page: the section's title, the section, an add button, and a bar to switch sections.
+/// The page: the section's title (with a shuffle button on the animated list), the section, an add
+/// button, and a bar to switch sections.
 class ListsPage extends StatelessWidget {
   const ListsPage({super.key});
 
@@ -24,7 +25,17 @@ class ListsPage extends StatelessWidget {
     );
     final controller = context.read<ListsController>();
     return Scaffold(
-      appBar: AppBar(title: Text(section.title)),
+      appBar: AppBar(
+        title: Text(section.title),
+        actions: [
+          if (section == Section.animated)
+            IconButton(
+              tooltip: 'Shuffle the items',
+              onPressed: controller.shuffle,
+              icon: const Icon(Icons.shuffle),
+            ),
+        ],
+      ),
       body: switch (section) {
         Section.animated => const AnimatedSection(),
         Section.coverFlow => const CoverSection(),

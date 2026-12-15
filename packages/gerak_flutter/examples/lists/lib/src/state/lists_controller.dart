@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import '../domain/list_item.dart';
@@ -11,11 +13,13 @@ import '../motion/lists_motion.dart';
 /// path. It knows nothing about gerak.
 final class ListsController extends ChangeNotifier {
   final ListsMotion _motion;
+  final Random _random;
   ListsState _state;
   bool _disposed = false;
 
-  ListsController({required this._motion, ListsState? initial})
-    : _state = initial ?? ListsState.initial();
+  ListsController({required this._motion, ListsState? initial, Random? random})
+    : _state = initial ?? ListsState.initial(),
+      _random = random ?? Random();
 
   ListsState get state => _state;
   Section get section => _state.section;
@@ -27,6 +31,7 @@ final class ListsController extends ChangeNotifier {
   void show(Section section) => _dispatch(ShowSection(section));
   void add() => _dispatch(const AddItem());
   void remove(int id) => _dispatch(RemoveItem(id));
+  void shuffle() => _dispatch(ShuffleItems(_random.nextInt(1 << 31)));
 
   void _dispatch(ListsEvent event) {
     // An exit can end after the app is gone.

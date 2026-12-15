@@ -21,4 +21,12 @@ export 'src/scrubber.dart' show Scrubber;
 export 'src/text.dart'
     show SplitText, SplitTextBy, TextPiece, TextSplit, splitText;
 export 'src/transform.dart' show poseTransform;
-export 'src/widget.dart' show GerakNode, Moved, NodeState, WidgetWriter;
+export 'src/widget.dart'
+    show
+        GerakNode,
+        Moved,
+        NodeState,
+        WidgetWriter,
+        place,
+        relayout,
+        relayoutLane;

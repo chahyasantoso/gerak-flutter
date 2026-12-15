@@ -180,7 +180,8 @@ String _ownersInside(Element moved) {
 /// The box a `Moved` draws its child in: below its own transform, opacity and offstage.
 RenderBox? _drawnBox(Element moved) {
   var render = moved.renderObject;
-  while (render is RenderTransform ||
+  while ((render != null && isLayoutProbe(render)) ||
+      render is RenderTransform ||
       render is RenderOpacity ||
       render is RenderOffstage) {
     final child = (render! as RenderObjectWithChildMixin<RenderObject>).child;

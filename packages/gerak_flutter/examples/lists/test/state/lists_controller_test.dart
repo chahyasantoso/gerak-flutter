@@ -73,4 +73,12 @@ void main() {
     send(const ItemGone(1));
     expect(controller.isLeaving(1), isTrue);
   });
+
+  test('shuffle reorders the items and hands the new order to the motion', () {
+    controller.shuffle();
+    final effect = motion.effects.single as ItemsReordered;
+    expect(effect.ids, [for (final item in controller.items) item.id]);
+    expect(effect.ids.toSet(), {1, 2, 3});
+    expect(notified, 1);
+  });
 }

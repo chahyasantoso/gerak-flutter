@@ -13,7 +13,7 @@ the export is tested and is what the checks understand.
 Packages: `package:gerak/gerak.dart` (engine, values, timeline), `package:gerak/moves.dart` (springTo, easeTo, kick,
 keyframes, stagger, `along` a `path` and the rest), `package:gerak/rig.dart`, `package:gerak/tools.dart` (motion check), and
 `package:gerak_flutter/gerak_flutter.dart` (FrameClock, WidgetWriter, GerakNode, Moved, CanvasWriter, DepthStack,
-Perspective, SplitText, Scrubber, scrollValue), which also exports the core with its `Element` as `GerakElement`.
+Perspective, SplitText, Scrubber, scrollValue, place, relayout), which also exports the core with its `Element` as `GerakElement`.
 
 ## Workflow
 
@@ -67,6 +67,7 @@ Perspective, SplitText, Scrubber, scrollValue), which also exports the core with
 | Cards or layers that turn in 3D: a helix, a flip, a depth stack | [references/depth.md](references/depth.md) |
 | Many small things on one canvas: particles, crumbs, confetti | [references/particles.md](references/particles.md) |
 | A scene to play, loop, pause, seek or scrub, or a video reel | [references/timeline-reel.md](references/timeline-reel.md) |
+| Items that move to new places when the layout changes: a reorder, a shuffle, a filter, a grid that reflows | [references/lists.md](references/lists.md), Layout moves |
 | A tap or press reaction on top of other motion | a lane per kind of motion, so a reaction adds to what runs below it: `dart run gerak:docs Element.lane`, then `springTo` or `kick` |
 | Letters or words that enter one by one | `splitText` and `SplitText`, then `stagger` over `split.nodes` |
 | A 2D joint chain whose end is a node | `rig` from `package:gerak/rig.dart`; `dart run gerak:docs rig` |

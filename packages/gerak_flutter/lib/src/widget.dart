@@ -1,7 +1,12 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
-import 'package:gerak/gerak.dart';
+import 'package:gerak/gerak.dart' hide Element;
+import 'package:gerak/moves.dart' show ShiftParams, shift;
 
 import 'transform.dart';
+
+part 'layout.dart';
 
 /// What a [GerakNode] shows: placed, kept out with its place saved, or taken out for good.
 enum NodeState { placed, kept, removed }
@@ -19,6 +24,8 @@ class GerakNode extends ChangeNotifier {
   Matrix4? _transform;
   NodeState _state = NodeState.placed;
   int _cuts = 0;
+  _RenderLayoutProbe? _probe;
+  _RelayoutBatch? _batch;
 
   GerakNode({this.name = '', this.onRemoved});
 
@@ -114,7 +121,10 @@ class Moved extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) =>
+      _LayoutProbe(node: node, child: _build());
+
+  Widget _build() => ListenableBuilder(
     listenable: node,
     child: child,
     builder: (context, child) {

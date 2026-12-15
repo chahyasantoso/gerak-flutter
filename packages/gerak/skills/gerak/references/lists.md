@@ -14,6 +14,18 @@ all three (the `examples/lists` app does).
   item shows in the gap for one frame (a flicker the scene check reports as a jump).
 - Key every item by its id (`ValueKey(item.id)`) so Flutter keeps each `State`, and its node, with its item.
 
+## Layout moves (reorder, shuffle, reflow)
+
+- When the layout itself moves items (a reorder, a shuffle, a filter, a grid that reflows), wrap the change in
+  `relayout(elements, () => setState(...))`. It measures each `Moved`'s layout box, runs the change, and after the
+  next layout runs `shift` from the old place on the `'layout'` add lane, so nothing jumps and a second change
+  mid-glide stays continuous. Never compute the offsets by hand from indexes and extents: `relayout` measures.
+- If the rebuild is already scheduled (a controller that notifies after the motion runs), pass an empty change:
+  the glide resolves at the next layout either way.
+- `place(node)` gives a node's layout centre without its own pose, and `place(node, origin: other)` the same from
+  another node's box, for aiming one element at another.
+- Items built only after the change (scrolled in) have no old place and simply appear: give them an entry move.
+
 ## Poses from the scroll
 
 - One `engine.value(0)` holds the scroll offset, set from the `ScrollController`'s listener. Each item derives its
@@ -43,4 +55,4 @@ all three (the `examples/lists` app does).
   `ListView.builder` would, and give each built item its element.
 
 Look up: `springTo`, `throwOut`, `stagger`, `Element.removeWith`, `Engine.value`, `Engine.smooth`, `Engine.derive`,
-`follow`, `DepthStack`, `scrollValue`, `ScrollValueRefresh`, `scrub`.
+`follow`, `DepthStack`, `scrollValue`, `ScrollValueRefresh`, `scrub`, `relayout`, `place`.

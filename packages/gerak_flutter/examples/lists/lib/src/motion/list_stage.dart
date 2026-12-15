@@ -14,7 +14,8 @@ import 'stoppable_clock.dart';
 /// disposed. The first time an item is built it springs in from the side, items built together
 /// coming in one after another. A deleted item is thrown out, and when its exit ends the stage sends
 /// [ItemGone] so the machine takes it out of the list. The items around it then spring from where
-/// they were drawn into their new places, so nothing jumps.
+/// they were drawn into their new places, so nothing jumps. A shuffle uses `relayout`: every item on
+/// screen glides from its old slot to its new one.
 final class ListStage implements ListsMotion {
   final StoppableClock _clock;
 
@@ -108,6 +109,16 @@ final class ListStage implements ListsMotion {
         _shift(below, extent);
       case ItemAdded(:final below):
         _shift(below, -extent);
+      case ItemsReordered():
+        // The list rebuilds in the new order once the controller tells its listeners, right after
+        // this, so the change itself is empty: relayout measures each item now and lets it glide
+        // from here to wherever the next layout puts it.
+        relayout(
+          [for (final tile in _tiles.values) tile.element],
+          () {},
+          stiffness: 240,
+          damping: 26,
+        );
       case Unchanged() || SectionShown():
         return;
     }

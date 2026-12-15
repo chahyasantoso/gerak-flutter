@@ -16,6 +16,14 @@ final class AddItem extends ListsEvent {
   const AddItem();
 }
 
+/// The user asked for the items in a new order. [seed] picks the order, so the machine stays pure:
+/// the same seed always gives the same order.
+final class ShuffleItems extends ListsEvent {
+  final int seed;
+
+  const ShuffleItems(this.seed);
+}
+
 /// The user deleted item [id]; it is thrown out first.
 final class RemoveItem extends ListsEvent {
   final int id;

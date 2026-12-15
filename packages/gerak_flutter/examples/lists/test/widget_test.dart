@@ -4,6 +4,8 @@ import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:lists/app.dart';
 import 'package:lists/src/domain/list_geometry.dart';
 import 'package:lists/src/motion/helix_stage.dart';
+import 'package:lists/src/state/lists_controller.dart';
+import 'package:lists/src/ui/animated_section.dart';
 import 'package:lists/src/ui/helix_section.dart';
 import 'package:provider/provider.dart';
 
@@ -147,5 +149,59 @@ void main() {
     await tester.tap(find.byTooltip('Add an item'));
     await tester.pump();
     expect(poseOf(tester, 'item 13')['opacity'], 0);
+  });
+
+  testWidgets('a shuffle glides every item from its old slot to its new one', (
+    tester,
+  ) async {
+    await show(tester);
+    final controller = tester
+        .element(find.byType(AnimatedSection))
+        .read<ListsController>();
+    double? yOf(int id) {
+      final text = find.text('Item $id');
+      return text.evaluate().isEmpty ? null : tester.getTopLeft(text).dy;
+    }
+
+    final before = {for (final item in controller.items) item.id: yOf(item.id)};
+    // Each slot's place on screen before the shuffle: slot i held item i + 1.
+    final slots = [for (final item in controller.items) before[item.id]];
+
+    await tester.tap(find.byTooltip('Shuffle the items'));
+    final order = [for (final item in controller.items) item.id];
+    expect(order, isNot([for (var id = 1; id <= 12; id++) id]));
+
+    // Items seen on screen before and after, with where they start and end.
+    final tracked = <int, ({double from, double to})>{};
+    for (var slot = 0; slot < order.length; slot++) {
+      final from = before[order[slot]];
+      final to = slots[slot];
+      if (from != null && to != null) {
+        tracked[order[slot]] = (from: from, to: to);
+      }
+    }
+    expect(tracked.length, greaterThan(3));
+
+    final seen = {for (final id in tracked.keys) id: <double>[]};
+    for (var frame = 0; frame < 120; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      for (final id in tracked.keys) {
+        seen[id]!.add(yOf(id)!);
+      }
+    }
+    for (final MapEntry(key: id, value: path) in tracked.entries) {
+      final ys = seen[id]!;
+      final distance = (path.to - path.from).abs();
+      // Drawn where it was in the frame the list changed: no flash in the new slot.
+      expect(ys.first, closeTo(path.from, 0.5), reason: 'item $id first frame');
+      for (var i = 1; i < ys.length; i++) {
+        expect(
+          (ys[i] - ys[i - 1]).abs(),
+          lessThanOrEqualTo(distance * 0.15 + 1),
+          reason: 'item $id frame $i',
+        );
+      }
+      expect(ys.last, closeTo(path.to, 0.5), reason: 'item $id lands');
+    }
   });
 }

@@ -77,7 +77,7 @@ final class HelixStage extends ChangeNotifier implements ListsMotion {
       case ItemRemoved():
         _count--;
         _sync();
-      case Unchanged() || SectionShown() || ItemLeaving():
+      case Unchanged() || SectionShown() || ItemLeaving() || ItemsReordered():
         return;
     }
   }
