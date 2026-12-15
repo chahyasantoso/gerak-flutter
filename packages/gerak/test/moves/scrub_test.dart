@@ -79,39 +79,45 @@ void main() {
       expect(s.latest()?['y'], closeTo(-40, 5e-10));
     });
 
-    test('without scrub, plain easeTo ends past ms and ignores later value sets', () {
-      final s = setup({'x': 0});
-      s.el.run(
-        easeTo,
-        const EaseToParams(to: {'x': 100}, ms: 100, ease: Eases.linear),
-        time: s.value,
-      );
+    test(
+      'without scrub, plain easeTo ends past ms and ignores later value sets',
+      () {
+        final s = setup({'x': 0});
+        s.el.run(
+          easeTo,
+          const EaseToParams(to: {'x': 100}, ms: 100, ease: Eases.linear),
+          time: s.value,
+        );
 
-      s.clock.to(10);
-      expect(s.latest()?['x'], equals(0));
+        s.clock.to(10);
+        expect(s.latest()?['x'], equals(0));
 
-      s.value.set(150);
-      s.clock.to(20);
-      expect(s.latest()?['x'], equals(0));
+        s.value.set(150);
+        s.clock.to(20);
+        expect(s.latest()?['x'], equals(0));
 
-      s.value.set(0);
-      s.clock.to(30);
-      expect(s.latest()?['x'], equals(0));
+        s.value.set(0);
+        s.clock.to(30);
+        expect(s.latest()?['x'], equals(0));
 
-      s.value.set(50);
-      s.clock.to(40);
-      expect(s.latest()?['x'], equals(0));
-    });
+        s.value.set(50);
+        s.clock.to(40);
+        expect(s.latest()?['x'], equals(0));
+      },
+    );
 
-    test('throws RangeError when the inner move returns null inside [0, ms]', () {
-      final s = setup({'x': 0});
-      s.el.run(
-        scrub(easeTo, ms: 200),
-        const EaseToParams(to: {'x': 100}, ms: 100),
-        time: s.value,
-      );
-      expect(() => s.value.set(150), throwsRangeError);
-    });
+    test(
+      'throws RangeError when the inner move returns null inside [0, ms]',
+      () {
+        final s = setup({'x': 0});
+        s.el.run(
+          scrub(easeTo, ms: 200),
+          const EaseToParams(to: {'x': 100}, ms: 100),
+          time: s.value,
+        );
+        expect(() => s.value.set(150), throwsRangeError);
+      },
+    );
 
     test('refuses ms that is not above 0', () {
       expect(() => scrub(easeTo, ms: 0), throwsRangeError);

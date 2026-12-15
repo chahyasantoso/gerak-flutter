@@ -13,12 +13,26 @@ void main() {
       writer.detach('a');
       writer.flush();
 
-      expect([for (final w in writer.writes) [w.time, w.node, w.pose]], equals([
-        [3, 'a', {'x': 1}],
-      ]));
-      expect([for (final d in writer.detached) [d.time, d.node, d.keep]], equals([
-        [8, 'a', false],
-      ]));
+      expect(
+        [
+          for (final w in writer.writes) [w.time, w.node, w.pose],
+        ],
+        equals([
+          [
+            3,
+            'a',
+            {'x': 1},
+          ],
+        ]),
+      );
+      expect(
+        [
+          for (final d in writer.detached) [d.time, d.node, d.keep],
+        ],
+        equals([
+          [8, 'a', false],
+        ]),
+      );
       expect(writer.flushes, equals([8]));
     });
 

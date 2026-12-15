@@ -8,10 +8,11 @@ import '../support/bench.dart';
 
 const Pose rest = {'x': 0};
 
-Move<Object?> capture(List<Start> into, Pose pose) => Move<Object?>((t, start, _, _) {
-  if (into.isEmpty || !identical(into.last, start)) into.add(start);
-  return t > 100 ? null : Pose.of(pose);
-});
+Move<Object?> capture(List<Start> into, Pose pose) =>
+    Move<Object?>((t, start, _, _) {
+      if (into.isEmpty || !identical(into.last, start)) into.add(start);
+      return t > 100 ? null : Pose.of(pose);
+    });
 
 void main() {
   group("E87: a run's start carries every key its move returns", () {
@@ -43,28 +44,42 @@ void main() {
     });
 
     final cases = <(String, void Function(Element<Node> el))>[
-      ('kick', (el) => el.run(kick, const KickParams(speed: {'scale': 4}), lane: 'tap')),
+      (
+        'kick',
+        (el) =>
+            el.run(kick, const KickParams(speed: {'scale': 4}), lane: 'tap'),
+      ),
       (
         'oscillate',
-        (el) => el.run(oscillate, const OscillateParams(by: {'scale': 0.1}, ms: 400), lane: 'tap'),
+        (el) => el.run(
+          oscillate,
+          const OscillateParams(by: {'scale': 0.1}, ms: 400),
+          lane: 'tap',
+        ),
       ),
-      ('springTo', (el) => el.run(springTo, const SpringToParams(to: {'scale': 1.2}))),
+      (
+        'springTo',
+        (el) => el.run(springTo, const SpringToParams(to: {'scale': 1.2})),
+      ),
     ];
     for (final (name, start) in cases) {
-      test('a $name on scale with no scale in the rest pose begins at 1 and moves without a jump', () {
-        final b = bench();
-        final node = Node('pill');
-        final el = b.engine.element(node, rest);
-        el.lane('tap', mode: LaneMode.add);
-        start(el);
-        final times = everyMs(0, 300);
-        drive(b.clock, times);
+      test(
+        'a $name on scale with no scale in the rest pose begins at 1 and moves without a jump',
+        () {
+          final b = bench();
+          final node = Node('pill');
+          final el = b.engine.element(node, rest);
+          el.lane('tap', mode: LaneMode.add);
+          start(el);
+          final times = everyMs(0, 300);
+          drive(b.clock, times);
 
-        final scales = track(b.writer, node, 'scale', times, {'scale': 1});
-        expect(scales[0], closeTo(1, 5e-7));
-        expect(scales.reduce(math.min), greaterThan(0.5));
-        expect(largestStep(scales), lessThan(0.05));
-      });
+          final scales = track(b.writer, node, 'scale', times, {'scale': 1});
+          expect(scales[0], closeTo(1, 5e-7));
+          expect(scales.reduce(math.min), greaterThan(0.5));
+          expect(largestStep(scales), lessThan(0.05));
+        },
+      );
     }
 
     test("a follow on scale begins at 1 and joins its target's scale", () {
@@ -72,7 +87,10 @@ void main() {
       final node = Node('follower');
       final target = b.engine.element(Node('lead'), {'x': 0, 'scale': 2});
       final el = b.engine.element(node, rest);
-      el.run(follow, FollowParams(target: target, props: const ['scale'], ms: 200));
+      el.run(
+        follow,
+        FollowParams(target: target, props: const ['scale'], ms: 200),
+      );
       final times = everyMs(0, 300);
       drive(b.clock, times);
 
@@ -90,13 +108,18 @@ void main() {
       final el = b.engine.element(node, rest);
       el.lane('tap', mode: LaneMode.add);
       final script = <double, void Function()>{
-        0: () => el.run(kick, const KickParams(speed: {'scale': 4}), lane: 'tap'),
-        120: () => el.run(kick, const KickParams(speed: {'scale': 4}), lane: 'tap'),
+        0: () =>
+            el.run(kick, const KickParams(speed: {'scale': 4}), lane: 'tap'),
+        120: () =>
+            el.run(kick, const KickParams(speed: {'scale': 4}), lane: 'tap'),
       };
       final times = everyMs(0, 3000);
       drive(b.clock, times, script);
 
-      expect(track(b.writer, node, 'scale', [3000], {'scale': 1})[0], closeTo(1, 5e-7));
+      expect(
+        track(b.writer, node, 'scale', [3000], {'scale': 1})[0],
+        closeTo(1, 5e-7),
+      );
     });
 
     test('a kick in a replace lane settles where it began', () {

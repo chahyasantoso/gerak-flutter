@@ -15,34 +15,37 @@ const unusedWorld = _Unused();
 // The TS params `{ by: { x, y } }` are the Dart port's `ShiftParams(x:, y:)`.
 void main() {
   group('E33: shift springs an added offset back to 0', () {
-    test('starts at start.pose + by, keeps speed, lands on 0 and returns null', () {
-      const start = Start(
-        at: 0,
-        pose: {'x': 10, 'y': -5},
-        speed: {'x': -40, 'y': 20},
-        mode: LaneMode.replace,
-      );
-      const by = ShiftParams(x: 50, y: -30);
-      final atZero = shift(0, start, by, unusedWorld);
-      expect(atZero, equals({'x': 60.0, 'y': -35.0}));
+    test(
+      'starts at start.pose + by, keeps speed, lands on 0 and returns null',
+      () {
+        const start = Start(
+          at: 0,
+          pose: {'x': 10, 'y': -5},
+          speed: {'x': -40, 'y': 20},
+          mode: LaneMode.replace,
+        );
+        const by = ShiftParams(x: 50, y: -30);
+        final atZero = shift(0, start, by, unusedWorld);
+        expect(atZero, equals({'x': 60.0, 'y': -35.0}));
 
-      final atMid = shift(100, start, by, unusedWorld);
-      expect(atMid, isNotNull);
-      expect((atMid?['x'] ?? 0).abs(), lessThan(60));
+        final atMid = shift(100, start, by, unusedWorld);
+        expect(atMid, isNotNull);
+        expect((atMid?['x'] ?? 0).abs(), lessThan(60));
 
-      var landedAt = -1.0;
-      var endedAt = -1.0;
-      for (var t = 0.0; t <= 3000; t += 1) {
-        final pose = shift(t, start, by, unusedWorld);
-        if (pose == null) {
-          endedAt = t;
-          break;
+        var landedAt = -1.0;
+        var endedAt = -1.0;
+        for (var t = 0.0; t <= 3000; t += 1) {
+          final pose = shift(t, start, by, unusedWorld);
+          if (pose == null) {
+            endedAt = t;
+            break;
+          }
+          if (pose['x'] == 0 && pose['y'] == 0 && landedAt == -1) landedAt = t;
         }
-        if (pose['x'] == 0 && pose['y'] == 0 && landedAt == -1) landedAt = t;
-      }
-      expect(landedAt, greaterThan(0));
-      expect(endedAt, equals(landedAt + 1));
-    });
+        expect(landedAt, greaterThan(0));
+        expect(endedAt, equals(landedAt + 1));
+      },
+    );
 
     test('moves only the axes present in by', () {
       const start = Start(
@@ -89,11 +92,17 @@ void main() {
         throwsRangeError,
       );
       expect(
-        () => shift(0, start, const ShiftParams(x: 10, stiffness: 0), unusedWorld),
+        () => shift(
+          0,
+          start,
+          const ShiftParams(x: 10, stiffness: 0),
+          unusedWorld,
+        ),
         throwsRangeError,
       );
       expect(
-        () => shift(0, start, const ShiftParams(x: 10, damping: -1), unusedWorld),
+        () =>
+            shift(0, start, const ShiftParams(x: 10, damping: -1), unusedWorld),
         throwsRangeError,
       );
     });

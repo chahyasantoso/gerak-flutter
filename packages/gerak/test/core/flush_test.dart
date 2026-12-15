@@ -22,56 +22,62 @@ final class _FnWriter extends Writer<String> {
 
 void main() {
   group('E17: Writer.flush runs at most once per dirty tick after all writes and detaches', () {
-    test('flushes once on the first tick after synchronous element rest writes', () {
-      final clock = ManualClock(0);
-      final log = <String>[];
-      final flushes = <double>[];
-      final writer = _FnWriter(
-        onWrite: (node) => log.add('write:$node'),
-        onDetach: (node) => log.add('detach:$node'),
-        onFlush: () {
-          log.add('flush');
-          flushes.add(clock.now());
-        },
-      );
-      final engine = createEngine(clock: clock, writer: writer);
-      engine.element('a', {'x': 0});
-      engine.element('b', {'x': 0});
-      engine.element('c', {'x': 0});
+    test(
+      'flushes once on the first tick after synchronous element rest writes',
+      () {
+        final clock = ManualClock(0);
+        final log = <String>[];
+        final flushes = <double>[];
+        final writer = _FnWriter(
+          onWrite: (node) => log.add('write:$node'),
+          onDetach: (node) => log.add('detach:$node'),
+          onFlush: () {
+            log.add('flush');
+            flushes.add(clock.now());
+          },
+        );
+        final engine = createEngine(clock: clock, writer: writer);
+        engine.element('a', {'x': 0});
+        engine.element('b', {'x': 0});
+        engine.element('c', {'x': 0});
 
-      expect(log, equals(['write:a', 'write:b', 'write:c']));
-      expect(flushes, isEmpty);
+        expect(log, equals(['write:a', 'write:b', 'write:c']));
+        expect(flushes, isEmpty);
 
-      clock.step(16);
-      expect(log, equals(['write:a', 'write:b', 'write:c', 'flush']));
-      expect(flushes, equals([16]));
+        clock.step(16);
+        expect(log, equals(['write:a', 'write:b', 'write:c', 'flush']));
+        expect(flushes, equals([16]));
 
-      clock.step(16);
-      expect(flushes, equals([16]));
-    });
+        clock.step(16);
+        expect(flushes, equals([16]));
+      },
+    );
 
-    test('calls flush once per tick after all moving elements have been written', () {
-      final clock = ManualClock(0);
-      final log = <String>[];
-      final writer = _FnWriter(
-        onWrite: (node) => log.add('write:$node'),
-        onDetach: (node) => log.add('detach:$node'),
-        onFlush: () => log.add('flush'),
-      );
-      final engine = createEngine(clock: clock, writer: writer);
-      final a = engine.element('a', {'x': 0});
-      final b = engine.element('b', {'x': 0});
-      final c = engine.element('c', {'x': 0});
-      clock.step(16);
-      log.clear();
+    test(
+      'calls flush once per tick after all moving elements have been written',
+      () {
+        final clock = ManualClock(0);
+        final log = <String>[];
+        final writer = _FnWriter(
+          onWrite: (node) => log.add('write:$node'),
+          onDetach: (node) => log.add('detach:$node'),
+          onFlush: () => log.add('flush'),
+        );
+        final engine = createEngine(clock: clock, writer: writer);
+        final a = engine.element('a', {'x': 0});
+        final b = engine.element('b', {'x': 0});
+        final c = engine.element('c', {'x': 0});
+        clock.step(16);
+        log.clear();
 
-      a.run(slide, const SlideParams({'x': 20}, 100));
-      b.run(slide, const SlideParams({'x': 40}, 100));
-      c.run(slide, const SlideParams({'x': 60}, 100));
-      clock.step(16);
+        a.run(slide, const SlideParams({'x': 20}, 100));
+        b.run(slide, const SlideParams({'x': 40}, 100));
+        c.run(slide, const SlideParams({'x': 60}, 100));
+        clock.step(16);
 
-      expect(log, equals(['write:a', 'write:b', 'write:c', 'flush']));
-    });
+        expect(log, equals(['write:a', 'write:b', 'write:c', 'flush']));
+      },
+    );
 
     test('skips flush on ticks where nothing was written or detached', () {
       final clock = ManualClock(0);

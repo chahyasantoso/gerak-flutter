@@ -65,14 +65,24 @@ void main() {
 
     test('swings around 0 when start has no value for a property', () {
       expect(
-        at(oscillate, 250, start({}), const OscillateParams(by: {'x': 15}, ms: 1000))['x'],
+        at(
+          oscillate,
+          250,
+          start({}),
+          const OscillateParams(by: {'x': 15}, ms: 1000),
+        )['x'],
         closeTo(15, 5e-13),
       );
     });
 
     test('refuses bad ms or non-finite numbers', () {
       expect(
-        () => oscillate(0, from, const OscillateParams(by: {'x': 10}, ms: 0), noWorld),
+        () => oscillate(
+          0,
+          from,
+          const OscillateParams(by: {'x': 10}, ms: 0),
+          noWorld,
+        ),
         throwsRangeError,
       );
       expect(
@@ -88,7 +98,11 @@ void main() {
         () => oscillate(
           0,
           from,
-          const OscillateParams(by: {'x': 10}, ms: 1000, phase: double.infinity),
+          const OscillateParams(
+            by: {'x': 10},
+            ms: 1000,
+            phase: double.infinity,
+          ),
           noWorld,
         ),
         throwsRangeError,
@@ -112,7 +126,12 @@ void main() {
     test('throws RangeError when the inner move returns null before ms', () {
       final shortLoop = loop(easeTo, ms: 500);
       expect(
-        () => shortLoop(450, from, const EaseToParams(to: {'x': 100}, ms: 400), noWorld),
+        () => shortLoop(
+          450,
+          from,
+          const EaseToParams(to: {'x': 100}, ms: 400),
+          noWorld,
+        ),
         throwsRangeError,
       );
     });

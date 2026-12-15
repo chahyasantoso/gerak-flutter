@@ -104,7 +104,10 @@ void main() {
         EaseToParams(to: {'x': 80}, ms: 400, ease: curve),
         const _NoWorld(),
       );
-      expect(pose?['x'], closeTo(80 * reference(0.42, 0, 0.58, 1.6)(0.5), 5e-5));
+      expect(
+        pose?['x'],
+        closeTo(80 * reference(0.42, 0, 0.58, 1.6)(0.5), 5e-5),
+      );
     });
   });
 }

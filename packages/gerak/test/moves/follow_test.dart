@@ -46,26 +46,45 @@ void main() {
       expect((pose(0.01, params)['y'] ?? 0) * 100000, closeTo(-100, 5));
     });
 
-    test('sits on the target plus offset once the catch is over, and never ends', () {
-      const params = FollowParams(
-        target: target,
-        ms: 300,
-        offset: {'x': 10, 'y': -24},
-      );
-      expect(pose(300, params), equals({'x': 200 + 1300 / 10 + 10, 'y': 26.0}));
-      expect(pose(5000, params), equals({'x': 200 + 6000 / 10 + 10, 'y': 26.0}));
-    });
+    test(
+      'sits on the target plus offset once the catch is over, and never ends',
+      () {
+        const params = FollowParams(
+          target: target,
+          ms: 300,
+          offset: {'x': 10, 'y': -24},
+        );
+        expect(
+          pose(300, params),
+          equals({'x': 200 + 1300 / 10 + 10, 'y': 26.0}),
+        );
+        expect(
+          pose(5000, params),
+          equals({'x': 200 + 6000 / 10 + 10, 'y': 26.0}),
+        );
+      },
+    );
 
     test('follows only the properties it names', () {
       expect(
-        pose(400, const FollowParams(target: target, props: ['y'])).keys.toList(),
+        pose(
+          400,
+          const FollowParams(target: target, props: ['y']),
+        ).keys.toList(),
         equals(['y']),
       );
     });
 
     test('joins immediately when ms is 0 and matches target velocity at the end of the catch', () {
       expect(
-        pose(0, const FollowParams(target: target, ms: 0, offset: {'x': 10, 'y': -24})),
+        pose(
+          0,
+          const FollowParams(
+            target: target,
+            ms: 0,
+            offset: {'x': 10, 'y': -24},
+          ),
+        ),
         equals({'x': 310.0, 'y': 26.0}),
       );
       const params = FollowParams(
@@ -75,13 +94,17 @@ void main() {
       );
       final before = pose(300 - 0.01, params);
       final end = pose(300, params);
-      expect(((end['x'] ?? 0) - (before['x'] ?? 0)) * 100000, closeTo(100, 0.5));
+      expect(
+        ((end['x'] ?? 0) - (before['x'] ?? 0)) * 100000,
+        closeTo(100, 0.5),
+      );
       expect(((end['y'] ?? 0) - (before['y'] ?? 0)) * 100000, closeTo(0, 0.5));
     });
 
     test('refuses a catch time below 0 or numbers that are not finite', () {
       expect(
-        () => follow(0, start, const FollowParams(target: target, ms: -1), world),
+        () =>
+            follow(0, start, const FollowParams(target: target, ms: -1), world),
         throwsRangeError,
       );
       expect(
@@ -118,11 +141,18 @@ void main() {
         ),
         700: () => paddle.run(
           springTo,
-          SpringToParams(to: {'x': -20, 'y': 30}, stiffness: 60, damping: damping),
+          SpringToParams(
+            to: {'x': -20, 'y': 30},
+            stiffness: 60,
+            damping: damping,
+          ),
         ),
       });
       for (final name in ['x', 'y']) {
-        final values = track(b.writer, ballNode, name, ms, {'x': -40, 'y': -40});
+        final values = track(b.writer, ballNode, name, ms, {
+          'x': -40,
+          'y': -40,
+        });
         expect(largestStep(values), lessThan(0.5), reason: name);
         expect(largestSpeedStep(values), lessThan(0.02), reason: name);
       }

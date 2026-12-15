@@ -34,7 +34,10 @@ List<Pose> session(List<double> frameTimes) {
     120: () => travelRun.change(const GlideParams({'x': 40})),
     300: () => el.run(shake, const ShakeParams(10, 300), lane: 'wobble'),
     400: () => el.run(slide, const SlideParams({'y': 50}, 300), at: 520),
-    700: () => el.run(hold, const <String, double>{'x': 60, 'opacity': 0.5}, lane: 'hover'),
+    700: () => el.run(hold, const <String, double>{
+      'x': 60,
+      'opacity': 0.5,
+    }, lane: 'hover'),
     1000: () => el.release('hover', ms: 150),
     1300: () =>
         el.run(toss, const TossParams(vx: 50, vy: -100, g: 400, ms: 300)),
@@ -79,7 +82,10 @@ void main() {
         final script = <double, void Function()>{
           37.3: () => el.run(follow, 1000.0, lane: 'scrub', time: scrub),
           52.7: () => scrub.set(20),
-          90.1: () => el.run(hold, const <String, double>{'x': 10, 'y': 30}, lane: 'walk'),
+          90.1: () => el.run(hold, const <String, double>{
+            'x': 10,
+            'y': 30,
+          }, lane: 'walk'),
           133.9: () => share.set(0.4),
           201.5: () => el.run(
             glide,

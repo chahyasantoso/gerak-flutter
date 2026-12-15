@@ -10,24 +10,42 @@ double minOf(Iterable<double> values) => values.reduce(math.min);
 
 void main() {
   group('spring', () {
-    test('rings under-damped, creeps critical and over-damped, and comes to rest', () {
-      final under = [
-        for (var i = 0; i < 200; i++)
-          spring(-1, 0, i / 100, const SpringOptions(stiffness: 170, damping: 8)),
-      ];
-      expect(maxOf(under.map((s) => s.offset)), greaterThan(0.1));
-      for (final damping in [2 * math.sqrt(170), 60.0]) {
-        final offsets = [
-          for (final u in samples)
-            spring(-1, 0, u * 2, SpringOptions(stiffness: 170, damping: damping)).offset,
+    test(
+      'rings under-damped, creeps critical and over-damped, and comes to rest',
+      () {
+        final under = [
+          for (var i = 0; i < 200; i++)
+            spring(
+              -1,
+              0,
+              i / 100,
+              const SpringOptions(stiffness: 170, damping: 8),
+            ),
         ];
-        expect(maxOf(offsets), lessThanOrEqualTo(0));
-        expect(offsets.last, closeTo(0, 5e-3));
-      }
-    });
+        expect(maxOf(under.map((s) => s.offset)), greaterThan(0.1));
+        for (final damping in [2 * math.sqrt(170), 60.0]) {
+          final offsets = [
+            for (final u in samples)
+              spring(
+                -1,
+                0,
+                u * 2,
+                SpringOptions(stiffness: 170, damping: damping),
+              ).offset,
+          ];
+          expect(maxOf(offsets), lessThanOrEqualTo(0));
+          expect(offsets.last, closeTo(0, 5e-3));
+        }
+      },
+    );
 
     test('starts where it is told, at the speed it is told', () {
-      final start = spring(3, -5, 0, const SpringOptions(stiffness: 100, damping: 10));
+      final start = spring(
+        3,
+        -5,
+        0,
+        const SpringOptions(stiffness: 100, damping: 10),
+      );
       expect(start.offset, closeTo(3, 5e-13));
       expect(start.speed, closeTo(-5, 5e-13));
     });
@@ -47,22 +65,29 @@ void main() {
   group('springEase', () {
     test('is exactly 0 at the start and 1 at the end', () {
       for (final damping in [6.0, 14.0, 26.0, 60.0]) {
-        final curve = springEase(SpringOptions(stiffness: 170, damping: damping));
+        final curve = springEase(
+          SpringOptions(stiffness: 170, damping: damping),
+        );
         expect(curve(0), equals(0));
         expect(curve(1), equals(1));
       }
     });
 
     test('overshoots only when under-damped, more as damping drops', () {
-      double peak(double damping) =>
-          maxOf(samples.map(springEase(SpringOptions(stiffness: 170, damping: damping))));
+      double peak(double damping) => maxOf(
+        samples.map(
+          springEase(SpringOptions(stiffness: 170, damping: damping)),
+        ),
+      );
       expect(peak(26), lessThanOrEqualTo(1));
       expect(peak(14), greaterThan(1));
       expect(peak(6), greaterThan(peak(14)));
     });
 
     test('never turns back when over-damped', () {
-      final curve = springEase(const SpringOptions(stiffness: 170, damping: 60));
+      final curve = springEase(
+        const SpringOptions(stiffness: 170, damping: 60),
+      );
       final values = samples.map(curve).toList();
       for (var i = 1; i < values.length; i += 1) {
         expect(values[i], greaterThanOrEqualTo(values[i - 1]));
@@ -73,8 +98,12 @@ void main() {
       final heavy = springEase(const SpringOptions(stiffness: 1, damping: 1e9));
       expect(heavy(0.5), greaterThan(0));
       expect(heavy(1), equals(1));
-      final a = springEase(const SpringOptions(stiffness: 100, damping: 1e8))(0.5);
-      final b = springEase(const SpringOptions(stiffness: 100, damping: 1e9))(0.5);
+      final a = springEase(const SpringOptions(stiffness: 100, damping: 1e8))(
+        0.5,
+      );
+      final b = springEase(const SpringOptions(stiffness: 100, damping: 1e9))(
+        0.5,
+      );
       expect(a, closeTo(b, 5e-4));
     });
 
@@ -101,18 +130,23 @@ void main() {
       }
     });
 
-    test('dips further before it goes as the amount grows, and is the cubic at 0', () {
-      double dip(double amount) => minOf(
-        samples.map(backEase(amount: amount, direction: EaseDirection.inward)),
-      );
-      expect(dip(3), lessThan(dip(1)));
-      for (final u in samples) {
-        expect(
-          backEase(amount: 0, direction: EaseDirection.inward)(u),
-          closeTo(math.pow(u, 3), 5e-13),
+    test(
+      'dips further before it goes as the amount grows, and is the cubic at 0',
+      () {
+        double dip(double amount) => minOf(
+          samples.map(
+            backEase(amount: amount, direction: EaseDirection.inward),
+          ),
         );
-      }
-    });
+        expect(dip(3), lessThan(dip(1)));
+        for (final u in samples) {
+          expect(
+            backEase(amount: 0, direction: EaseDirection.inward)(u),
+            closeTo(math.pow(u, 3), 5e-13),
+          );
+        }
+      },
+    );
 
     test('refuses a negative amount', () {
       expect(
@@ -163,23 +197,30 @@ void main() {
   });
 
   group('seeded', () {
-    test('repeats for a seed, differs between seeds, and stays from 0 up to 1', () {
-      List<double> draw(double seed) {
-        final next = seeded(seed);
-        return [for (var i = 0; i < 50; i++) next()];
-      }
+    test(
+      'repeats for a seed, differs between seeds, and stays from 0 up to 1',
+      () {
+        List<double> draw(double seed) {
+          final next = seeded(seed);
+          return [for (var i = 0; i < 50; i++) next()];
+        }
 
-      expect(draw(7), equals(draw(7)));
-      expect(draw(7), isNot(equals(draw(8))));
-      for (final value in draw(3)) {
-        expect(value >= 0 && value < 1, isTrue);
-      }
-    });
+        expect(draw(7), equals(draw(7)));
+        expect(draw(7), isNot(equals(draw(8))));
+        for (final value in draw(3)) {
+          expect(value >= 0 && value < 1, isTrue);
+        }
+      },
+    );
   });
 
   group('clamp', () {
     test('holds a value in its range and passes NaN through', () {
-      expect([clamp(5, 0, 1), clamp(-5, 0, 1), clamp(0.5, 0, 1)], equals([1, 0, 0.5]));
+      expect([
+        clamp(5, 0, 1),
+        clamp(-5, 0, 1),
+        clamp(0.5, 0, 1),
+      ], equals([1, 0, 0.5]));
       expect(clamp(double.nan, 0, 1).isNaN, isTrue);
     });
   });

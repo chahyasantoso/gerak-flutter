@@ -7,8 +7,9 @@ import '../support/bench.dart';
 const Pose rest = {'x': 0, 'y': 0};
 
 /// A throw whose message holds [text], as vitest's `toThrow(text)`.
-Matcher throwsWith(String text) =>
-    throwsA(predicate((Object? e) => e.toString().contains(text), 'error with "$text"'));
+Matcher throwsWith(String text) => throwsA(
+  predicate((Object? e) => e.toString().contains(text), 'error with "$text"'),
+);
 
 final class _ArmingWriter extends Writer<Node> {
   final void Function(Pose pose) onWrite;
@@ -30,7 +31,10 @@ void main() {
       final badEl = b.engine.element(bad, rest);
       final goodEl = b.engine.element(good, rest);
 
-      badEl.run(loop(easeTo, ms: 500), const EaseToParams(to: {'x': 100}, ms: 400));
+      badEl.run(
+        loop(easeTo, ms: 500),
+        const EaseToParams(to: {'x': 100}, ms: 400),
+      );
       goodEl.run(springTo, const SpringToParams(to: {'x': 100}));
 
       b.clock.to(400);
@@ -49,7 +53,10 @@ void main() {
       // Later steps do not throw and the good element continues to settle.
       expect(() => b.clock.step(50), returnsNormally);
       expect(() => b.clock.step(200), returnsNormally);
-      expect(read(b.writer, good, 'x', 700, rest), greaterThanOrEqualTo(duringGood));
+      expect(
+        read(b.writer, good, 'x', 700, rest),
+        greaterThanOrEqualTo(duringGood),
+      );
       expect(read(b.writer, bad, 'x', 700, rest), equals(0));
     });
 
@@ -59,7 +66,11 @@ void main() {
       final v = b.engine.value(0);
       final el = b.engine.element(node, rest);
 
-      el.run(scrub(easeTo, ms: 200), const EaseToParams(to: {'x': 100}, ms: 100), time: v);
+      el.run(
+        scrub(easeTo, ms: 200),
+        const EaseToParams(to: {'x': 100}, ms: 100),
+        time: v,
+      );
       b.clock.step(16);
       expect(read(b.writer, node, 'x', 16, rest), equals(0));
 
@@ -86,7 +97,10 @@ void main() {
       });
 
       leader.run(throwsLater, null);
-      follower.run(follow, FollowParams(target: leader, offset: const {'x': 10}, ms: 50));
+      follower.run(
+        follow,
+        FollowParams(target: leader, offset: const {'x': 10}, ms: 50),
+      );
 
       b.clock.to(50);
       expect(read(b.writer, leaderNode, 'x', 50, rest), equals(50));
@@ -111,11 +125,17 @@ void main() {
       final node = Node('dropped-handle');
       final el = b.engine.element(node, rest);
 
-      final handle = el.run(loop(easeTo, ms: 500), const EaseToParams(to: {'x': 100}, ms: 400));
+      final handle = el.run(
+        loop(easeTo, ms: 500),
+        const EaseToParams(to: {'x': 100}, ms: 400),
+      );
       b.clock.to(400);
       expect(() => b.clock.step(50), throwsRangeError);
 
-      expect(() => handle.change(const EaseToParams(to: {'x': 50}, ms: 500)), returnsNormally);
+      expect(
+        () => handle.change(const EaseToParams(to: {'x': 50}, ms: 500)),
+        returnsNormally,
+      );
       expect(() => handle.stop(), returnsNormally);
       expect(() => b.clock.step(50), returnsNormally);
       expect(read(b.writer, node, 'x', 500, rest), equals(0));

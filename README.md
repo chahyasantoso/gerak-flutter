@@ -8,7 +8,8 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
 - `packages/gerak`: the pure Dart core (engine, lanes, values, smooth, watch, cross, derive, and the
   timeline) and the
   moves (springTo, kick, shift, easeTo, arc, throwOut, keyframes, follow, oscillate, loop, scrub,
-  stepped, stagger), plus record and replay in `package:gerak/tools.dart`. No Flutter import.
+  stepped, stagger), the joint chain in `package:gerak/rig.dart`, and record, replay and the motion
+  check in `package:gerak/tools.dart`. No Flutter import.
 - `packages/gerak_flutter`: a frame clock, a widget writer (`GerakNode` and `Moved`), a canvas
   writer (`CanvasWriter` and `GerakCanvas`), `composeWriters` / `routeWriters`, `splitText` with
   its `SplitText` widget, the `Scrubber` widget for timelines, and `DepthStack` with `Perspective`
@@ -71,6 +72,43 @@ button, a track to drag or tap (which pauses and seeks) and the time in ms. It i
 no Material, reads as a slider to screen readers, and stops listening when it is removed. Call
 `timeline.dispose()` when done.
 
+## Rig
+
+`rig(engine, driver, spec, nodeOf)` builds a 2D joint chain of derived elements. A root joint starts
+at the driver's x and y; each child starts at its parent's end. A joint's angle is its parent's (or
+the driver's `rotate`), plus its `rest`, plus the driver's key named after the joint, so moving the
+driver's `shoulder` key bends the shoulder. Add `ik: TwoBoneIk(...)` to solve two chained joints
+toward `IkTarget.point(x, y)` or `IkTarget.element(e)` each frame, bending `Bend.cw` or `Bend.ccw`.
+
+```dart
+final joints = rig(engine, driver, RigSpec(joints: const [
+  Joint(name: 'shoulder', length: 40, rest: 0),
+  Joint(name: 'elbow', parent: 'shoulder', length: 30, rest: 20),
+]), (name) => GerakNode(name: name));
+```
+
+## Motion check
+
+`checkMotion(motion, script)` runs a motion on a manual clock three times and reports what would
+look wrong on screen: jumps, elements that settle somewhere else when inputs overlap, and poses that
+differ at 30 fps from 60 fps. A motion is a generic function, so the same code runs in the app and
+in the check:
+
+```dart
+MotionInputs arm<N>(MotionScene<N> scene) {
+  final box = scene.engine.element(scene.node('box'), {'x': 0.0});
+  return {'go': () => box.run(easeTo, const EaseToParams(to: {'x': 100}, ms: 300))};
+}
+
+final report = checkMotion(arm, parseMotionScript('{"bursts": [[{"call": "go"}]]}'));
+print(report); // "clean", or each finding
+```
+
+The script is the same JSON as gerak's: bursts of `call`, `sweep` and `probe` steps with `after`,
+`settle`, and `limits`. In the app, `motionScene(engine, (name, props) => ...)` hands a motion real
+nodes. Keep a motion's state inside the function, since each pass calls it afresh, and read the time
+with `engine.time().current`, never `DateTime.now()`, a frame count or a random number.
+
 ## A Dart note
 
 `element.run(move, params)` infers its params type from both arguments, so write `1000.0` rather
@@ -78,5 +116,8 @@ than `1000`, and `<String, double>{'x': 60}` for a pose literal passed as params
 
 ## Not ported yet
 
-The rig, path and 3D math, the three.js writer, the page tools (including the global timeline
-registry they read) and scroll values.
+Frame export, path and 3D math, the three.js writer (a flutter_scene writer is the planned
+counterpart), the page tools (including the global timeline registry they read) and scroll values.
+The motion check has no command line yet, and the browser-only checks (a module reading `document`,
+or asking its scene for more than engine and node) have no Dart counterpart, since the types rule
+them out.

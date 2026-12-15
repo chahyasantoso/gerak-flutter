@@ -35,22 +35,27 @@ void main() {
       expect(read(b.writer, node, 'x', 110, rest), closeTo(1, 5e-10));
     });
 
-    test('before a run starts, change replaces its params and stop cancels it', () {
-      final b = bench();
-      final changed = Node('changed');
-      final cancelled = Node('cancelled');
-      final first = b.engine.element(changed, rest).run(tick, 0.1, at: 100);
-      final second = b.engine.element(cancelled, rest).run(tick, 0.1, at: 100);
-      drive(b.clock, everyMs(0, 200), {
-        50: () {
-          first.change(0.3);
-          second.stop();
-        },
-      });
+    test(
+      'before a run starts, change replaces its params and stop cancels it',
+      () {
+        final b = bench();
+        final changed = Node('changed');
+        final cancelled = Node('cancelled');
+        final first = b.engine.element(changed, rest).run(tick, 0.1, at: 100);
+        final second = b.engine
+            .element(cancelled, rest)
+            .run(tick, 0.1, at: 100);
+        drive(b.clock, everyMs(0, 200), {
+          50: () {
+            first.change(0.3);
+            second.stop();
+          },
+        });
 
-      expect(read(b.writer, changed, 'x', 99, rest), equals(0));
-      expect(read(b.writer, changed, 'x', 110, rest), closeTo(3, 5e-10));
-      expect(read(b.writer, cancelled, 'x', 200, rest), equals(0));
-    });
+        expect(read(b.writer, changed, 'x', 99, rest), equals(0));
+        expect(read(b.writer, changed, 'x', 110, rest), closeTo(3, 5e-10));
+        expect(read(b.writer, cancelled, 'x', 200, rest), equals(0));
+      },
+    );
   });
 }

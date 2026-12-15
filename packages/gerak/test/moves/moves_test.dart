@@ -93,12 +93,15 @@ void main() {
     final from = start({'rotate': 4}, {'rotate': 0});
     const params = KickParams(speed: {'rotate': 400});
 
-    test("leaves home in the kick's direction and settles back on it exactly", () {
-      expect(at(kick, 0, from, params)['rotate'], equals(4));
-      expect(at(kick, 30, from, params)['rotate'] ?? 0, greaterThan(5));
-      final end = endOf(kick, from, params);
-      expect(at(kick, end - 1, from, params), equals({'rotate': 4.0}));
-    });
+    test(
+      "leaves home in the kick's direction and settles back on it exactly",
+      () {
+        expect(at(kick, 0, from, params)['rotate'], equals(4));
+        expect(at(kick, 30, from, params)['rotate'] ?? 0, greaterThan(5));
+        final end = endOf(kick, from, params);
+        expect(at(kick, end - 1, from, params), equals({'rotate': 4.0}));
+      },
+    );
 
     test('adds to the speed the property already had', () {
       final moving = start({'x': 0}, {'x': -100});
@@ -171,7 +174,12 @@ void main() {
 
     test('springTo begins scale at 1', () {
       expect(
-        at(springTo, 0, empty, const SpringToParams(to: {'scale': 1.2}))['scale'],
+        at(
+          springTo,
+          0,
+          empty,
+          const SpringToParams(to: {'scale': 1.2}),
+        )['scale'],
         closeTo(1, 5e-13),
       );
     });
@@ -199,11 +207,20 @@ void main() {
       );
     });
 
-    test('ends exactly at `ms`, holds 1 ms, and then returns null for good', () {
-      expect(at(easeTo, 400, from, params), equals({'x': 80.0, 'scale': 2.0}));
-      expect(at(easeTo, 400.9, from, params), equals({'x': 80.0, 'scale': 2.0}));
-      expect(endOf(easeTo, from, params), equals(401));
-    });
+    test(
+      'ends exactly at `ms`, holds 1 ms, and then returns null for good',
+      () {
+        expect(
+          at(easeTo, 400, from, params),
+          equals({'x': 80.0, 'scale': 2.0}),
+        );
+        expect(
+          at(easeTo, 400.9, from, params),
+          equals({'x': 80.0, 'scale': 2.0}),
+        );
+        expect(endOf(easeTo, from, params), equals(401));
+      },
+    );
 
     test('refuses a duration that is not above 0', () {
       expect(
@@ -263,11 +280,21 @@ void main() {
 
     test('refuse a spring that never settles', () {
       expect(
-        () => springTo(0, from, const SpringToParams(to: {'x': 1}, damping: 0), noWorld),
+        () => springTo(
+          0,
+          from,
+          const SpringToParams(to: {'x': 1}, damping: 0),
+          noWorld,
+        ),
         throwsRangeError,
       );
       expect(
-        () => kick(0, from, const KickParams(speed: {'x': 1}, damping: 0), noWorld),
+        () => kick(
+          0,
+          from,
+          const KickParams(speed: {'x': 1}, damping: 0),
+          noWorld,
+        ),
         throwsRangeError,
       );
       expect(
@@ -283,11 +310,21 @@ void main() {
 
     test('refuse numbers that are not finite, instead of drawing NaN', () {
       expect(
-        () => springTo(0, from, const SpringToParams(to: {'x': double.nan}), noWorld),
+        () => springTo(
+          0,
+          from,
+          const SpringToParams(to: {'x': double.nan}),
+          noWorld,
+        ),
         throwsRangeError,
       );
       expect(
-        () => kick(0, from, const KickParams(speed: {'x': double.infinity}), noWorld),
+        () => kick(
+          0,
+          from,
+          const KickParams(speed: {'x': double.infinity}),
+          noWorld,
+        ),
         throwsRangeError,
       );
       expect(
@@ -300,7 +337,12 @@ void main() {
         throwsRangeError,
       );
       expect(
-        () => easeTo(0, from, const EaseToParams(to: {'x': double.nan}, ms: 100), noWorld),
+        () => easeTo(
+          0,
+          from,
+          const EaseToParams(to: {'x': double.nan}, ms: 100),
+          noWorld,
+        ),
         throwsRangeError,
       );
       expect(
@@ -337,15 +379,18 @@ void main() {
       ms: 600,
     );
 
-    test("flies with its own speed plus the throw's, and falls under gravity", () {
-      expect(
-        at(throwOut, 0, from, params),
-        equals({'x': 10.0, 'y': 0.0, 'rotate': 0.0, 'opacity': 1.0}),
-      );
-      expect(speedAt(throwOut, 0, from, params, 'x'), closeTo(150, 0.5));
-      double y(double t) => at(throwOut, t, from, params)['y'] ?? 0;
-      expect((y(200) - 2 * y(100) + y(0)) / 0.01, closeTo(1000, 5e-7));
-    });
+    test(
+      "flies with its own speed plus the throw's, and falls under gravity",
+      () {
+        expect(
+          at(throwOut, 0, from, params),
+          equals({'x': 10.0, 'y': 0.0, 'rotate': 0.0, 'opacity': 1.0}),
+        );
+        expect(speedAt(throwOut, 0, from, params, 'x'), closeTo(150, 0.5));
+        double y(double t) => at(throwOut, t, from, params)['y'] ?? 0;
+        expect((y(200) - 2 * y(100) + y(0)) / 0.01, closeTo(1000, 5e-7));
+      },
+    );
 
     test('turns by its spin and fades out by its end', () {
       expect(at(throwOut, 300, from, params)['rotate'], closeTo(27, 5e-10));
@@ -373,7 +418,10 @@ void main() {
       const Pose rest = {'x': 0};
       final el = b.engine.element(node, rest);
       final damping = 2 * math.sqrt(60);
-      el.run(springTo, SpringToParams(to: {'x': 60}, stiffness: 60, damping: damping));
+      el.run(
+        springTo,
+        SpringToParams(to: {'x': 60}, stiffness: 60, damping: damping),
+      );
       final ms = everyMs(0, 2000);
       drive(b.clock, ms, <double, void Function()>{
         80: () => el.run(
@@ -429,7 +477,8 @@ void main() {
         ),
         (
           'easeTo',
-          (el) => el.run(easeTo, const EaseToParams(to: {'x': 33.3}, ms: 333.3)),
+          (el) =>
+              el.run(easeTo, const EaseToParams(to: {'x': 33.3}, ms: 333.3)),
           {'x': 33.3},
         ),
         (

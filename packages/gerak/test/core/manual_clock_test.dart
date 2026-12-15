@@ -3,18 +3,21 @@ import 'package:test/test.dart';
 
 void main() {
   group('the manual clock', () {
-    test('runs a scheduled tick once, when the clock next moves, at the new time', () {
-      final clock = ManualClock(5);
-      final seen = <double>[];
-      clock.schedule(() => seen.add(clock.now()));
+    test(
+      'runs a scheduled tick once, when the clock next moves, at the new time',
+      () {
+        final clock = ManualClock(5);
+        final seen = <double>[];
+        clock.schedule(() => seen.add(clock.now()));
 
-      expect(clock.pending(), isTrue);
-      clock.step(10);
-      clock.to(40);
+        expect(clock.pending(), isTrue);
+        clock.step(10);
+        clock.to(40);
 
-      expect(seen, equals([15]));
-      expect(clock.pending(), isFalse);
-    });
+        expect(seen, equals([15]));
+        expect(clock.pending(), isFalse);
+      },
+    );
 
     test('runs a tick scheduled during a tick at the following move', () {
       final clock = ManualClock();

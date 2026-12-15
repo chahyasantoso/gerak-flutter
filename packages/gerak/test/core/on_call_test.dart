@@ -19,81 +19,110 @@ String kindOf<N>(Call<N> call) => switch (call) {
 };
 
 void main() {
-  group('onCall: the engine emits every call once, stamped with its clock time', () {
-    test('emits each call with its ids, its time and `at` as given', () {
-      final b = bench();
-      final calls = <Call<Node>>[];
-      final stop = b.engine.onCall(calls.add);
-      final node = Node('card');
-      b.clock.to(5);
-      final v = b.engine.value(2);
-      final el = b.engine.element(node, {'x': 0});
-      el.lane('walk', mode: LaneMode.replace, order: 1, weightBy: v);
-      b.clock.to(9);
-      final run = el.run(glide, const GlideParams({'x': 10}), lane: 'walk', at: 3);
-      run.change(const GlideParams({'x': 20}));
-      v.set(0.5);
-      el.release('walk', ms: 50);
-      run.stop();
-      el.removeWith(fade, 10.0);
-      stop();
-      el.run(hold, const <String, double>{'x': 1});
+  group(
+    'onCall: the engine emits every call once, stamped with its clock time',
+    () {
+      test('emits each call with its ids, its time and `at` as given', () {
+        final b = bench();
+        final calls = <Call<Node>>[];
+        final stop = b.engine.onCall(calls.add);
+        final node = Node('card');
+        b.clock.to(5);
+        final v = b.engine.value(2);
+        final el = b.engine.element(node, {'x': 0});
+        el.lane('walk', mode: LaneMode.replace, order: 1, weightBy: v);
+        b.clock.to(9);
+        final run = el.run(
+          glide,
+          const GlideParams({'x': 10}),
+          lane: 'walk',
+          at: 3,
+        );
+        run.change(const GlideParams({'x': 20}));
+        v.set(0.5);
+        el.release('walk', ms: 50);
+        run.stop();
+        el.removeWith(fade, 10.0);
+        stop();
+        el.run(hold, const <String, double>{'x': 1});
 
-      expect([for (final call in calls) [kindOf(call), call.time]], equals([
-        ['value', 5],
-        ['element', 5],
-        ['lane', 5],
-        ['run', 9],
-        ['change', 9],
-        ['set', 9],
-        ['release', 9],
-        ['stop', 9],
-        ['remove', 9],
-      ]));
-      final value = calls[0] as ValueCall<Node>;
-      final element = calls[1] as ElementCall<Node>;
-      final lane = calls[2] as LaneCall<Node>;
-      final started = calls[3] as RunCall<Node>;
-      final changed = calls[4] as ChangeCall<Node>;
-      expect(value.initial, equals(2));
-      expect(identical(element.node, node), isTrue);
-      expect(element.rest, equals({'x': 0}));
-      expect(lane.element, equals(element.element));
-      expect(lane.weight, isA<ValueWeight>().having((w) => w.value, 'value', value.value));
-      expect(started.lane, equals('walk'));
-      expect(started.at, equals(3));
-      expect(started.value, isNull);
-      expect(changed.run, equals(started.run));
-      expect(changed.params, isA<GlideParams>().having((p) => p.to, 'to', equals({'x': 20})));
-    });
+        expect(
+          [
+            for (final call in calls) [kindOf(call), call.time],
+          ],
+          equals([
+            ['value', 5],
+            ['element', 5],
+            ['lane', 5],
+            ['run', 9],
+            ['change', 9],
+            ['set', 9],
+            ['release', 9],
+            ['stop', 9],
+            ['remove', 9],
+          ]),
+        );
+        final value = calls[0] as ValueCall<Node>;
+        final element = calls[1] as ElementCall<Node>;
+        final lane = calls[2] as LaneCall<Node>;
+        final started = calls[3] as RunCall<Node>;
+        final changed = calls[4] as ChangeCall<Node>;
+        expect(value.initial, equals(2));
+        expect(identical(element.node, node), isTrue);
+        expect(element.rest, equals({'x': 0}));
+        expect(lane.element, equals(element.element));
+        expect(
+          lane.weight,
+          isA<ValueWeight>().having((w) => w.value, 'value', value.value),
+        );
+        expect(started.lane, equals('walk'));
+        expect(started.at, equals(3));
+        expect(started.value, isNull);
+        expect(changed.run, equals(started.run));
+        expect(
+          changed.params,
+          isA<GlideParams>().having((p) => p.to, 'to', equals({'x': 20})),
+        );
+      });
 
-    test('hands a replayer the move and params a run was made with', () {
-      final b = bench();
-      final calls = <Call<Node>>[];
-      b.engine.onCall(calls.add);
-      const params = GlideParams({'x': 10});
-      b.engine.element(Node('card'), {'x': 0}).run(glide, params);
-      final started = calls.whereType<RunCall<Node>>().firstOrNull;
+      test('hands a replayer the move and params a run was made with', () {
+        final b = bench();
+        final calls = <Call<Node>>[];
+        b.engine.onCall(calls.add);
+        const params = GlideParams({'x': 10});
+        b.engine.element(Node('card'), {'x': 0}).run(glide, params);
+        final started = calls.whereType<RunCall<Node>>().firstOrNull;
 
-      expect(started, isNotNull);
-      final given = started!.bound<List<Object?>>(<P>(Move<P> move, P given) => [move, given]);
-      expect(identical(given[0], glide), isTrue);
-      expect(identical(given[1], params), isTrue);
-    });
+        expect(started, isNotNull);
+        final given = started!.bound<List<Object?>>(
+          <P>(Move<P> move, P given) => [move, given],
+        );
+        expect(identical(given[0], glide), isTrue);
+        expect(identical(given[1], params), isTrue);
+      });
 
-    test('emits release `at` as null when omitted and as the given number when provided', () {
-      final b = bench();
-      final calls = <Call<Node>>[];
-      b.engine.onCall(calls.add);
-      final el = b.engine.element(Node('card'), {'x': 0});
-      el.lane('walk', mode: LaneMode.replace, order: 1);
-      el.release('walk', ms: 50);
-      el.release('walk', ms: 80, at: 12);
+      test('emits release `at` as null when omitted and as the given number when provided', () {
+        final b = bench();
+        final calls = <Call<Node>>[];
+        b.engine.onCall(calls.add);
+        final el = b.engine.element(Node('card'), {'x': 0});
+        el.lane('walk', mode: LaneMode.replace, order: 1);
+        el.release('walk', ms: 50);
+        el.release('walk', ms: 80, at: 12);
 
-      final releases = calls.whereType<ReleaseCall<Node>>().toList();
-      expect(releases, hasLength(2));
-      expect([releases[0].name, releases[0].ms, releases[0].at], equals(['walk', 50, null]));
-      expect([releases[1].name, releases[1].ms, releases[1].at], equals(['walk', 80, 12]));
-    });
-  });
+        final releases = calls.whereType<ReleaseCall<Node>>().toList();
+        expect(releases, hasLength(2));
+        expect([
+          releases[0].name,
+          releases[0].ms,
+          releases[0].at,
+        ], equals(['walk', 50, null]));
+        expect([
+          releases[1].name,
+          releases[1].ms,
+          releases[1].at,
+        ], equals(['walk', 80, 12]));
+      });
+    },
+  );
 }

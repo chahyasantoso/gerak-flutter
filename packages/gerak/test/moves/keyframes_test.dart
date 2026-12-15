@@ -72,19 +72,31 @@ double log2(double x) => math.log(x) / math.ln2;
 
 void main() {
   group('keyframes', () {
-    test("reaches each stop's `to` at its `at` and eases linearly by default", () {
-      final from = start({'x': 0, 'y': 10});
-      final params = kp([
-        k(100, {'x': 100, 'y': 30}),
-        k(300, {'x': 200, 'y': 10}),
-      ]);
+    test(
+      "reaches each stop's `to` at its `at` and eases linearly by default",
+      () {
+        final from = start({'x': 0, 'y': 10});
+        final params = kp([
+          k(100, {'x': 100, 'y': 30}),
+          k(300, {'x': 200, 'y': 10}),
+        ]);
 
-      expect(at(keyframes, 0, from, params), equals({'x': 0.0, 'y': 10.0}));
-      expect(at(keyframes, 50, from, params), equals({'x': 50.0, 'y': 20.0}));
-      expect(at(keyframes, 100, from, params), equals({'x': 100.0, 'y': 30.0}));
-      expect(at(keyframes, 200, from, params), equals({'x': 150.0, 'y': 20.0}));
-      expect(at(keyframes, 300, from, params), equals({'x': 200.0, 'y': 10.0}));
-    });
+        expect(at(keyframes, 0, from, params), equals({'x': 0.0, 'y': 10.0}));
+        expect(at(keyframes, 50, from, params), equals({'x': 50.0, 'y': 20.0}));
+        expect(
+          at(keyframes, 100, from, params),
+          equals({'x': 100.0, 'y': 30.0}),
+        );
+        expect(
+          at(keyframes, 200, from, params),
+          equals({'x': 150.0, 'y': 20.0}),
+        );
+        expect(
+          at(keyframes, 300, from, params),
+          equals({'x': 200.0, 'y': 10.0}),
+        );
+      },
+    );
 
     test("eases between stops with each stop's ease", () {
       final from = start({'x': 0});
@@ -114,7 +126,10 @@ void main() {
       expect(at(keyframes, 150, from, params), equals({'x': 150.0, 'y': 40.0}));
       expect(at(keyframes, 200, from, params), equals({'x': 200.0, 'y': 40.0}));
       expect(at(keyframes, 250, from, params), equals({'x': 250.0, 'y': 90.0}));
-      expect(at(keyframes, 300, from, params), equals({'x': 300.0, 'y': 140.0}));
+      expect(
+        at(keyframes, 300, from, params),
+        equals({'x': 300.0, 'y': 140.0}),
+      );
     });
 
     test('starts a property absent from start.pose from its identity', () {
@@ -151,7 +166,10 @@ void main() {
       ]);
 
       expect(at(keyframes, 200, from, params), equals({'x': 50.0, 'y': 20.0}));
-      expect(at(keyframes, 200.9, from, params), equals({'x': 50.0, 'y': 20.0}));
+      expect(
+        at(keyframes, 200.9, from, params),
+        equals({'x': 50.0, 'y': 20.0}),
+      );
       expect(keyframes(201, from, params, noWorld), isNull);
       expect(keyframes(500, from, params, noWorld), isNull);
     });
@@ -186,15 +204,36 @@ void main() {
 
       expect(() => keyframes(0, from, kp([]), noWorld), throwsRangeError);
       expect(
-        () => keyframes(0, from, kp([k(-1, {'x': 1})]), noWorld),
+        () => keyframes(
+          0,
+          from,
+          kp([
+            k(-1, {'x': 1}),
+          ]),
+          noWorld,
+        ),
         throwsRangeError,
       );
       expect(
-        () => keyframes(0, from, kp([k(double.nan, {'x': 1})]), noWorld),
+        () => keyframes(
+          0,
+          from,
+          kp([
+            k(double.nan, {'x': 1}),
+          ]),
+          noWorld,
+        ),
         throwsRangeError,
       );
       expect(
-        () => keyframes(0, from, kp([k(double.infinity, {'x': 1})]), noWorld),
+        () => keyframes(
+          0,
+          from,
+          kp([
+            k(double.infinity, {'x': 1}),
+          ]),
+          noWorld,
+        ),
         throwsRangeError,
       );
       expect(
@@ -210,11 +249,25 @@ void main() {
         throwsRangeError,
       );
       expect(
-        () => keyframes(0, from, kp([k(100, {'x': double.nan})]), noWorld),
+        () => keyframes(
+          0,
+          from,
+          kp([
+            k(100, {'x': double.nan}),
+          ]),
+          noWorld,
+        ),
         throwsRangeError,
       );
       expect(
-        () => keyframes(0, from, kp([k(100, {'x': double.infinity})]), noWorld),
+        () => keyframes(
+          0,
+          from,
+          kp([
+            k(100, {'x': double.infinity}),
+          ]),
+          noWorld,
+        ),
         throwsRangeError,
       );
     });
@@ -326,30 +379,36 @@ void main() {
       }
     });
 
-    test('matches the kite reel curveEase reference within 1e-9 at every 1/60 s', () {
-      final pts = <(double, double)>[
-        (20, log2(1.5)),
-        (23.5, log2(3.3)),
-        (25, log2(9.6)),
-        (26, log2(11)),
-        (26.5, log2(30)),
-      ];
-      final ref = referenceCurveEase(pts);
-      final y0 = pts[0].$2;
-      final yEnd = pts[pts.length - 1].$2;
-      final from = start({'lz': y0});
-      final params = kp([
-        for (final (s, v) in pts.skip(1)) k((s - 20) * 1000, {'lz': v}),
-      ], smooth: SmoothEnd.moving);
-      const totalMs = 6500.0;
-      final frameCount = ((totalMs / 1000) * 60).round();
-      for (var f = 0; f <= frameCount; f++) {
-        final t = (f * 1000) / 60;
-        final u = t / totalMs;
-        final expected = y0 + ref(u) * (yEnd - y0);
-        expect(at(keyframes, t, from, params)['lz'], closeTo(expected, 5e-10));
-      }
-    });
+    test(
+      'matches the kite reel curveEase reference within 1e-9 at every 1/60 s',
+      () {
+        final pts = <(double, double)>[
+          (20, log2(1.5)),
+          (23.5, log2(3.3)),
+          (25, log2(9.6)),
+          (26, log2(11)),
+          (26.5, log2(30)),
+        ];
+        final ref = referenceCurveEase(pts);
+        final y0 = pts[0].$2;
+        final yEnd = pts[pts.length - 1].$2;
+        final from = start({'lz': y0});
+        final params = kp([
+          for (final (s, v) in pts.skip(1)) k((s - 20) * 1000, {'lz': v}),
+        ], smooth: SmoothEnd.moving);
+        const totalMs = 6500.0;
+        final frameCount = ((totalMs / 1000) * 60).round();
+        for (var f = 0; f <= frameCount; f++) {
+          final t = (f * 1000) / 60;
+          final u = t / totalMs;
+          final expected = y0 + ref(u) * (yEnd - y0);
+          expect(
+            at(keyframes, t, from, params)['lz'],
+            closeTo(expected, 5e-10),
+          );
+        }
+      },
+    );
 
     test('throws RangeError with keyframes: prefix for stop.ease or duplicate at for same key', () {
       final from = start({'x': 0});
@@ -364,7 +423,9 @@ void main() {
         () => keyframes(
           0,
           from,
-          kp([k(100, {'x': 10}, Eases.quadIn)], smooth: SmoothEnd.rest),
+          kp([
+            k(100, {'x': 10}, Eases.quadIn),
+          ], smooth: SmoothEnd.rest),
           noWorld,
         ),
         prefixed,

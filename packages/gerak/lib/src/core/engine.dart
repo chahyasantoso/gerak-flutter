@@ -94,6 +94,12 @@ void _fireCrossings(
   }
 }
 
+/// The ids of a derived element's inputs when [params] are a derived run's params, else null. For
+/// tools that read the engine's calls, such as the motion check.
+List<int>? derivedInputs(Object? params) => params is _DerivedParams
+    ? [for (final input in params.inputs) input.id]
+    : null;
+
 final class _DerivedParams<N> {
   final List<Element<N>> inputs;
   final Pose Function(List<Pose> poses) fn;

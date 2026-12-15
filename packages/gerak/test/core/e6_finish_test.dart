@@ -10,7 +10,9 @@ void main() {
       final b = bench();
       final node = Node('placed');
       const Pose rest = {'x': 0};
-      b.engine.element(node, rest).run(slide, const SlideParams({'x': 50}, 100));
+      b.engine
+          .element(node, rest)
+          .run(slide, const SlideParams({'x': 50}, 100));
       drive(b.clock, everyMs(0, 400));
 
       expect(read(b.writer, node, 'x', 50, rest), greaterThan(5));
@@ -38,7 +40,9 @@ void main() {
       el.lane('hover', mode: LaneMode.replace, order: 1);
       el.run(hold, const <String, double>{'x': 20});
       el.run(slide, const SlideParams({'x': 60}, 100), lane: 'hover');
-      drive(b.clock, everyMs(0, 1000), {800: () => el.release('hover', ms: 100)});
+      drive(b.clock, everyMs(0, 1000), {
+        800: () => el.release('hover', ms: 100),
+      });
 
       expect(read(b.writer, node, 'x', 500, rest), equals(60));
       expect(read(b.writer, node, 'x', 799, rest), equals(60));
@@ -57,7 +61,10 @@ void main() {
       expect(read(b.writer, node, 'x', 150, rest), closeTo(-10, 5e-10));
       expect(read(b.writer, node, 'x', 250, rest), closeTo(10, 5e-10));
       expect(read(b.writer, node, 'opacity', 200, rest), closeTo(0.5, 5e-10));
-      expect(b.writer.detached.where((entry) => identical(entry.node, node)), hasLength(1));
+      expect(
+        b.writer.detached.where((entry) => identical(entry.node, node)),
+        hasLength(1),
+      );
     });
 
     test('after an exit the writer is told to detach the node once, and writes it no more', () {
@@ -67,24 +74,34 @@ void main() {
       b.engine.element(node, rest).removeWith(fade, 100.0);
       drive(b.clock, everyMs(0, 300));
 
-      final detached = b.writer.detached.where((entry) => identical(entry.node, node)).toList();
+      final detached = b.writer.detached
+          .where((entry) => identical(entry.node, node))
+          .toList();
       expect(detached, hasLength(1));
       final when = detached.isEmpty ? double.nan : detached[0].time;
       expect(when, greaterThanOrEqualTo(100));
       expect(when, lessThanOrEqualTo(102));
       expect(read(b.writer, node, 'opacity', 50, rest), closeTo(0.5, 5e-10));
-      expect(b.writer.writes.where((w) => identical(w.node, node) && w.time > when), isEmpty);
+      expect(
+        b.writer.writes.where((w) => identical(w.node, node) && w.time > when),
+        isEmpty,
+      );
     });
 
-    test('an element removed without an exit is detached once at the next frame', () {
-      final b = bench();
-      final node = Node('gone');
-      b.engine.element(node, {'x': 0}).remove();
-      drive(b.clock, everyMs(0, 20));
+    test(
+      'an element removed without an exit is detached once at the next frame',
+      () {
+        final b = bench();
+        final node = Node('gone');
+        b.engine.element(node, {'x': 0}).remove();
+        drive(b.clock, everyMs(0, 20));
 
-      final detached = b.writer.detached.where((entry) => identical(entry.node, node)).toList();
-      expect(detached, hasLength(1));
-      expect(detached[0].time, lessThanOrEqualTo(1));
-    });
+        final detached = b.writer.detached
+            .where((entry) => identical(entry.node, node))
+            .toList();
+        expect(detached, hasLength(1));
+        expect(detached[0].time, lessThanOrEqualTo(1));
+      },
+    );
   });
 }

@@ -33,30 +33,44 @@ Matcher throwsSteppedError() => throwsA(
 
 void main() {
   group('E76: stepped', () {
-    test('evaluates the inner move at the grid time at or below start.at + t', () {
-      final move = stepped(linearX, fps: 8);
-      const start = Start(
-        at: 50,
-        pose: {'x': 10},
-        speed: {},
-        mode: LaneMode.replace,
-      );
-      // At 8 fps, grid ticks are 0, 125, 250, 375, ...
-      // start.at + t = 50 + 100 = 150 -> grid time 125 -> inner t = 75
-      expect(
-        move(100, start, const LinearParams(2), noWorld),
-        equals({'x': 10.0 + 75 * 2}),
-      );
-      // start.at + t = 50 + 50 = 100 -> grid time 0 -> inner t = max(0, -50) = 0
-      expect(move(50, start, const LinearParams(2), noWorld), equals({'x': 10.0}));
-      // returns null when inner move returns null
-      expect(move(300, start, const LinearParams(1, end: 150), noWorld), isNull);
-    });
+    test(
+      'evaluates the inner move at the grid time at or below start.at + t',
+      () {
+        final move = stepped(linearX, fps: 8);
+        const start = Start(
+          at: 50,
+          pose: {'x': 10},
+          speed: {},
+          mode: LaneMode.replace,
+        );
+        // At 8 fps, grid ticks are 0, 125, 250, 375, ...
+        // start.at + t = 50 + 100 = 150 -> grid time 125 -> inner t = 75
+        expect(
+          move(100, start, const LinearParams(2), noWorld),
+          equals({'x': 10.0 + 75 * 2}),
+        );
+        // start.at + t = 50 + 50 = 100 -> grid time 0 -> inner t = max(0, -50) = 0
+        expect(
+          move(50, start, const LinearParams(2), noWorld),
+          equals({'x': 10.0}),
+        );
+        // returns null when inner move returns null
+        expect(
+          move(300, start, const LinearParams(1, end: 150), noWorld),
+          isNull,
+        );
+      },
+    );
 
     test('steps two runs with different start.at on the same global ticks', () {
       final move = stepped(linearX, fps: 8);
       const a = Start(at: 0, pose: {'x': 0}, speed: {}, mode: LaneMode.replace);
-      const b = Start(at: 40, pose: {'x': 0}, speed: {}, mode: LaneMode.replace);
+      const b = Start(
+        at: 40,
+        pose: {'x': 0},
+        speed: {},
+        mode: LaneMode.replace,
+      );
       final changedA = <int>[];
       final changedB = <int>[];
       double? prevA;
@@ -91,7 +105,10 @@ void main() {
       expect(() => stepped(linearX, fps: 0), throwsSteppedError());
       expect(() => stepped(linearX, fps: -8), throwsSteppedError());
       expect(() => stepped(linearX, fps: double.nan), throwsSteppedError());
-      expect(() => stepped(linearX, fps: double.infinity), throwsSteppedError());
+      expect(
+        () => stepped(linearX, fps: double.infinity),
+        throwsSteppedError(),
+      );
     });
   });
 }

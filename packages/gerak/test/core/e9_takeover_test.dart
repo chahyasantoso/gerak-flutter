@@ -18,15 +18,22 @@ void main() {
       el.run(toss, arc);
       reference.run(toss, arc);
       final ms = everyMs(0, 1200);
-      drive(b.clock, ms, {200: () => el.run(glide, const GlideParams({'x': -30}))});
+      drive(b.clock, ms, {
+        200: () => el.run(glide, const GlideParams({'x': -30})),
+      });
 
       expect(read(b.writer, plain, 'y', 600, rest).abs(), greaterThan(20));
       expect(
-        (read(b.writer, node, 'x', 600, rest) - read(b.writer, plain, 'x', 600, rest)).abs(),
+        (read(b.writer, node, 'x', 600, rest) -
+                read(b.writer, plain, 'x', 600, rest))
+            .abs(),
         greaterThan(5),
       );
       for (final time in ms.where((t) => t % 10 == 0)) {
-        expect(read(b.writer, node, 'y', time, rest), equals(read(b.writer, plain, 'y', time, rest)));
+        expect(
+          read(b.writer, node, 'y', time, rest),
+          equals(read(b.writer, plain, 'y', time, rest)),
+        );
       }
     });
 
@@ -50,29 +57,36 @@ void main() {
       expect(read(b.writer, node, 'y', 400, rest), equals(70));
     });
 
-    test("a main re-target during a wobble shows no step of the wobble's size", () {
-      final b = bench();
-      final node = Node('wobbling');
-      final plain = Node('main-only');
-      final el = b.engine.element(node, rest);
-      final reference = b.engine.element(plain, rest);
-      el.lane('wobble', mode: LaneMode.add);
-      el.run(glide, const GlideParams({'x': 40}));
-      reference.run(glide, const GlideParams({'x': 40}));
-      final ms = everyMs(0, 600);
-      drive(b.clock, ms, {
-        200: () => el.run(shake, const ShakeParams(15, 400), lane: 'wobble'),
-        300: () {
-          el.run(glide, const GlideParams({'x': -20}));
-          reference.run(glide, const GlideParams({'x': -20}));
-        },
-      });
+    test(
+      "a main re-target during a wobble shows no step of the wobble's size",
+      () {
+        final b = bench();
+        final node = Node('wobbling');
+        final plain = Node('main-only');
+        final el = b.engine.element(node, rest);
+        final reference = b.engine.element(plain, rest);
+        el.lane('wobble', mode: LaneMode.add);
+        el.run(glide, const GlideParams({'x': 40}));
+        reference.run(glide, const GlideParams({'x': 40}));
+        final ms = everyMs(0, 600);
+        drive(b.clock, ms, {
+          200: () => el.run(shake, const ShakeParams(15, 400), lane: 'wobble'),
+          300: () {
+            el.run(glide, const GlideParams({'x': -20}));
+            reference.run(glide, const GlideParams({'x': -20}));
+          },
+        });
 
-      expect(
-        read(b.writer, node, 'x', 300, rest) - read(b.writer, plain, 'x', 300, rest),
-        greaterThan(10),
-      );
-      expect(largestStep(track(b.writer, node, 'x', ms, rest)), lessThan(0.5));
-    });
+        expect(
+          read(b.writer, node, 'x', 300, rest) -
+              read(b.writer, plain, 'x', 300, rest),
+          greaterThan(10),
+        );
+        expect(
+          largestStep(track(b.writer, node, 'x', ms, rest)),
+          lessThan(0.5),
+        );
+      },
+    );
   });
 }
