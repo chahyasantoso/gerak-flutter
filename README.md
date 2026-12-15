@@ -29,6 +29,9 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
   scroll into view, all driven by `scrollValue`.
 - `packages/gerak_flutter/examples/bang_motion`: the looping title bumper, ported from the web, on a
   `Timeline` with a `Scrubber` to pause it and drag through it.
+- `packages/gerak_flutter/examples/landscape`: the sunset landscape, ported from the web: a pelican
+  cycles along the shore in a 12 second loop that joins seamlessly, the hills shift with the pointer,
+  a tap sends a gust through the bamboo, birds, lanterns and bike, and dragging over the lake leaves rings.
 - `packages/gerak_scene`: `SceneWriter`, which moves [flutter_scene](https://pub.dev/packages/flutter_scene)
   nodes from gerak poses, so the same moves drive real 3D models.
 - `packages/gerak_scene/example`: six lit blocks that fall in, spin on a turntable and move between a
@@ -55,6 +58,7 @@ cd ../examples/helix && flutter run -d windows
 cd ../lists && flutter run -d windows
 cd ../stickman_scroll && flutter run -d windows
 cd ../bang_motion && flutter run -d windows
+cd ../landscape && flutter run -d windows
 cd ../../../gerak_scene && flutter pub get && flutter test --enable-impeller --enable-flutter-gpu
 cd example && flutter run -d windows --enable-flutter-gpu
 cd ../examples/arm && flutter run -d windows --enable-flutter-gpu

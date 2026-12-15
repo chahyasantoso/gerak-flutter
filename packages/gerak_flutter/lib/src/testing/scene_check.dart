@@ -250,6 +250,8 @@ Future<SceneReport> checkScene(
     }
   }
 
+  final view = Offset.zero & size;
+
   void record() {
     for (final element in find.byType(Moved, skipOffstage: false).evaluate()) {
       final node = (element.widget as Moved).node;
@@ -257,15 +259,21 @@ Future<SceneReport> checkScene(
       final box = _drawnBox(element);
       if (box == null) continue;
       final track = trackOf(node);
+      final toScreen = box.getTransformTo(null);
       final centre = MatrixUtils.transformPoint(
-        box.getTransformTo(null),
+        toScreen,
         box.size.center(Offset.zero),
+      );
+      final bounds = MatrixUtils.transformRect(
+        toScreen,
+        Offset.zero & box.size,
       );
       track.samples.add(
         _Sample(frame, timeMs(), {
           'x': centre.dx,
           'y': centre.dy,
           'opacity': node.opacity,
+          'inView': bounds.overlaps(view) ? 1 : 0,
         }),
       );
       final owners = _ownersInside(element);
@@ -513,8 +521,12 @@ List<String> _jumpsOf(_Track track) {
       poses,
       'position',
       limit: allowed,
+      // A step that no one sees is no jump: one end faded out, or both ends out of view, as a
+      // looping part wrapping round off screen.
       distance: (a, b) =>
-          (a['opacity'] ?? 1) < 0.05 || (b['opacity'] ?? 1) < 0.05
+          (a['opacity'] ?? 1) < 0.05 ||
+              (b['opacity'] ?? 1) < 0.05 ||
+              (a['inView'] == 0 && b['inView'] == 0)
           ? 0
           : _distance(a, b),
     );

@@ -45,6 +45,25 @@ void main() {
     );
   });
 
+  testWidgets('a loop that wraps round out of view is no jump', (tester) async {
+    final script = SceneScript.parse(
+      '{"steps": [{"tap": {"key": "go"}}, {"wait": 4200}], "settle": 100}',
+    );
+    final hidden = await checkScene(
+      tester,
+      () => const BoxScene(onTap: wrapOffScreen),
+      script,
+    );
+    expect(hidden.jumps, isEmpty, reason: '$hidden');
+
+    final seen = await checkScene(
+      tester,
+      () => const BoxScene(onTap: wrapOnScreen),
+      script,
+    );
+    expect(seen.jumps.single, startsWith('box drawn position jumps'));
+  });
+
   testWidgets('a layout slot that moves for one frame is a blink', (
     tester,
   ) async {

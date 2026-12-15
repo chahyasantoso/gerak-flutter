@@ -194,3 +194,16 @@ class _ReelSceneState extends State<ReelScene> {
     ),
   );
 }
+
+/// Drives right from 0 at 0.25 px a ms, wrapping round every 1000 px to -100: the wrap happens off the
+/// 800 px view, from past its right edge to before its left one.
+void wrapOffScreen(GerakElement<GerakNode> box) => box.run(
+  Move<Object?>((t, start, params, world) => {'x': (t / 4 + 100) % 1000 - 100}),
+  null,
+);
+
+/// The same drive wrapping every 400 px from 0, so the wrap happens in plain view.
+void wrapOnScreen(GerakElement<GerakNode> box) => box.run(
+  Move<Object?>((t, start, params, world) => {'x': (t / 4) % 400}),
+  null,
+);
