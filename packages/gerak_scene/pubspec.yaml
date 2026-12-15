@@ -1,0 +1,22 @@
+name: gerak_scene
+description: A flutter_scene writer for gerak, the motion engine, so gerak moves drive 3D nodes.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.3
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # flutter_scene is pre-1.0, so the version is pinned; a minor update can break its API.
+  flutter_scene: 0.24.6
+  gerak:
+    path: ../gerak
+  vector_math: ^2.1.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

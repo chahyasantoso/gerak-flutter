@@ -23,6 +23,10 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
 - `packages/gerak_flutter/examples/lists`: gerak with Flutter lists, three ways in one app: items
   that spring in and are thrown out in a `ListView`, a cover flow posed by a `ListView`'s scroll, and
   the helix turned by a real scroll view with snapping.
+- `packages/gerak_scene`: `SceneWriter`, which moves [flutter_scene](https://pub.dev/packages/flutter_scene)
+  nodes from gerak poses, so the same moves drive real 3D models.
+- `packages/gerak_scene/example`: six lit blocks that fall in, spin on a turntable and move between a
+  ring, a tower and a wave, with one lifted and spun.
 
 ## Split text
 
@@ -41,6 +45,8 @@ cd ../gerak_flutter && flutter pub get && flutter test
 cd example && flutter run -d windows   # or chrome, or an Android device
 cd ../examples/helix && flutter run -d windows
 cd ../lists && flutter run -d windows
+cd ../../../gerak_scene && flutter pub get && flutter test --enable-impeller --enable-flutter-gpu
+cd example && flutter run -d windows --enable-flutter-gpu
 ```
 
 ## 3D
@@ -49,6 +55,26 @@ The widget writer reads `x`, `y`, `depth`, `perspective`, `rotate`, `rotateX`, `
 scales, so a `Moved` can sit and turn in 3D. Put the moved widgets in a `DepthStack` so they paint far
 to near by their `depth` each frame (a plain `Stack` paints in list order), and wrap it in one
 `Perspective(distance: 800)` so they share a vanishing point.
+
+## Real 3D with flutter_scene
+
+`SceneWriter` writes poses to flutter_scene `Node`s. The first write keeps each node's rest place,
+turn and scale, and the pose adds to them: `x`, `y` and `z` move it, `rotate`, `rotateX` and
+`rotateY` turn it in degrees (in that order, as in the three.js writer), and `scale`, `scaleX`,
+`scaleY` and `scaleZ` multiply its size. `opacity` fades the node's own materials and hides it at 0.
+Keys of your own go in `custom`.
+
+```dart
+final writer = SceneWriter();
+final engine = createEngine<Node>(clock: FrameClock(), writer: writer);
+final cube = engine.element(node);
+cube.run(springTo, {'to': {'y': 1.0, 'rotateY': 90.0}});
+```
+
+flutter_scene draws with Flutter GPU, so it needs Flutter 3.47 or newer and the GPU switched on:
+`flutter run --enable-flutter-gpu`, or once in the app's runner (the example's Windows, Linux,
+macOS and Android runners already do this). It is pinned to 0.24.6 because it is still before 1.0.
+Tests that draw need `flutter test --enable-impeller --enable-flutter-gpu`; without it they skip.
 
 ## Timeline and scrubber
 
@@ -164,8 +190,7 @@ than `1000`, and `<String, double>{'x': 60}` for a pose literal passed as params
 
 ## Not ported yet
 
-Path and 3D math, the three.js writer (a flutter_scene writer is the planned
-counterpart), the page tools (including the global timeline registry they read) and scroll values.
+Path and 3D math, the page tools (including the global timeline registry they read) and scroll values.
 The browser-only checks (a module reading `document`,
 or asking its scene for more than engine and node) have no Dart counterpart, since the types rule
 them out.

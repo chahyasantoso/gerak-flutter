@@ -1,0 +1,26 @@
+name: blocks
+description: Six 3D blocks driven by gerak through flutter_scene, springing between a ring, a tower and a wave.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.3
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_scene: 0.24.6
+  gerak:
+    path: ../../gerak
+  gerak_flutter:
+    path: ../../gerak_flutter
+  gerak_scene:
+    path: ..
+  provider: ^6.1.6
+  vector_math: ^2.1.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
