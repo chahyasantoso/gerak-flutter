@@ -43,7 +43,7 @@ typedef MoveFn<P> = Pose? Function(
 );
 
 /// A named move: [element.run] calls it with the run's own time; `runs()` lists it by [name].
-final class Move<P> {
+base class Move<P> {
   final MoveFn<P> _fn;
 
   /// The move's name as `runs()` lists it.

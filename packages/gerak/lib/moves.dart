@@ -7,3 +7,8 @@ export 'src/moves/math/numbers.dart';
 export 'src/moves/math/spring.dart';
 export 'src/moves/springs.dart';
 export 'src/moves/timed.dart';
+export 'src/moves/follow.dart';
+export 'src/moves/periodic.dart';
+export 'src/moves/scrub.dart';
+export 'src/moves/stagger.dart';
+export 'src/moves/stepped.dart';

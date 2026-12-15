@@ -1,0 +1,146 @@
+import '../../gerak.dart';
+
+final class Recording<N> {
+  final List<Call<N>> calls;
+  final void Function() stop;
+  const Recording(this.calls, this.stop);
+}
+
+/// Keeps every call the engine makes from now on, in order, until `stop`.
+Recording<N> record<N>(Engine<N> engine) {
+  final calls = <Call<N>>[];
+  final stop = engine.onCall(calls.add);
+  return Recording(calls, stop);
+}
+
+/// A recording that names an element, run or value no earlier call made.
+final class ReplayError extends Error {
+  final String message;
+  ReplayError(this.message);
+
+  @override
+  String toString() => message;
+}
+
+T _known<T>(Map<int, T> map, int id, String what) {
+  final found = map[id];
+  if (found == null) {
+    throw ReplayError('replay: no $what $id was recorded before it');
+  }
+  return found;
+}
+
+/// Makes the recorded calls on a fresh engine: a frame at each of [times], each call at its own time
+/// without one, and at a time with both, the frame first. A call that threw when recorded is skipped.
+void replay<N>(
+  List<Call<N>> calls, {
+  required ManualClock clock,
+  required Writer<N> writer,
+  required List<double> times,
+}) {
+  final engine = createEngine(clock: clock, writer: writer);
+  final elements = <int, Element<N>>{};
+  final runs = <int, Run<Object?>>{};
+  final values = <int, Value>{};
+  final signals = <int, Signal>{};
+
+  void apply(Call<N> call) {
+    switch (call) {
+      case ElementCall<N>(:final element, :final node, :final rest):
+        elements[element] = engine.element(node, rest);
+      case LaneCall<N>(
+        :final element,
+        :final name,
+        :final mode,
+        :final order,
+        :final weight,
+      ):
+        final el = _known(elements, element, 'element');
+        switch (weight) {
+          case null:
+            el.lane(name, mode: mode, order: order);
+          case FixedWeight(:final n):
+            el.lane(name, mode: mode, order: order, weight: n);
+          case ValueWeight(:final value):
+            el.lane(
+              name,
+              mode: mode,
+              order: order,
+              weightBy: _known(signals, value, 'value'),
+            );
+        }
+      case ReleaseCall<N>(:final element, :final name, :final ms, :final at):
+        _known(elements, element, 'element').release(name, ms: ms, at: at);
+      case RunCall<N>(
+        :final element,
+        :final run,
+        :final lane,
+        :final at,
+        :final value,
+        :final bound,
+      ):
+        final el = _known(elements, element, 'element');
+        final time = value == null ? null : _known(signals, value, 'value');
+        runs[run] = bound<Run<Object?>>(
+          <P>(Move<P> move, P params) =>
+              el.run<P>(move, params, lane: lane, at: at, time: time),
+        );
+      case ChangeCall<N>(:final run, :final params):
+        _known(runs, run, 'run').change(params);
+      case StopCall<N>(:final run):
+        _known(runs, run, 'run').stop();
+      case CutCall<N>(:final element):
+        _known(elements, element, 'element').cut();
+      case RemoveCall<N>(:final element, :final exit, :final at):
+        final el = _known(elements, element, 'element');
+        if (exit == null) {
+          el.remove(at: at);
+        } else {
+          exit<void>(
+            <P>(Move<P> move, P params) =>
+                el.removeWith<P>(move, params, at: at),
+          );
+        }
+      case ValueCall<N>(:final value, :final initial):
+        final created = engine.value(initial);
+        values[value] = created;
+        signals[value] = created;
+      case SmoothCall<N>(
+        :final value,
+        :final source,
+        :final stiffness,
+        :final damping,
+      ):
+        signals[value] = engine.smooth(
+          _known(values, source, 'value'),
+          stiffness: stiffness,
+          damping: damping,
+        );
+      case SetCall<N>(:final value, :final n, :final jump):
+        _known(values, value, 'value').set(n, jump: jump);
+    }
+  }
+
+  final frames = times.toSet();
+  final all = {...times, for (final call in calls) call.time}.toList()..sort();
+  var next = 0;
+  for (final time in all) {
+    if (frames.contains(time)) {
+      if (time > clock.now()) clock.to(time);
+    } else if (time > clock.now()) {
+      clock.set(time);
+    }
+    while (next < calls.length) {
+      final call = calls[next];
+      if (call.time > time) break;
+      try {
+        apply(call);
+      } on ReplayError {
+        rethrow;
+      } on Object {
+        // The engine threw for this call when it was recorded too, and changed nothing.
+      }
+      next += 1;
+    }
+  }
+}
