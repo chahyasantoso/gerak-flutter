@@ -92,4 +92,12 @@ void main() {
       expect((back.state as Holding).spot, Spot.far);
     });
   });
+
+  test('a tapped point below the floor is lifted to it', () {
+    final at =
+        transition(const Wandering(), const ReachTo(1, -3)).state
+            as HoldingPoint;
+    expect(at.x, closeTo(1, 1e-9));
+    expect(at.y, closeTo(floorY, 1e-9));
+  });
 }

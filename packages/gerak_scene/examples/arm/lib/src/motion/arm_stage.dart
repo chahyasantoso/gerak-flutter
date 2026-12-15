@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_scene/scene.dart';
@@ -18,6 +20,34 @@ const armJoints = [
   Joint(name: 'hand', parent: 'lower', length: 0.6, rest: 0),
 ];
 
+/// The ball's radius, in the model's units.
+const ballRadius = 0.3;
+
+/// The chain the IK solves: the forearm counted out to the fingertip, since the hand lines up
+/// with it at rest. The IK then puts the fingertip, not the wrist, on the point it reaches for.
+/// Only the joints' turns reach the model, so the longer forearm changes nothing else.
+final reachJoints = [
+  armJoints[0],
+  Joint(
+    name: 'lower',
+    parent: 'upper',
+    length: armJoints[1].length + armJoints[2].length,
+    rest: 0,
+  ),
+  armJoints[2],
+];
+
+/// Where the fingertip should touch a ball at [ball]: on its surface, on the side facing the
+/// shoulder (the plane's origin). A ball on the shoulder itself gives its centre.
+Map<String, double> contactPoint(Map<String, double> ball) {
+  final x = ball['x'] ?? 0;
+  final y = ball['y'] ?? 0;
+  final distance = math.sqrt(x * x + y * y);
+  if (distance < 1e-9) return {'x': x, 'y': y};
+  final k = math.max(distance - ballRadius, 0.0) / distance;
+  return {'x': x * k, 'y': y * k};
+}
+
 /// Reads the arm model from the app's assets.
 Future<Node> loadArmModel() async {
   final bytes = await rootBundle.load('assets/arm.glb');
@@ -26,7 +56,7 @@ Future<Node> loadArmModel() async {
 
 /// The gerak side of the demo: a flutter_scene [Scene] with a skinned arm on a pedestal and a
 /// ball. The ball is a gerak element; the arm's joints follow a gerak [rig] whose two-bone IK
-/// reaches for the ball every frame, and whose hand joint sways on the driver's `hand` key.
+/// puts the fingertip on the ball's near side every frame, and whose hand joint sways on the driver's `hand` key.
 final class ArmStage extends ChangeNotifier implements ArmMotion {
   final Clock clock;
   final Scene scene;
@@ -41,6 +71,7 @@ final class ArmStage extends ChangeNotifier implements ArmMotion {
 
   Element<Node>? _ball;
   Element<Node>? _driver;
+  Element<Node>? _contact;
   RigSkeleton? _skeleton;
   bool _wandering = false;
   bool _loaded = false;
@@ -68,6 +99,12 @@ final class ArmStage extends ChangeNotifier implements ArmMotion {
   /// Where the wrist joint is in the world.
   vm.Vector3 get wrist => _world(jointNamed(arm, 'hand'));
 
+  /// Where the fingertip is in the world: the hand joint's end, along its own x.
+  vm.Vector3 get fingertip => jointNamed(
+    arm,
+    'hand',
+  ).globalTransform.transformed3(vm.Vector3(armJoints[2].length, 0, 0));
+
   /// Where the ball's centre is in the world.
   vm.Vector3 get ballCentre => _world(ball);
 
@@ -77,7 +114,7 @@ final class ArmStage extends ChangeNotifier implements ArmMotion {
     await _initialize();
     arm = await _loadModel();
     ball.mesh = Mesh(
-      SphereGeometry(radius: 0.3),
+      SphereGeometry(radius: ballRadius),
       PhysicallyBasedMaterial()
         ..baseColorFactor = vm.Vector4(0.36, 0.7, 0.95, 1)
         ..roughnessFactor = 0.3
@@ -134,16 +171,19 @@ final class ArmStage extends ChangeNotifier implements ArmMotion {
       'hand': 0,
     });
     driver.lane('grab', mode: LaneMode.add, order: 1);
-    driver.run(oscillate, const OscillateParams(by: {'hand': 14}, ms: 1600));
+    driver.run(oscillate, const OscillateParams(by: {'hand': 6}, ms: 1600));
+    final contact = _contact = engine.derive(Node(name: 'contact'), [
+      ballEl,
+    ], (poses) => contactPoint(poses[0]));
     _skeleton = rigSkeleton(
       engine,
       driver,
       RigSpec(
-        joints: armJoints,
+        joints: reachJoints,
         ik: TwoBoneIk(
           upper: 'upper',
           lower: 'lower',
-          target: IkTarget.element(ballEl),
+          target: IkTarget.element(contact),
           bend: Bend.ccw,
         ),
       ),
@@ -198,6 +238,7 @@ final class ArmStage extends ChangeNotifier implements ArmMotion {
   @override
   void dispose() {
     _skeleton?.remove();
+    _contact?.remove();
     _driver?.remove();
     _ball?.remove();
     super.dispose();
