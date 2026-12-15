@@ -11,7 +11,8 @@ import 'snap_physics.dart';
 /// The helix, turned by a real scroll view laid over it. The scroll view draws nothing: its content
 /// is one empty box as tall as the helix is long, so drags, flings, the mouse wheel and the keyboard
 /// all scroll with the platform's own physics, snapping to an item. Its offset, in items, is the
-/// helix's spin.
+/// helix's spin. The cards paint in item order, each over every card before it, as a list's items
+/// stack, wherever the helix has turned them.
 class HelixSection extends StatefulWidget {
   const HelixSection({super.key});
 
@@ -49,9 +50,12 @@ class _HelixSectionState extends State<HelixSection> {
             child: SizedBox.expand(
               child: Perspective(
                 distance: 900,
-                child: DepthStack(
+                child: Stack(
+                  alignment: Alignment.center,
                   children: [
-                    for (final card in cards)
+                    for (final card in [
+                      ...cards,
+                    ]..sort((a, b) => a.index.compareTo(b.index)))
                       if (card.index < items.length)
                         Moved(
                           key: ObjectKey(card.node),

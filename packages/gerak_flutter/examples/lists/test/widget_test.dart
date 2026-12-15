@@ -116,6 +116,41 @@ void main() {
     expect(poseOf(tester, 'helix $front')['depth'], closeTo(0, 1e-6));
   });
 
+  testWidgets('helix cards paint in item order wherever the helix has turned', (
+    tester,
+  ) async {
+    await show(tester);
+    await tester.tap(find.text('Helix'));
+    await tester.pumpAndSettle();
+    void expectItemOrder() {
+      final numbers = [
+        for (final moved in tester.widgetList<Moved>(
+          find.descendant(
+            of: find.byType(HelixSection),
+            matching: find.byType(Moved),
+          ),
+        ))
+          int.parse(moved.node.name.split(' ').last),
+      ];
+      expect(numbers, isNotEmpty);
+      expect(numbers, [...numbers]..sort(), reason: 'paint order $numbers');
+    }
+
+    expectItemOrder();
+    final scroller = find.byKey(const Key('helix scroller'));
+    for (final dy in [-80.0, -150.0, 120.0]) {
+      final gesture = await tester.startGesture(tester.getCenter(scroller));
+      await gesture.moveBy(Offset(0, dy / 2));
+      await tester.pump();
+      await gesture.moveBy(Offset(0, dy / 2));
+      await tester.pump();
+      expectItemOrder();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expectItemOrder();
+    }
+  });
+
   testWidgets(
     'a delete never shows the item below in its new place before it slides',
     (tester) async {
