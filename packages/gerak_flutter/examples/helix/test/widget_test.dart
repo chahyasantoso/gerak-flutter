@@ -59,7 +59,8 @@ void main() {
     expect(find.text('2 of 40'), findsOneWidget);
     expect(built(tester).last, 'card 1');
 
-    await tester.fling(find.byType(HelixApp), const Offset(0, -260), 1500);
+    // Later cards sit above, so a fling down brings them forward.
+    await tester.fling(find.byType(HelixApp), const Offset(0, 260), 1500);
     await tester.pumpAndSettle();
     final after = int.parse(
       tester.widget<Text>(find.textContaining(' of 40')).data!.split(' ').first,
@@ -68,17 +69,46 @@ void main() {
     expect(built(tester).last, 'card ${after - 1}');
     expect(built(tester), isNot(contains('card 0')));
 
-    // The card just below the front comes forward when tapped. The front card covers its top, so
-    // tap the strip along its bottom edge.
-    final below = tester.getRect(
+    // The card just above the front comes forward when tapped. The front card covers its bottom,
+    // so tap the strip along its top edge.
+    final above = tester.getRect(
       find.ancestor(
         of: find.text('Card ${after + 1}'),
         matching: find.byType(Card),
       ),
     );
-    await tester.tapAt(Offset(below.center.dx, below.bottom - 8));
+    await tester.tapAt(Offset(above.center.dx, above.top + 8));
     await tester.pumpAndSettle();
     expect(find.text('${after + 1} of 40'), findsOneWidget);
+  });
+
+  testWidgets('card 2 sits above card 1', (tester) async {
+    await show(tester);
+    Rect card(int n) => tester.getRect(
+      find.ancestor(of: find.text('Card $n'), matching: find.byType(Card)),
+    );
+    expect(card(2).center.dy, lessThan(card(1).center.dy));
+    expect(card(3).center.dy, lessThan(card(2).center.dy));
+  });
+
+  testWidgets('the controls wrap on a narrow window instead of overflowing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      HelixApp(clock: clock, count: 40, shape: CardShape.flat),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    // The buttons are all there, on more than one line.
+    final previous = tester.getRect(find.text('Previous'));
+    final curved = tester.getRect(find.text('Curved'));
+    expect(curved.top, greaterThan(previous.top));
+    await tester.tap(find.text('Tour'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a tour shows the scrubber, plays on, and ends where it began', (

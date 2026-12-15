@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 /// Where a card sits on the helix. A card's place is `s`, its index minus the spin, in items:
-/// 0 is the front, and each item further turns [step] degrees around the axis and rises [rise]
-/// pixels. The whole helix leans back by [tilt] degrees so its coils show. Pure math, no Flutter.
+/// 0 is the front, and each later item turns [step] degrees around the axis and climbs [rise]
+/// pixels, so card 2 sits above card 1. The whole helix leans back by [tilt] degrees so its coils show. Pure math, no Flutter.
 final class HelixGeometry {
   /// Distance from the axis to each card, in pixels.
   final double radius;
@@ -10,7 +10,7 @@ final class HelixGeometry {
   /// Degrees between neighbouring cards.
   final double step;
 
-  /// Pixels between neighbouring cards along the axis; positive goes down the screen.
+  /// Pixels each later card climbs along the axis.
   final double rise;
 
   /// Degrees the helix leans, top toward the viewer, so the coils behind show above the front.
@@ -41,9 +41,10 @@ final class HelixGeometry {
     final degrees = s * step + phase;
     final turn = _radians(degrees);
     final lean = _radians(tilt);
-    // On the coil, before the lean: x across, y down the axis, z toward the viewer.
+    // On the coil, before the lean: x across, y down the screen, z toward the viewer. Later items
+    // climb, so card 2 sits above card 1.
     final x = radius * math.sin(turn);
-    final y = s * rise;
+    final y = -s * rise;
     final z = radius * math.cos(turn) - radius;
     // Lean the top toward the viewer, about the x axis, so the coils behind show above the
     // front: a turn of -tilt, which is the card's own rotateX below.

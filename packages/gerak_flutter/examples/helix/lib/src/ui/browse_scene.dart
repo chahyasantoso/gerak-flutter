@@ -16,12 +16,13 @@ class BrowseScene extends StatelessWidget {
     final stage = context.watch<HelixStage>();
     final controller = context.read<HelixController>();
     final rise = context.read<HelixGeometry>().rise;
-    // Dragging up brings the cards below to the front, so a later item.
-    double items(double dy) => -dy / rise;
+    // Later cards sit higher, so dragging down brings the card above to the front: a later item.
+    double items(double dy) => dy / rise;
     return Listener(
       onPointerSignal: (signal) {
         if (signal is PointerScrollEvent && signal.scrollDelta.dy != 0) {
-          controller.stepBy(signal.scrollDelta.dy > 0 ? 1 : -1);
+          // The wheel moves the helix the way a drag does: wheel up pulls it down, to a later card.
+          controller.stepBy(signal.scrollDelta.dy < 0 ? 1 : -1);
         }
       },
       child: GestureDetector(

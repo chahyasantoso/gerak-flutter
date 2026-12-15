@@ -14,9 +14,12 @@ class Controls extends StatelessWidget {
   Widget build(BuildContext context) {
     final helix = context.watch<HelixController>();
     final shape = context.watch<CardShapeChoice>();
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    // Wraps onto a second line when the window is too narrow for one.
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 12,
+      runSpacing: 8,
       children: [
         PillButton(
           label: 'Previous',

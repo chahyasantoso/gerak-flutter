@@ -25,7 +25,7 @@ void main() {
     expect(pose['x'], closeTo(200, 1e-9));
     expect(pose['depth'], closeTo(-200, 1e-9));
     expect(pose['rotateY'], 90);
-    expect(pose['y'], 150);
+    expect(pose['y'], -150); // later cards climb
   });
 
   test('half a turn on is straight behind, the deepest', () {
@@ -44,7 +44,12 @@ void main() {
     expect(helix.shows(-4), isFalse);
   });
 
-  test('a lean back lifts later cards and sends them further back', () {
+  test('later cards sit higher: card 2 above card 1', () {
+    expect(helix.poseAt(1)['y']!, lessThan(helix.poseAt(0)['y']!));
+    expect(helix.poseAt(-1)['y']!, greaterThan(helix.poseAt(0)['y']!));
+  });
+
+  test('a lean lifts the coils behind and brings the top forward', () {
     const leaning = HelixGeometry(
       radius: 200,
       step: 30,
@@ -55,7 +60,7 @@ void main() {
     final flat = helix.poseAt(1);
     final leant = leaning.poseAt(1);
     expect(leant['y'], lessThan(flat['y']!));
-    expect(leant['depth'], lessThan(flat['depth']!));
+    expect(leant['depth'], greaterThan(flat['depth']!));
     // A card straight behind the front sits higher on screen than the front.
     expect(leaning.poseAt(6)['y']!, lessThan(helix.poseAt(6)['y']!));
     expect(leant['rotateX'], -20);
