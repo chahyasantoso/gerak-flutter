@@ -7,4 +7,5 @@ export 'src/core/collecting_writer.dart'
 export 'src/core/compose.dart' show identity;
 export 'src/core/engine.dart' show createEngine;
 export 'src/core/manual_clock.dart' show ManualClock;
+export 'src/core/timeline.dart' show Timeline, createTimeline;
 export 'src/core/types.dart';

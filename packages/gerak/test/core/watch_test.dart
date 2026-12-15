@@ -36,6 +36,25 @@ final class _LoggedWriter extends Writer<Node> {
   void detach(Node node, {bool keep = false}) {}
 }
 
+/// Passes writes and detaches to [inner] and counts flushes instead of passing them on.
+final class _CountingWriter extends Writer<Node> {
+  final Writer<Node> inner;
+  int flushes = 0;
+
+  _CountingWriter(this.inner);
+
+  @override
+  void write(Node node, Pose pose) => inner.write(node, pose);
+
+  @override
+  void detach(Node node, {bool keep = false}) => inner.detach(node);
+
+  @override
+  void flush() {
+    flushes += 1;
+  }
+}
+
 Matcher throwsArgumentErrorWith(String message) =>
     throwsA(isA<ArgumentError>().having((e) => e.message, 'message', message));
 
@@ -306,12 +325,31 @@ void main() {
       },
     );
 
-    test(
-      'a timeline flushes a scrub where only a watch fired, also seeking back, with one watch per build',
-      () {},
-      // createTimeline has no Dart port yet.
-      skip: 'createTimeline is not ported to Dart',
-    );
+    test('a timeline flushes a scrub where only a watch fired, also seeking back, with one watch per build', () {
+      final clock = ManualClock(0);
+      final writer = CollectingWriter<Node>(clock);
+      final counting = _CountingWriter(writer);
+      final seen = <double>[];
+      final timeline = createTimeline<Node>(
+        clock: clock,
+        writer: counting,
+        ms: 1000,
+        build: (engine) {
+          engine.watch(engine.time(), seen.add);
+        },
+      );
+      expect(seen, [0]);
+      expect(counting.flushes, 1);
+      timeline.seek(500);
+      expect(seen, [0, 500]);
+      expect(counting.flushes, 2);
+      timeline.seek(200);
+      expect(seen, [0, 500, 200]);
+      expect(counting.flushes, 3);
+      timeline.seek(300);
+      expect(seen, [0, 500, 200, 300]);
+      expect(counting.flushes, 4);
+    });
   });
 }
 

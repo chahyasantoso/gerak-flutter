@@ -341,12 +341,55 @@ void main() {
       expect(valueAt(smoothed, 10000), greaterThan(9000));
     });
 
-    test(
-      'shows the same poses in a timeline playing at 60 fps, 30 fps, and seeking forward and back',
-      () {},
-      // createTimeline has no Dart port yet.
-      skip: 'createTimeline is not ported to Dart',
-    );
+    test('shows the same poses in a timeline playing at 60 fps, 30 fps, and seeking forward and back', () {
+      final box = Node('box');
+      void build(Engine<Node> engine) {
+        final source = engine.value(0);
+        final smoothed = engine.smooth(source);
+        engine.element(box, rest).run(trackX, null, time: smoothed);
+        source.set(100);
+      }
+
+      Pose? playAtFps(double fps, double until) {
+        final clock = ManualClock(0);
+        final writer = CollectingWriter<Node>(clock);
+        final timeline = createTimeline<Node>(
+          clock: clock,
+          writer: writer,
+          ms: 1000,
+          build: build,
+        );
+        timeline.play();
+        final steps = ((until * fps) / 1000).round();
+        for (var i = 1; i <= steps; i += 1) {
+          clock.to((i * 1000) / fps);
+        }
+        return writer.poseAt(box, double.infinity);
+      }
+
+      final at60 = playAtFps(60, 200);
+      final at30 = playAtFps(30, 200);
+
+      final seekClock = ManualClock(0);
+      final seekWriter = CollectingWriter<Node>(seekClock);
+      final timeline = createTimeline<Node>(
+        clock: seekClock,
+        writer: seekWriter,
+        ms: 1000,
+        build: build,
+      );
+      timeline.seek(200);
+      final atForward = seekWriter.poseAt(box, double.infinity);
+
+      timeline.seek(600);
+      timeline.seek(200);
+      final atBack = seekWriter.poseAt(box, double.infinity);
+
+      expect(at60?['x'], greaterThan(50));
+      expect(at30, equals(at60));
+      expect(atForward, equals(at60));
+      expect(atBack, equals(at60));
+    });
 
     test('throws before emitting any call for bad options, a foreign source, or a smoothed source', () {
       final b = bench();
