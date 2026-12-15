@@ -19,8 +19,8 @@ The cookie jar demo for gerak_flutter. Add cookies, take the newest out, seal th
   `JarTitle` shows the title's `SplitText`, and the
   parts (`Glass`, `Lid`, `CookieFace`, `PillButton`) are plain stateless widgets. Colours live in
   `Palette`, sizes in `SceneGeometry`.
-- `lib/app.dart`: wires it with provider: one seeded random stream, then `JarStage`, then
-  `TitleStage`, `JarStage` and `JarController` over both.
+- `lib/app.dart`: wires it with provider: one clock and one seeded random stream, then
+  `TitleStage`, `JarStage`, and `JarController` over both.
 
 ## Tests
 
