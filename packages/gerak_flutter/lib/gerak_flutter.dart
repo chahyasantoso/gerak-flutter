@@ -1,5 +1,5 @@
 /// Flutter for gerak: a frame clock, a widget writer, a canvas writer, ways to combine
-/// writers, text split into letters or words, and a scrubber for timelines.
+/// writers, depth order and perspective for 3D scenes, text split into letters or words, and a scrubber for timelines.
 /// It exports gerak's core too, with its `Element` as [GerakElement] so Flutter's own keeps its name.
 library;
 
@@ -7,6 +7,7 @@ export 'package:gerak/gerak.dart' hide Element;
 
 export 'src/canvas.dart' show CanvasWriter, GerakCanvas, CanvasDraw;
 export 'src/clock.dart' show FrameClock;
+export 'src/depth.dart' show DepthStack, Perspective;
 export 'src/combine.dart' show composeWriters, routeWriters;
 export 'src/scrubber.dart' show Scrubber;
 export 'src/text.dart'

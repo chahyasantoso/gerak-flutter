@@ -11,10 +11,13 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
   stepped, stagger), plus record and replay in `package:gerak/tools.dart`. No Flutter import.
 - `packages/gerak_flutter`: a frame clock, a widget writer (`GerakNode` and `Moved`), a canvas
   writer (`CanvasWriter` and `GerakCanvas`), `composeWriters` / `routeWriters`, `splitText` with
-  its `SplitText` widget, and the `Scrubber` widget for timelines. It exports the
+  its `SplitText` widget, the `Scrubber` widget for timelines, and `DepthStack` with `Perspective`
+  for 3D scenes. It exports the
   core too, with `Element` as `GerakElement` so Flutter's own `Element` keeps its name.
 - `packages/gerak_flutter/example`: the cookie jar demo, with cookies as widgets, crumbs on a canvas
   and a split title.
+- `packages/gerak_flutter/examples/helix`: a list builder on a 3D helix that you drag, fling, scroll
+  or tap, and a tour of one full turn with a scrubber.
 
 ## Split text
 
@@ -31,7 +34,15 @@ one label. Give `split.nodes` to `engine.element` and offset their runs with `st
 cd packages/gerak && dart pub get && dart test
 cd ../gerak_flutter && flutter pub get && flutter test
 cd example && flutter run -d windows   # or chrome, or an Android device
+cd ../examples/helix && flutter run -d windows
 ```
+
+## 3D
+
+The widget writer reads `x`, `y`, `depth`, `perspective`, `rotate`, `rotateX`, `rotateY` and the
+scales, so a `Moved` can sit and turn in 3D. Put the moved widgets in a `DepthStack` so they paint far
+to near by their `depth` each frame (a plain `Stack` paints in list order), and wrap it in one
+`Perspective(distance: 800)` so they share a vanishing point.
 
 ## Timeline and scrubber
 
