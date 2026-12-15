@@ -315,3 +315,6 @@ final class SetCall<N> extends Call<N> {
   final bool jump;
   const SetCall(super.time, this.value, this.n, this.jump);
 }
+
+/// [Element] by a name that does not clash with Flutter's own `Element`.
+typedef GerakElement<N> = Element<N>;

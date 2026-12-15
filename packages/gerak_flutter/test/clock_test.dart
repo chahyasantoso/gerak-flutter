@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gerak/gerak.dart';
 import 'package:gerak/moves.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 
