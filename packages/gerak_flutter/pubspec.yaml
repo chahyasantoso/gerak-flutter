@@ -1,0 +1,19 @@
+name: gerak_flutter
+description: Flutter writers and a frame clock for gerak, the motion engine.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.3
+  flutter: ">=3.40.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  gerak:
+    path: ../gerak
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

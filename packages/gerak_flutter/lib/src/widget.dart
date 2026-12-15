@@ -1,0 +1,137 @@
+import 'package:flutter/widgets.dart';
+import 'package:gerak/gerak.dart';
+
+import 'transform.dart';
+
+/// What a [GerakNode] shows: placed, kept out with its place saved, or taken out for good.
+enum NodeState { placed, kept, removed }
+
+/// A node the engine moves; a [Moved] widget shows its pose. Give it to `engine.element`.
+class GerakNode extends ChangeNotifier {
+  /// A name for messages and tools.
+  final String name;
+
+  /// Runs once when the engine takes the node out for good, as after `remove`'s exit, so the app
+  /// can drop its widget.
+  final void Function(GerakNode node)? onRemoved;
+
+  Pose _pose = const {};
+  Matrix4? _transform;
+  NodeState _state = NodeState.placed;
+  int _cuts = 0;
+
+  GerakNode({this.name = '', this.onRemoved});
+
+  /// The last pose written, finite numbers only.
+  Pose get pose => _pose;
+
+  /// The pose's transform, or null when it has no transform keys.
+  Matrix4? get transform => _transform;
+
+  /// The written opacity clamped to 0..1, or 1 when none was written.
+  double get opacity => (_pose['opacity'] ?? 1).clamp(0, 1).toDouble();
+
+  NodeState get state => _state;
+
+  /// How many writes were cuts: jumps on purpose rather than steps of the motion.
+  int get cuts => _cuts;
+
+  void _write(Pose given) {
+    _pose = {
+      for (final MapEntry(:key, :value) in given.entries)
+        if (value.isFinite) key: value,
+    };
+    _transform = poseTransform(_pose);
+    _state = NodeState.placed;
+    notifyListeners();
+  }
+
+  void _keep() {
+    if (_state != NodeState.placed) return;
+    _state = NodeState.kept;
+    notifyListeners();
+  }
+
+  void _remove() {
+    if (_state == NodeState.removed) return;
+    _state = NodeState.removed;
+    notifyListeners();
+    onRemoved?.call(this);
+  }
+
+  @override
+  String toString() => 'GerakNode($name)';
+}
+
+/// A writer for [GerakNode]s: each write sets the node's pose, and its [Moved] widgets rebuild.
+final class WidgetWriter extends Writer<GerakNode> {
+  bool _disposed = false;
+
+  @override
+  void write(GerakNode node, Pose pose) {
+    if (_disposed) throw StateError('gerak: write after dispose');
+    node._write(pose);
+  }
+
+  @override
+  void cut(GerakNode node) {
+    if (_disposed) return;
+    node._cuts += 1;
+  }
+
+  @override
+  void detach(GerakNode node, {bool keep = false}) {
+    if (_disposed) return;
+    if (keep) {
+      node._keep();
+    } else {
+      node._remove();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+  }
+}
+
+/// Shows [child] at [node]'s pose: its transform about [alignment], its opacity, and offstage while
+/// the node is out. A tap reaches it where it is drawn as long as its ancestors' boxes hold that
+/// point. [builder] gets the whole pose, for keys of the app's own such as a colour.
+class Moved extends StatelessWidget {
+  final GerakNode node;
+  final AlignmentGeometry alignment;
+  final Widget? child;
+  final Widget Function(BuildContext context, Pose pose, Widget? child)?
+  builder;
+
+  const Moved({
+    super.key,
+    required this.node,
+    this.alignment = Alignment.center,
+    this.child,
+    this.builder,
+  });
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: node,
+    child: child,
+    builder: (context, child) {
+      Widget shown = Offstage(
+        offstage: node.state != NodeState.placed,
+        child: builder == null
+            ? (child ?? const SizedBox.shrink())
+            : builder!(context, node.pose, child),
+      );
+      if (node.pose.containsKey('opacity')) {
+        shown = Opacity(opacity: node.opacity, child: shown);
+      }
+      // Outermost, so a tap is tested where the node is drawn: a transform skips its own bounds.
+      final transform = node.transform;
+      return transform == null
+          ? shown
+          : Transform(transform: transform, alignment: alignment, child: shown);
+    },
+  );
+}

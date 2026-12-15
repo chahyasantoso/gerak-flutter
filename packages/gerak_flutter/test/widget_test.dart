@@ -1,0 +1,122 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gerak/gerak.dart';
+import 'package:gerak/moves.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
+
+Widget host(Widget child) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: Align(alignment: Alignment.topLeft, child: child),
+);
+
+Offset translationOf(WidgetTester tester) {
+  final transform = tester.widget<Transform>(find.byType(Transform));
+  final t = transform.transform.getTranslation();
+  return Offset(t.x, t.y);
+}
+
+void main() {
+  testWidgets('a Moved widget shows each pose the engine writes', (
+    tester,
+  ) async {
+    final clock = ManualClock(0);
+    final engine = createEngine(clock: clock, writer: WidgetWriter());
+    final node = GerakNode(name: 'box');
+    await tester.pumpWidget(
+      host(Moved(node: node, child: const SizedBox(width: 20, height: 20))),
+    );
+    final el = engine.element(node, const {'x': 0, 'opacity': 1});
+    el.run(easeTo, const EaseToParams(to: {'x': 100, 'opacity': 0.5}, ms: 200));
+    clock.to(100);
+    await tester.pump();
+    final mid = translationOf(tester).dx;
+    expect(mid, greaterThan(10));
+    expect(mid, lessThan(90));
+    clock.to(250);
+    await tester.pump();
+    expect(translationOf(tester).dx, closeTo(100, 1e-9));
+    expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0.5);
+  });
+
+  testWidgets(
+    'a tap lands where the node is drawn, not where it was laid out',
+    (tester) async {
+      final clock = ManualClock(0);
+      final engine = createEngine(clock: clock, writer: WidgetWriter());
+      final node = GerakNode();
+      var taps = 0;
+      await tester.pumpWidget(
+        host(
+          Moved(
+            node: node,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => taps += 1,
+              child: const SizedBox(width: 20, height: 20),
+            ),
+          ),
+        ),
+      );
+      engine.element(node, const {'x': 200, 'y': 0});
+      clock.to(16);
+      await tester.pump();
+      await tester.tapAt(const Offset(10, 10));
+      expect(taps, 0);
+      await tester.tapAt(const Offset(210, 10));
+      expect(taps, 1);
+    },
+  );
+
+  testWidgets('a removed node goes offstage after its exit and tells the app', (
+    tester,
+  ) async {
+    final clock = ManualClock(0);
+    final engine = createEngine(clock: clock, writer: WidgetWriter());
+    final removed = <GerakNode>[];
+    final node = GerakNode(onRemoved: removed.add);
+    await tester.pumpWidget(
+      host(Moved(node: node, child: const SizedBox(width: 20, height: 20))),
+    );
+    final el = engine.element(node, const {'x': 0, 'y': 0, 'opacity': 1});
+    clock.to(16);
+    el.removeWith(throwOut, const ThrowOutParams(vx: 100, vy: -100, ms: 300));
+    clock.to(200);
+    await tester.pump();
+    expect(node.state, NodeState.placed);
+    expect(removed, isEmpty);
+    clock.to(400);
+    await tester.pump();
+    expect(node.state, NodeState.removed);
+    expect(removed, [node]);
+    expect(tester.widget<Offstage>(find.byType(Offstage)).offstage, isTrue);
+  });
+
+  testWidgets('custom keys reach the builder', (tester) async {
+    final clock = ManualClock(0);
+    final engine = createEngine(clock: clock, writer: WidgetWriter());
+    final node = GerakNode();
+    await tester.pumpWidget(
+      host(
+        Moved(
+          node: node,
+          builder: (context, pose, child) =>
+              Text('hue ${(pose['hue'] ?? 0).round()}'),
+        ),
+      ),
+    );
+    final el = engine.element(node, const {'hue': 0});
+    el.run(easeTo, const EaseToParams(to: {'hue': 120}, ms: 100));
+    clock.to(200);
+    await tester.pump();
+    expect(find.text('hue 120'), findsOneWidget);
+    expect(find.byType(Transform), findsNothing);
+  });
+
+  test('a write after dispose throws', () {
+    final writer = WidgetWriter()..dispose();
+    expect(
+      () => writer.write(GerakNode(), const {'x': 1}),
+      throwsA(isA<StateError>()),
+    );
+  });
+}
