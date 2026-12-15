@@ -1,7 +1,8 @@
 # helix
 
 A list builder on a 3D helix for gerak_flutter. Drag, fling or scroll to turn the helix, tap a card
-to bring it to the front, or press Tour to spin one full turn on a timeline you can scrub.
+to bring it to the front, or press Tour to spin one full turn on a timeline you can scrub. The cards
+are bent round the helix by default; the Flat switch shows them as flat panels.
 
 ## How it is split
 
@@ -26,7 +27,15 @@ to bring it to the front, or press Tour to spin one full turn on a timeline you 
   taps, `TourScene` shows the tour, `TourBar` puts the `Scrubber` under it, and `Controls` has
   Previous, Next and Tour. Each card is drawn by the `HelixItemBuilder` you give the app; the
   default, `CardFace`, is a Material `Card` (from `material_ui`), and any widget works there.
-- `lib/app.dart`: wires it with provider over a dark `MaterialApp`: `HelixApp(count:, itemBuilder:)`.
+- `lib/src/ui/curved/`: the bent cards. Each card is still a normal widget, built and laid out at
+  its own size inside a `Snapshot` that keeps it hidden and takes a picture of it, again only when
+  the card repaints. `CurvedCardLayer` draws each picture with `Canvas.drawVertices` on a
+  `BentMesh`, a grid wrapped round a cylinder of the helix's radius, through the same perspective
+  and pose a flat card gets, far to near. The picture reaches 16 px past the card so its shadow
+  bends with it. A pointer going down on a bent card is traced back through the mesh to the spot on
+  the real card and handed to its widgets there, so `onTap` and other gestures still work. Screen
+  readers get one button per card. `HelixCards` picks the flat or bent layer from `CardShapeChoice`.
+- `lib/app.dart`: wires it with provider over a dark `MaterialApp`: `HelixApp(count:, itemBuilder:, shape:)`.
 
 ## Run
 
@@ -41,5 +50,15 @@ flutter test
 - `test/domain/`: the helix geometry and every transition of the machine.
 - `test/state/helix_controller_test.dart`: the controller with a recording `HelixMotion`.
 - `test/motion/`: which cards `HelixStage` builds as the spin moves, and the tour's timeline.
-- `test/widget_test.dart`: the whole app: Next, a fling, a tap on a card, and the tour with its
-  scrubber.
+- `test/ui/`: the bent mesh's math (flat at a huge radius, edges wrapping back, a screen point traced
+  back to its spot) and the snapshot (a picture taken, again only on a repaint, no taps of its own).
+- `test/widget_test.dart`: the whole app, flat and bent: Next, a fling, a tap on a card traced
+  through the curve, the Flat and Curved switch, and the tour with its scrubber.
+
+## Limits of the bent cards
+
+- Only a pointer going down is traced through the curve, and the moves and ups that follow go to the
+  same card. Hover and mouse-region effects inside a card don't reach it.
+- A card that animates by itself is pictured again every frame it repaints, which costs more than a
+  flat card.
+- In `flutter test`, Material shadows draw solid black, flat or bent; on a device they blur.

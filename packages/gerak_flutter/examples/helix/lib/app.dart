@@ -6,6 +6,7 @@ import 'src/domain/helix_geometry.dart';
 import 'src/motion/helix_motion.dart';
 import 'src/motion/helix_stage.dart';
 import 'src/motion/tour_stage.dart';
+import 'src/state/card_shape.dart';
 import 'src/state/helix_controller.dart';
 import 'src/ui/card_layer.dart';
 import 'src/ui/helix_page.dart';
@@ -24,7 +25,16 @@ class HelixApp extends StatelessWidget {
   /// Builds item [index]; [CardFace], a Material card, by default.
   final HelixItemBuilder? itemBuilder;
 
-  const HelixApp({super.key, this.clock, this.count = 40, this.itemBuilder});
+  /// How the cards start out drawn; the Flat and Curved switch changes it.
+  final CardShape shape;
+
+  const HelixApp({
+    super.key,
+    this.clock,
+    this.count = 40,
+    this.itemBuilder,
+    this.shape = CardShape.curved,
+  });
 
   static Widget _card(BuildContext context, int index) =>
       CardFace(index: index);
@@ -37,6 +47,7 @@ class HelixApp extends StatelessWidget {
       providers: [
         Provider.value(value: geometry),
         Provider<HelixItemBuilder>.value(value: itemBuilder ?? _card),
+        ChangeNotifierProvider(create: (_) => CardShapeChoice(shape)),
         ChangeNotifierProvider(
           create: (_) =>
               HelixStage(clock: clock, geometry: geometry, count: count),

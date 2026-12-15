@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
+import '../state/card_shape.dart';
 import '../state/helix_controller.dart';
 import 'palette.dart';
 import 'parts/pill_button.dart';
@@ -12,6 +13,7 @@ class Controls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final helix = context.watch<HelixController>();
+    final shape = context.watch<CardShapeChoice>();
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 12,
@@ -35,6 +37,10 @@ class Controls extends StatelessWidget {
         PillButton(
           label: helix.isTouring ? 'End tour' : 'Tour',
           onTap: helix.toggleTour,
+        ),
+        PillButton(
+          label: shape.shape == CardShape.curved ? 'Flat' : 'Curved',
+          onTap: shape.toggle,
         ),
       ],
     );

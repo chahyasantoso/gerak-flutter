@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import '../domain/helix_geometry.dart';
 import '../motion/helix_stage.dart';
 import '../state/helix_controller.dart';
-import 'card_layer.dart';
+import 'helix_cards.dart';
 
 /// The helix the user turns: drag up or down, fling, scroll, or tap a card to bring it forward.
 class BrowseScene extends StatelessWidget {
@@ -29,11 +29,7 @@ class BrowseScene extends StatelessWidget {
         onVerticalDragUpdate: (d) => controller.dragBy(items(d.delta.dy)),
         onVerticalDragEnd: (d) =>
             controller.release(items(d.velocity.pixelsPerSecond.dy)),
-        child: CardLayer(
-          cards: stage.cards,
-          itemBuilder: context.read<HelixItemBuilder>(),
-          onTap: controller.focus,
-        ),
+        child: HelixCards(cards: stage.cards, onTap: controller.focus),
       ),
     );
   }
