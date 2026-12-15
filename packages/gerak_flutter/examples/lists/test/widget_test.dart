@@ -113,4 +113,39 @@ void main() {
     expect(stage.cards.map((card) => card.index), contains(front));
     expect(poseOf(tester, 'helix $front')['depth'], closeTo(0, 1e-6));
   });
+
+  testWidgets(
+    'a delete never shows the item below in its new place before it slides',
+    (tester) async {
+      await show(tester);
+      final start = tester.getTopLeft(find.text('Item 2')).dy;
+      await tester.tap(find.byTooltip('Delete Water the plants'));
+      final seen = <double>[];
+      for (var frame = 0; frame < 90; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        seen.add(tester.getTopLeft(find.text('Item 2')).dy);
+      }
+      // ignore: avoid_print
+      print(seen.map((y) => y.toStringAsFixed(1)).join(' '));
+      // It only ever rises, from its old place to its new one.
+      expect(seen.first, closeTo(start, 0.5));
+      for (var i = 1; i < seen.length; i++) {
+        expect(
+          seen[i],
+          lessThanOrEqualTo(seen[i - 1] + 0.5),
+          reason: 'frame $i',
+        );
+      }
+      expect(seen.last, closeTo(start - const ListGeometry().extent, 0.5));
+    },
+  );
+
+  testWidgets('a new item never shows at rest before it springs in', (
+    tester,
+  ) async {
+    await show(tester);
+    await tester.tap(find.byTooltip('Add an item'));
+    await tester.pump();
+    expect(poseOf(tester, 'item 13')['opacity'], 0);
+  });
 }

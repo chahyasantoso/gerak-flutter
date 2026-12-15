@@ -104,6 +104,8 @@ void main() {
     final below = stage.attach(2);
     await run(1500);
     stage.play(const ItemRemoved(1, 0, below: [2]), sent.add);
+    // Written at once, not on the next tick, since the list moves the item in this frame.
+    expect(below.pose['y'], 80);
     clock.step(16);
     expect(below.pose['y'], greaterThan(60));
     await run(1500);
