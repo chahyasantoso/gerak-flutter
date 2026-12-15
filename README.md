@@ -83,6 +83,26 @@ flutter_scene draws with Flutter GPU, so it needs Flutter 3.47 or newer and the 
 macOS and Android runners already do this). It is pinned to 0.24.6 because it is still before 1.0.
 Tests that draw need `flutter test --enable-impeller --enable-flutter-gpu`; without it they skip.
 
+## 3D math
+
+`project3d(point, lens, stage)` turns a point in a 3D scene into a point on screen (with its depth
+and whether it is in view), and `unproject3d` turns a screen point and a depth back into the scene.
+`viewSize3d` gives the width and height the view covers at a depth, so a flat layer can be sized to
+fill it. `matrixFromEuler3d` and `euler3dFromMatrix` convert gerak's `rotate`, `rotateX` and
+`rotateY` (order ZXY, in degrees) to and from a rotation matrix. All of it is pure Dart in
+`package:gerak/moves.dart`, so motion modules can use it without Flutter.
+
+With flutter_scene, `lensOf(camera)` reads a camera as a `Lens3d` that matches what it draws, and
+`pointOnPlane(camera, tap, viewSize, origin:, normal:)` finds where a tap lands on a floor, a wall
+or an object's own plane:
+
+```dart
+final hit = pointOnPlane(camera, details.localPosition, size,
+    origin: plane.position, normal: vm.Vector3(0, 0, 1));
+```
+
+The arm example uses it: tap anywhere and the ball goes there, brought into the arm's reach.
+
 ## Scroll values
 
 ```dart
@@ -217,7 +237,8 @@ than `1000`, and `<String, double>{'x': 60}` for a pose literal passed as params
 
 ## Not ported yet
 
-3D math and the page tools (including the global timeline registry they read).
+The page tools (including the global timeline registry they read). They play a web page in a
+browser; in Flutter, `checkScene` and `renderReel` do that job.
 The browser-only checks (a module reading `document`,
 or asking its scene for more than engine and node) have no Dart counterpart, since the types rule
 them out.

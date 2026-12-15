@@ -14,6 +14,13 @@ final class Holding extends ArmState {
   const Holding(this.spot);
 }
 
+/// Holding the ball at a point that was tapped, already within reach.
+final class HoldingPoint extends ArmState {
+  final double x;
+  final double y;
+  const HoldingPoint(this.x, this.y);
+}
+
 final class Wandering extends ArmState {
   const Wandering();
 }

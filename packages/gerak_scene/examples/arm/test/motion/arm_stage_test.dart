@@ -35,8 +35,9 @@ void main() {
   }
 
   /// The ball's centre in the arm's plane.
-  vm.Vector3 inPlane(Spot spot) =>
-      stage.plane.globalTransform.transformed3(vm.Vector3(spot.x, spot.y, 0));
+  vm.Vector3 plane(double x, double y) =>
+      stage.plane.globalTransform.transformed3(vm.Vector3(x, y, 0));
+  vm.Vector3 inPlane(Spot spot) => plane(spot.x, spot.y);
 
   void expectNear(
     vm.Vector3 actual,
@@ -69,31 +70,32 @@ void main() {
     ]);
   });
 
-  test(
-    'the wrist reaches the ball at each spot, and follows it as it wanders',
-    () async {
-      if (noGpu != null) return markTestSkipped('needs Flutter GPU: $noGpu');
-      await loaded();
-      stage.play(const Appear(Spot.front));
-      run(100);
-      expectNear(stage.wrist, inPlane(Spot.front));
-      for (final spot in [Spot.overhead, Spot.behind, Spot.far]) {
-        stage.play(MoveTo(spot));
-        run(2500);
-        expectNear(stage.ballCentre, inPlane(spot), within: 1e-2);
-        expectNear(stage.wrist, stage.ballCentre);
-      }
-      stage.play(const StartWander());
-      for (var i = 0; i < 6; i++) {
-        run(700);
-        expectNear(stage.wrist, stage.ballCentre);
-      }
-      stage.play(const MoveTo(Spot.front));
-      run(3000);
-      expectNear(stage.ballCentre, inPlane(Spot.front), within: 1e-2);
-      stage.dispose();
-      run(20);
-      expect([for (final n in stage.writer.written) n.name], isEmpty);
-    },
-  );
+  test('the wrist reaches the ball at each spot and a tapped point, and follows it as it wanders', () async {
+    if (noGpu != null) return markTestSkipped('needs Flutter GPU: $noGpu');
+    await loaded();
+    stage.play(const Appear(Spot.front));
+    run(100);
+    expectNear(stage.wrist, inPlane(Spot.front));
+    for (final spot in [Spot.overhead, Spot.behind, Spot.far]) {
+      stage.play(MoveTo(spot));
+      run(2500);
+      expectNear(stage.ballCentre, inPlane(spot), within: 1e-2);
+      expectNear(stage.wrist, stage.ballCentre);
+    }
+    stage.play(const StartWander());
+    for (var i = 0; i < 6; i++) {
+      run(700);
+      expectNear(stage.wrist, stage.ballCentre);
+    }
+    stage.play(const MoveToPoint(-0.5, 3.1));
+    run(2500);
+    expectNear(stage.ballCentre, plane(-0.5, 3.1), within: 1e-2);
+    expectNear(stage.wrist, stage.ballCentre);
+    stage.play(const MoveTo(Spot.front));
+    run(3000);
+    expectNear(stage.ballCentre, inPlane(Spot.front), within: 1e-2);
+    stage.dispose();
+    run(20);
+    expect([for (final n in stage.writer.written) n.name], isEmpty);
+  });
 }

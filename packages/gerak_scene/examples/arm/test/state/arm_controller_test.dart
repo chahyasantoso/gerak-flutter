@@ -61,4 +61,14 @@ void main() {
     expect(controller.spot, Spot.behind);
     expect(controller.isWandering, isFalse);
   });
+
+  test('a tapped point is played, and no spot is selected then', () async {
+    final motion = FakeMotion();
+    final controller = ArmController(motion: motion);
+    await controller.start();
+    controller.reachTo(2, 1);
+    expect(controller.spot, isNull);
+    final effect = motion.played.last as MoveToPoint;
+    expect((effect.x, effect.y), (2.0, 1.0));
+  });
 }

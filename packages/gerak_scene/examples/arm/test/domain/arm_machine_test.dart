@@ -53,4 +53,43 @@ void main() {
       expect(reach, lessThan(3.6 * 3.6), reason: spot.name);
     }
   });
+
+  group('a tapped point', () {
+    test('holds the ball there and moves it', () {
+      final step = transition(const Holding(Spot.front), const ReachTo(1.5, 2));
+      final state = step.state as HoldingPoint;
+      expect((state.x, state.y), (1.5, 2.0));
+      final effect = step.effect as MoveToPoint;
+      expect((effect.x, effect.y), (1.5, 2.0));
+    });
+
+    test('is brought into reach along the line from the shoulder', () {
+      final far =
+          transition(const Wandering(), const ReachTo(8, 6)).state
+              as HoldingPoint;
+      expect(far.x, closeTo(reachMax * 0.8, 1e-9));
+      expect(far.y, closeTo(reachMax * 0.6, 1e-9));
+      final near =
+          transition(const Wandering(), const ReachTo(0, 0.1)).state
+              as HoldingPoint;
+      expect(near.x, closeTo(0, 1e-9));
+      expect(near.y, closeTo(reachMin, 1e-9));
+      final shoulder =
+          transition(const Wandering(), const ReachTo(0, 0)).state
+              as HoldingPoint;
+      expect((shoulder.x, shoulder.y), (reachMin, 0.0));
+    });
+
+    test('waits while loading, and a spot still works after it', () {
+      expect(
+        transition(const Loading(), const ReachTo(1, 1)).state,
+        isA<Loading>(),
+      );
+      final back = transition(
+        const HoldingPoint(1, 1),
+        const ReachFor(Spot.far),
+      );
+      expect((back.state as Holding).spot, Spot.far);
+    });
+  });
 }

@@ -112,7 +112,9 @@ final class ArmStage extends ChangeNotifier implements ArmMotion {
       case Appear(:final spot):
         _appear(spot);
       case MoveTo(:final spot):
-        _moveTo(spot);
+        _moveTo(spot.pose);
+      case MoveToPoint(:final x, :final y):
+        _moveTo({'x': x, 'y': y});
       case StartWander():
         _wander();
     }
@@ -149,7 +151,7 @@ final class ArmStage extends ChangeNotifier implements ArmMotion {
     );
   }
 
-  void _moveTo(Spot spot) {
+  void _moveTo(Map<String, double> pose) {
     final ballEl = _ball;
     if (ballEl == null) return;
     if (_wandering) {
@@ -158,10 +160,7 @@ final class ArmStage extends ChangeNotifier implements ArmMotion {
         ..release('wanderY', ms: 500);
       _wandering = false;
     }
-    ballEl.run(
-      springTo,
-      SpringToParams(to: spot.pose, stiffness: 90, damping: 13),
-    );
+    ballEl.run(springTo, SpringToParams(to: pose, stiffness: 90, damping: 13));
     _driver?.run(
       kick,
       const KickParams(speed: {'hand': 500}, stiffness: 70, damping: 8),

@@ -21,6 +21,13 @@ final class MoveTo extends ArmEffect {
   const MoveTo(this.spot);
 }
 
+/// Spring the ball to a point in the arm's plane, ending any wander.
+final class MoveToPoint extends ArmEffect {
+  final double x;
+  final double y;
+  const MoveToPoint(this.x, this.y);
+}
+
 /// Set the ball drifting.
 final class StartWander extends ArmEffect {
   const StartWander();

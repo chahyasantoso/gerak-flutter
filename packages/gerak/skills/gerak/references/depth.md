@@ -13,6 +13,11 @@ flat widget placed in 3D, which is enough for cards on a helix, a flip, a cover 
   follows other elements, and a `follow` run for one that follows a value.
 - **Hit testing:** a tap reaches a `Moved` where it is drawn, as long as its ancestors' boxes hold that point. Give
   the `DepthStack` the whole scene's size.
-- **Real 3D models** (glTF, lights) are not supported yet.
+- **Real 3D models** (glTF, lights) go through flutter_scene and `package:gerak_scene`'s `SceneWriter`, with
+  `rigSkeleton` for a skinned model's joints.
+- **Screen and scene points:** `project3d` puts a scene point on screen and `unproject3d` brings a screen point back
+  at a depth; `viewSize3d` gives what a depth's view covers. With flutter_scene, read the camera with `lensOf(camera)`,
+  and find where a tap meets a plane with `pointOnPlane`. Do not write your own projection math.
 
-Look up: `DepthStack`, `Perspective`, `poseTransform`, `Engine.derive`, `follow`, `Engine.value`.
+Look up: `DepthStack`, `Perspective`, `poseTransform`, `Engine.derive`, `follow`, `Engine.value`, `project3d`,
+`unproject3d`, `viewSize3d`, `lensOf`, `pointOnPlane`.

@@ -21,7 +21,11 @@ import 'spot.dart';
       effect: same,
     ),
     (_, ReachFor(:final spot)) => (state: Holding(spot), effect: MoveTo(spot)),
+    (_, ReachTo(:final x, :final y)) => _reachTo(withinReach(x, y)),
     (Wandering(), Wander()) => (state: state, effect: same),
     (_, Wander()) => (state: const Wandering(), effect: const StartWander()),
   };
 }
+
+({ArmState state, ArmEffect effect}) _reachTo(({double x, double y}) at) =>
+    (state: HoldingPoint(at.x, at.y), effect: MoveToPoint(at.x, at.y));

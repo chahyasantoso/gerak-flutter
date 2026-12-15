@@ -16,6 +16,13 @@ final class ReachFor extends ArmEvent {
   const ReachFor(this.spot);
 }
 
+/// Send the ball to a point in the arm's plane, such as where the scene was tapped.
+final class ReachTo extends ArmEvent {
+  final double x;
+  final double y;
+  const ReachTo(this.x, this.y);
+}
+
 /// Let the ball drift around on its own.
 final class Wander extends ArmEvent {
   const Wander();

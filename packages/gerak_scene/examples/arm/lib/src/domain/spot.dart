@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 /// The places the ball can be sent, in the arm's own plane: x along the arm at rest, y up, in the
 /// model's units, with the shoulder at the origin. The arm reaches 3.6 to the wrist.
 enum Spot {
@@ -13,6 +15,20 @@ enum Spot {
 
   /// The ball's pose at this spot.
   Map<String, double> get pose => {'x': x, 'y': y};
+}
+
+/// How near to and how far from the shoulder a tapped point may be: the arm can't fold flat on
+/// itself, and it reaches 3.6 to the wrist.
+const reachMin = 0.8;
+const reachMax = 3.4;
+
+/// [x], [y] in the arm's plane, moved along the line from the shoulder into the ring the arm can
+/// reach. A point on the shoulder itself goes straight out in front.
+({double x, double y}) withinReach(double x, double y) {
+  final distance = math.sqrt(x * x + y * y);
+  if (distance < 1e-9) return (x: reachMin, y: 0);
+  final to = distance.clamp(reachMin, reachMax);
+  return (x: x * to / distance, y: y * to / distance);
 }
 
 /// The middle of the ball's wander, and how far it swings each way.

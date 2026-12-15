@@ -41,6 +41,9 @@ final class ArmController extends ChangeNotifier {
   }
 
   void reachFor(Spot spot) => _dispatch(ReachFor(spot));
+
+  /// Sends the ball to [x], [y] in the arm's plane; a point out of reach is brought into reach.
+  void reachTo(double x, double y) => _dispatch(ReachTo(x, y));
   void wander() => _dispatch(const Wander());
 
   void _dispatch(ArmEvent event) {

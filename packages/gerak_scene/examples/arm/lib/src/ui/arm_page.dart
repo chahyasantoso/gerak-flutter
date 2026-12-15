@@ -23,10 +23,22 @@ class ArmPage extends StatelessWidget {
             top: 20,
             left: 0,
             right: 0,
-            child: Text(
-              'Reach',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Palette.text, fontSize: 22),
+            child: IgnorePointer(
+              child: Column(
+                children: [
+                  Text(
+                    'Reach',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Palette.text, fontSize: 22),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'Tap anywhere to send the ball there',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Palette.dim, fontSize: 13),
+                  ),
+                ],
+              ),
             ),
           ),
           if (error != null)

@@ -45,3 +45,10 @@ Tests that draw need `flutter test --enable-impeller --enable-flutter-gpu`.
 `examples/arm` has a skinned glTF arm that reaches for a ball with the rig's IK. The example in
 `example/` has six blocks that fall in, turn on a turntable and move between a ring,
 a tower and a wave, with a block lifted and spun on a lane of its own.
+
+## Cameras and taps
+
+`lensOf(camera)` reads a flutter_scene camera as gerak's `Lens3d`, so `project3d`, `unproject3d`
+and `viewSize3d` agree with what the camera draws. `pointOnPlane(camera, screen, viewSize,
+origin:, normal:)` returns where a screen point lands on a plane, or null when the plane isn't
+under it. In `examples/arm`, a tap sends the ball to the tapped point in the arm's plane.
