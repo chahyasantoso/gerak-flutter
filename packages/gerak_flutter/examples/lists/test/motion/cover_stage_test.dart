@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:lists/src/domain/list_geometry.dart';
@@ -53,4 +54,38 @@ void main() {
     clock.step(16);
     expect(item.state, NodeState.removed);
   });
+
+  testWidgets(
+    'fills the progress bar with the share scrolled, and lets go of the controller',
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final scroll = stage.follow(controller);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: ScrollValueRefresh(
+            scroll: [scroll],
+            child: ListView(
+              controller: controller,
+              children: const [SizedBox(height: 1600)],
+            ),
+          ),
+        ),
+      );
+      clock.step(16);
+      expect(stage.progressNode.pose['scaleX'], 0);
+
+      controller.jumpTo(500);
+      await tester.pump();
+      clock.step(16);
+      expect(stage.progressNode.pose['scaleX'], closeTo(0.5, 1e-9));
+
+      stage.unfollow(scroll);
+      controller.jumpTo(1000);
+      await tester.pump();
+      clock.step(16);
+      expect(stage.progressNode.pose['scaleX'], closeTo(0.5, 1e-9));
+    },
+  );
 }

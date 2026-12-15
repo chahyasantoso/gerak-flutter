@@ -21,6 +21,19 @@ all three (the `examples/lists` app does).
   that value, so a cover flow or a carousel keeps the real list's physics.
 - Smooth the offset once with `engine.smooth` if the poses should lag the finger, and share that signal.
 
+## Scroll-driven motion (scroll values)
+
+- For a share of the scroll rather than px, use `scrollValue(engine, controller)`: a value from 0 at the top to 1 at
+  the bottom, on the scroll view's own axis. With `section: key` (a `GlobalKey` on a widget inside the scroll view)
+  it is that widget's travel through the view: `ScrollSpan.pass` (default) from entering to leaving, or
+  `ScrollSpan.pin` from its start at the view's start to its end at the view's end.
+- Run moves on it with `ms: 1` and `time: scroll.value`; wrap them in `scrub` so scrolling back plays them back.
+- Wrap the scroll view in `ScrollValueRefresh(scroll: [...])` so the value is read when the view lays out or resizes.
+  Call `scroll.refresh()` after a layout change that moves the section without either.
+- `scroll.cross(at, (direction) => ...)` for one-off effects at a threshold; `scroll.stop()` before disposing the
+  controller.
+- Read `reducedMotion(context)` in build and pass the answer to the code that starts runs.
+
 ## Real scroll physics for a custom layout
 
 - When gerak places the items (a helix, a wheel), keep a hidden `Scrollable` (or a `ListView` of invisible
@@ -30,4 +43,4 @@ all three (the `examples/lists` app does).
   `ListView.builder` would, and give each built item its element.
 
 Look up: `springTo`, `throwOut`, `stagger`, `Element.removeWith`, `Engine.value`, `Engine.smooth`, `Engine.derive`,
-`follow`, `DepthStack`.
+`follow`, `DepthStack`, `scrollValue`, `ScrollValueRefresh`, `scrub`.

@@ -12,7 +12,8 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
   check in `package:gerak/tools.dart`. No Flutter import.
 - `packages/gerak_flutter`: a frame clock, a widget writer (`GerakNode` and `Moved`), a canvas
   writer (`CanvasWriter` and `GerakCanvas`), `composeWriters` / `routeWriters`, `splitText` with
-  its `SplitText` widget, the `Scrubber` widget for timelines, and `DepthStack` with `Perspective`
+  its `SplitText` widget, the `Scrubber` widget for timelines, `scrollValue` for scroll-driven
+  motion, and `DepthStack` with `Perspective`
   for 3D scenes, and the scene check and reel render in `package:gerak_flutter/testing.dart`.
   It exports the
   core too, with `Element` as `GerakElement` so Flutter's own `Element` keeps its name.
@@ -81,6 +82,26 @@ flutter_scene draws with Flutter GPU, so it needs Flutter 3.47 or newer and the 
 `flutter run --enable-flutter-gpu`, or once in the app's runner (the example's Windows, Linux,
 macOS and Android runners already do this). It is pinned to 0.24.6 because it is still before 1.0.
 Tests that draw need `flutter test --enable-impeller --enable-flutter-gpu`; without it they skip.
+
+## Scroll values
+
+```dart
+final scroll = scrollValue(engine, controller, section: chapterKey, span: ScrollSpan.pin);
+element.run(scrub(easeTo, ms: 1), const EaseToParams(to: {'x': 200}, ms: 1),
+    time: scroll.value);
+scroll.cross(0.5, (direction) => direction == Direction.forward ? openPanel() : closePanel());
+// Wrap the scroll view so the value is read when it lays out or resizes:
+ScrollValueRefresh(scroll: [scroll], child: ListView(controller: controller, children: ...));
+```
+
+`scrollValue` sets a value from 0 to 1 from a `ScrollController`, on the scroll view's own axis,
+only when the number changes. Without `section` it is the whole scroll range. With `section`, a
+`GlobalKey` on a widget inside the scroll view, `ScrollSpan.pass` (default) runs from the
+section's start entering the view to its end leaving it, and `ScrollSpan.pin` from its start
+meeting the view's start to its end meeting the view's end. `cross` fires once per direction at
+a threshold, never at creation, and `stop` lets go of the controller. `scrollShare` is the same
+math on plain numbers, and `reducedMotion(context)` reads the platform's setting to turn
+animations off. The lists example's cover flow fills a progress bar from a scroll value.
 
 ## Timeline and scrubber
 
@@ -196,7 +217,7 @@ than `1000`, and `<String, double>{'x': 60}` for a pose literal passed as params
 
 ## Not ported yet
 
-3D math, the page tools (including the global timeline registry they read) and scroll values.
+3D math and the page tools (including the global timeline registry they read).
 The browser-only checks (a module reading `document`,
 or asking its scene for more than engine and node) have no Dart counterpart, since the types rule
 them out.

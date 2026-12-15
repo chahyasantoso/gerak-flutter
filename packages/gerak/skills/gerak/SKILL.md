@@ -13,7 +13,7 @@ the export is tested and is what the checks understand.
 Packages: `package:gerak/gerak.dart` (engine, values, timeline), `package:gerak/moves.dart` (springTo, easeTo, kick,
 keyframes, stagger, `along` a `path` and the rest), `package:gerak/rig.dart`, `package:gerak/tools.dart` (motion check), and
 `package:gerak_flutter/gerak_flutter.dart` (FrameClock, WidgetWriter, GerakNode, Moved, CanvasWriter, DepthStack,
-Perspective, SplitText, Scrubber), which also exports the core with its `Element` as `GerakElement`.
+Perspective, SplitText, Scrubber, scrollValue), which also exports the core with its `Element` as `GerakElement`.
 
 ## Workflow
 

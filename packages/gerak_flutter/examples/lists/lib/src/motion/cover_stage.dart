@@ -1,4 +1,6 @@
 import 'package:gerak_flutter/gerak_flutter.dart';
+import 'package:flutter/widgets.dart' show ScrollController;
+import 'package:gerak/moves.dart';
 
 import '../domain/list_geometry.dart';
 import 'stoppable_clock.dart';
@@ -34,10 +36,39 @@ final class CoverStage {
   double _viewport = 600;
   final Map<int, _CoverTile> _tiles = {};
 
+  /// The bar above the list that fills with how far it has scrolled.
+  final GerakNode progressNode = GerakNode(name: 'cover progress');
+  late final GerakElement<Object> _progress;
+  ScrollValue? _following;
+
   CoverStage({required Clock clock, required this.geometry})
     : _clock = StoppableClock(clock) {
     _engine = createEngine(clock: _clock, writer: _writer);
     _offset = _engine.value(0);
+    _progress = _engine.element(progressNode, const {'scaleX': 0});
+  }
+
+  /// Fills the progress bar from [controller]'s share of its scroll range, 0 at the top and 1 at
+  /// the bottom: a [scrollValue] drives a one-unit [easeTo], so the bar stops when the list does.
+  /// Returns the scroll value for a [ScrollValueRefresh] around the list. Following another
+  /// controller stops the one before.
+  ScrollValue follow(ScrollController controller) {
+    _following?.stop();
+    final scroll = scrollValue(_engine, controller);
+    _following = scroll;
+    _progress.run(
+      easeTo,
+      const EaseToParams(to: {'scaleX': 1}, ms: 1, ease: Eases.linear),
+      time: scroll.value,
+    );
+    return scroll;
+  }
+
+  /// Stops following [scroll], if it is the one followed.
+  void unfollow(ScrollValue scroll) {
+    if (!identical(_following, scroll)) return;
+    scroll.stop();
+    _following = null;
   }
 
   /// The scroll offset the poses show, in px.
@@ -95,6 +126,7 @@ final class CoverStage {
   }
 
   void dispose() {
+    _following?.stop();
     _clock.stop();
     _writer.dispose();
   }
