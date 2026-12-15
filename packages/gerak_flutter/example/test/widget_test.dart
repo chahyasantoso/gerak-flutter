@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
-import 'package:jar/main.dart';
+import 'package:jar/app.dart';
 
 void main() {
   testWidgets('adds cookies, throws one out and seals the lid', (tester) async {

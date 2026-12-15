@@ -13,6 +13,7 @@ dependencies:
     path: ../../gerak
   gerak_flutter:
     path: ..
+  provider: ^6.1.6
 
 dev_dependencies:
   flutter_test:
