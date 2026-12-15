@@ -101,8 +101,9 @@ class _CurvedCardLayerState extends State<CurvedCardLayer> {
       _images.putIfAbsent(node, SnapshotImage.new);
 
   List<_Shown> _shown(Size layer) {
+    // In item order, as the flat cards: each card draws over every card before it.
     final shown = [
-      for (final card in widget.cards)
+      for (final card in inItemOrder(widget.cards))
         _Shown(
           card,
           _imageOf(card.node),
@@ -115,8 +116,6 @@ class _CurvedCardLayerState extends State<CurvedCardLayer> {
           _mesh,
         ),
     ];
-    // Far to near, as DepthStack paints.
-    shown.sort((a, b) => a.depth.compareTo(b.depth));
     return shown;
   }
 
@@ -205,7 +204,7 @@ class _CurvedCardLayerState extends State<CurvedCardLayer> {
 
 /// The matrix that takes a spot in a card's own box to the layer: the shared perspective about the
 /// layer's middle, the card centred in the layer, then the node's transform about the card's middle,
-/// as `Perspective`, a centred `DepthStack` and `Moved` do for a flat card.
+/// as `Perspective`, a centred `Stack` and `Moved` do for a flat card.
 Matrix4 cardMatrix({
   required Size layer,
   required Size card,
@@ -240,8 +239,6 @@ final class _Shown {
   ];
 
   _Shown(this.card, this.image, this.matrix, this.mesh);
-
-  double get depth => card.node.pose['depth'] ?? 0;
 
   Offset? locate(Offset at) => mesh.locate(at, projected, nearness: nearness);
 }

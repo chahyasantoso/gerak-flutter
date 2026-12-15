@@ -23,11 +23,21 @@ void main() {
     );
   });
 
-  /// The item numbers of the cards built, front to back.
+  /// The names of the cards built, in paint order: first drawn first.
   List<String> built(WidgetTester tester) => [
     for (final moved in tester.widgetList<Moved>(find.byType(Moved)))
       moved.node.name,
   ];
+
+  /// Checks the cards paint in item order, each over every card before it, and that [has] is
+  /// among them.
+  void expectItemOrder(WidgetTester tester, {required int has}) {
+    final names = built(tester);
+    final numbers = [for (final name in names) int.parse(name.split(' ').last)];
+    expect(numbers, [...numbers]..sort(), reason: 'paint order $names');
+    expect(numbers.toSet().length, numbers.length);
+    expect(numbers, contains(has));
+  }
 
   Future<void> show(
     WidgetTester tester, {
@@ -41,13 +51,11 @@ void main() {
   }
 
   testWidgets(
-    'builds only the cards near the front, with the front card on top',
+    'builds only the cards near the front, each drawn over the ones before it',
     (tester) async {
       await show(tester);
-      final names = built(tester);
-      expect(names.length, lessThan(10));
-      // DepthStack paints far to near, so the front card comes last.
-      expect(names.last, 'card 0');
+      expect(built(tester).length, lessThan(10));
+      expectItemOrder(tester, has: 0);
       expect(find.text('1 of 40'), findsOneWidget);
     },
   );
@@ -57,7 +65,7 @@ void main() {
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(find.text('2 of 40'), findsOneWidget);
-    expect(built(tester).last, 'card 1');
+    expectItemOrder(tester, has: 1);
 
     // Later cards sit above, so a fling down brings them forward.
     await tester.fling(find.byType(HelixApp), const Offset(0, 260), 1500);
@@ -66,7 +74,7 @@ void main() {
       tester.widget<Text>(find.textContaining(' of 40')).data!.split(' ').first,
     );
     expect(after, greaterThan(4));
-    expect(built(tester).last, 'card ${after - 1}');
+    expectItemOrder(tester, has: after - 1);
     expect(built(tester), isNot(contains('card 0')));
 
     // The card just above the front comes forward when tapped. The front card covers its bottom,
@@ -80,6 +88,33 @@ void main() {
     await tester.tapAt(Offset(above.center.dx, above.top + 8));
     await tester.pumpAndSettle();
     expect(find.text('${after + 1} of 40'), findsOneWidget);
+  });
+
+  testWidgets('cards paint in item order wherever the helix has turned', (
+    tester,
+  ) async {
+    await show(tester);
+    // Where card 1 and card 2 overlap, card 2 is drawn on top, at the front and away from it.
+    var front = 0;
+    for (final steps in [0, 1, 3, 6]) {
+      for (var i = 0; i < steps; i++) {
+        await tester.tap(find.text('Next'));
+        await tester.pumpAndSettle();
+      }
+      front += steps;
+      expectItemOrder(tester, has: front);
+      // Part way through a drag, between two cards, too.
+      final gesture = await tester.startGesture(const Offset(450, 400));
+      await gesture.moveBy(const Offset(0, 20));
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, 20));
+      await tester.pump();
+      final names = built(tester);
+      final numbers = [for (final n in names) int.parse(n.split(' ').last)];
+      expect(numbers, [...numbers]..sort(), reason: 'mid-drag $names');
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('card 2 sits above card 1', (tester) async {
@@ -131,7 +166,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(Scrubber), findsNothing);
     expect(find.text('2 of 40'), findsOneWidget);
-    expect(built(tester).last, 'card 1');
+    expectItemOrder(tester, has: 1);
   });
 
   /// The screen point at [spot] on the bent card with item [index].
@@ -163,7 +198,8 @@ void main() {
     expect(find.semantics.byLabel('Item 1'), findsOne);
     semantics.dispose();
 
-    // The card below the front shows along its bottom edge, past the front card.
+    // Card 2 sits above card 1 and draws over it, so a tap where they overlap, along card 2's
+    // bottom edge, reaches card 2.
     final below = onBentCard(
       tester,
       1,
@@ -187,7 +223,7 @@ void main() {
     await tester.tap(find.text('Flat'));
     await tester.pumpAndSettle();
     expect(find.byType(CurvedCardLayer), findsNothing);
-    expect(built(tester).last, 'card 0');
+    expectItemOrder(tester, has: 0);
     await tester.tap(find.text('Curved'));
     await tester.pumpAndSettle();
     expect(find.byType(CurvedCardLayer), findsOneWidget);
