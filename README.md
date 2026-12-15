@@ -27,6 +27,9 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
 - `packages/gerak_flutter/examples/stickman_scroll`: a scroll story, ported from the web: a stickman
   walks, crouches, leaps through a portal and lands as you scroll, with chapters that come in as they
   scroll into view, all driven by `scrollValue`.
+- `packages/gerak_flutter/examples/stickman_scene`: the stickman scene, ported from the web, on a
+  looping `Timeline` with a `Scrubber`: he walks in, leaps through a portal that wipes to a sunset,
+  lands in a puff of dust and waves while a comet traces a ribbon, then a curtain joins the loop.
 - `packages/gerak_flutter/examples/bang_motion`: the looping title bumper, ported from the web, on a
   `Timeline` with a `Scrubber` to pause it and drag through it.
 - `packages/gerak_flutter/examples/landscape`: the sunset landscape, ported from the web: a pelican
@@ -60,6 +63,7 @@ cd example && flutter run -d windows   # or chrome, or an Android device
 cd ../examples/helix && flutter run -d windows
 cd ../lists && flutter run -d windows
 cd ../stickman_scroll && flutter run -d windows
+cd ../stickman_scene && flutter run -d windows
 cd ../bang_motion && flutter run -d windows
 cd ../landscape && flutter run -d windows
 cd ../reel && flutter run -d windows   # flutter test tool/render_reel_test.dart renders it
