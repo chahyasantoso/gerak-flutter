@@ -92,6 +92,34 @@ void main() {
     expect(stage.timeline.time, Script.lengthMs);
   });
 
+  testWidgets('lays out without errors in tiny, empty and short windows', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    // An empty window first, as a desktop window can have on its first frame, then smaller
+    // than the margins, then a narrow phone, then wide and very short.
+    for (final size in const [
+      Size(0, 0),
+      Size(20, 20),
+      Size(120, 300),
+      Size(360, 640),
+      Size(1200, 160),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(ReelApp(clock: clock));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.takeException(), isNull, reason: 'at $size');
+    }
+    // And when the window shrinks while it plays.
+    tester.view.physicalSize = const Size(800, 640);
+    await tester.pumpWidget(ReelApp(clock: clock));
+    await tester.pump(const Duration(milliseconds: 300));
+    tester.view.physicalSize = const Size(10, 10);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('draws nothing out of place', (tester) async {
     final report = await checkScene(
       tester,
