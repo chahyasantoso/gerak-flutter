@@ -1,0 +1,1 @@
+{"bursts": [[{"call": "go", "args": [100]}, {"call": "go", "args": [300], "after": 120}]]}

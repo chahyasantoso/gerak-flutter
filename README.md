@@ -109,6 +109,23 @@ The script is the same JSON as gerak's: bursts of `call`, `sweep` and `probe` st
 nodes. Keep a motion's state inside the function, since each pass calls it afresh, and read the time
 with `engine.time().current`, never `DateTime.now()`, a frame count or a random number.
 
+## Agent tools
+
+Commands for agents (and people), from a project that depends on gerak (or `gerak_flutter:` in
+place of `gerak:` for an app that depends only on gerak_flutter):
+
+```sh
+dart run gerak:skills                      # install the gerak and gerak-check skills into .claude/skills
+dart run gerak:skills --check              # list installed skill files that are missing, differ or extra
+dart run gerak:docs springTo               # an export's signature and doc comment; Element.run for a member
+dart run gerak:docs                        # every documented name, by file
+dart run gerak:check motion.dart script.json --name jar   # the motion check as JSON; --text for a summary
+```
+
+`check` exits 0 when clean, 1 with findings and 2 when it could not run. The motion file must import
+only pure Dart packages (`package:gerak/...`), never Flutter, which is what lets it run on numbers in
+about a second. The skills ship in `packages/gerak/skills`.
+
 ## A Dart note
 
 `element.run(move, params)` infers its params type from both arguments, so write `1000.0` rather
@@ -118,6 +135,6 @@ than `1000`, and `<String, double>{'x': 60}` for a pose literal passed as params
 
 Frame export, path and 3D math, the three.js writer (a flutter_scene writer is the planned
 counterpart), the page tools (including the global timeline registry they read) and scroll values.
-The motion check has no command line yet, and the browser-only checks (a module reading `document`,
+The browser-only checks (a module reading `document`,
 or asking its scene for more than engine and node) have no Dart counterpart, since the types rule
 them out.

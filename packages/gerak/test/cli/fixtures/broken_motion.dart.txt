@@ -1,0 +1,5 @@
+import 'package:gerak/tools.dart';
+
+MotionInputs motion<N>(MotionScene<N> scene) {
+  return {'go': () => undefinedThing()};
+}

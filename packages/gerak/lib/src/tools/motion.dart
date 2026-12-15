@@ -320,6 +320,32 @@ final class MotionReport {
     required this.runs,
   });
 
+  /// The report as plain JSON values, the shape `dart run gerak:check` prints.
+  Map<String, Object?> toJson() => {
+    'clean': clean,
+    'errors': errors,
+    'jumps': jumps,
+    'settledOff': settledOff,
+    'frameRate': frameRate,
+    'stillMoving': stillMoving,
+    'probes': probes,
+    'runs': {
+      for (final MapEntry(key: probe, value: byElement) in runs.entries)
+        probe: {
+          for (final MapEntry(key: name, value: held) in byElement.entries)
+            name: [
+              for (final run in held)
+                {
+                  'lane': run.lane,
+                  'move': run.move,
+                  'at': run.at,
+                  'state': run.state.name,
+                },
+            ],
+        },
+    },
+  };
+
   @override
   String toString() {
     final lines = <String>[clean ? 'clean' : 'not clean'];

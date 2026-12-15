@@ -1,0 +1,65 @@
+---
+name: gerak-check
+description: Which gerak check to run in Dart and Flutter, and how to read its report. Use it whenever motion built with gerak needs checking or a check has reported something - writing a script for `dart run gerak:check`, a scene check or a reel render, a report that is not clean, jumps, settledOff, frameRate, "drawn differs", "held over text", nothing followed, a reel's frames - and before calling any motion work done.
+---
+
+# Checking gerak motion in Dart and Flutter
+
+Each check plays the motion on virtual time (a manual clock, or flutter_test's fake clock) and reads what gerak
+wrote, so its answer does not depend on how fast the machine is. Each one is enough on its own: write no other
+golden test, frame probe or screenshot loop.
+
+## Which check, when
+
+| Moment | Run |
+| --- | --- |
+| After every change to the motion file | `dart run gerak:check motion.dart script.json --name <function>` (pure Dart, about a second) |
+| Once the motion is clean, to see the app's looks and wiring | `checkScene(tester, () => const MyApp(), script, sheet: 'build/sheet.png')` in a `flutter test`, with `frame` steps |
+| A layout that must work on a phone too | the same scene check with `size: const Size(390, 844)` as well |
+| A reel or video | `renderReel(tester, () => const MyReel(), ms: ..., out: 'build/reel', verify: true, sheet: ...)` |
+
+`dart run gerak_flutter:check` is the same command for an app that depends only on gerak_flutter. The motion file
+must not import Flutter; the command says so if it does.
+
+## Writing the motion script (JSON)
+
+- `{"bursts": [[step, step], [step]], "settle": 3000, "limits": {...}}`. A step is `{"call": "add", "args": [300]}`,
+  `{"sweep": "scroll", "from": 0, "to": 1200, "ms": 800}` for a drag or a scroll, or `{"probe": "after add"}` to record
+  poses and each element's runs. `"after": 120` on a step waits that many ms before it.
+- Play what a user does, in bursts, with the gaps a user leaves: the check compares a pass that waits for rest before
+  each step with one that overlaps them, which is how a motion that ends somewhere different when hurried is found.
+- A timed reel's script is one `call` and a `settle` past the film's length, with no `probe` steps.
+
+## Writing the scene script (JSON)
+
+- Steps: `{"tap": {"key": "add"}}` (a `ValueKey<String>`), `{"tap": {"text": "Add"}}`, `{"tap": {"tooltip": "Add"}}`,
+  `{"drag": {"key": "helix"}, "by": [0, -300], "ms": 300}`, `{"wait": 500}`, and `{"frame": "after add"}` for each
+  state worth seeing on the sheet. Parse with `SceneScript.parse(json)`.
+- Nodes are named by their `GerakNode.name`, numbered `name#2` and on when a name repeats. Give nodes names.
+
+## Reading the report
+
+Read in this order, and stop as soon as one says the check did not run as meant.
+
+1. **`errors`.** An input that throws, a finder that matches nothing, an exception from the app, or a script error.
+2. **`followed`** (scene check). 0 nodes means nothing was checked, however clean the rest looks. `moved` 0 means the
+   app never ran the motion: fix the wiring, not the motion.
+3. **`jumps`.** A node moved too far in one frame. The finding names the node and the time; open that moment in the
+   motion, usually a run that starts from a place the node is not at, or a state change a frame before its offset.
+4. **`settledOff`** (motion check). Hurried input ends somewhere else than patient input. The final pose must follow
+   from the inputs alone, never from the order or timing of the calls.
+5. **`frameRate`** (motion check). A pose differs between 60 and 30 fps: `DateTime.now()`, `Random()` or frame counting
+   inside a move.
+6. **`findings`** (scene check). "Drawn differs" means a second owner changes a transform or opacity inside a `Moved`:
+   let the pose carry it. "Held over text" means a moving node came to rest over text; move the path or the text, or
+   pass the node's name in `allowOverlap` when the overlap is meant.
+
+For motion that starts late or not at all, a `probe` at that moment shows each element's runs and their state.
+
+## When to stop
+
+- **`clean` is not a reason to ship: look at the sheet.** The rules find broken motion, not wrong motion. Open the
+  sheet PNG and compare it with what was asked for.
+- **`stillMoving` never decides `clean`.** Read it when the sheet looks wrong; do not chase it otherwise.
+- **Once the motion check is clean and the sheet looks right, the motion is done.** Each further run costs time and
+  finds nothing new; run again only after a change.
