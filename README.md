@@ -27,6 +27,8 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
 - `packages/gerak_flutter/examples/stickman_scroll`: a scroll story, ported from the web: a stickman
   walks, crouches, leaps through a portal and lands as you scroll, with chapters that come in as they
   scroll into view, all driven by `scrollValue`.
+- `packages/gerak_flutter/examples/bang_motion`: the looping title bumper, ported from the web, on a
+  `Timeline` with a `Scrubber` to pause it and drag through it.
 - `packages/gerak_scene`: `SceneWriter`, which moves [flutter_scene](https://pub.dev/packages/flutter_scene)
   nodes from gerak poses, so the same moves drive real 3D models.
 - `packages/gerak_scene/example`: six lit blocks that fall in, spin on a turntable and move between a
@@ -52,6 +54,7 @@ cd example && flutter run -d windows   # or chrome, or an Android device
 cd ../examples/helix && flutter run -d windows
 cd ../lists && flutter run -d windows
 cd ../stickman_scroll && flutter run -d windows
+cd ../bang_motion && flutter run -d windows
 cd ../../../gerak_scene && flutter pub get && flutter test --enable-impeller --enable-flutter-gpu
 cd example && flutter run -d windows --enable-flutter-gpu
 cd ../examples/arm && flutter run -d windows --enable-flutter-gpu
