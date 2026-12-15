@@ -13,6 +13,7 @@ dependencies:
     path: ../../../gerak
   gerak_flutter:
     path: ../..
+  material_ui: ^1.14.0
   provider: ^6.1.6
 
 dev_dependencies:
@@ -21,4 +22,4 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 
 flutter:
-  uses-material-design: false
+  uses-material-design: true

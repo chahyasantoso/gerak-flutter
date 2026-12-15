@@ -1,5 +1,5 @@
-import 'package:flutter/widgets.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'src/domain/helix_geometry.dart';
@@ -21,7 +21,7 @@ class HelixApp extends StatelessWidget {
   /// How many items the list has.
   final int count;
 
-  /// Builds item [index]; [CardFace] by default.
+  /// Builds item [index]; [CardFace], a Material card, by default.
   final HelixItemBuilder? itemBuilder;
 
   const HelixApp({super.key, this.clock, this.count = 40, this.itemBuilder});
@@ -55,12 +55,15 @@ class HelixApp extends StatelessWidget {
           ),
         ),
       ],
-      child: const Directionality(
-        textDirection: TextDirection.ltr,
-        child: DefaultTextStyle(
-          style: TextStyle(fontSize: 15, color: Palette.ink),
-          child: ColoredBox(color: Palette.night, child: HelixPage()),
+      child: MaterialApp(
+        title: 'Helix',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          brightness: Brightness.dark,
+          colorSchemeSeed: Palette.card(0),
+          scaffoldBackgroundColor: Palette.night,
         ),
+        home: const Scaffold(body: SafeArea(child: HelixPage())),
       ),
     );
   }

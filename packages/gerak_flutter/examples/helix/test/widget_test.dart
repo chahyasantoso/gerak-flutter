@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Card;
 import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:helix/app.dart';
 
@@ -59,9 +60,15 @@ void main() {
     expect(built(tester).last, 'card ${after - 1}');
     expect(built(tester), isNot(contains('card 0')));
 
-    // The card just below the front, nearer the bottom of the screen, comes forward when tapped.
-    final label = find.text('Card ${after + 1}');
-    await tester.tap(label);
+    // The card just below the front comes forward when tapped. The front card covers its top, so
+    // tap the strip along its bottom edge.
+    final below = tester.getRect(
+      find.ancestor(
+        of: find.text('Card ${after + 1}'),
+        matching: find.byType(Card),
+      ),
+    );
+    await tester.tapAt(Offset(below.center.dx, below.bottom - 8));
     await tester.pumpAndSettle();
     expect(find.text('${after + 1} of 40'), findsOneWidget);
   });

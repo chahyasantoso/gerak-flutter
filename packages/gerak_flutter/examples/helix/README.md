@@ -24,8 +24,9 @@ to bring it to the front, or press Tour to spin one full turn on a timeline you 
 - `lib/src/ui/`: widgets only. `CardLayer` puts the cards in one `Perspective` inside a `DepthStack`,
   so nearer cards paint over farther ones as they pass. `BrowseScene` takes the drags, scrolls and
   taps, `TourScene` shows the tour, `TourBar` puts the `Scrubber` under it, and `Controls` has
-  Previous, Next and Tour. Each card is drawn by the `HelixItemBuilder` you give the app.
-- `lib/app.dart`: wires it with provider: `HelixApp(count:, itemBuilder:)`.
+  Previous, Next and Tour. Each card is drawn by the `HelixItemBuilder` you give the app; the
+  default, `CardFace`, is a Material `Card` (from `material_ui`), and any widget works there.
+- `lib/app.dart`: wires it with provider over a dark `MaterialApp`: `HelixApp(count:, itemBuilder:)`.
 
 ## Run
 
