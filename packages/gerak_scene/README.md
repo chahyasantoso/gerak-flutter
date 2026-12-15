@@ -19,9 +19,29 @@ engine.element(cube).run(springTo, {'to': {'y': 1.0, 'rotateY': 90.0}});
 Rest place, turn and scale are read on the first write. A key that leaves the pose puts the node
 back. `custom` takes your own keys. `detach(keep: true)` leaves a placeholder at the node's index.
 
+## Skinned models and the rig
+
+`rigSkeleton` lays a gerak `rig` onto a skinned model's joint nodes. The rig works in the x-y plane
+of the skeleton's parent, in the model's units; each joint node is turned by its rig angle less
+its parent's, so the skin bends with the chain, two-bone IK included.
+
+```dart
+final arm = await Node.fromGlbAsset('assets/arm.glb');
+final skeleton = rigSkeleton(
+  engine,
+  driver,
+  RigSpec(joints: armJoints, ik: TwoBoneIk(upper: 'upper', lower: 'lower',
+      target: IkTarget.element(ball), bend: Bend.ccw)),
+  (name) => jointNamed(arm, name),
+);
+```
+
+Bones are taken to point along their parent's x axis at rest; give `rest` for any that don't.
+
 flutter_scene is pinned to 0.24.6, since it is still before 1.0. It draws with Flutter GPU, which
 needs Flutter 3.47 or newer and `--enable-flutter-gpu` (or the runner setting, see the example).
 Tests that draw need `flutter test --enable-impeller --enable-flutter-gpu`.
 
-The example in `example/` has six blocks that fall in, turn on a turntable and move between a ring,
+`examples/arm` has a skinned glTF arm that reaches for a ball with the rig's IK. The example in
+`example/` has six blocks that fall in, turn on a turntable and move between a ring,
 a tower and a wave, with a block lifted and spun on a lane of its own.

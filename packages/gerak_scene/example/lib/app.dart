@@ -27,7 +27,11 @@ class BlocksApp extends StatelessWidget {
     providers: [
       ChangeNotifierProvider(
         create: (_) =>
-            BlocksStage(clock: clock ?? FrameClock(), initialize: initialize),
+            BlocksStage(
+              clock: clock ?? FrameClock(),
+              initialize: initialize,
+              scene: scene,
+            ),
       ),
       ChangeNotifierProvider(
         lazy: false,

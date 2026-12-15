@@ -2,3 +2,4 @@
 library;
 
 export 'src/scene_writer.dart' show ScenePropertyWriter, SceneWriter;
+export 'src/rig_skeleton.dart' show RigSkeleton, jointNamed, rigSkeleton;

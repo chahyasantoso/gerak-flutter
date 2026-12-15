@@ -37,16 +37,19 @@ void main() {
       expectVector(node.scale, vm.Vector3(2, 2, 2));
     });
 
-    test('turns in degrees: rotateY about y, rotate about z, rotateX about x', () {
-      final writer = SceneWriter();
-      final node = Node();
-      writer.write(node, {'rotateY': 90});
-      expectVector(turned(node, vm.Vector3(1, 0, 0)), vm.Vector3(0, 0, -1));
-      writer.write(node, {'rotate': 90});
-      expectVector(turned(node, vm.Vector3(1, 0, 0)), vm.Vector3(0, 1, 0));
-      writer.write(node, {'rotateX': 90});
-      expectVector(turned(node, vm.Vector3(0, 1, 0)), vm.Vector3(0, 0, 1));
-    });
+    test(
+      'turns in degrees: rotateY about y, rotate about z, rotateX about x',
+      () {
+        final writer = SceneWriter();
+        final node = Node();
+        writer.write(node, {'rotateY': 90});
+        expectVector(turned(node, vm.Vector3(1, 0, 0)), vm.Vector3(0, 0, -1));
+        writer.write(node, {'rotate': 90});
+        expectVector(turned(node, vm.Vector3(1, 0, 0)), vm.Vector3(0, 1, 0));
+        writer.write(node, {'rotateX': 90});
+        expectVector(turned(node, vm.Vector3(0, 1, 0)), vm.Vector3(0, 0, 1));
+      },
+    );
 
     test('applies Z-X-Y order, as the three.js writer does', () {
       final writer = SceneWriter();
@@ -85,7 +88,9 @@ void main() {
       final writer = SceneWriter();
       final material = PhysicallyBasedMaterial()
         ..baseColorFactor = vm.Vector4(1, 0.5, 0.25, 0.8);
-      final node = Node(mesh: Mesh(CuboidGeometry(vm.Vector3.all(1)), material));
+      final node = Node(
+        mesh: Mesh(CuboidGeometry(vm.Vector3.all(1)), material),
+      );
       writer.write(node, {'opacity': 0.5});
       expect(material.baseColorFactor.a, closeTo(0.4, 1e-5));
       expect(material.baseColorFactor.r, 1);
@@ -117,11 +122,16 @@ void main() {
 
     test('leaves a child it moves itself to that child’s own opacity', () {
       final writer = SceneWriter();
-      final parentMaterial = UnlitMaterial()..baseColorFactor = vm.Vector4(1, 1, 1, 1);
-      final childMaterial = UnlitMaterial()..baseColorFactor = vm.Vector4(1, 1, 1, 1);
-      final child = Node(mesh: Mesh(CuboidGeometry(vm.Vector3.all(1)), childMaterial));
-      final parent = Node(mesh: Mesh(CuboidGeometry(vm.Vector3.all(1)), parentMaterial))
-        ..add(child);
+      final parentMaterial = UnlitMaterial()
+        ..baseColorFactor = vm.Vector4(1, 1, 1, 1);
+      final childMaterial = UnlitMaterial()
+        ..baseColorFactor = vm.Vector4(1, 1, 1, 1);
+      final child = Node(
+        mesh: Mesh(CuboidGeometry(vm.Vector3.all(1)), childMaterial),
+      );
+      final parent = Node(
+        mesh: Mesh(CuboidGeometry(vm.Vector3.all(1)), parentMaterial),
+      )..add(child);
       writer.write(child, {'x': 1});
       writer.write(parent, {'opacity': 0.5});
       expect(parentMaterial.baseColorFactor.a, closeTo(0.5, 1e-5));
@@ -146,29 +156,40 @@ void main() {
       expect(b.position.y, 2);
     });
 
-    test('detach takes the node out and gives back its materials and visibility', () {
-      final writer = SceneWriter();
-      final material = UnlitMaterial()..baseColorFactor = vm.Vector4(1, 1, 1, 1);
-      final node = Node(mesh: Mesh(CuboidGeometry(vm.Vector3.all(1)), material));
-      final root = Node()..add(node);
-      writer.write(node, {'opacity': 0});
-      writer.detach(node);
-      expect(root.children, isEmpty);
-      expect(node.visible, isTrue);
-      expect(material.baseColorFactor.a, 1);
-      expect(writer.poseOf(node), isNull);
-    });
+    test(
+      'detach takes the node out and gives back its materials and visibility',
+      () {
+        final writer = SceneWriter();
+        final material = UnlitMaterial()
+          ..baseColorFactor = vm.Vector4(1, 1, 1, 1);
+        final node = Node(
+          mesh: Mesh(CuboidGeometry(vm.Vector3.all(1)), material),
+        );
+        final root = Node()..add(node);
+        writer.write(node, {'opacity': 0});
+        writer.detach(node);
+        expect(root.children, isEmpty);
+        expect(node.visible, isTrue);
+        expect(material.baseColorFactor.a, 1);
+        expect(writer.poseOf(node), isNull);
+      },
+    );
 
-    test('custom keys write their value and their first value when the key goes', () {
-      final weights = <double>[];
-      final writer = SceneWriter(custom: {'smile': (node, value) => weights.add(value)});
-      final node = Node();
-      writer.write(node, {'smile': 0.2});
-      writer.write(node, {'smile': 0.2});
-      writer.write(node, {'smile': 0.7});
-      writer.write(node, {});
-      expect(weights, [0.2, 0.7, 0.2]);
-    });
+    test(
+      'custom keys write their value and their first value when the key goes',
+      () {
+        final weights = <double>[];
+        final writer = SceneWriter(
+          custom: {'smile': (node, value) => weights.add(value)},
+        );
+        final node = Node();
+        writer.write(node, {'smile': 0.2});
+        writer.write(node, {'smile': 0.2});
+        writer.write(node, {'smile': 0.7});
+        writer.write(node, {});
+        expect(weights, [0.2, 0.7, 0.2]);
+      },
+    );
 
     test('counts cuts, names nodes by first write and notifies once per dirty flush', () {
       final writer = SceneWriter();
@@ -206,7 +227,10 @@ void main() {
     final engine = createEngine(clock: clock, writer: writer);
     final node = Node(name: 'box');
     final element = engine.element(node, {});
-    element.run(easeTo, const EaseToParams(to: {'y': 2, 'rotateY': 180}, ms: 500));
+    element.run(
+      easeTo,
+      const EaseToParams(to: {'y': 2, 'rotateY': 180}, ms: 500),
+    );
     for (var i = 0; i < 40; i++) {
       clock.step(1000 / 60);
     }

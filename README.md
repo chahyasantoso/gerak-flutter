@@ -27,6 +27,8 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
   nodes from gerak poses, so the same moves drive real 3D models.
 - `packages/gerak_scene/example`: six lit blocks that fall in, spin on a turntable and move between a
   ring, a tower and a wave, with one lifted and spun.
+- `packages/gerak_scene/examples/arm`: a skinned glTF arm whose joints follow a gerak rig, reaching
+  for a ball with two-bone IK while you move the ball or let it wander.
 
 ## Split text
 
@@ -47,6 +49,7 @@ cd ../examples/helix && flutter run -d windows
 cd ../lists && flutter run -d windows
 cd ../../../gerak_scene && flutter pub get && flutter test --enable-impeller --enable-flutter-gpu
 cd example && flutter run -d windows --enable-flutter-gpu
+cd ../examples/arm && flutter run -d windows --enable-flutter-gpu
 ```
 
 ## 3D
@@ -63,6 +66,9 @@ turn and scale, and the pose adds to them: `x`, `y` and `z` move it, `rotate`, `
 `rotateY` turn it in degrees (in that order, as in the three.js writer), and `scale`, `scaleX`,
 `scaleY` and `scaleZ` multiply its size. `opacity` fades the node's own materials and hides it at 0.
 Keys of your own go in `custom`.
+
+`rigSkeleton` lays a gerak `rig` onto a skinned glTF model's joint nodes, so the rig's chain and
+its two-bone IK bend a real skin; see `packages/gerak_scene/README.md`.
 
 ```dart
 final writer = SceneWriter();

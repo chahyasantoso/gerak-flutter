@@ -233,7 +233,8 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
     while (stack.isNotEmpty) {
       final node = stack.removeLast();
       if (!identical(node, root) && _states.containsKey(node)) continue;
-      for (final primitive in node.mesh?.primitives ?? const <MeshPrimitive>[]) {
+      for (final primitive
+          in node.mesh?.primitives ?? const <MeshPrimitive>[]) {
         final material = primitive.material;
         if (_colorOf(material) != null && seen.add(material)) yield material;
       }
