@@ -24,50 +24,66 @@ class BumperPage extends StatelessWidget {
       color: Palette.night,
       child: LayoutBuilder(
         builder: (context, box) {
-          final width = math.min(BumperFrame.size.width, box.maxWidth - 32);
+          // The frame keeps its shape and fits the window, leaving room for the scrubber and the
+          // status line under it. On a window too small even for those, or the empty one a desktop
+          // window can have on its first frame, the whole page scales down instead of overflowing.
+          final room = math.min(
+            box.maxWidth - 2 * _margin,
+            (box.maxHeight - _controlsHeight - 2 * _margin) *
+                BumperFrame.size.aspectRatio,
+          );
+          final width = room
+              .clamp(_minWidth, BumperFrame.size.width)
+              .toDouble();
           final height = width / BumperFrame.size.aspectRatio;
           return Center(
-            child: SizedBox(
-              width: width,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 12,
-                children: [
-                  Semantics(
-                    button: true,
-                    label:
-                        '${Script.letters.join()}, ${Script.badge}: '
-                        '${Script.tags.join(', ')}',
-                    hint: state.playing ? 'Tap to pause' : 'Tap to play',
-                    excludeSemantics: true,
-                    child: GestureDetector(
-                      onTap: controller.togglePlay,
-                      child: SizedBox(
-                        height: height,
-                        child: const FittedBox(child: BumperFrame()),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: width,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    Semantics(
+                      button: true,
+                      label:
+                          '${Script.letters.join()}, ${Script.badge}: '
+                          '${Script.tags.join(', ')}',
+                      hint: state.playing ? 'Tap to pause' : 'Tap to play',
+                      excludeSemantics: true,
+                      child: GestureDetector(
+                        onTap: controller.togglePlay,
+                        child: SizedBox(
+                          height: height,
+                          child: const FittedBox(child: BumperFrame()),
+                        ),
                       ),
                     ),
-                  ),
-                  Scrubber(timeline: stage.timeline),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            'Beat: ${state.beat.name}   Loops: ${state.loops}',
-                            style: const TextStyle(
-                              color: Palette.muted,
-                              fontSize: 13,
+                    Scrubber(timeline: stage.timeline),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              'Beat: ${state.beat.name}   Loops: ${state.loops}',
+                              style: const TextStyle(
+                                color: Palette.muted,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      _TextButton(label: 'Restart', onTap: controller.restart),
-                    ],
-                  ),
-                ],
+                        _TextButton(
+                          label: 'Restart',
+                          onTap: controller.restart,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -76,6 +92,15 @@ class BumperPage extends StatelessWidget {
     );
   }
 }
+
+/// Room around the page, in logical pixels.
+const double _margin = 16;
+
+/// The height the scrubber and the status line take under the frame, with the gaps between.
+const double _controlsHeight = 110;
+
+/// The narrowest the page lays out at; anything smaller scales it down.
+const double _minWidth = 240;
 
 /// A small hand-drawn button, with no Material.
 class _TextButton extends StatelessWidget {

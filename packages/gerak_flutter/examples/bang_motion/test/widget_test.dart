@@ -44,6 +44,25 @@ void main() {
     }
   }
 
+  testWidgets('lays out without errors in tiny, empty and short windows', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final size in const [
+      Size(0, 0),
+      Size(20, 20),
+      Size(120, 300),
+      Size(360, 640),
+      Size(1200, 160),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(BumperApp(clock: FrameClock()));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.takeException(), isNull, reason: 'at $size');
+    }
+  });
+
   testWidgets('plays the title in, then the accents', (tester) async {
     await show(tester);
     final stage = stageOf(tester);
