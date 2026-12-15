@@ -8,7 +8,7 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
 - `packages/gerak`: the pure Dart core (engine, lanes, values, smooth, watch, cross, derive, and the
   timeline) and the
   moves (springTo, kick, shift, easeTo, arc, throwOut, keyframes, follow, oscillate, loop, scrub,
-  stepped, stagger), the joint chain in `package:gerak/rig.dart`, and record, replay and the motion
+  stepped, stagger, and `along` on a `path`), the joint chain in `package:gerak/rig.dart`, and record, replay and the motion
   check in `package:gerak/tools.dart`. No Flutter import.
 - `packages/gerak_flutter`: a frame clock, a widget writer (`GerakNode` and `Moved`), a canvas
   writer (`CanvasWriter` and `GerakCanvas`), `composeWriters` / `routeWriters`, `splitText` with
@@ -196,7 +196,7 @@ than `1000`, and `<String, double>{'x': 60}` for a pose literal passed as params
 
 ## Not ported yet
 
-Path and 3D math, the page tools (including the global timeline registry they read) and scroll values.
+3D math, the page tools (including the global timeline registry they read) and scroll values.
 The browser-only checks (a module reading `document`,
 or asking its scene for more than engine and node) have no Dart counterpart, since the types rule
 them out.
