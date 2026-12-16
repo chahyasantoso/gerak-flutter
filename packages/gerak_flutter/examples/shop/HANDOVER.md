@@ -5,8 +5,8 @@ Status on 2026-12-16: milestones 1 to 3 are committed and pushed (up to `2da9250
 with its three steps and Place order work and are tested, and they are committed with this handover
 as work in progress. Since then (2026-12-16) the payment walks are fixed and the order-placed page
 is built, tested and pushed (up to `592dc3e`), and the two small fixes below are pushed
-(`79bb4c1`). Milestone 5 (a whole-trip walk on three phones, a reel of it, README entries) is built
-and tested but not committed yet; see "Milestone 5". Pick up at "Next steps", item 4.
+(`79bb4c1`). Milestone 5 (a whole-trip walk on three phones, a reel of it, README entries) is built,
+tested and pushed (`5a1f903`); see "Milestone 5". Pick up at "Next steps", item 4.
 
 ## How the user works
 
@@ -559,5 +559,5 @@ was not kept.
 5. Done (2026-12-16): README "Checkout" section, this handover, pushed. Leave the stickman_scene
    generated files out of every commit.
 6. Ask the user about the train's pictures in `assets/thumbs/` (it stands small on its track board).
-7. Done (2026-12-16, not committed until the user asks): milestone 5; see "Milestone 5". On the
+7. Done (2026-12-16, pushed as `5a1f903`): milestone 5; see "Milestone 5". On the
    PC: `flutter test -t gpu` including `test/gpu/trip_3d_test.dart`.
