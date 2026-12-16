@@ -571,7 +571,7 @@ Findings for where the shop now uses them in place of hand fixes):
 Checks: gerak 360 pass, gerak_flutter 80, shop 104 (`-x gpu`), lists 50, helix 49, bang_motion 29,
 reel 21, stickman_scroll 23, landscape 18, stickman_scene 30, arm 20; analyze clean. gerak_scene's
 three scene writer tests fail here without Impeller (also before these changes), so they need a GPU run on the PC with the
-GPU tests. Not committed until the user asks.
+GPU tests. Committed and pushed on the user's word (cad3c0f).
 
 ## Next steps
 
