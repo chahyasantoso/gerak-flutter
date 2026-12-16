@@ -2,11 +2,13 @@ import 'package:flutter/widgets.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 
 import '../../domain/catalogue.dart';
+import '../../motion/product_stage.dart' show cardNameSize, cardPriceSize;
 import '../look.dart';
 import 'colour_dots.dart';
 
-/// One toy in the carousel: its name and price, category and ages, blurb and colourways, and the
-/// button that opens its product page.
+/// One toy as a magazine page in the carousel: the name as a serif headline, two lines of
+/// standfirst, then the price, the colourways and a button to its product page. No card: the page
+/// stands over the stage, as print does.
 class ToyCard extends StatelessWidget {
   final Toy toy;
   final bool picked;
@@ -22,7 +24,11 @@ class ToyCard extends StatelessWidget {
   /// Whether the colour dots fly to the product page: only the card in the middle's do.
   final GerakNode? dotsFlight;
 
-  /// Opens the product page; no button when null.
+  /// The node of the page's headline, which rises as the page comes to the middle; still when
+  /// null.
+  final GerakNode? headline;
+
+  /// Opens the product page; no link when null.
   final VoidCallback? onLookCloser;
 
   const ToyCard({
@@ -33,105 +39,115 @@ class ToyCard extends StatelessWidget {
     this.nameNode,
     this.priceNode,
     this.dotsFlight,
+    this.headline,
     this.onLookCloser,
   });
 
   @override
   Widget build(BuildContext context) {
     final look = ShopLook.of(context);
-    final style = TextStyle(
-      fontSize: 18,
-      fontWeight: FontWeight.w800,
-      color: look.ink,
-    );
-    final dots = ColourDots(colourways: toy.colourways);
+    final dots = ColourDots(colourways: toy.colourways, size: 14);
     final flight = dotsFlight;
     final lookCloser = onLookCloser;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: look.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: picked ? look.accent : look.line,
-          width: picked ? 2 : 1,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x14000000),
-            blurRadius: 12,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 16, 14, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _moved(
-                      nameNode,
-                      Text(
-                        toy.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: style,
-                      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // The headline rises from behind a mask at its foot; it may drift sideways past it.
+          ClipRect(
+            clipper: const _BelowOnly(),
+            child: _moved(
+              headline,
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _moved(
+                  nameNode,
+                  Text(
+                    toy.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: serif,
+                      fontSize: cardNameSize,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.4,
+                      height: 1.15,
+                      color: look.ink,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                _moved(
-                  priceNode,
-                  Text(formatPrice(toy.priceFor(size)), style: style),
-                ),
-                const SizedBox(width: 4),
-              ],
+              ),
             ),
-            const SizedBox(height: 2),
-            Text(
-              '${toy.category.label} · Ages ${toy.ages}',
-              style: TextStyle(fontSize: 12, color: look.dim),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              toy.blurb,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14, color: look.ink, height: 1.3),
-            ),
-            const Spacer(),
-            Row(
-              children: [
-                if (flight == null)
-                  dots
-                else
-                  Hero(
-                    tag: dotsTag(toy.id),
-                    transitionOnUserGestures: true,
-                    flightShuttleBuilder: spinningDots(flight),
-                    child: dots,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            toy.blurb,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13.5, color: look.dim, height: 1.4),
+          ),
+          const Spacer(),
+          SizedBox(height: 1, child: ColoredBox(color: look.line)),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _moved(
+                priceNode,
+                Text(
+                  formatPrice(toy.priceFor(size)),
+                  style: TextStyle(
+                    fontFamily: serif,
+                    fontSize: cardPriceSize,
+                    fontWeight: FontWeight.w600,
+                    height: 1.15,
+                    color: look.ink,
                   ),
-                const Spacer(),
-                if (lookCloser != null)
-                  _LookCloser(toy: toy, look: look, onTap: lookCloser),
-              ],
-            ),
-          ],
-        ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              if (flight == null)
+                dots
+              else
+                Hero(
+                  tag: dotsTag(toy.id),
+                  transitionOnUserGestures: true,
+                  flightShuttleBuilder: spinningDots(flight),
+                  child: dots,
+                ),
+              const Spacer(),
+              if (lookCloser != null)
+                _LookCloser(toy: toy, look: look, onTap: lookCloser),
+            ],
+          ),
+        ],
       ),
     );
   }
 
-  Widget _moved(GerakNode? node, Widget child) =>
-      node == null ? child : Moved(node: node, child: child);
+  Widget _moved(
+    GerakNode? node,
+    Widget child, {
+    Alignment alignment = Alignment.center,
+  }) => node == null
+      ? child
+      : Moved(node: node, alignment: alignment, child: child);
 }
 
+/// Clips only below the box, so a headline rising from under it is hidden there, while its drift
+/// sideways and its letters' tops are not cut.
+class _BelowOnly extends CustomClipper<Rect> {
+  const _BelowOnly();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-size.width, -size.height, size.width * 2, size.height);
+
+  @override
+  bool shouldReclip(_BelowOnly oldClipper) => false;
+}
+
+/// The button to the product page, in the accent.
 class _LookCloser extends StatelessWidget {
   final Toy toy;
   final ShopLook look;

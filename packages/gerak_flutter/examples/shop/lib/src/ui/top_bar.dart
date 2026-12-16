@@ -9,12 +9,13 @@ import '../state/shop_controller.dart';
 import 'look.dart';
 import 'parts/sack_button.dart';
 
-/// The bar over the top of the stage: the sign, the sun or moon button and the gift sack.
+/// The bar over the top of the stage: the sun or moon button and the gift sack, on the right.
+/// The masthead stands under it, behind the 3D shelf (see [Masthead]).
 class TopBar extends StatelessWidget {
   const TopBar({super.key});
 
   /// The bar's height under the status bar.
-  static const height = 72.0;
+  static const height = 56.0;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -23,21 +24,21 @@ class TopBar extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(20, 8, 14, 0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: Sign()),
-          LookButton(),
-          SizedBox(width: 10),
-          SackButton(),
-        ],
+        children: [Spacer(), LookButton(), SizedBox(width: 10), SackButton()],
       ),
     ),
   );
 }
 
-/// The shop's sign: its letters drop in one by one and swing like hanging ornaments, and a
-/// Santa hat lands on the first.
-class Sign extends StatelessWidget {
-  const Sign({super.key});
+/// The shop's masthead, drawn on the stage behind the 3D shelf, so the toy at the front stands
+/// over its letters as a cover photo stands over a magazine's title. Its letters rise one by one
+/// from behind a mask at its baseline, a Santa hat lands on the first, and the strapline sits
+/// under a short rule.
+class Masthead extends StatelessWidget {
+  const Masthead({super.key});
+
+  /// The masthead's type size.
+  static const fontSize = 84.0;
 
   @override
   Widget build(BuildContext context) {
@@ -51,36 +52,56 @@ class Sign extends StatelessWidget {
           Stack(
             clipBehavior: Clip.none,
             children: [
-              SplitText(
-                stage.sign,
-                style: TextStyle(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w900,
-                  color: look.signInk,
-                  letterSpacing: 0.5,
-                  height: 1.1,
-                  shadows: [Shadow(color: look.signShadow, blurRadius: 6)],
+              // The mask: a letter below the masthead's line is out of sight.
+              ClipRect(
+                child: SplitText(
+                  stage.sign,
+                  style: TextStyle(
+                    fontFamily: serif,
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.w700,
+                    color: look.signInk,
+                    letterSpacing: -3,
+                    height: 1.08,
+                    shadows: [Shadow(color: look.signShadow, blurRadius: 10)],
+                  ),
                 ),
-                // Each letter hangs from its top, as an ornament does.
-                pieceAlignment: Alignment.topCenter,
               ),
               Positioned(
-                left: -9,
-                top: -15,
+                left: -10,
+                top: 0,
                 child: Moved(
                   node: stage.hat,
                   alignment: Alignment.bottomLeft,
                   child: const CustomPaint(
-                    size: Size(34, 28),
+                    size: Size(51, 42),
                     painter: SantaHatPainter(),
                   ),
                 ),
               ),
             ],
           ),
-          Text(
-            'Christmas toys that move',
-            style: TextStyle(fontSize: 13, color: look.subtitle),
+          const SizedBox(height: 2),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 28,
+                height: 1,
+                child: ColoredBox(color: look.signInk),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                'Christmas toys that move',
+                style: TextStyle(
+                  fontFamily: serif,
+                  fontStyle: FontStyle.italic,
+                  fontSize: 17,
+                  color: look.signInk,
+                  shadows: [Shadow(color: look.signShadow, blurRadius: 4)],
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -95,6 +116,8 @@ class SantaHatPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final white = Paint()..color = const Color(0xFFFFFFFF);
+    // Drawn on a 34 by 28 grid, scaled to the size it is given.
+    canvas.scale(size.width / 34, size.height / 28);
     canvas
       ..drawPath(
         Path()

@@ -5,10 +5,10 @@ import 'package:gerak/tools.dart' show MotionInputs, MotionScene;
 import '../domain/catalogue.dart';
 import 'shelf_layout.dart';
 
-/// The words on the shop's sign.
+/// The words on the shop's masthead.
 const signText = 'Toy Box';
 
-/// How many letters the sign has, spaces left out: one node each, `sign 0` and on.
+/// How many letters the masthead has, spaces left out: one node each, `sign 0` and on.
 final int signLetters = signText.replaceAll(' ', '').length;
 
 /// How high a toy starts above the shelf before it drops on.
@@ -20,8 +20,9 @@ const Pose sunk = {'y': -1.25, 'scale': 0.35};
 /// Where a shown toy stands.
 const Pose standing = {'y': 0, 'scale': 1};
 
-const Pose _signAway = {'y': -48, 'rotate': -25, 'opacity': 0, 'scale': 0.6};
-const Pose _signIn = {'y': 0, 'rotate': 0, 'opacity': 1, 'scale': 1};
+// Each letter waits below the masthead's mask, and rises into place.
+const Pose _signAway = {'y': 90, 'opacity': 0};
+const Pose _signIn = {'y': 0, 'opacity': 1};
 
 const Pose _hatAway = {'y': -40, 'rotate': -60, 'opacity': 0, 'scale': 0.5};
 const Pose _hatOn = {'y': 0, 'rotate': 0, 'opacity': 1, 'scale': 1};
@@ -36,10 +37,11 @@ final valueAsPose = Move<String>(
 /// The shop front's motion, for `dart run gerak_flutter:check`: see [shopFrontWith].
 MotionInputs shopFront<N>(MotionScene<N> scene) => shopFrontWith(scene);
 
-/// The shop front: the round shelf with a toy per slot (`shelf`, `toy <id>`), the sign's letters
-/// (`sign 0` and on) and the Santa hat on its first letter (`hat`). The inputs:
-/// - `open()`: the toys drop onto the shelf one after another, the sign's letters drop in and
-///   swing like hanging ornaments, and the hat lands on the first letter and wobbles.
+/// The shop front: the round shelf with a toy per slot (`shelf`, `toy <id>`), the masthead's
+/// letters (`sign 0` and on) and the Santa hat on its first letter (`hat`). The inputs:
+/// - `open()`: the toys drop onto the shelf one after another, the masthead's letters rise one
+///   by one from behind its mask, slowly and without a bounce, and the hat lands on the first
+///   letter and wobbles.
 /// - `page(page)`: the endless carousel's page, counted from [carouselBase] and fractional while
 ///   it scrolls; the shelf turns to the toy on it, always forward past hidden slots
 ///   ([turnAtPage]).
@@ -79,8 +81,7 @@ MotionInputs shopFrontWith<N>(MotionScene<N> scene, {bool calm = false}) {
 
   final letters = [
     for (var i = 0; i < signLetters; i++)
-      engine.element(scene.node('sign $i'), calm ? _signIn : _signAway)
-        ..lane('swing', mode: LaneMode.add, order: 1),
+      engine.element(scene.node('sign $i'), calm ? _signIn : _signAway),
   ];
   final hat = engine.element(scene.node('hat'), calm ? _hatOn : _hatAway)
     ..lane('wobble', mode: LaneMode.add, order: 1);
@@ -108,23 +109,14 @@ MotionInputs shopFrontWith<N>(MotionScene<N> scene, {bool calm = false}) {
         );
       }
       for (final (i, letter) in letters.indexed) {
-        letter
-          ..run(
-            springTo,
-            const SpringToParams(to: _signIn, stiffness: 260, damping: 17),
-            at: now + 250 + stagger(i, signLetters, each: 70),
-          )
-          // Each letter starts swinging from rest, a little after the one before, so they swing
-          // out of step without a jump.
-          ..run(
-            oscillate,
-            const OscillateParams(by: {'rotate': 3}, ms: 2600),
-            lane: 'swing',
-            at: now + 900 + i * 2600 / signLetters,
-          );
+        letter.run(
+          easeTo,
+          EaseToParams(to: _signIn, ms: 900, ease: Eases.quartOut),
+          at: now + 250 + stagger(i, signLetters, each: 80),
+        );
       }
       final landed =
-          now + 250 + stagger(signLetters - 1, signLetters, each: 70) + 250;
+          now + 250 + stagger(signLetters - 1, signLetters, each: 80) + 600;
       hat
         ..run(
           springTo,

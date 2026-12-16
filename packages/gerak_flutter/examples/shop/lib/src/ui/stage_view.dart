@@ -12,6 +12,7 @@ import '../motion/sky.dart';
 import '../state/shop_controller.dart';
 import 'look.dart';
 import 'sky_painter.dart';
+import 'top_bar.dart';
 
 /// How far a drag across the shelf moves the carousel, per px: a drag of about half the screen
 /// turns the shelf by one toy.
@@ -36,7 +37,7 @@ PerspectiveCamera shelfCamera(Size size, {double topInset = 0}) {
   );
 }
 
-/// The stage: the 3D shelf with the sparkles' canvas over it. A tap on the toy at the front plays
+/// The stage: the sky, the masthead, the 3D shelf in front of it and the sparkles' canvas over it. A tap on the toy at the front plays
 /// it, and a tap on one either side turns it to the front. A tap on the snow beside the digger at
 /// the front digs there, and a tap on the tree shakes it. A drag sideways turns the shelf, through
 /// the carousel.
@@ -47,7 +48,15 @@ class StageView extends StatelessWidget {
   /// How many px at the bottom sit under the panel.
   final double bottomInset;
 
-  const StageView({super.key, this.topInset = 0, this.bottomInset = 0});
+  /// Where the masthead's top stands, in px from the stage's top; none when null.
+  final double? mastheadTop;
+
+  const StageView({
+    super.key,
+    this.topInset = 0,
+    this.bottomInset = 0,
+    this.mastheadTop,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -99,9 +108,10 @@ class StageView extends StatelessWidget {
                   ),
                 ),
               ),
+              // The moon or sun, clear of the masthead's letters when there is one.
               Positioned(
                 right: 18,
-                top: topInset - 6,
+                top: mastheadTop == null ? topInset - 6 : mastheadTop! + 128,
                 child: SizedBox.square(
                   dimension: 64,
                   child: CustomPaint(
@@ -109,6 +119,20 @@ class StageView extends StatelessWidget {
                   ),
                 ),
               ),
+              // Behind the shelf, so the toy at the front stands over its letters.
+              if (mastheadTop case final top?)
+                Positioned(
+                  left: 16,
+                  right: 12,
+                  top: top,
+                  child: Moved(
+                    node: stage.product.masthead,
+                    child: const Align(
+                      alignment: Alignment.topLeft,
+                      child: Masthead(),
+                    ),
+                  ),
+                ),
               if (scene != null)
                 Positioned.fill(child: SceneView(scene, camera: camera)),
               // The snow and the sleigh, in the sky's own space, filling the stage.

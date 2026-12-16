@@ -6,18 +6,19 @@ import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
 import '../motion/shop_stage.dart';
-import 'filter_chips.dart';
 import 'look.dart';
 import 'stage_view.dart';
 import 'top_bar.dart';
+import 'topic_index.dart';
 import 'toy_carousel.dart';
 
-/// How far the panel's rounded top reaches over the stage.
-const _overlap = 24.0;
+/// How far below the top bar's top the masthead starts.
+const _mastheadDrop = 58.0;
 
-/// The shop screen, made for a portrait phone: the 3D shelf fills the screen from the top, under
-/// the status bar and the top bar, and the panel with the chips and the carousel sits at the
-/// bottom, where a thumb reaches. When a product page opens, the top bar and the panel make way.
+/// The shop screen, made for a portrait phone and laid out as a magazine cover: the stage fills
+/// the screen, with the masthead at its top under the status bar and the 3D shelf in its middle,
+/// and the topic index and the toy pages stand over its foot, with nothing behind them but the
+/// sky, where a thumb reaches. When a product page opens, the top bar and the toy pages make way.
 class ShopPage extends StatelessWidget {
   const ShopPage({super.key});
 
@@ -26,11 +27,10 @@ class ShopPage extends StatelessWidget {
     final insets = MediaQuery.paddingOf(context);
     final panel =
         18 +
-        FilterChips.height +
+        TopicIndex.height +
         10 +
         carouselHeight +
         math.max(insets.bottom, 8);
-    final top = insets.top + TopBar.height;
     final look = ShopLook.of(context);
     final product = context.read<ShopStage>().product;
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -49,12 +49,12 @@ class ShopPage extends StatelessWidget {
         color: look.page,
         child: Stack(
           children: [
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              bottom: panel - _overlap,
-              child: StageView(topInset: top, bottomInset: _overlap),
+            // The shelf stands in the middle of the whole screen, its foot behind the toy pages.
+            Positioned.fill(
+              child: StageView(
+                bottomInset: panel,
+                mastheadTop: insets.top + _mastheadDrop,
+              ),
             ),
             Positioned(
               left: 0,
@@ -69,32 +69,18 @@ class ShopPage extends StatelessWidget {
               height: panel,
               child: Moved(
                 node: product.panel,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: look.page,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(_overlap),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: look.shadow,
-                        blurRadius: 16,
-                        offset: const Offset(0, -2),
-                      ),
-                    ],
+                // No panel behind them: the toy pages stand on the sky, as print on a cover.
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: 18,
+                    bottom: math.max(insets.bottom, 8),
                   ),
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      top: 18,
-                      bottom: math.max(insets.bottom, 8),
-                    ),
-                    child: const Column(
-                      children: [
-                        FilterChips(),
-                        SizedBox(height: 10),
-                        ToyCarousel(),
-                      ],
-                    ),
+                  child: const Column(
+                    children: [
+                      TopicIndex(),
+                      SizedBox(height: 10),
+                      ToyCarousel(),
+                    ],
                   ),
                 ),
               ),

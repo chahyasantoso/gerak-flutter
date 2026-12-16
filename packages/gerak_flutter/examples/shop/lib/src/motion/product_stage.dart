@@ -41,7 +41,7 @@ ProductLayout productLayout(Size size, EdgeInsets padding) {
 typedef Flight = ({Toy toy, Offset nameAt, Offset priceAt});
 
 /// The card's name and price sizes, and the header's: a flyer starts at the card's.
-const cardNameSize = 18.0;
+const cardNameSize = 28.0;
 const cardPriceSize = 18.0;
 const headerNameSize = 24.0;
 const headerPriceSize = 22.0;
@@ -92,6 +92,7 @@ final class ProductStage {
   /// The widgets' nodes, as `productWith` names them.
   final GerakNode panel = GerakNode(name: 'panel');
   final GerakNode topBar = GerakNode(name: 'top bar');
+  final GerakNode masthead = GerakNode(name: 'masthead');
   final GerakNode sheet = GerakNode(name: 'sheet');
   final GerakNode back = GerakNode(name: 'back');
   final GerakNode headerName = GerakNode(name: 'header name');
@@ -157,6 +158,7 @@ final class ProductStage {
       for (final node in [
         panel,
         topBar,
+        masthead,
         sheet,
         back,
         headerName,
@@ -578,6 +580,7 @@ final class ProductStage {
     for (final node in [
       panel,
       topBar,
+      masthead,
       sheet,
       back,
       headerName,

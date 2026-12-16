@@ -573,6 +573,20 @@ reel 21, stickman_scroll 23, landscape 18, stickman_scene 30, arm 20; analyze cl
 three scene writer tests fail here without Impeller (also before these changes), so they need a GPU run on the PC with the
 GPU tests. Committed and pushed on the user's word (cad3c0f).
 
+## Editorial home (2026-12-17; branch shop-editorial, the user said "build it in separate branch, and show me")
+
+The home screen reads as a magazine cover. Not committed until the user says so.
+- Type: Fraunces (OFL, assets/fonts, from @fontsource/fraunces) for the masthead, toy names and prices; `serif` in look.dart.
+- Masthead "Toy Box" (top_bar.dart `Masthead`) is drawn on the stage behind the 3D shelf, under the top bar (TopBar.height 56, which now holds only the look and sack buttons). The letters rise once with easeTo; the hat still lands and wobbles.
+- The stage fills the whole screen and the shelf's front toy sits in its middle (shelfCamera with no top inset). The topic index and toy pages stand over its foot with no panel behind them: the sky shows through (user's ask, "remove the background in lower panel, so it is a see through").
+- Topic index (topic_index.dart) replaces filter_chips.dart; keys stay 'chip all' / 'chip <name>'. Its underline springs to the picked topic (`stage.underline`), made in the same frame from build; with reduced motion it fades out, moves and fades in. It moves on a tap, not along with the swipe.
+- Toy pages (toy_card.dart): no card box, a serif headline, two-line blurb, a hairline, the price as text, colour dots and the red "Look closer" button (the user asked to keep it a button). The number row ("01 / 05", rule, kicker) and the issue line were taken out on the user's ask. carouselHeight 160.
+- Page turn (motion/page_turn.dart): when the centre page changes, its headline cuts below its mask (faded, so the scene check's jump test excuses the cut) and rises in; it drifts against the swipe in an add lane; side pages fade to 0.2. None of it runs with reduced motion.
+- Colours: night is navy with warm off-white ink; day is cream with dark ink; red is the one accent.
+- gerak_flutter capture.dart now loads the app's own fonts from FontManifest.json, so contact sheets and reels draw Fraunces.
+- Checks: 104 shop tests and 80 package tests pass. Browse reels were rendered for the user (not kept as a test).
+- On a real phone, check that the toy pages read well over the shelf's foot; a soft fade behind them is the fallback if not.
+
 ## Next steps
 
 1. Done (2026-12-16): the payment walks are clean and the calm check passes; see Checks.

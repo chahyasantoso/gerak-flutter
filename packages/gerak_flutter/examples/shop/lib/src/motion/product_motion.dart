@@ -107,7 +107,8 @@ double _smooth(double u) => u * u * (3 - 2 * u);
 /// - `turntable`, `carrier`, `turn`, `grow`: the turntable in front of the shelf, the
 ///   carrier that brings the toy to it (its pose at 0 is the toy's place on the shelf), the
 ///   turn the finger gives it, and its size. `turn` holds the turntable and the carrier.
-/// - `panel`, `top bar`: the shop's panel and its sign, which make way.
+/// - `panel`, `top bar`, `masthead`: the shop's panel, its top bar and the masthead behind the
+///   shelf, which make way.
 /// - `sheet`, `back`: the product sheet, which rises, and the back button.
 /// - `header name`, `header price`, `header subtitle`: the sheet's header, which shrinks as
 ///   the sheet scrolls up under it.
@@ -151,6 +152,7 @@ MotionInputs productWith<N>(MotionScene<N> scene, {bool calm = false}) {
   final grow = on('grow');
   final panel = on('panel');
   final topBar = on('top bar');
+  final masthead = on('masthead');
   final sheet = on('sheet');
   final back = on('back');
   final headerName = on('header name');
@@ -173,6 +175,7 @@ MotionInputs productWith<N>(MotionScene<N> scene, {bool calm = false}) {
     run(turntable, (double t) => {'opacity': _span(t, 0.4, 1)});
     run(panel, (double t) => {'opacity': 1 - t});
     run(topBar, (double t) => {'opacity': 1 - t});
+    run(masthead, (double t) => {'opacity': 1 - t});
     run(back, (double t) => {'opacity': t});
   } else {
     run(sink, (double t) {
@@ -190,6 +193,10 @@ MotionInputs productWith<N>(MotionScene<N> scene, {bool calm = false}) {
     run(topBar, (double t) {
       final e = _smooth(_span(t, 0, 0.5));
       return {'y': -14 * e, 'opacity': 1 - e};
+    });
+    run(masthead, (double t) {
+      final e = _smooth(_span(t, 0, 0.45));
+      return {'y': -28 * e, 'opacity': 1 - e};
     });
     run(back, (double t) {
       final e = _smooth(_span(t, 0.45, 1));

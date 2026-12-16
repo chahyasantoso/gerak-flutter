@@ -34,3 +34,17 @@ flutter:
     - assets/models/
     # The toys' pictures, one per colourway, made from the models by tool/blender/thumbs.py.
     - assets/thumbs/
+  fonts:
+    # Fraunces, an open-licence serif (SIL Open Font License, assets/fonts/OFL.txt), for the
+    # editorial masthead and headlines.
+    - family: Fraunces
+      fonts:
+        - asset: assets/fonts/Fraunces-400-normal.ttf
+          weight: 400
+        - asset: assets/fonts/Fraunces-400-italic.ttf
+          weight: 400
+          style: italic
+        - asset: assets/fonts/Fraunces-600-normal.ttf
+          weight: 600
+        - asset: assets/fonts/Fraunces-700-normal.ttf
+          weight: 700

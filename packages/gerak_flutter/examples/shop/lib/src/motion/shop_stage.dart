@@ -22,6 +22,7 @@ import 'digger_dig.dart';
 import 'festive_lights.dart';
 import 'melt.dart';
 import 'order_stage.dart';
+import 'page_turn.dart' as page_turn;
 import 'present_stage.dart';
 import 'product_stage.dart';
 import 'sack_stage.dart';
@@ -179,8 +180,18 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   // The glow the lights' motion wrote last on each node, before the look's own share of it.
   final Map<Node, double> _glows = {};
 
-  /// The Santa hat on the sign's first letter.
+  /// The Santa hat on the masthead's first letter.
   final GerakNode hat = GerakNode(name: 'hat');
+
+  /// The line under the chosen topic in the panel's index, which springs from one topic to the
+  /// next: its `x`, and its `scaleX` times [indexLineWidth].
+  final GerakNode indexLine = GerakNode(name: 'index line');
+  GerakElement<Object>? _indexLine;
+
+  // The carousel's page as a value, counted from [carouselBase]: the toy pages' drift and fade
+  // run on it.
+  late final Value _pageAt;
+  int _centrePage = 0;
   late final Engine<Object> engine;
 
   /// The sign's letters, each with its own node.
@@ -294,6 +305,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     present = PresentStage(engine: engine, reduced: reduced, place: _place)
       ..onLanded = sack.land;
     product.wrapped = () => present.flying;
+    _pageAt = engine.value(0);
     final letters = sign.nodes;
     _front = shopFrontWith<Object>(
       motionScene(engine, (name, _) {
@@ -560,6 +572,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         final page = nearestPageOf(index, _shown.length, _page);
         _front['filter']!(filter, page.toDouble());
         _page = page.toDouble();
+        _pageAt.set(_page, jump: true);
+        _centrePage = page;
         centre.value = page;
         // The list rebuilds with the new cards in the next frame, when the controller tells its
         // listeners. Jumping now lays them out on the new page in that same frame, and they
@@ -706,9 +720,49 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     final page = carousel.page;
     if (page == null || !page.isFinite) return;
     _page = page - carouselBase;
+    _pageAt.set(_page);
+    if (centrePage != _centrePage) {
+      _centrePage = centrePage;
+      _turnTo(centrePage);
+    }
     centre.value = centrePage;
     _front['page']!(_page);
     _idleCentre();
+  }
+
+  /// The toy page on [page] comes to the middle: its headline rises. Not before the shop opens, nor with reduced motion.
+  void _turnTo(int page) {
+    if (reduced || !_opened) return;
+    final now = _clock.now();
+    for (final card in _cards.values) {
+      if (card.page == page) card.parts?.turnIn(now);
+    }
+  }
+
+  /// Springs the index's line under the topic that stands [x] px from the index's start and is
+  /// [width] px wide. The first time it is simply there, from the frame it is first drawn. With
+  /// reduced motion it fades out, moves while unseen, and fades back in.
+  void underline(double x, double width) {
+    final to = {'x': x, 'scaleX': width / indexLineWidth};
+    final line = _indexLine;
+    if (line == null) {
+      _indexLine = engine.element(indexLine, {...to, 'opacity': 1});
+      return;
+    }
+    if (reduced) {
+      line.run(
+        keyframes,
+        KeyframesParams(
+          stops: [
+            const Keyframe(at: 120, to: {'opacity': 0}),
+            Keyframe(at: 121, to: to),
+            const Keyframe(at: 240, to: {'opacity': 1}),
+          ],
+        ),
+      );
+      return;
+    }
+    line.run(springTo, SpringToParams(to: to, stiffness: 210, damping: 24));
   }
 
   /// Lets the toy at the front idle, and the one that was there stop.
@@ -810,9 +864,37 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     } else {
       element = engine.element(node, const {'y': 0, 'opacity': 1});
     }
-    _cards[key] = _Card(node, element);
+    // A page either side of the middle is faint, more so the further it is.
+    final page = int.parse(slot.substring(slot.lastIndexOf('/') + 1));
+    element
+      ..lane('fade', mode: LaneMode.add, order: 1)
+      ..run(page_turn.fadeBeside, page.toDouble(), lane: 'fade', time: _pageAt);
+    final card = _Card(node, element, page)..parts = _partsFor(node.name, page);
+    _cards[key] = card;
     return node;
   }
+
+  /// The headline of the toy page on [page]: it drifts against the scroll, and rises as the page
+  /// comes to the middle.
+  _Parts _partsFor(String card, int page) {
+    final node = GerakNode(name: '$card headline');
+    final headline = engine.element(node, const {'x': 0, 'y': 0, 'opacity': 1});
+    if (!reduced) {
+      headline
+        ..lane('drift', mode: LaneMode.add, order: 1)
+        ..run(
+          page_turn.driftAgainst,
+          page.toDouble(),
+          lane: 'drift',
+          time: _pageAt,
+        );
+    }
+    return _Parts(node, headline);
+  }
+
+  /// The node of the headline on the card in [slot], made for [filter]; the card must be attached.
+  GerakNode pageHeadline(String slot, {String filter = ''}) =>
+      _cards['$filter:$slot']!.parts!.node;
 
   /// The nodes of the name and price on the card in [slot], made for [filter]; the card must be
   /// attached. They live as long as the stage, as the card's own node does, so a flight that ends
@@ -829,6 +911,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     if (card == null || --card.users > 0) return;
     _cards.remove(key);
     card.element.remove();
+    card.parts?.remove();
   }
 
   int _nextInBatch() {
@@ -851,6 +934,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     sparkles.dispose();
     sky.dispose();
     hat.dispose();
+    indexLine.dispose();
     _models.dispose();
     _blueprint.dispose();
     product.dispose();
@@ -903,14 +987,37 @@ final class _SheetWriter extends Writer<MeltSheet> {
   }
 }
 
+/// The width of the index's line at a `scaleX` of 1.
+const indexLineWidth = 100.0;
+
+/// A toy page's headline: its node, and the element that moves it.
+final class _Parts {
+  final GerakNode node;
+  final GerakElement<Object> headline;
+
+  const _Parts(this.node, this.headline);
+
+  void turnIn(double now) => page_turn.turnIn(headline, now);
+
+  void remove() => headline.remove();
+
+  void dispose() => node.dispose();
+}
+
 final class _Card {
   final GerakNode node;
   final GerakElement<Object> element;
+
+  /// The carousel page the card is on, counted from [carouselBase].
+  final int page;
   int users = 1;
+
+  /// Its headline.
+  _Parts? parts;
 
   ({GerakNode name, GerakNode price})? _text;
 
-  _Card(this.node, this.element);
+  _Card(this.node, this.element, this.page);
 
   /// The nodes of the card's name and price, which fly to a product page's header; made when
   /// first asked for.
@@ -921,6 +1028,7 @@ final class _Card {
 
   void dispose() {
     node.dispose();
+    parts?.dispose();
     _text?.name.dispose();
     _text?.price.dispose();
   }

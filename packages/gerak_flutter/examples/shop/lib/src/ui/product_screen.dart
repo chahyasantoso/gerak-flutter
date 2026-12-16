@@ -21,15 +21,17 @@ import 'product_route.dart';
 
 /// The product page's name and price, in its header and as they fly there from the card.
 TextStyle productNameStyle(ShopLook look) => TextStyle(
+  fontFamily: serif,
   fontSize: headerNameSize,
-  fontWeight: FontWeight.w800,
+  fontWeight: FontWeight.w600,
   color: look.ink,
   height: 1.15,
 );
 
 TextStyle productPriceStyle(ShopLook look) => TextStyle(
+  fontFamily: serif,
   fontSize: headerPriceSize,
-  fontWeight: FontWeight.w800,
+  fontWeight: FontWeight.w600,
   color: look.ink,
   height: 1.15,
   fontFeatures: const [FontFeature.tabularFigures()],
