@@ -1,0 +1,10 @@
+{
+  "bursts": [
+    [{"call": "open"}],
+    [{"sweep": "page", "from": 0, "to": 7, "ms": 1500}],
+    [{"call": "filter", "args": [1, 8]}],
+    [{"sweep": "page", "from": 8, "to": 5, "ms": 900}],
+    [{"call": "filter", "args": [-1, 7]}, {"sweep": "page", "from": 7, "to": -3, "ms": 1200, "after": 300}]
+  ],
+  "settle": 3500
+}

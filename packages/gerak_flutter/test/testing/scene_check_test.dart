@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:gerak_flutter/testing.dart';
 
 import 'scenes.dart';
@@ -91,7 +92,66 @@ void main() {
       _tapAndWait,
     );
     expect(report.findings.single, startsWith('drawn differs: box'));
+    expect(
+      report.findings.single,
+      contains('(FadeTransition in AnimatedOpacity)'),
+      reason: 'names the widget that changed it',
+    );
   });
+
+  testWidgets('a Moved whose node no element moves is a warning, not a fault', (
+    tester,
+  ) async {
+    final report = await checkScene(
+      tester,
+      () => const BoxScene(onTap: springRight, loose: true),
+      _tapAndWait,
+    );
+    expect(report.clean, isTrue, reason: '$report');
+    expect(
+      report.warnings.single,
+      startsWith('no element: the engine never wrote loose'),
+    );
+    expect('$report', contains('warnings:'));
+  });
+
+  testWidgets('padding gives the view a notch and home bar for the check', (
+    tester,
+  ) async {
+    EdgeInsets? seen;
+    final report = await checkScene(
+      tester,
+      () => Builder(
+        builder: (context) {
+          seen = MediaQueryData.fromView(View.of(context)).padding;
+          return const BoxScene(onTap: springRight);
+        },
+      ),
+      _tapAndWait,
+      padding: const EdgeInsets.only(top: 47, bottom: 34),
+    );
+    expect(report.clean, isTrue, reason: '$report');
+    expect(seen, const EdgeInsets.only(top: 47, bottom: 34));
+  });
+
+  testWidgets(
+    'a transform or opacity at rest that comes or goes draws nothing different',
+    (tester) async {
+      final report = await checkScene(
+        tester,
+        () => BoxScene(
+          onTap: (_) {},
+          wrapBox: (box) => _Dropping(child: box),
+        ),
+        _tapAndWait,
+      );
+      expect(
+        report.findings.where((f) => f.startsWith('drawn differs')),
+        isEmpty,
+        reason: '$report',
+      );
+    },
+  );
 
   testWidgets(
     'a node that comes to rest over text is held over text, unless allowed',
@@ -192,6 +252,51 @@ void main() {
     }
   });
 
+  testWidgets('a reel plays a script: its tap moves the box, and verifies', (
+    tester,
+  ) async {
+    late GerakElement<GerakNode> box;
+    final report = await renderReel(
+      tester,
+      () => BoxScene(
+        onTap: (element) {
+          box = element;
+          springRight(element);
+        },
+      ),
+      script: SceneScript.parse(
+        '{"steps": [{"wait": 100}, {"tap": {"key": "go"}}, {"frame": "x"}], "settle": 1500}',
+      ),
+      fps: 30,
+      out: '${temp.path}/scripted',
+      verify: true,
+    );
+    expect(report.clean, isTrue, reason: '$report');
+    // 100 ms, the tap's frame and 1500 ms to settle at 30 frames a second, and the first frame.
+    expect(report.frames, 50);
+    expect(report.same, isTrue);
+    expect(box.node.pose['x'], closeTo(300, 1));
+  });
+
+  testWidgets('a reel names a scripted tap with nothing to tap', (
+    tester,
+  ) async {
+    final report = await renderReel(
+      tester,
+      () => BoxScene(onTap: springRight),
+      script: SceneScript.parse(
+        '{"steps": [{"tap": {"key": "nothing"}}], "settle": 100}',
+      ),
+      fps: 30,
+      out: '${temp.path}/missing',
+    );
+    expect(report.clean, isFalse);
+    expect(
+      report.errors.single,
+      'tap at 0 ms: no widget to tap with key "nothing"',
+    );
+  });
+
   testWidgets('a reel that draws differently each render fails verify', (
     tester,
   ) async {
@@ -239,4 +344,34 @@ class _FadingState extends State<_Fading> {
     duration: const Duration(milliseconds: 300),
     child: widget.child,
   );
+}
+
+/// Holds a still opacity of 1 and a transform that moves nothing round its child, then drops
+/// both after 300 ms, as a page that leaves a `PageView` takes a plain switch with it.
+class _Dropping extends StatefulWidget {
+  final Widget child;
+  const _Dropping({required this.child});
+
+  @override
+  State<_Dropping> createState() => _DroppingState();
+}
+
+class _DroppingState extends State<_Dropping> {
+  var dropped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.delayed(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => dropped = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => dropped
+      ? widget.child
+      : Opacity(
+          opacity: 1,
+          child: Transform(transform: Matrix4.identity(), child: widget.child),
+        );
 }

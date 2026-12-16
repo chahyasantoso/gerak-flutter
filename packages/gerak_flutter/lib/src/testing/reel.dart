@@ -7,6 +7,7 @@ import 'package:gerak/tools.dart' show formatNumber;
 
 import '../clock.dart';
 import 'capture.dart';
+import 'scene_script.dart';
 
 /// What [renderReel] made.
 final class ReelReport {
@@ -77,16 +78,21 @@ final class ReelReport {
 }
 
 /// Renders the app that [app] builds frame by frame for [ms] at [fps] on the test's fake clock,
-/// writing each frame to [out] as `frame-00000.png` and on. With [mp4], joins them into an H.264
+/// writing each frame to [out] as `frame-00000.png` and on. With [script], plays its taps and
+/// drags at their times, as `checkScene` does, so a reel can show a walk through the app; its
+/// `frame` steps are left out, and without [ms] the reel runs to the script's end and its
+/// `settle`. With [mp4], joins them into an H.264
 /// video with ffmpeg. With [verify], renders a second time from a fresh app and reports each frame
 /// that differs: a reel that differs has motion that depends on something other than its time.
-/// With [sheet], writes a contact sheet of up to [sheetFrames] frames spread over the reel.
+/// [padding] gives the view a notch and home bar, as `checkScene`'s does. With [sheet], writes a
+/// contact sheet of up to [sheetFrames] frames spread over the reel.
 ///
 /// Call it inside `testWidgets`. Every `FrameClock` reads the test's frame time while it runs.
 Future<ReelReport> renderReel(
   WidgetTester tester,
   Widget Function() app, {
-  required double ms,
+  double? ms,
+  SceneScript? script,
   required String out,
   double fps = 60,
   bool verify = false,
@@ -94,10 +100,43 @@ Future<ReelReport> renderReel(
   String? sheet,
   int sheetFrames = 12,
   Size size = const Size(800, 600),
+  EdgeInsets padding = EdgeInsets.zero,
   bool loadFonts = true,
 }) async {
   final errors = <String>[];
-  final count = (ms * fps / 1000).floor() + 1;
+  final frameMs = 1000 / fps;
+  // The script's taps and drags, each at the frame it comes before, as `checkScene` plays them:
+  // a tap then a frame; a drag's moves a frame each, then its lift and a frame.
+  final inputs = <int, List<_Input>>{};
+  var scriptMs = 0.0;
+  void input(double at, _Input step) =>
+      inputs.putIfAbsent((at / frameMs).round() + 1, () => []).add(step);
+  for (final step in script?.steps ?? const <SceneStep>[]) {
+    switch (step) {
+      case TapStep(:final target):
+        input(scriptMs, _Input.tap(target, scriptMs));
+        scriptMs += frameMs;
+      case DragStep(:final target, :final by, ms: final dragMs):
+        final moves = math.max(1, (dragMs / frameMs).round());
+        input(scriptMs, _Input.press(target, scriptMs));
+        for (var i = 0; i < moves; i += 1) {
+          input(scriptMs + i * frameMs, _Input.move(by / moves.toDouble()));
+        }
+        input(scriptMs + moves * frameMs, _Input.lift());
+        scriptMs += (moves + 1) * frameMs;
+      case WaitStep(ms: final waitMs):
+        scriptMs += waitMs;
+      case FrameStep():
+        break;
+    }
+  }
+  final length = ms ?? (script == null ? null : scriptMs + script.settle);
+  if (length == null) {
+    throw ArgumentError(
+      'renderReel needs ms, or a script to take its length from',
+    );
+  }
+  final count = (length * fps / 1000).floor() + 1;
   final frameMicros = 1e6 / fps;
   final sampled = <int>{
     for (var i = 0; i < math.min(sheetFrames, count); i += 1)
@@ -128,9 +167,35 @@ Future<ReelReport> renderReel(
   }) async {
     final key = GlobalKey();
     final hashes = <String>[];
+    TestGesture? gesture;
     await tester.pumpWidget(captureBoundary(key, app()));
     final start = tester.binding.currentSystemFrameTimeStamp.inMicroseconds;
     for (var frame = 0; frame < count; frame += 1) {
+      for (final step in inputs[frame] ?? const <_Input>[]) {
+        switch (step) {
+          case _Input(kind: _InputKind.tap, :final target!, :final at):
+          case _Input(kind: _InputKind.press, :final target!, :final at):
+            final found = target.finder.hitTestable();
+            if (found.evaluate().isEmpty) {
+              final what = step.kind == _InputKind.tap ? 'tap' : 'drag';
+              errors.add(
+                '$what at ${formatNumber(at)} ms: no widget to $what with $target',
+              );
+              continue;
+            }
+            final centre = tester.getCenter(found.first);
+            if (step.kind == _InputKind.tap) {
+              await tester.tapAt(centre);
+            } else {
+              gesture = await tester.startGesture(centre);
+            }
+          case _Input(kind: _InputKind.move, :final by):
+            await gesture?.moveBy(by);
+          case _Input(kind: _InputKind.lift):
+            await gesture?.up();
+            gesture = null;
+        }
+      }
       if (frame > 0) {
         final target = start + (frame * frameMicros).round();
         final now = tester.binding.currentSystemFrameTimeStamp.inMicroseconds;
@@ -153,6 +218,7 @@ Future<ReelReport> renderReel(
         image.dispose();
       }
     }
+    await gesture?.up();
     await tester.pumpWidget(const SizedBox.shrink());
     FrameClock.debugCancelPending();
     return hashes;
@@ -161,6 +227,7 @@ Future<ReelReport> renderReel(
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
+  setViewPadding(tester, padding);
   final binding = tester.binding;
   FrameClock.debugNowOverride = () =>
       binding.currentSystemFrameTimeStamp.inMicroseconds / 1000;
@@ -236,4 +303,24 @@ Future<ReelReport> renderReel(
       shot.image.dispose();
     }
   }
+}
+
+enum _InputKind { tap, press, move, lift }
+
+/// One of a script's inputs, played before a frame of the reel.
+final class _Input {
+  final _InputKind kind;
+  final SceneTarget? target;
+  final Offset by;
+
+  /// When its step comes in the script, in ms, for an error to name.
+  final double at;
+
+  const _Input._(this.kind, {this.target, this.by = Offset.zero, this.at = 0});
+  const _Input.tap(SceneTarget target, double at)
+    : this._(_InputKind.tap, target: target, at: at);
+  const _Input.press(SceneTarget target, double at)
+    : this._(_InputKind.press, target: target, at: at);
+  const _Input.move(Offset by) : this._(_InputKind.move, by: by);
+  const _Input.lift() : this._(_InputKind.lift);
 }

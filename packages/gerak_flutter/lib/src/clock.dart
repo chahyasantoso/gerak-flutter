@@ -1,8 +1,17 @@
+import 'package:flutter/rendering.dart' show RenderObject;
 import 'package:flutter/scheduler.dart';
 import 'package:gerak/gerak.dart';
 
 /// The Flutter clock: `now` is a monotonic ms count and a scheduled tick runs at the next frame.
-final class FrameClock implements Clock {
+///
+/// Within a frame, `now` holds still: every read from the frame's start to its end gives the same
+/// time, so engines that draw in one frame agree. While a frame is drawn ([midFrame]), a run
+/// started then (in `initState`, `didUpdateWidget`, a build, or a route's ticker after the engine's
+/// tick) is drawn at once, so that frame shows it instead of the old pose for a frame. Start such
+/// runs on nodes the building widget shows (its own or its children's): a write marks their
+/// [Moved] to build, and Flutter only allows that below the widget being built. A run started
+/// while a frame paints waits for the next tick, as between frames.
+final class FrameClock implements FrameAwareClock {
   final double Function() _now;
   final Set<void Function()> _waiting = {};
 
@@ -23,7 +32,50 @@ final class FrameClock implements Clock {
   static double Function()? debugNowOverride;
 
   @override
-  double now() => (debugNowOverride ?? _now)();
+  double now() {
+    final override = debugNowOverride;
+    if (override != null) return override();
+    final scheduler = _scheduler;
+    if (scheduler == null || !_inFrame(scheduler.schedulerPhase)) return _now();
+    if (!_latched) {
+      _latched = true;
+      _frameNow = _now();
+      // Post-frame callbacks run at this frame's end, so the next frame reads afresh.
+      scheduler.addPostFrameCallback((_) => _latched = false);
+    }
+    return _frameNow;
+  }
+
+  static bool _inFrame(SchedulerPhase? phase) => switch (phase) {
+    SchedulerPhase.transientCallbacks ||
+    SchedulerPhase.midFrameMicrotasks ||
+    SchedulerPhase.persistentCallbacks => true,
+    _ => false,
+  };
+
+  // Whether `now` is holding still for the frame being drawn, and the time it holds.
+  bool _latched = false;
+  double _frameNow = 0;
+
+  SchedulerBinding? get _scheduler {
+    if (binding case final binding?) return binding;
+    try {
+      return SchedulerBinding.instance;
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  bool get midFrame {
+    if (_stopped || _held > 0 || RenderObject.debugActivePaint != null) {
+      return false;
+    }
+    return _inFrame(_scheduler?.schedulerPhase);
+  }
+
+  // While above zero, no clock draws mid-frame: see [holdMidFrameDraws].
+  static int _held = 0;
 
   @override
   void schedule(void Function() tick) {
@@ -68,5 +120,16 @@ final class FrameClock implements Clock {
       scheduler.cancelFrameCallbackWithId(id);
     }
     _debugPending.clear();
+  }
+}
+
+/// Runs [fn] with every [FrameClock]'s [FrameClock.midFrame] off, so runs it starts wait for the
+/// next tick. For runs started while a frame paints, as a relayout's glide is.
+T holdMidFrameDraws<T>(T Function() fn) {
+  FrameClock._held += 1;
+  try {
+    return fn();
+  } finally {
+    FrameClock._held -= 1;
   }
 }

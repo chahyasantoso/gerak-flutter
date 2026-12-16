@@ -218,6 +218,8 @@ final class _Engine<N> implements Engine<N> {
   int _ids = 0;
   int _seq = 0;
   bool _scheduled = false;
+  // How many draws are running, so a change a draw makes waits for the next tick.
+  int _drawing = 0;
   bool _dirty = false;
   RunState<N>? _failed;
 
@@ -269,7 +271,22 @@ final class _Engine<N> implements Engine<N> {
     }
   }
 
-  void _schedule() {
+  /// With [drawNow] false, a change made part way through a frame still waits for the next tick.
+  void _schedule({bool drawNow = true}) {
+    // Part way through a frame, as while widgets build, this frame's tick has passed: write the
+    // change now, or it shows a frame late. A draw that fails is left to the next tick to report.
+    final clock = _clock;
+    if (drawNow &&
+        _drawing == 0 &&
+        clock is FrameAwareClock &&
+        clock.midFrame) {
+      try {
+        draw();
+        return;
+      } on Object {
+        // The tick below draws again and reports it.
+      }
+    }
     if (_scheduled) return;
     _scheduled = true;
     _clock.schedule(_tick);
@@ -564,6 +581,15 @@ final class _Engine<N> implements Engine<N> {
 
   @override
   void draw() {
+    _drawing += 1;
+    try {
+      _draw();
+    } finally {
+      _drawing -= 1;
+    }
+  }
+
+  void _draw() {
     _failed = null;
     final now = _clock.now();
     var again = false;
@@ -1012,7 +1038,38 @@ final class _ElementHandle<N> implements Element<N> {
   }
 
   @override
-  void remove({double? at}) => _remove(null, null, '', at);
+  void stop({String? lane}) {
+    for (final state in lanesInOrder(_state)) {
+      if (lane != null && state.name != lane) continue;
+      for (final run in [...state.runs]) {
+        if (run.dropped) continue;
+        _RunHandle<N, Object?>(this, _noMove, run.id, run).stop();
+      }
+    }
+  }
+
+  @override
+  void remove({double? at, bool now = false}) {
+    if (now && _engine._elements.contains(_state) && _state.removeAt != null) {
+      _cutShort();
+      return;
+    }
+    _remove(null, null, '', at);
+  }
+
+  /// Ends an exit already playing: the element goes on the next draw.
+  void _cutShort() {
+    final engine = _engine;
+    engine._failed = null;
+    engine._emit(RemoveCall(engine._clock.now(), id, null, null, now: true));
+    final now = engine._settleBefore();
+    for (final run in [..._state.exit.runs]) {
+      _drop(run);
+    }
+    _state.removeAt = math.min(_state.removeAt!, now);
+    engine._relearn(now, engine._around(_state));
+    engine._schedule(drawNow: false);
+  }
 
   @override
   void removeWith<P>(Move<P> exit, P params, {double? at}) {
@@ -1048,9 +1105,14 @@ final class _ElementHandle<N> implements Element<N> {
       engine._relearn(now, engine._around(_state));
       rethrow;
     }
-    engine._schedule();
+    // Often called as a widget is disposed, when Flutter takes no rebuilds: nothing it shows needs
+    // this frame, so the exit starts on the next tick.
+    engine._schedule(drawNow: false);
   }
 }
+
+// Stands for the move of a run that is only being stopped.
+final _noMove = Move<Object?>((_, _, _, _) => null);
 
 final class _RunHandle<N, P> implements Run<P> {
   final _ElementHandle<N> _element;

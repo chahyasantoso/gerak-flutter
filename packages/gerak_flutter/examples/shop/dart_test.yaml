@@ -1,0 +1,9 @@
+# Tags for flutter test:
+#   gpu      draws through Flutter GPU, the 3D shelf; it skips without it. Run it with
+#              flutter test -t gpu -x preview --enable-impeller --enable-flutter-gpu
+#   preview  writes model and move pictures to build/previews, on demand:
+#              flutter test -t preview --enable-impeller --enable-flutter-gpu
+# Everything else runs in a few seconds with: flutter test -x gpu
+tags:
+  gpu:
+  preview:

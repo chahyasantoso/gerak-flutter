@@ -70,6 +70,15 @@ abstract interface class Clock {
   void schedule(void Function() tick);
 }
 
+/// A [Clock] that can tell when a frame is part way drawn: its tick time has come, but the frame
+/// is not yet on screen. A change made then (a run started while widgets build, a value a route's
+/// ticker sets after the engine's tick) is drawn at once, so this frame shows it rather than the
+/// next one. [FrameClock] in Flutter is one; a clock that wraps another should pass it on.
+abstract interface class FrameAwareClock implements Clock {
+  /// Whether a frame is being drawn now, so a change should be written at once.
+  bool get midFrame;
+}
+
 /// How a pose reaches the screen. [cut], [flush] and [dispose] do nothing unless a writer needs them.
 abstract class Writer<N> {
   /// Shows [pose] on [node]: the engine calls it for each element that changed this frame.
@@ -171,8 +180,13 @@ abstract interface class Element<N> implements Identified {
   /// checks split its frames there, and elements derived from it are cut too.
   void cut();
 
-  /// Takes the element out at [at] or now, with no exit.
-  void remove({double? at});
+  /// Stops the runs in [lane], or in every lane when it is null, where they are: each lane keeps
+  /// the pose it reached, as [Run.stop] does for one run.
+  void stop({String? lane});
+
+  /// Takes the element out at [at] or now, with no exit. An element already leaving ignores it,
+  /// unless [now] is true: then its exit is cut short and it goes at once.
+  void remove({double? at, bool now = false});
 
   /// Plays [exit] from [at] or now, then takes the element out.
   void removeWith<P>(Move<P> exit, P params, {double? at});
@@ -378,7 +392,16 @@ final class RemoveCall<N> extends Call<N> {
 
   /// Clock ms it goes, or null for now.
   final double? at;
-  const RemoveCall(super.time, this.element, this.exit, this.at);
+
+  /// Whether it cut an exit already playing short.
+  final bool now;
+  const RemoveCall(
+    super.time,
+    this.element,
+    this.exit,
+    this.at, {
+    this.now = false,
+  });
 }
 
 /// [Engine.value] made a value.

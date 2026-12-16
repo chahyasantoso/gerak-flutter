@@ -6,12 +6,14 @@ all three (the `examples/lists` app does).
 
 ## Items that animate in and out
 
-- Each item's `State` owns its `GerakNode` and element. In `initState` it makes the element and runs the entry
-  (`springTo` from an offset, or `stagger` over a batch); in `dispose` it calls `element.remove()`.
+- Each item's `State` owns its `GerakNode` and element: mix in `GerakOwner` and make it with `own(engine, rest)`, which
+  removes the element in `dispose` and disposes the node once the engine lets it go. In `initState` run the entry
+  (`springTo` from an offset, or `stagger` over a batch).
 - To delete, run the exit first (`throwOut`, or `easeTo` to opacity 0) and drop the item from the app's list when
   the run ends, with `element.removeWith(...)` or an `engine.cross` on the run's end time. The items below slide up
-  from where they were: write their offset in the same frame the list changes, never a frame later, or the next
-  item shows in the gap for one frame (a flicker the scene check reports as a jump).
+  from where they were: start their offset run while the list rebuilds (gerak draws a run started mid-frame in that
+  frame), never from a post-frame callback, or the next item shows in the gap for one frame (a flicker the scene
+  check reports as a jump). `remove(now: true)` cuts short an exit still playing.
 - Key every item by its id (`ValueKey(item.id)`) so Flutter keeps each `State`, and its node, with its item.
 
 ## Layout moves (reorder, shuffle, reflow)
@@ -23,7 +25,8 @@ all three (the `examples/lists` app does).
 - If the rebuild is already scheduled (a controller that notifies after the motion runs), pass an empty change:
   the glide resolves at the next layout either way.
 - `place(node)` gives a node's layout centre without its own pose, and `place(node, origin: other)` the same from
-  another node's box, for aiming one element at another.
+  another node's box, for aiming one element at another. `place(node, drawn: true)` counts its pose too, for aiming
+  at where a scaled or moved target is drawn now.
 - Items built only after the change (scrolled in) have no old place and simply appear: give them an entry move.
 
 ## Poses from the scroll

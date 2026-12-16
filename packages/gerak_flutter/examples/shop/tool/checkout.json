@@ -1,0 +1,120 @@
+{
+ "bursts": [
+  [
+   {
+    "call": "size",
+    "args": [
+     116
+    ]
+   },
+   {
+    "call": "pick",
+    "args": [
+     0,
+     1
+    ]
+   },
+   {
+    "call": "open",
+    "args": [
+     390,
+     0,
+     560
+    ]
+   },
+   {
+    "sweep": "route",
+    "from": 0,
+    "to": 1,
+    "ms": 520
+   }
+  ],
+  [
+   {
+    "sweep": "steps",
+    "from": 0,
+    "to": 0.5,
+    "ms": 380
+   },
+   {
+    "call": "shake",
+    "args": [
+     5,
+     0
+    ]
+   },
+   {
+    "call": "shake",
+    "args": [
+     6,
+     45
+    ]
+   }
+  ],
+  [
+   {
+    "call": "flip",
+    "args": [
+     1
+    ]
+   }
+  ],
+  [
+   {
+    "call": "flip",
+    "args": [
+     0
+    ]
+   },
+   {
+    "call": "pick",
+    "args": [
+     84,
+     0
+    ]
+   },
+   {
+    "call": "note",
+    "args": [
+     1
+    ]
+   }
+  ],
+  [
+   {
+    "sweep": "steps",
+    "from": 0.5,
+    "to": 0,
+    "ms": 380
+   },
+   {
+    "call": "pick",
+    "args": [
+     0,
+     0
+    ]
+   },
+   {
+    "call": "note",
+    "args": [
+     0
+    ]
+   }
+  ],
+  [
+   {
+    "call": "leave",
+    "args": [
+     0
+    ]
+   },
+   {
+    "sweep": "route",
+    "from": 1,
+    "to": 0,
+    "ms": 420
+   }
+  ]
+ ],
+ "settle": 2000
+}

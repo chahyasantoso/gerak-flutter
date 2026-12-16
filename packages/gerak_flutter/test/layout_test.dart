@@ -95,6 +95,40 @@ void main() {
     expect(place(GerakNode()), isNull);
   });
 
+  testWidgets('place with drawn counts the node\'s own pose and alignment', (
+    tester,
+  ) async {
+    final left = GerakNode(name: 'left');
+    final shrunk = engine.element(left, const {'scale': 1});
+    await tester.pumpWidget(
+      host(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Boxes(nodes: nodes, order: const ['a', 'b', 'c']),
+            Moved(
+              node: left,
+              alignment: Alignment.centerLeft,
+              child: const SizedBox(width: 100, height: 40),
+            ),
+          ],
+        ),
+      ),
+    );
+    elements['b']!.run(
+      easeTo,
+      const EaseToParams(to: {'x': 30, 'y': 7}, ms: 1),
+    );
+    shrunk.run(easeTo, const EaseToParams(to: {'scale': 0.5}, ms: 1));
+    await frame(tester);
+    await frame(tester);
+    expect(place(nodes['b']!, drawn: true), const Offset(80, 67));
+    expect(place(left), const Offset(50, 140));
+    // Scaled by half about its left edge: its centre is a quarter of the way along.
+    expect(place(left, drawn: true), const Offset(25, 140));
+    expect(place(nodes['a']!, drawn: true), place(nodes['a']!));
+  });
+
   for (final scrolling in [false, true]) {
     testWidgets('a reorder keeps each box where it was drawn, then glides it '
         '${scrolling ? '(in a ListView)' : '(in a Column)'}', (tester) async {

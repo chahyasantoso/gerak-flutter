@@ -1,0 +1,39 @@
+{
+ "bursts": [
+  [
+   {
+    "call": "idle",
+    "args": [
+     1
+    ]
+   }
+  ],
+  [
+   {
+    "call": "play"
+   }
+  ],
+  [
+   {
+    "call": "play",
+    "after": 2000
+   }
+  ],
+  [
+   {
+    "call": "play",
+    "after": 4000
+   }
+  ],
+  [
+   {
+    "call": "idle",
+    "args": [
+     0
+    ],
+    "after": 600
+   }
+  ]
+ ],
+ "settle": 6000
+}

@@ -8,11 +8,15 @@ class BoxScene extends StatefulWidget {
   final void Function(GerakElement<GerakNode> box) onTap;
   final Widget Function(Widget box)? wrapBox;
   final bool textUnder;
+
+  /// Shows a second `Moved` whose node no element moves.
+  final bool loose;
   const BoxScene({
     super.key,
     required this.onTap,
     this.wrapBox,
     this.textUnder = false,
+    this.loose = false,
   });
 
   @override
@@ -26,6 +30,7 @@ class _BoxSceneState extends State<BoxScene> {
     writer: writer,
   );
   final node = GerakNode(name: 'box');
+  final looseNode = GerakNode(name: 'loose');
   late final box = engine.element(node, const {'x': 0, 'y': 0});
 
   @override
@@ -45,6 +50,15 @@ class _BoxSceneState extends State<BoxScene> {
       textDirection: TextDirection.ltr,
       child: Stack(
         children: [
+          if (widget.loose)
+            Positioned(
+              right: 0,
+              top: 0,
+              child: Moved(
+                node: looseNode,
+                child: const SizedBox(width: 20, height: 20),
+              ),
+            ),
           if (widget.textUnder)
             const Positioned(
               left: 280,

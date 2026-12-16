@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:gerak/gerak.dart' hide Element;
 import 'package:gerak/moves.dart' show ShiftParams, shift;
 
+import 'clock.dart' show holdMidFrameDraws;
 import 'transform.dart';
 
 part 'layout.dart';
@@ -24,6 +25,7 @@ class GerakNode extends ChangeNotifier {
   Matrix4? _transform;
   NodeState _state = NodeState.placed;
   int _cuts = 0;
+  int _writes = 0;
   _RenderLayoutProbe? _probe;
   _RelayoutBatch? _batch;
 
@@ -44,12 +46,16 @@ class GerakNode extends ChangeNotifier {
   /// How many writes were cuts: jumps on purpose rather than steps of the motion.
   int get cuts => _cuts;
 
+  /// How many times the engine wrote the node's pose: 0 while no element moves it.
+  int get writes => _writes;
+
   void _write(Pose given) {
     _pose = {
       for (final MapEntry(:key, :value) in given.entries)
         if (value.isFinite) key: value,
     };
     _transform = poseTransform(_pose);
+    _writes += 1;
     _state = NodeState.placed;
     notifyListeners();
   }

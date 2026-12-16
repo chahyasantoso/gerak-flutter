@@ -1,0 +1,165 @@
+import 'catalogue.dart';
+import 'checkout.dart';
+
+/// Something that happened in the shop: the user's taps, the shop opening, or the phone's own
+/// light or dark setting changing.
+sealed class ShopEvent {
+  const ShopEvent();
+}
+
+/// The shop opened.
+final class Started extends ShopEvent {
+  const Started();
+}
+
+/// A chip was tapped: [filter] is its category, or null for All.
+final class FilterChosen extends ShopEvent {
+  final ToyCategory? filter;
+  const FilterChosen(this.filter);
+}
+
+/// A toy was tapped, on the shelf or in the list.
+final class ToyPicked extends ShopEvent {
+  final String id;
+  const ToyPicked(this.id);
+}
+
+/// The Christmas tree on the shelf was tapped.
+final class TreeTapped extends ShopEvent {
+  const TreeTapped();
+}
+
+/// The snow on the floor beside the digger was tapped, at [distance] from the digger's slew axis
+/// in the direction [angle] (degrees: 0 along its arm at rest, -90 towards its front).
+final class SnowTapped extends ShopEvent {
+  final double angle;
+  final double distance;
+  const SnowTapped(this.angle, this.distance);
+}
+
+/// The sun or moon button in the top bar was tapped: the shop turns from night to day or back.
+final class LookToggled extends ShopEvent {
+  const LookToggled();
+}
+
+/// The phone's own setting changed while the shop was open: [night] is true for dark.
+final class PhoneLookChanged extends ShopEvent {
+  final bool night;
+  const PhoneLookChanged(this.night);
+}
+
+/// "Look closer" on the card of toy [id] was tapped: its product page opens.
+final class ProductOpened extends ShopEvent {
+  final String id;
+  const ProductOpened(this.id);
+}
+
+/// The product page was closed: its back button, a swipe from the screen's left edge, or the
+/// phone's back.
+final class ProductClosed extends ShopEvent {
+  const ProductClosed();
+}
+
+/// Colourway [index] of the open toy was chosen.
+final class ColourChosen extends ShopEvent {
+  final int index;
+  const ColourChosen(this.index);
+}
+
+/// Size [index] of the open toy was chosen.
+final class SizeChosen extends ShopEvent {
+  final int index;
+  const SizeChosen(this.index);
+}
+
+/// Feature [index] of the open toy was tapped, to see where on the toy it is.
+final class FeatureChosen extends ShopEvent {
+  final int index;
+  const FeatureChosen(this.index);
+}
+
+/// "Add to bag" on the product page was tapped.
+final class AddedToBag extends ShopEvent {
+  const AddedToBag();
+}
+
+/// The gift sack was tapped, on the shop front or on a product page, to open the sack's page.
+final class SackOpened extends ShopEvent {
+  const SackOpened();
+}
+
+/// The sack's page was closed: its back button, "Find a toy", a swipe or the phone's back.
+final class SackClosed extends ShopEvent {
+  const SackClosed();
+}
+
+/// The stepper of the sack's line [key] was set to [quantity]; 0 takes the line out.
+final class QuantityChosen extends ShopEvent {
+  final String key;
+  final int quantity;
+  const QuantityChosen(this.key, this.quantity);
+}
+
+/// The sack's line [key] was taken out.
+final class LineRemoved extends ShopEvent {
+  final String key;
+  const LineRemoved(this.key);
+}
+
+/// "Checkout" on the sack's page was tapped, on [today]: the checkout opens at its first step.
+final class CheckoutOpened extends ShopEvent {
+  final DateTime today;
+  const CheckoutOpened(this.today);
+}
+
+/// Back on the checkout: to the step before, or from the first step to the sack's page.
+final class CheckoutBack extends ShopEvent {
+  const CheckoutBack();
+}
+
+/// The checkout was closed from whichever step it showed, as by a swipe that took its page away.
+final class CheckoutClosed extends ShopEvent {
+  const CheckoutClosed();
+}
+
+/// The checkout was asked to show [step]: by "Next", a swipe or the step bar. A step after one
+/// with problems cannot be reached; that one shows instead, with its problems.
+final class StepChosen extends ShopEvent {
+  final CheckoutStep step;
+  const StepChosen(this.step);
+}
+
+/// The text in the checkout's [field] changed to [value].
+final class FieldChanged extends ShopEvent {
+  final Field field;
+  final String value;
+  const FieldChanged(this.field, this.value);
+}
+
+/// [delivery] was chosen for the sack.
+final class DeliveryChosen extends ShopEvent {
+  final Delivery delivery;
+  const DeliveryChosen(this.delivery);
+}
+
+/// Gift wrap was switched [on] or off.
+final class GiftWrapChosen extends ShopEvent {
+  final bool on;
+  const GiftWrapChosen(this.on);
+}
+
+/// "Place order" was tapped.
+final class OrderPlaced extends ShopEvent {
+  const OrderPlaced();
+}
+
+/// The order being placed went through.
+final class OrderConfirmed extends ShopEvent {
+  const OrderConfirmed();
+}
+
+/// "Back to the shop" on the order's page: the sack is on its way, so it empties, and every page
+/// closes.
+final class OrderFinished extends ShopEvent {
+  const OrderFinished();
+}

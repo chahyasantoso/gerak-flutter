@@ -17,6 +17,7 @@ golden test, frame probe or screenshot loop.
 | Once the motion is clean, to see the app's looks and wiring | `checkScene(tester, () => const MyApp(), script, sheet: 'build/sheet.png')` in a `flutter test`, with `frame` steps |
 | A layout that must work on a phone too | the same scene check with `size: const Size(390, 844)` as well |
 | A reel or video | `renderReel(tester, () => const MyReel(), ms: ..., out: 'build/reel', verify: true, sheet: ..., mp4: 'build/reel.mp4')` |
+| A video of an app being used | the same with `script:` (a `SceneScript`) in place of `ms:`, so its taps and drags play at their frames |
 
 `dart run gerak_flutter:check` is the same command for an app that depends only on gerak_flutter. The motion file
 must not import Flutter; the command says so if it does. `checkScene` and `renderReel` come from
@@ -49,15 +50,25 @@ Read in this order, and stop as soon as one says the check did not run as meant.
 3. **`jumps`.** A node moved too far in one frame, or (scene check) was "drawn somewhere else for one frame": it
    showed at a new place for a single frame and came back. The finding names the node and the time; open that
    moment in the motion. A jump is usually a run that starts from a place the node is not at. A one-frame blink is
-   usually a layout change (an item removed, a slot moved) drawn a frame before the offset that hides it: write the
-   offset in the same frame as the state change, with `engine.draw()` after the runs.
+   usually a layout change (an item removed, a slot moved) drawn a frame before the offset that hides it: start the
+   offset's run while that frame builds (in `build` or `didUpdateWidget`), which gerak draws in the same frame, not
+   from a post-frame callback.
 4. **`settledOff`** (motion check). Hurried input ends somewhere else than patient input. The final pose must follow
    from the inputs alone, never from the order or timing of the calls.
 5. **`frameRate`** (motion check). A pose differs between 60 and 30 fps: `DateTime.now()`, `Random()` or frame counting
    inside a move.
-6. **`findings`** (scene check). "Drawn differs" means a second owner changes a transform or opacity inside a `Moved`:
-   let the pose carry it. "Held over text" means a moving node came to rest over text; move the path or the text, or
+6. **`findings`** (scene check). "Drawn differs" means a second owner changes a transform or opacity inside a `Moved`;
+   the finding names the widget and what built it (`FadeTransition in AnimatedOpacity`, a `Transform in
+   StretchingOverscrollIndicator`, a field's error line). Let the pose carry it, or give that widget a still node of
+   its own. "Held over text" means a moving node came to rest over text; move the path or the text, or
    pass the node's name in `allowOverlap` when the overlap is meant.
+
+7. **`warnings`** (scene check). "No element" is a `Moved` whose node the engine never wrote: give it an element, even
+   one that only holds still. "Never shown" is one kept offstage the whole check, which finders skip. Neither makes
+   the report unclean.
+
+Pass `padding: EdgeInsets.only(top: 47, bottom: 34)` (or the phone's own) to `checkScene` and `renderReel` so a layout
+that reads `MediaQuery.padding` is checked with a notch and home bar.
 
 For motion that starts late or not at all, a `probe` at that moment shows each element's runs and their state.
 

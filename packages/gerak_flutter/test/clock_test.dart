@@ -43,4 +43,79 @@ void main() {
     expect(node.pose['x'], closeTo(80, 0.01));
     expect(frames, lessThan(300));
   });
+
+  testWidgets(
+    'a run started in didUpdateWidget shows its first pose in that frame',
+    (tester) async {
+      var now = 0.0;
+      final engine = createEngine(
+        clock: FrameClock(now: () => now),
+        writer: WidgetWriter(),
+      );
+      final node = GerakNode();
+      final el = engine.element(node, const {'y': 0});
+      Widget at(int value) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: _Rolls(value: value, element: el, node: node),
+      );
+      await tester.pumpWidget(at(1));
+      now = 100;
+      await tester.pumpWidget(at(2));
+      final y = tester
+          .widget<Transform>(find.byType(Transform))
+          .transform
+          .getTranslation()
+          .y;
+      expect(y, closeTo(30, 1e-9));
+      for (var i = 0; i < 5 && tester.binding.hasScheduledFrame; i++) {
+        now += 200;
+        await tester.pump();
+      }
+    },
+  );
+
+  testWidgets('now holds still for the whole of a frame', (tester) async {
+    var now = 0.0;
+    final clock = FrameClock(now: () => now);
+    final reads = <double>[];
+    tester.binding.scheduleFrameCallback((_) {
+      reads.add(clock.now());
+      now += 5;
+      reads.add(clock.now());
+    });
+    await tester.pump();
+    expect(reads, [0, 0]);
+    expect(clock.now(), 5);
+  });
+}
+
+/// Rolls its node up from 30 px below whenever [value] changes, as a counter's new digit does.
+final class _Rolls extends StatefulWidget {
+  final int value;
+  final GerakElement<Object?> element;
+  final GerakNode node;
+  const _Rolls({
+    required this.value,
+    required this.element,
+    required this.node,
+  });
+
+  @override
+  State<_Rolls> createState() => _RollsState();
+}
+
+final class _RollsState extends State<_Rolls> {
+  @override
+  void didUpdateWidget(_Rolls old) {
+    super.didUpdateWidget(old);
+    if (old.value == widget.value) return;
+    widget.element.run(
+      Move<Object?>((t, _, _, _) => t > 300 ? null : {'y': 30 - t / 10}),
+      null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Moved(node: widget.node, child: Text('${widget.value}'));
 }

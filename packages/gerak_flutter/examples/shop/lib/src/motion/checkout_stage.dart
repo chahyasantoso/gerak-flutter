@@ -1,0 +1,232 @@
+import 'package:flutter/widgets.dart';
+import 'package:gerak/tools.dart' show MotionInputs, motionScene;
+import 'package:gerak_flutter/gerak_flutter.dart';
+
+import '../domain/checkout.dart';
+import 'checkout_motion.dart';
+import 'sack_motion.dart' show lineFadeMs, lineShow;
+
+/// Where the checkout puts things on a screen: its sheet's top, and the right end of its total's
+/// line, which the total flies to; the screen's size, and the room for the system's bar at its
+/// bottom. All in global px.
+typedef CheckoutLayout = ({
+  double sheetTop,
+  Offset total,
+  double width,
+  double height,
+  double bottom,
+});
+
+/// The height of the sheet's header: its title and its total.
+const checkoutHeaderHeight = 70.0;
+
+/// The checkout's layout on a portrait screen of [size] with [padding] for the system's bars.
+CheckoutLayout checkoutLayout(Size size, EdgeInsets padding) {
+  final sheetTop = padding.top + 64;
+  return (
+    sheetTop: sheetTop,
+    total: Offset(size.width - 20, sheetTop + 49),
+    width: size.width,
+    height: size.height,
+    bottom: padding.bottom,
+  );
+}
+
+/// The checkout: its page's motion on its route's number (`checkoutWith`), the steps' pages and
+/// the step bar that follows their scroll, the fields that shake, the card that turns over, the
+/// delivery's highlight and the gift note.
+final class CheckoutStage {
+  final Engine<Object> engine;
+  final bool reduced;
+
+  /// The steps' pages. Their scroll drives the step bar (`scrollValue`).
+  final PageController pages = PageController(keepPage: false);
+  late final ScrollValue _steps;
+
+  final GerakNode scrim = GerakNode(name: 'checkout scrim');
+  final GerakNode sheet = GerakNode(name: 'checkout sheet');
+  final GerakNode back = GerakNode(name: 'checkout back');
+  final GerakNode title = GerakNode(name: 'checkout title');
+  final GerakNode total = GerakNode(name: 'checkout total');
+  final GerakNode bar = GerakNode(name: 'checkout steps');
+  final GerakNode pagesNode = GerakNode(name: 'checkout pages');
+  final GerakNode pill = GerakNode(name: 'step pill');
+  final List<GerakNode> pills = [
+    for (var i = 0; i < stepCount; i++) GerakNode(name: 'step pill $i'),
+  ];
+  final List<GerakNode> stepsOn = [
+    for (var i = 0; i < stepCount; i++) GerakNode(name: 'step on $i'),
+  ];
+
+  /// The card as a whole, which holds still: its faces turn inside it.
+  final GerakNode card = GerakNode(name: 'card');
+  final GerakNode front = GerakNode(name: 'card front');
+  final GerakNode rear = GerakNode(name: 'card back');
+  final GerakNode pick = GerakNode(name: 'delivery pick');
+  final GerakNode note = GerakNode(name: 'gift note');
+
+  /// The delivery's choices, which the highlight is placed by, and the box round them, which
+  /// glides when the gift note comes or goes.
+  final List<GerakNode> choices = [
+    for (final delivery in Delivery.values)
+      GerakNode(name: 'delivery ${delivery.index}'),
+  ];
+  final GerakNode delivery = GerakNode(name: 'delivery');
+
+  /// Each field's node, by [Field.index].
+  final List<GerakNode> fields = [
+    for (var i = 0; i < fieldCount; i++) GerakNode(name: 'field $i'),
+  ];
+
+  late final MotionInputs _motion;
+  late final GerakElement<Object> _delivery;
+  late final List<GerakElement<Object>> _choices;
+
+  /// The page's layout on the screen as it is now; the screen sets it as it builds.
+  CheckoutLayout? layout;
+
+  /// The right end of the sack's subtotal's line, in global px: the total flies from there. Taken
+  /// by the next opening.
+  Offset? from;
+
+  bool _open = false;
+  double _route = 0;
+
+  CheckoutStage({required this.engine, required this.reduced}) {
+    final nodes = {for (final node in _all) node.name: node};
+    _steps = scrollValue(engine, pages);
+    _motion = checkoutWith<Object>(
+      motionScene(
+        engine,
+        (name, _) =>
+            nodes[name] ??
+            (throw ArgumentError('checkout stage: no node named "$name"')),
+      ),
+      calm: reduced,
+      steps: _steps.value,
+    );
+    _delivery = engine.element(delivery, const {})
+      ..lane('show', mode: LaneMode.add);
+    engine.element(card, const {});
+    // The choices only hold still, for the highlight to be placed by.
+    _choices = [
+      for (final choice in choices)
+        engine.element(choice, const {})..lane('show', mode: LaneMode.add),
+    ];
+  }
+
+  List<GerakNode> get _all => [
+    scrim,
+    sheet,
+    back,
+    title,
+    total,
+    bar,
+    pagesNode,
+    pill,
+    ...pills,
+    ...stepsOn,
+    card,
+    front,
+    rear,
+    pick,
+    note,
+    ...choices,
+    delivery,
+    ...fields,
+  ];
+
+  /// Whether the page is open or still closing.
+  bool get busy => _open;
+
+  /// The route's number: 0 shut, 1 open.
+  double get route => _route;
+
+  /// The page opens: its sheet off the screen's right edge, its total on the sack's subtotal.
+  void open() {
+    _open = true;
+    final layout = this.layout;
+    if (layout == null) return;
+    final at = from ?? layout.total;
+    from = null;
+    final away = at - layout.total;
+    _motion['open']!(layout.width, away.dx, away.dy);
+  }
+
+  /// Called once the route is gone, after the card is turned back.
+  VoidCallback? onGone;
+
+  /// The route is gone: the card shows its front again for next time.
+  void gone() {
+    onGone?.call();
+    _open = false;
+    _route = 0;
+    _motion['flip']!(0.0);
+  }
+
+  /// The route's number, as the page route's animation plays or a finger swipes it.
+  void routeTo(double t) {
+    // Leaving from fully open: the total goes with the sheet, not back over the fields. Both
+    // agree at 1, so the switch doesn't jump.
+    if (_route >= 0.999 && t < _route) _motion['leave']!(0.0);
+    _route = t;
+    // Set during a frame, as by the route's ticker, it is drawn in that frame.
+    _motion['route']!(t);
+  }
+
+  /// The width of a step in the step bar.
+  void stepWidth(double width) => _motion['size']!(width);
+
+  /// With reduced motion, the pages fade out and in for another step.
+  void turn() => _motion['turn']!(0.0);
+
+  /// [shaken] shake one after another, after [delay] ms.
+  void shake(List<Field> shaken, {double delay = 0}) {
+    // With reduced motion a field with a problem only turns red and says what is wrong.
+    if (reduced) return;
+    for (final (i, field) in shaken.indexed) {
+      _motion['shake']!(field.index.toDouble(), delay + i * shakeStaggerMs);
+    }
+  }
+
+  /// The card turns to its back, for the CVV, or to its front.
+  void flip({required bool toBack}) => _motion['flip']!(toBack ? 1.0 : 0.0);
+
+  /// The delivery's highlight springs to [index]'s choice, or is put there at once with [jump].
+  void pickDelivery(int index, {bool jump = false}) {
+    final first = place(choices.first, origin: delivery);
+    final chosen = place(choices[index], origin: delivery);
+    final offset = first == null || chosen == null
+        ? index * 78.0
+        : chosen.dy - first.dy;
+    _motion['pick']!(offset, jump || reduced ? 1.0 : 0.0);
+  }
+
+  /// The gift note comes in or goes, and the delivery's choices below it glide to their new
+  /// place: [change] is what lays them out there.
+  void giftNote({required bool on, required VoidCallback change}) {
+    if (reduced) {
+      // No glide: what moves hides for two frames and fades in where it now is.
+      change();
+      _motion['note']!(on ? 3.0 : 0.0);
+      for (final element in [_delivery, ..._choices]) {
+        element.run(lineShow, lineFadeMs, lane: 'show');
+      }
+      _motion['show']!(0.0);
+      return;
+    }
+    relayout([_delivery], change);
+    _motion['note']!(on ? 1.0 : 0.0);
+  }
+
+  /// The gift note is there at once, as the checkout opens with gift wrap on.
+  void noteShown() => _motion['note']!(2.0);
+
+  void dispose() {
+    _steps.stop();
+    pages.dispose();
+    for (final node in _all) {
+      node.dispose();
+    }
+  }
+}

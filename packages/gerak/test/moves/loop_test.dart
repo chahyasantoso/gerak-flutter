@@ -57,11 +57,43 @@ void main() {
           oscillate,
           0,
           from,
-          const OscillateParams(by: {'x': 20, 'y': 12}, ms: 1000, phase: 0.25),
+          const OscillateParams(
+            by: {'x': 20, 'y': 12},
+            ms: 1000,
+            phase: 0.25,
+            fromRest: false,
+          ),
         )['x'],
         closeTo(30, 5e-13),
       );
     });
+
+    test(
+      'with a phase starts from rest and is in phase after a quarter period',
+      () {
+        const phased = OscillateParams(by: {'x': 20}, ms: 1000, phase: 0.25);
+        const jumped = OscillateParams(
+          by: {'x': 20},
+          ms: 1000,
+          phase: 0.25,
+          fromRest: false,
+        );
+        expect(at(oscillate, 0, from, phased)['x'], closeTo(10, 5e-13));
+        // Each step from rest is small: no jump.
+        var last = 10.0;
+        for (var t = 1000 / 60; t <= 250; t += 1000 / 60) {
+          final x = at(oscillate, t, from, phased)['x']!;
+          expect((x - last).abs(), lessThan(2), reason: 'at $t');
+          last = x;
+        }
+        for (final t in [250.0, 400.0, 999.0, 3250.0]) {
+          expect(
+            at(oscillate, t, from, phased)['x'],
+            closeTo(at(oscillate, t, from, jumped)['x']!, 5e-12),
+          );
+        }
+      },
+    );
 
     test('swings around 0 when start has no value for a property', () {
       expect(
@@ -123,16 +155,15 @@ void main() {
       }
     });
 
-    test('throws RangeError when the inner move returns null before ms', () {
+    test('holds where the inner move ended until the next round', () {
       final shortLoop = loop(easeTo, ms: 500);
+      const short = EaseToParams(to: {'x': 100}, ms: 400);
+      expect(at(shortLoop, 450, from, short)['x'], closeTo(100, 1e-6));
+      expect(at(shortLoop, 499, from, short)['x'], closeTo(100, 1e-6));
+      expect(at(shortLoop, 500, from, short)['x'], equals(0));
       expect(
-        () => shortLoop(
-          450,
-          from,
-          const EaseToParams(to: {'x': 100}, ms: 400),
-          noWorld,
-        ),
-        throwsRangeError,
+        at(shortLoop, 1200, from, short)['x'],
+        equals(at(shortLoop, 200, from, short)['x']),
       );
     });
 

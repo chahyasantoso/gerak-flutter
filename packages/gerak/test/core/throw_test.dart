@@ -22,9 +22,15 @@ final class _ArmingWriter extends Writer<Node> {
   void detach(Node node, {bool keep = false}) {}
 }
 
+/// easeTo that throws once its run is past 400: a move that fails mid-run.
+final _failsLate = Move<EaseToParams>((t, start, params, world) {
+  if (t > 400) throw RangeError('fails after 400');
+  return easeTo(t, start, params, world);
+}, name: 'failsLate');
+
 void main() {
   group('E23: a throwing move in a tick or value.set drops only its run and keeps the engine alive', () {
-    test('drops a looping move that ends early while another element keeps moving and flushes', () {
+    test('drops a move that throws while another element keeps moving and flushes', () {
       final b = bench();
       final bad = Node('bad-loop');
       final good = Node('good-spring');
@@ -32,8 +38,8 @@ void main() {
       final goodEl = b.engine.element(good, rest);
 
       badEl.run(
-        loop(easeTo, ms: 500),
-        const EaseToParams(to: {'x': 100}, ms: 400),
+        _failsLate,
+        const EaseToParams(to: {'x': 100}, ms: 500),
       );
       goodEl.run(springTo, const SpringToParams(to: {'x': 100}));
 
@@ -41,7 +47,7 @@ void main() {
       final beforeGood = read(b.writer, good, 'x', 400, rest);
       expect(beforeGood, greaterThan(0));
 
-      // At 450, easeTo (ms 400) returns null so loop(easeTo, ms: 500) throws RangeError.
+      // At 450 the move throws.
       expect(() => b.clock.step(50), throwsRangeError);
 
       // The other element still advanced in that same tick, flush ran, and the loop stayed scheduled.
@@ -126,8 +132,8 @@ void main() {
       final el = b.engine.element(node, rest);
 
       final handle = el.run(
-        loop(easeTo, ms: 500),
-        const EaseToParams(to: {'x': 100}, ms: 400),
+        _failsLate,
+        const EaseToParams(to: {'x': 100}, ms: 500),
       );
       b.clock.to(400);
       expect(() => b.clock.step(50), throwsRangeError);
