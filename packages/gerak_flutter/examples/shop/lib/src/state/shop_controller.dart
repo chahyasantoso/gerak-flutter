@@ -1,0 +1,40 @@
+import 'package:flutter/foundation.dart';
+
+import '../domain/catalogue.dart';
+import '../domain/shop_effect.dart';
+import '../domain/shop_event.dart';
+import '../domain/shop_machine.dart';
+import '../domain/shop_state.dart';
+import '../motion/shop_motion.dart';
+
+/// Holds the shop's state, steps the machine for each event, hands the effect to the
+/// [ShopMotion] and tells listeners when the state changed. It knows nothing about gerak.
+final class ShopController extends ChangeNotifier {
+  final ShopMotion _motion;
+  ShopState _state;
+  bool _disposed = false;
+
+  ShopController({required this._motion, ShopState? initial})
+    : _state = initial ?? const ShopState();
+
+  ShopState get state => _state;
+
+  void start() => _dispatch(const Started());
+  void choose(ToyCategory? filter) => _dispatch(FilterChosen(filter));
+  void pick(String id) => _dispatch(ToyPicked(id));
+
+  void _dispatch(ShopEvent event) {
+    if (_disposed) return;
+    final step = transition(_state, event);
+    final changed = !identical(step.state, _state);
+    _state = step.state;
+    if (step.effect is! Unchanged) _motion.play(step.effect);
+    if (changed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}

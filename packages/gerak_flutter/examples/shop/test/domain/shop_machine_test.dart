@@ -1,0 +1,107 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shop/src/domain/catalogue.dart';
+import 'package:shop/src/domain/shop_effect.dart';
+import 'package:shop/src/domain/shop_event.dart';
+import 'package:shop/src/domain/shop_machine.dart';
+import 'package:shop/src/domain/shop_state.dart';
+
+void main() {
+  group('catalogue', () {
+    test('has five toys with unique ids, each with colourways and sizes', () {
+      expect(catalogue, hasLength(5));
+      expect(catalogue.map((toy) => toy.id).toSet(), hasLength(5));
+      for (final toy in catalogue) {
+        expect(toy.colourways, isNotEmpty, reason: toy.id);
+        expect(toy.sizes.first.extra, 0, reason: toy.id);
+      }
+    });
+
+    test("each category's toys stand side by side on the shelf", () {
+      for (final category in ToyCategory.values) {
+        final at = [
+          for (final (i, toy) in catalogue.indexed)
+            if (toy.category == category) i,
+        ];
+        expect(at, isNotEmpty, reason: category.name);
+        expect(at.last - at.first, at.length - 1, reason: category.name);
+      }
+    });
+
+    test('prices read as dollars and cents', () {
+      expect(formatPrice(3400), '\$34.00');
+      expect(formatPrice(1205), '\$12.05');
+      expect(formatPrice(0), '\$0.00');
+    });
+
+    test('an unknown id throws', () {
+      expect(() => toyById('kite'), throwsStateError);
+    });
+  });
+
+  group('transition', () {
+    test('starting opens the shop once, with every toy', () {
+      final first = transition(const ShopState(), const Started());
+      expect(first.state.started, isTrue);
+      final opened = first.effect as Opened;
+      expect(opened.shown, catalogue);
+      expect(opened.reduced, isFalse);
+      final again = transition(first.state, const Started());
+      expect(again.effect, isA<Unchanged>());
+      expect(identical(again.state, first.state), isTrue);
+    });
+
+    test('with reduced motion the shop opens still', () {
+      final step = transition(const ShopState(reduced: true), const Started());
+      expect((step.effect as Opened).reduced, isTrue);
+    });
+
+    test('a chip filters the shelf, and the same chip again changes nothing', () {
+      final step = transition(
+        const ShopState(started: true),
+        const FilterChosen(ToyCategory.classics),
+      );
+      expect(step.state.filter, ToyCategory.classics);
+      final filtered = step.effect as Filtered;
+      expect(filtered.shown.map((toy) => toy.id), ['top', 'rings']);
+      expect(filtered.was, catalogue);
+      expect(
+        transition(step.state, const FilterChosen(ToyCategory.classics)).effect,
+        isA<Unchanged>(),
+      );
+      final all = transition(step.state, const FilterChosen(null));
+      expect(all.state.filter, isNull);
+      expect((all.effect as Filtered).shown, catalogue);
+    });
+
+    test('a filter that hides the picked toy drops the pick, one that shows it keeps it', () {
+      const state = ShopState(started: true, picked: 'top');
+      expect(
+        transition(state, const FilterChosen(ToyCategory.vehicles)).state.picked,
+        isNull,
+      );
+      final kept = transition(state, const FilterChosen(ToyCategory.classics));
+      expect(kept.state.picked, 'top');
+      expect((kept.effect as Filtered).focus, 'top');
+      final dropped = transition(state, const FilterChosen(ToyCategory.vehicles));
+      expect((dropped.effect as Filtered).focus, isNull);
+    });
+
+    test('picking a shown toy hops it, again on a second pick', () {
+      final step = transition(
+        const ShopState(started: true),
+        const ToyPicked('train'),
+      );
+      expect(step.state.picked, 'train');
+      expect((step.effect as Picked).id, 'train');
+      final again = transition(step.state, const ToyPicked('train'));
+      expect(identical(again.state, step.state), isTrue);
+      expect((again.effect as Picked).id, 'train');
+    });
+
+    test('a toy the filter hides, or an unknown one, cannot be picked', () {
+      const state = ShopState(started: true, filter: ToyCategory.windUps);
+      expect(transition(state, const ToyPicked('digger')).effect, isA<Unchanged>());
+      expect(transition(state, const ToyPicked('kite')).effect, isA<Unchanged>());
+    });
+  });
+}
