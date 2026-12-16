@@ -1,0 +1,16 @@
+{
+ "bursts": [
+  [
+   {
+    "call": "melt"
+   }
+  ],
+  [
+   {
+    "call": "melt",
+    "after": 800
+   }
+  ]
+ ],
+ "settle": 3000
+}

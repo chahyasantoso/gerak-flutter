@@ -5,7 +5,8 @@ import 'catalogue.dart';
 const Object _keep = Object();
 
 /// What the shop shows: the chosen filter, the toy picked last, the cart, whether the shop has
-/// opened, and whether motion is reduced.
+/// opened, whether motion is reduced, and whether it shows its night (dark mode) or its snowy day
+/// (light mode).
 final class ShopState {
   /// The category the chips filter by; null for All.
   final ToyCategory? filter;
@@ -16,12 +17,16 @@ final class ShopState {
   final bool started;
   final bool reduced;
 
+  /// True for the night look (dark mode), false for the snowy day (light mode).
+  final bool night;
+
   const ShopState({
     this.filter,
     this.picked,
     this.cart = const Cart(),
     this.started = false,
     this.reduced = false,
+    this.night = true,
   });
 
   /// The toys the filter shows, in shelf order.
@@ -33,12 +38,14 @@ final class ShopState {
     Cart? cart,
     bool? started,
     bool? reduced,
+    bool? night,
   }) => ShopState(
     filter: identical(filter, _keep) ? this.filter : filter as ToyCategory?,
     picked: identical(picked, _keep) ? this.picked : picked as String?,
     cart: cart ?? this.cart,
     started: started ?? this.started,
     reduced: reduced ?? this.reduced,
+    night: night ?? this.night,
   );
 
   @override
@@ -48,13 +55,15 @@ final class ShopState {
       other.picked == picked &&
       other.cart == cart &&
       other.started == started &&
-      other.reduced == reduced;
+      other.reduced == reduced &&
+      other.night == night;
 
   @override
-  int get hashCode => Object.hash(filter, picked, cart, started, reduced);
+  int get hashCode =>
+      Object.hash(filter, picked, cart, started, reduced, night);
 
   @override
   String toString() =>
       'ShopState(filter: ${filter?.name}, picked: $picked, cart: ${cart.count}, '
-      'started: $started, reduced: $reduced)';
+      'started: $started, reduced: $reduced, night: $night)';
 }

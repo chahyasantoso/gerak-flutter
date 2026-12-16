@@ -10,7 +10,7 @@ import '../motion/shelf_layout.dart';
 import '../motion/shop_stage.dart';
 import '../motion/sky.dart';
 import '../state/shop_controller.dart';
-import 'palette.dart';
+import 'look.dart';
 import 'sky_painter.dart';
 
 /// How far a drag across the shelf moves the carousel, per px: a drag of about half the screen
@@ -36,8 +36,10 @@ PerspectiveCamera shelfCamera(Size size, {double topInset = 0}) {
   );
 }
 
-/// The stage: the 3D shelf with the sparkles' canvas over it. A tap picks the toy drawn nearest
-/// it; a drag sideways turns the shelf, through the carousel.
+/// The stage: the 3D shelf with the sparkles' canvas over it. A tap on the toy at the front plays
+/// it, and a tap on one either side turns it to the front. A tap on the snow beside the digger at
+/// the front digs there, and a tap on the tree shakes it. A drag sideways turns the shelf, through
+/// the carousel.
 class StageView extends StatelessWidget {
   /// How many px at the top sit under the top bar.
   final double topInset;
@@ -50,6 +52,7 @@ class StageView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stage = context.watch<ShopStage>();
+    final look = ShopLook.of(context);
     final scene = stage.scene;
     final error = stage.loadError;
     return LayoutBuilder(
@@ -60,9 +63,23 @@ class StageView extends StatelessWidget {
         return GestureDetector(
           key: const ValueKey<String>('shelf'),
           behavior: HitTestBehavior.opaque,
+          // Only the toy at the front plays; tapping one either side turns it to the front.
           onTapUp: (details) {
-            final id = stage.toyAt(details.localPosition);
-            if (id != null) context.read<ShopController>().pick(id);
+            final at = details.localPosition;
+            final controller = context.read<ShopController>();
+            final snow = stage.snowAt(at);
+            if (snow != null) {
+              controller.tapSnow(snow.angle, snow.distance);
+              return;
+            }
+            final id = stage.toyAt(at);
+            if (id == stage.centreToy && id != null) {
+              controller.pick(id);
+            } else if (id != null) {
+              stage.bringToCentre(id);
+            } else if (stage.treeAt(at)) {
+              controller.tapTree();
+            }
           },
           onHorizontalDragStart: stage.dragShelfStart,
           onHorizontalDragUpdate: (details) =>
@@ -71,13 +88,13 @@ class StageView extends StatelessWidget {
               stage.dragShelfEnd(details, scale: shelfDragScale),
           child: Stack(
             children: [
-              const Positioned.fill(
+              Positioned.fill(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Palette.skyTop, Palette.skyBottom],
+                      colors: [look.skyTop, look.skyBottom],
                     ),
                   ),
                 ),
@@ -85,9 +102,11 @@ class StageView extends StatelessWidget {
               Positioned(
                 right: 18,
                 top: topInset - 6,
-                child: const SizedBox.square(
+                child: SizedBox.square(
                   dimension: 64,
-                  child: CustomPaint(painter: MoonPainter()),
+                  child: CustomPaint(
+                    painter: SkyLightPainter(night: look.night),
+                  ),
                 ),
               ),
               if (scene != null)
@@ -114,7 +133,7 @@ class StageView extends StatelessWidget {
                   child: Text(
                     'The 3D shelf could not start: $error\n'
                     'Run with --enable-flutter-gpu, or turn Flutter GPU on in the runner.',
-                    style: const TextStyle(color: Palette.snow, fontSize: 12),
+                    style: TextStyle(color: look.skyInk, fontSize: 12),
                   ),
                 ),
             ],

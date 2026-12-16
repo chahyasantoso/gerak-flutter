@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show Drag;
 import 'package:flutter/widgets.dart';
@@ -12,13 +13,21 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../domain/catalogue.dart';
 import '../domain/shop_effect.dart';
 import '../models/materials.dart';
+import '../models/shelf_model.dart';
 import '../models/toy_model.dart';
 import '../models/shop_models.dart';
+import 'digger_dig.dart';
 import 'festive_lights.dart';
+import 'melt.dart';
+import 'rings_hop.dart';
+import 'robot_march.dart';
 import 'shelf_layout.dart';
 import 'shop_front.dart';
 import 'shop_motion.dart';
 import 'sky.dart';
+import 'specks.dart';
+import 'top_spin.dart';
+import 'train_run.dart';
 
 /// Something in the night sky, drawn on the sky's canvas; each one is its own node.
 sealed class SkyThing {}
@@ -29,21 +38,81 @@ final class Flake extends SkyThing {}
 /// Santa's sleigh and reindeer.
 final class Sleigh extends SkyThing {}
 
-/// A star or snowflake thrown from a picked toy, drawn on the canvas; each one is its own node.
-final class Sparkle {
+/// A shooting star, its tail behind it.
+final class ShootingStar extends SkyThing {}
+
+/// Something drawn on the stage's canvas, over the 3D view; each one is its own node.
+sealed class Sparkle {}
+
+/// A star or snowflake thrown from a picked toy, in the canvas's px.
+final class Spark extends Sparkle {
   /// Which of the sparkle colours it has.
   final int tint;
-  Sparkle(this.tint);
+  Spark(this.tint);
+}
+
+/// Where the shelf view shows a point of the 3D scene, and how many px a scene unit is there.
+typedef SpeckPlace = ({Offset at, double unitPx});
+
+/// A speck a toy throws into the 3D scene (see `specks.dart`): drawn on the canvas where the shelf
+/// view shows it, from the point it started at plus its pose's `wx`, `wy` and `wz`.
+final class Speck extends Sparkle {
+  final SpeckKind kind;
+
+  /// Where the shelf view shows a point of the scene, or null when it is out of sight.
+  final SpeckPlace? Function(vm.Vector3 world) place;
+  final vm.Vector3? Function() _find;
+  vm.Vector3? _origin;
+
+  Speck(this.kind, this._find, this.place);
+
+  /// Where in the scene it started: found the first time it is asked, as it first shows, so it
+  /// starts from where its node is then.
+  vm.Vector3? get origin => _origin ??= _find();
 }
 
 /// Where the shelf's camera is and the size of the view it draws into, for projecting toys onto
 /// the screen.
 typedef ShelfView = ({Camera camera, Size size});
 
-/// Plays the shop's effects with one gerak engine that moves three kinds of node: [GerakNode]s
-/// (the sign's letters and the list's cards) through a [WidgetWriter], [Sparkle]s through a
-/// [CanvasWriter], and flutter_scene [Node]s (the shelf and its toys) through a [SceneWriter].
-/// `routeWriters` sends each node to its writer, so all of them move on one clock.
+/// Draws one node at its pose, as [CanvasDraw] does, in the night look or the snowy day's.
+typedef LookDraw<N> = void Function(
+  Canvas canvas,
+  N node,
+  Pose pose,
+  bool night,
+);
+
+/// A picture of the whole screen, and the screen's size in logical px.
+typedef ScreenShot = ({ui.Image picture, Size size});
+
+/// A picture of the whole screen in the look it had, melting off the screen (see `melt.dart`).
+final class MeltSheet {
+  final ui.Image picture;
+
+  /// The screen's size in logical px, when the picture was taken.
+  final Size size;
+
+  /// Whether a newer sheet covers it: that sheet's picture already shows it, so it draws nothing.
+  bool covered = false;
+
+  MeltSheet(this.picture, this.size);
+}
+
+/// How much brighter the 3D shelf is by day than at night, as the scene's exposure.
+const dayExposure = 1.15;
+
+/// How strongly the tree's lights shine by day, times their night glow.
+const dayGlow = 0.6;
+
+/// Plays the shop's effects with one gerak engine that moves these kinds of node: [GerakNode]s
+/// (the sign's letters and the list's cards) through a [WidgetWriter]; [MeltSheet]s, [Sparkle]s
+/// and [SkyThing]s through [CanvasWriter]s; and flutter_scene [Node]s (the shelf and its toys)
+/// through a [SceneWriter]. `routeWriters` sends each node to its writer, so all of them move on
+/// one clock.
+///
+/// It also keeps the look, night or snowy day: the canvases draw in it, the 3D shelf is brighter by
+/// day, and a change melts the old look off the screen (see [LookChanged]).
 ///
 /// The shelf's nodes exist from the start, so the motion runs even where the 3D view cannot
 /// start (as in a plain `flutter test`); [load] builds the meshes and the [scene] to draw them.
@@ -56,13 +125,28 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   final double Function() _random;
 
   final WidgetWriter _widgets = WidgetWriter();
-  final SceneWriter _models = SceneWriter(custom: const {'glow': writeGlow});
+  late final SceneWriter _models = SceneWriter(custom: {'glow': _writeGlow});
 
   /// The sparks, for the stage's canvas.
-  final CanvasWriter<Sparkle> sparkles;
+  late final CanvasWriter<Sparkle> sparkles;
 
   /// The snow and the sleigh, for the sky's canvas, in the sky's own space (see `sky.dart`).
-  final CanvasWriter<SkyThing> sky;
+  late final CanvasWriter<SkyThing> sky;
+
+  /// The old look melting off the screen, for a canvas over the whole screen.
+  final CanvasWriter<MeltSheet> melt;
+  late final _SheetWriter _sheets = _SheetWriter(melt);
+  late final MotionInputs _melt;
+  // The sheet the melt's next node is, and the one melting last.
+  MeltSheet? _nextSheet, _lastSheet;
+  bool _night;
+
+  /// Takes a picture of the whole screen as it is now, or null when it cannot; the app sets it.
+  /// Without one a change of look is at once.
+  ScreenShot? Function()? snapshot;
+
+  // The glow the lights' motion wrote last on each node, before the look's own share of it.
+  final Map<Node, double> _glows = {};
 
   /// The Santa hat on the sign's first letter.
   final GerakNode hat = GerakNode(name: 'hat');
@@ -77,25 +161,40 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   final Map<String, ToyModel> _toys = {};
   late final MotionInputs _front;
   MotionInputs? _lights;
+  ShelfModel? _shelfModel;
+
+  /// Each toy's own move, by toy id, once the models are loaded.
+  final Map<String, MotionInputs> _moves = {};
+
+  /// The toy idling at the front of the shelf, if any; the shop idles its toy once it has opened.
+  String? _idling;
+  bool _opened = false;
 
   Scene? _scene;
   Object? _loadError;
   ShelfView? _view;
 
   final Map<String, _Card> _cards = {};
-  final Set<String> _entered = {};
+  // Cards made before this clock time spring in: the first ones, and those a filter brings.
+  double _entryUntil = double.infinity;
   int _batch = 0;
   bool _batchQueued = false;
   List<String> _shown = [for (final toy in catalogue) toy.id];
 
   PageController? _carousel;
   Drag? _shelfDrag;
+  // The carousel's page, counted from [carouselBase].
+  double _page = 0;
+  // A page the carousel is about to jump to; its scroll is not followed until it gets there.
+  int? _goingTo;
 
   ShopStage({
     FrameClock? clock,
-    required CanvasDraw<Sparkle> drawSparkle,
-    required CanvasDraw<SkyThing> drawSky,
+    required LookDraw<Sparkle> drawSparkle,
+    required LookDraw<SkyThing> drawSky,
+    required CanvasDraw<MeltSheet> drawMelt,
     this.reduced = false,
+    this._night = true,
     Future<void> Function()? initialize,
     Scene Function()? newScene,
     Future<ShopModels> Function()? models,
@@ -105,15 +204,24 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
        _initialize = initialize ?? Scene.initializeStaticResources,
        _newScene = newScene ?? Scene.new,
        _random = seeded(seed),
-       sparkles = CanvasWriter<Sparkle>(draw: drawSparkle),
-       sky = CanvasWriter<SkyThing>(draw: drawSky) {
+       melt = CanvasWriter<MeltSheet>(draw: drawMelt) {
+    sparkles = CanvasWriter<Sparkle>(
+      draw: (canvas, sparkle, pose) =>
+          drawSparkle(canvas, sparkle, pose, _night),
+    );
+    sky = CanvasWriter<SkyThing>(
+      draw: (canvas, thing, pose) => drawSky(canvas, thing, pose, _night),
+    );
     engine = createEngine(
       clock: _clock,
       writer: routeWriters<GerakNode, Object>(
         _widgets,
-        routeWriters<Sparkle, Object>(
-          sparkles,
-          routeWriters<SkyThing, Node>(sky, _models),
+        routeWriters<MeltSheet, Object>(
+          _sheets,
+          routeWriters<Sparkle, Object>(
+            sparkles,
+            routeWriters<SkyThing, Node>(sky, _models),
+          ),
         ),
       ),
     );
@@ -131,16 +239,37 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         if (name == 'shelf') return shelf;
         if (name == 'hat') return hat;
         if (name.startsWith('toy ')) return _slots[name.substring(4)]!;
-        if (name.startsWith('sign ')) return letters[int.parse(name.substring(5))];
+        if (name.startsWith('sign ')) {
+          return letters[int.parse(name.substring(5))];
+        }
         throw ArgumentError('shop stage: no node named "$name"');
       }),
       calm: reduced,
     );
     skyWith<Object>(
-      motionScene(engine, (name, _) => name == 'sleigh' ? Sleigh() : Flake()),
+      motionScene(
+        engine,
+        (name, _) => switch (name) {
+          'sleigh' => Sleigh(),
+          'shooting star' => ShootingStar(),
+          _ => Flake(),
+        },
+      ),
+      calm: reduced,
+    );
+    _melt = meltWith<Object>(
+      motionScene(
+        engine,
+        (name, _) =>
+            _nextSheet ??
+            (throw ArgumentError('shop stage: no melt sheet to melt')),
+      ),
       calm: reduced,
     );
   }
+
+  /// Whether the shop shows its night (dark mode) rather than its snowy day (light mode).
+  bool get night => _night;
 
   /// The 3D scene once [load] has built it; null before, or when the 3D view could not start.
   Scene? get scene => _scene;
@@ -164,20 +293,82 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         _slots[toy.id]!.add(toyModel.root);
       }
       _scene = _newScene()..add(shelf);
-      _lights = festiveLightsWith<Object>(
-        motionScene(engine, (name, _) {
-          if (name == 'star') return model.star;
-          if (name.startsWith('bulbs ')) {
-            return model.bulbs[int.parse(name.substring(6))];
-          }
-          throw ArgumentError('shop stage: no light named "$name"');
-        }),
-        calm: reduced,
-      );
+      _shelfModel = model;
+      _applyLook();
+      final scene = motionScene<Object>(engine, _sceneNode);
+      _lights = festiveLightsWith<Object>(scene, calm: reduced);
+      _moves.addAll({
+        'digger': diggerDigWith<Object>(scene, calm: reduced),
+        'train': trainRunWith<Object>(scene, calm: reduced),
+        'top': topSpinWith<Object>(scene, calm: reduced),
+        'rings': ringsHopWith<Object>(scene, calm: reduced),
+        'robot': robotMarchWith<Object>(scene, calm: reduced),
+      });
+      _idleCentre();
     } catch (error) {
       _loadError = error;
     }
     notifyListeners();
+  }
+
+  /// The node a motion on the loaded shelf asks for by [name]: the tree, its lights and star and
+  /// the presents; a toy's model root by the toy's id; a toy's part as `'<toy> <part>'`, and the
+  /// nodes of its rig as `'<toy> rig <name>'`, which carry angles and are not drawn; or a speck.
+  Object _sceneNode(String name, Map<String, Object?>? props) {
+    if (name == 'speck') return _speck(props ?? const {});
+    final model = _shelfModel!;
+    if (name == 'tree') return model.tree;
+    if (name == 'star') return model.star;
+    if (name.startsWith('bulbs ')) {
+      return model.bulbs[int.parse(name.substring(6))];
+    }
+    final present = model.presents[name];
+    if (present != null) return present;
+    final space = name.indexOf(' ');
+    final toy = _toys[space < 0 ? name : name.substring(0, space)];
+    if (toy != null) {
+      if (space < 0) return toy.root;
+      final part = name.substring(space + 1);
+      if (part.startsWith('rig ')) return Node(name: name);
+      final node = toy.parts[part];
+      if (node != null) return node;
+    }
+    throw ArgumentError('shop stage: no node named "$name"');
+  }
+
+  Speck _speck(Map<String, Object?> props) {
+    final from = props['from'] as String? ?? '';
+    double prop(String key) => (props[key] as num?)?.toDouble() ?? 0;
+    final offset = vm.Vector3(prop('dx'), prop('dy'), prop('dz'));
+    final kind =
+        SpeckKind.values[prop('kind')
+            .round()
+            .clamp(0, SpeckKind.values.length - 1)];
+    return Speck(kind, () {
+      final space = from.indexOf(' ');
+      final node = from == 'tree'
+          ? _shelfModel?.tree
+          : space < 0
+          ? null
+          : _toys[from.substring(0, space)]?.parts[from.substring(space + 1)];
+      return node?.globalTransform.transformed3(offset);
+    }, _place);
+  }
+
+  SpeckPlace? _place(vm.Vector3 world) {
+    final view = _view;
+    if (view == null || view.size.isEmpty) return null;
+    final lens = lensOf(view.camera);
+    final stage = Stage3d(view.size.width, view.size.height);
+    final at = project3d(Point3d(world.x, world.y, world.z), lens, stage);
+    final above = project3d(
+      Point3d(world.x, world.y + 0.1, world.z),
+      lens,
+      stage,
+    );
+    if (!at.visible) return null;
+    final px = Offset(at.x - above.x, at.y - above.y).distance / 0.1;
+    return (at: Offset(at.x, at.y), unitPx: px);
   }
 
   /// The shelf view tells the stage where its camera is and how big it is.
@@ -196,6 +387,63 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       Stage3d(view.size.width, view.size.height),
     );
     return projected.visible ? Offset(projected.x, projected.y) : null;
+  }
+
+  /// Where the shelf view shows the scene's point [world], in its px, or null when it is out of
+  /// sight or there is no view yet.
+  Offset? scenePoint(vm.Vector3 world) => _place(world)?.at;
+
+  /// Where the shelf view shows the point [local] in the space of toy [id]'s [part], as
+  /// [scenePoint] does; null before the models are loaded.
+  Offset? partPoint(String id, String part, vm.Vector3 local) {
+    final node = _toys[id]?.parts[part];
+    return node == null
+        ? null
+        : scenePoint(node.globalTransform.transformed3(local));
+  }
+
+  /// Whether [tap] lands on the Christmas tree in the shelf view: within its cone, which narrows
+  /// from its lowest branches to its star.
+  bool treeAt(Offset tap) {
+    final view = _view;
+    if (view == null || view.size.isEmpty || _scene == null) return false;
+    final lens = lensOf(view.camera);
+    final stage = Stage3d(view.size.width, view.size.height);
+    final foot = project3d(const Point3d(0, 0.25, 0), lens, stage);
+    final top = project3d(const Point3d(0, 2.1, 0), lens, stage);
+    final hem = project3d(const Point3d(1.1, 0.25, 0), lens, stage);
+    if (!foot.visible || !top.visible || !hem.visible) return false;
+    if (tap.dy < top.y || tap.dy > foot.y) return false;
+    final up = (foot.y - tap.dy) / math.max(foot.y - top.y, 1);
+    final half = (hem.x - foot.x).abs() * (1 - 0.85 * up);
+    return (tap.dx - foot.x).abs() <= half;
+  }
+
+  /// Where [tap] lands on the snow beside the digger, as [SnowTapped] gives it: when the digger is
+  /// at the front and the tap lands on its plate, off the digger itself. Null otherwise.
+  ({double angle, double distance})? snowAt(Offset tap) {
+    final view = _view;
+    final tracks = _toys['digger']?.parts['tracks'];
+    if (centreToy != 'digger' || view == null || tracks == null) return null;
+    final floor = pointOnPlane(
+      view.camera,
+      tap,
+      view.size,
+      origin: vm.Vector3.zero(),
+      normal: vm.Vector3(0, 1, 0),
+    );
+    if (floor == null) return null;
+    // In the undercarriage's own space: x along the arm at rest, z towards the digger's front.
+    final local = vm.Matrix4.inverted(tracks.globalTransform)
+        .transformed3(floor);
+    final onDigger = local.x.abs() < 0.46 && local.z.abs() < 0.37;
+    final onPlate =
+        Offset(local.x - 0.12, local.z).distance <= shelfPlateRadius + 0.05;
+    if (onDigger || !onPlate) return null;
+    return (
+      angle: math.atan2(-local.z, local.x) * 180 / math.pi,
+      distance: Offset(local.x, local.z).distance,
+    );
   }
 
   /// The id of the shown toy drawn nearest [tap] in the shelf view, within [reach] px, or null.
@@ -221,34 +469,75 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         return;
       case Opened(:final shown):
         _shown = [for (final toy in shown) toy.id];
+        _entryUntil = reduced ? 0 : _clock.now() + 300;
         _front['open']!();
-      case Filtered(:final shown, :final was, :final focus):
+        _opened = true;
+        _idleCentre();
+      case Filtered(:final shown, :final focus):
         _shown = [for (final toy in shown) toy.id];
         final filter = shown.length == catalogue.length
             ? -1.0
             : shown.first.category.index.toDouble();
-        _front['filter']!(filter);
-        // Cards the filter hid spring in again when it shows them.
-        _entered.removeAll([
-          for (final toy in was)
-            if (!_shown.contains(toy.id)) toy.id,
-        ]);
-        // The list rebuilds with the new cards right after this, when the controller tells its
-        // listeners: relayout measures each card now and lets it glide to where it is laid out
-        // next. The list goes back to its top, or to the picked toy if the filter still shows it.
-        relayout(
-          [for (final card in _cards.values) card.element],
-          () => _scrollTo(focus == null ? 0 : _shown.indexOf(focus), jump: true),
-          stiffness: 230,
-          damping: 25,
-        );
+        // The carousel goes to the nearest page showing the picked toy, or the first toy, and the
+        // shelf turns the short way to it.
+        final index = focus == null ? 0 : _shown.indexOf(focus);
+        final page = nearestPageOf(index, _shown.length, _page);
+        _front['filter']!(filter, page.toDouble());
+        _page = page.toDouble();
+        // The list rebuilds with the new cards in the next frame, when the controller tells its
+        // listeners. Jumping now lays them out on the new page in that same frame, and they
+        // spring in there.
+        if (!reduced) _entryUntil = _clock.now() + 200;
+        final carousel = _carousel;
+        if (carousel != null && carousel.hasClients) {
+          _goingTo = page;
+          carousel.jumpToPage(carouselBase + page);
+          _goingTo = null;
+        }
+        _idleCentre();
       case Picked(:final id):
-        final index = catalogue.indexWhere((toy) => toy.id == id);
-        _front['pick']!(index.toDouble());
         _lights?['cheer']!();
+        _moves[id]?['play']!();
         _burst(id);
-        _bringIntoView(id);
+      case TreeShaken():
+        _lights?['shake']!();
+      case Dug(:final angle, :final distance):
+        _moves['digger']?['dig']!(angle, distance);
+      case LookChanged(:final night):
+        _changeLook(night);
     }
+  }
+
+  /// Changes to the night look or the snowy day: a picture of the screen as it was melts off it,
+  /// while everything under it is in the new look at once.
+  void _changeLook(bool night) {
+    if (night == _night) return;
+    // The picture is taken before anything changes.
+    final shot = snapshot?.call();
+    _night = night;
+    _applyLook();
+    if (shot == null) return;
+    _lastSheet?.covered = true;
+    _lastSheet = _nextSheet = MeltSheet(shot.picture, shot.size);
+    _melt['melt']!();
+    _nextSheet = null;
+  }
+
+  /// Shows the 3D shelf and the canvases in the look: brighter by day, its lights dimmer.
+  void _applyLook() {
+    _scene?.exposure = _night ? 1.0 : dayExposure;
+    for (final MapEntry(key: node, :value) in _glows.entries) {
+      writeGlow(node, value * _glowShare);
+    }
+    sky.redraw();
+    sparkles.redraw();
+  }
+
+  double get _glowShare => _night ? 1.0 : dayGlow;
+
+  void _writeGlow(Node node, double value) {
+    _glows[node] = value;
+    writeGlow(node, value * _glowShare);
   }
 
   /// Throws a handful of sparks from above toy [id].
@@ -260,7 +549,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       final angle = -math.pi / 2 + (_random() - 0.5) * math.pi * 1.4;
       final speed = 180 + _random() * 260;
       engine
-          .element(Sparkle(i % 4), {
+          .element(Spark(i % 4), {
             'x': at.dx,
             'y': at.dy,
             'rotate': _random() * 90,
@@ -280,32 +569,77 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     }
   }
 
-  /// The carousel the shelf follows: its scroll turns the shelf, one card a toy. Returns the
-  /// scroll value; hand it to [unfollow] when the carousel goes.
-  ScrollValue follow(PageController carousel) {
-    _carousel = carousel;
-    final scroll = scrollValue(engine, carousel);
-    _watches[scroll] = engine.watch(
-      scroll.value,
-      (share) => _front['scroll']!(share),
-    );
-    return scroll;
+  /// The carousel the shelf follows: its page turns the shelf, one card a toy. The motion's
+  /// `page` input takes the page as it scrolls, and the motion makes it an engine value, so the
+  /// shelf's turn is smoothed, checked and replayed like any other motion.
+  void follow(PageController carousel) {
+    _carousel = carousel..addListener(_followCarousel);
   }
 
-  final Map<ScrollValue, void Function()> _watches = {};
-
-  void unfollow(ScrollValue scroll) {
-    _watches.remove(scroll)?.call();
-    scroll.stop();
+  void unfollow(PageController carousel) {
+    carousel.removeListener(_followCarousel);
     _shelfDrag?.cancel();
-    _carousel = null;
+    if (identical(_carousel, carousel)) _carousel = null;
+  }
+
+  void _followCarousel() {
+    final carousel = _carousel;
+    if (_goingTo != null || carousel == null || !carousel.hasClients) return;
+    final page = carousel.page;
+    if (page == null || !page.isFinite) return;
+    _page = page - carouselBase;
+    _front['page']!(_page);
+    _idleCentre();
+  }
+
+  /// Lets the toy at the front idle, and the one that was there stop.
+  void _idleCentre() {
+    final centre = _opened ? centreToy : null;
+    if (centre == _idling) return;
+    final was = _idling;
+    if (was != null) _moves[was]?['idle']!(0.0);
+    if (centre != null) _moves[centre]?['idle']!(1.0);
+    // A toy whose moves are not loaded yet starts idling once they are.
+    _idling = centre != null && _moves.containsKey(centre) ? centre : null;
+  }
+
+  /// The page in the middle of the carousel, counted from [carouselBase].
+  int get centrePage => _page.round();
+
+  /// The toy at the front of the shelf, whose card is in the middle; null when none is shown.
+  String? get centreToy =>
+      _shown.isEmpty ? null : _shown[centrePage % _shown.length];
+
+  /// Whether the card on [page] is the one in the middle, the only one that plays its toy.
+  bool isCentre(int page) => page == centrePage;
+
+  /// Slides the card on [page] to the middle of the carousel, which turns the shelf to its toy.
+  void scrollToPage(int page) {
+    final carousel = _carousel;
+    if (carousel == null || !carousel.hasClients) return;
+    if (reduced) {
+      carousel.jumpToPage(carouselBase + page);
+    } else {
+      carousel.animateToPage(
+        carouselBase + page,
+        duration: const Duration(milliseconds: 520),
+        curve: Curves.easeInOutCubic,
+      );
+    }
+  }
+
+  /// Slides toy [id] to the middle, the short way round.
+  void bringToCentre(String id) {
+    final index = _shown.indexOf(id);
+    if (index < 0) return;
+    scrollToPage(nearestPageOf(index, _shown.length, _page));
   }
 
   /// A drag across the shelf drags the carousel, so the shelf turns under the finger and snaps to
   /// a toy as the carousel does. [scale] turns the shelf's px into the carousel's.
   void dragShelfStart(DragStartDetails details) {
     final carousel = _carousel;
-    if (carousel == null || !carousel.hasClients) return;
+    if (carousel == null || !carousel.hasClients || _shown.length < 2) return;
     _shelfDrag?.cancel();
     _shelfDrag = carousel.position.drag(details, () => _shelfDrag = null);
   }
@@ -321,8 +655,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         ),
       );
 
-  void dragShelfEnd(DragEndDetails details, {double scale = 1}) => _shelfDrag
-      ?.end(
+  void dragShelfEnd(DragEndDetails details, {double scale = 1}) =>
+      _shelfDrag?.end(
         DragEndDetails(
           velocity: Velocity(
             pixelsPerSecond: details.velocity.pixelsPerSecond * scale,
@@ -331,38 +665,19 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         ),
       );
 
-  /// Brings toy [id]'s card to the middle of the carousel, which turns the shelf to it.
-  void _bringIntoView(String id) => _scrollTo(_shown.indexOf(id));
-
-  /// Brings card [index] of the shown toys to the middle of the carousel. With [jump] it gets there
-  /// at once, as when the filter changes and the cards glide by themselves.
-  void _scrollTo(int index, {bool jump = false}) {
-    final carousel = _carousel;
-    if (carousel == null || !carousel.hasClients || index < 0) return;
-    if (jump || reduced) {
-      // On a filter change the carousel has not laid out its new cards yet; its next layout
-      // clamps the page to the new count.
-      carousel.jumpToPage(index);
-    } else {
-      carousel.animateToPage(
-        index,
-        duration: const Duration(milliseconds: 520),
-        curve: Curves.easeInOutCubic,
-      );
-    }
-  }
-
-  /// The node for toy [id]'s card, made now. A card the list has not shown yet springs in, cards
-  /// built in the same frame one after another.
-  GerakNode attachCard(String id) {
-    final known = _cards[id];
+  /// The node for the card in carousel slot [slot] (its toy id and page), made now. Cards made as
+  /// the shop opens or a filter changes spring in, those built in the same frame one after
+  /// another; cards that scroll into view are simply there.
+  GerakNode attachCard(String slot, {String filter = ''}) {
+    final key = '$filter:$slot';
+    final known = _cards[key];
     if (known != null) {
       known.users++;
       return known.node;
     }
-    final node = GerakNode(name: 'card $id');
+    final node = GerakNode(name: 'card $slot');
     final GerakElement<Object> element;
-    if (!reduced && _entered.add(id)) {
+    if (!reduced && _clock.now() < _entryUntil) {
       element = engine.element(node, const {'y': 48, 'opacity': 0})
         ..run(
           springTo,
@@ -374,18 +689,18 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           at: _clock.now() + 200 + _nextInBatch() * 70,
         );
     } else {
-      _entered.add(id);
       element = engine.element(node, const {'y': 0, 'opacity': 1});
     }
-    _cards[id] = _Card(node, element);
+    _cards[key] = _Card(node, element);
     return node;
   }
 
-  /// Toy [id]'s card is gone from the list, and its element goes too.
-  void detachCard(String id) {
-    final card = _cards[id];
+  /// The card in [slot], made for [filter], is gone from the list, and its element goes too.
+  void detachCard(String slot, {String filter = ''}) {
+    final key = '$filter:$slot';
+    final card = _cards[key];
     if (card == null || --card.users > 0) return;
-    _cards.remove(id);
+    _cards.remove(key);
     card.element.remove();
   }
 
@@ -403,11 +718,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     // Stop the clock first, so an engine stopped mid-motion writes nothing to a disposed writer.
     _clock.stop();
     _shelfDrag?.cancel();
-    for (final stop in _watches.values) {
-      stop();
-    }
-    _watches.clear();
+    _carousel?.removeListener(_followCarousel);
     _widgets.dispose();
+    _sheets.dispose();
     sparkles.dispose();
     sky.dispose();
     hat.dispose();
@@ -417,6 +730,41 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       card.node.dispose();
     }
     super.dispose();
+  }
+}
+
+/// Hands the melt's sheets to its canvas, and frees each one's picture when its node goes.
+final class _SheetWriter extends Writer<MeltSheet> {
+  final CanvasWriter<MeltSheet> canvas;
+  final Set<MeltSheet> _live = {};
+
+  _SheetWriter(this.canvas);
+
+  @override
+  void write(MeltSheet node, Pose pose) {
+    _live.add(node);
+    canvas.write(node, pose);
+  }
+
+  @override
+  void cut(MeltSheet node) => canvas.cut(node);
+
+  @override
+  void detach(MeltSheet node, {bool keep = false}) {
+    canvas.detach(node, keep: keep);
+    if (!keep && _live.remove(node)) node.picture.dispose();
+  }
+
+  @override
+  void flush() => canvas.flush();
+
+  @override
+  void dispose() {
+    canvas.dispose();
+    for (final sheet in _live) {
+      sheet.picture.dispose();
+    }
+    _live.clear();
   }
 }
 

@@ -223,10 +223,13 @@ def _apply_modifiers(obj):
         bpy.ops.object.modifier_apply(modifier=mod.name)
 
 
-def join_by_material(keep=()):
-    """Joins the meshes that share their one material into one object per material, named after
-    it, for fewer draw calls. Objects named in [keep], and everything under them, stay as they
-    are, as do meshes with several materials. Empties left with nothing under them go."""
+def join_by_material(keep=(), groups=()):
+    """Joins the meshes that share their one material into one object per material, for fewer
+    draw calls. Objects named in [keep], and everything under them, stay as they are, as do meshes
+    with several materials. Meshes under an empty named in [groups] (the nearest one above them)
+    are joined among themselves, into '<group> <material>' under that empty, so the group still
+    moves as one; the rest are joined into an object named after the material. Empties left with
+    nothing under them go."""
     def kept(obj):
         while obj is not None:
             if obj.name in keep:
@@ -234,22 +237,35 @@ def join_by_material(keep=()):
             obj = obj.parent
         return False
 
-    groups = {}
+    def group_of(obj):
+        above = obj.parent
+        while above is not None:
+            if above.name in groups:
+                return above
+            above = above.parent
+        return None
+
+    buckets = {}
     for obj in list(bpy.context.scene.objects):
         if obj.type != 'MESH' or kept(obj) or len(obj.data.materials) != 1:
             continue
-        groups.setdefault(obj.data.materials[0].name, []).append(obj)
-    for name, objects in groups.items():
+        group = group_of(obj)
+        key = (group.name if group else None, obj.data.materials[0].name)
+        buckets.setdefault(key, []).append(obj)
+    for (group_name, mat_name), objects in buckets.items():
         if len(objects) < 2:
             continue
         for obj in objects:
             _apply_modifiers(obj)
-        join(objects, name)
+        joined = join(objects, f'{group_name} {mat_name}' if group_name else mat_name)
+        if group_name:
+            world = joined.matrix_world.copy()
+            joined.parent = bpy.data.objects[group_name]
+            joined.matrix_world = world
     for obj in list(bpy.context.scene.objects):
         if obj.type == 'EMPTY' and not obj.children and not kept(obj) \
-                and not obj.name.startswith('hotspot '):
+                and obj.name not in groups and not obj.name.startswith('hotspot '):
             bpy.data.objects.remove(obj)
-
 
 def split_by_height(obj, bands, mats, names):
     """Splits a mesh by face height (world Z) into one object per material: faces whose centre

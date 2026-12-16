@@ -55,38 +55,50 @@ void main() {
       expect((step.effect as Opened).reduced, isTrue);
     });
 
-    test('a chip filters the shelf, and the same chip again changes nothing', () {
-      final step = transition(
-        const ShopState(started: true),
-        const FilterChosen(ToyCategory.classics),
-      );
-      expect(step.state.filter, ToyCategory.classics);
-      final filtered = step.effect as Filtered;
-      expect(filtered.shown.map((toy) => toy.id), ['top', 'rings']);
-      expect(filtered.was, catalogue);
-      expect(
-        transition(step.state, const FilterChosen(ToyCategory.classics)).effect,
-        isA<Unchanged>(),
-      );
-      final all = transition(step.state, const FilterChosen(null));
-      expect(all.state.filter, isNull);
-      expect((all.effect as Filtered).shown, catalogue);
-    });
+    test(
+      'a chip filters the shelf, and the same chip again changes nothing',
+      () {
+        final step = transition(
+          const ShopState(started: true),
+          const FilterChosen(ToyCategory.classics),
+        );
+        expect(step.state.filter, ToyCategory.classics);
+        final filtered = step.effect as Filtered;
+        expect(filtered.shown.map((toy) => toy.id), ['top', 'rings']);
+        expect(filtered.was, catalogue);
+        expect(
+          transition(
+            step.state,
+            const FilterChosen(ToyCategory.classics),
+          ).effect,
+          isA<Unchanged>(),
+        );
+        final all = transition(step.state, const FilterChosen(null));
+        expect(all.state.filter, isNull);
+        expect((all.effect as Filtered).shown, catalogue);
+      },
+    );
 
     test('a filter that hides the picked toy drops the pick, one that shows it keeps it', () {
       const state = ShopState(started: true, picked: 'top');
       expect(
-        transition(state, const FilterChosen(ToyCategory.vehicles)).state.picked,
+        transition(
+          state,
+          const FilterChosen(ToyCategory.vehicles),
+        ).state.picked,
         isNull,
       );
       final kept = transition(state, const FilterChosen(ToyCategory.classics));
       expect(kept.state.picked, 'top');
       expect((kept.effect as Filtered).focus, 'top');
-      final dropped = transition(state, const FilterChosen(ToyCategory.vehicles));
+      final dropped = transition(
+        state,
+        const FilterChosen(ToyCategory.vehicles),
+      );
       expect((dropped.effect as Filtered).focus, isNull);
     });
 
-    test('picking a shown toy hops it, again on a second pick', () {
+    test('picking a shown toy plays it, again on a second pick', () {
       final step = transition(
         const ShopState(started: true),
         const ToyPicked('train'),
@@ -100,8 +112,63 @@ void main() {
 
     test('a toy the filter hides, or an unknown one, cannot be picked', () {
       const state = ShopState(started: true, filter: ToyCategory.windUps);
-      expect(transition(state, const ToyPicked('digger')).effect, isA<Unchanged>());
-      expect(transition(state, const ToyPicked('kite')).effect, isA<Unchanged>());
+      expect(
+        transition(state, const ToyPicked('digger')).effect,
+        isA<Unchanged>(),
+      );
+      expect(
+        transition(state, const ToyPicked('kite')).effect,
+        isA<Unchanged>(),
+      );
+    });
+
+    test('a tap on the tree shakes it once the shop is open', () {
+      expect(
+        transition(const ShopState(), const TreeTapped()).effect,
+        isA<Unchanged>(),
+      );
+      final step = transition(
+        const ShopState(started: true),
+        const TreeTapped(),
+      );
+      expect(step.effect, isA<TreeShaken>());
+      expect(step.state.picked, isNull, reason: 'the tree is not a toy');
+    });
+
+    test('a tap on the snow digs there while the digger is on the shelf', () {
+      final step = transition(
+        const ShopState(started: true),
+        const SnowTapped(-80, 0.6),
+      );
+      final dug = step.effect as Dug;
+      expect((dug.angle, dug.distance), (-80, 0.6));
+      const windUps = ShopState(started: true, filter: ToyCategory.windUps);
+      expect(
+        transition(windUps, const SnowTapped(-80, 0.6)).effect,
+        isA<Unchanged>(),
+      );
+    });
+
+    test('the sun or moon button turns night to day and back', () {
+      const night = ShopState(started: true);
+      expect(night.night, isTrue, reason: 'the shop opens at night by default');
+      final day = transition(night, const LookToggled());
+      expect(day.state.night, isFalse);
+      expect((day.effect as LookChanged).night, isFalse);
+      final back = transition(day.state, const LookToggled());
+      expect(back.state.night, isTrue);
+      expect((back.effect as LookChanged).night, isTrue);
+    });
+
+    test("the phone's own setting changes the look only when it differs", () {
+      const night = ShopState(started: true);
+      expect(
+        transition(night, const PhoneLookChanged(true)).effect,
+        isA<Unchanged>(),
+      );
+      final day = transition(night, const PhoneLookChanged(false));
+      expect(day.state.night, isFalse);
+      expect((day.effect as LookChanged).night, isFalse);
     });
   });
 }

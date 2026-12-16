@@ -14,7 +14,9 @@ vm.Vector4 colourOf(int rgb) => vm.Vector4(
 
 double _linear(int channel) {
   final c = channel / 255;
-  return c <= 0.04045 ? c / 12.92 : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
+  return c <= 0.04045
+      ? c / 12.92
+      : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
 }
 
 /// A new, unshared material of colour [rgb]: painted wood or plastic by default.

@@ -60,7 +60,7 @@ const catalogue = <Toy>[
     category: ToyCategory.vehicles,
     price: 3400,
     ages: '3+',
-    blurb: 'A chunky digger whose arm reaches, scoops and tips. Tap the sand to point it.',
+    blurb: 'A chunky digger that scoops and tips. Tap the snow beside it to dig there.',
     colourways: [
       Colourway('Sunflower', 0xF2B632),
       Colourway('Tomato', 0xE5533D),
@@ -102,7 +102,8 @@ const catalogue = <Toy>[
     category: ToyCategory.classics,
     price: 1800,
     ages: '1+',
-    blurb: 'Five soft rings to stack, topple and stack again, on a weighted base.',
+    blurb:
+        'Five soft rings to stack, topple and stack again, on a weighted base.',
     colourways: [
       Colourway('Rainbow', 0xF2B632),
       Colourway('Pastel', 0xF3B6C8),
@@ -116,7 +117,8 @@ const catalogue = <Toy>[
     category: ToyCategory.windUps,
     price: 2400,
     ages: '6+',
-    blurb: 'Turn the key and it waddles, swings its arms and blinks.',
+    blurb:
+        'Turn the key and it marches round, jumps and reaches for snowflakes.',
     colourways: [
       Colourway('Silver', 0xB8C2CC),
       Colourway('Mint', 0x8FD6B8),

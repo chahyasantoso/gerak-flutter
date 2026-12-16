@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 import 'package:flutter_scene/scene.dart';
 
+import '../motion/festive_lights.dart' show presentNames;
 import 'toy_glb.dart' show modelAsset;
 
 /// How many glowing colours the tree's lights come in: `bulbs 0` and on.
@@ -12,13 +13,19 @@ final class ShelfModel {
   /// The whole shelf; its top, where the toys stand, is at y = 0.
   final Node root;
 
+  /// The tree with its lights and star, its origin at the foot of its trunk.
+  final Node tree;
+
   /// The star on top of the tree, its origin at its centre.
   final Node star;
 
   /// The tree's lights, one node per colour.
   final List<Node> bulbs;
 
-  const ShelfModel(this.root, this.star, this.bulbs);
+  /// Each present, by its name in [presentNames], its origin in the middle of its base.
+  final Map<String, Node> presents;
+
+  const ShelfModel(this.root, this.tree, this.star, this.bulbs, this.presents);
 }
 
 /// Loads the shelf from the app's assets. Needs Flutter GPU.
@@ -32,7 +39,9 @@ Future<ShelfModel> loadShelf({AssetBundle? bundle}) async {
       (throw StateError('the shelf model has no node named "$name"'));
   return ShelfModel(
     Node(name: 'shelf model')..add(imported),
+    named('tree'),
     named('star'),
     [for (var i = 0; i < bulbColours; i++) named('bulbs $i')],
+    {for (final name in presentNames) name: named(name)},
   );
 }

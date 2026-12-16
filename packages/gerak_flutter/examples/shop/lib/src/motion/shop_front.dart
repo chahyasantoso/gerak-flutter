@@ -40,13 +40,15 @@ MotionInputs shopFront<N>(MotionScene<N> scene) => shopFrontWith(scene);
 /// (`sign 0` and on) and the Santa hat on its first letter (`hat`). The inputs:
 /// - `open()`: the toys drop onto the shelf one after another, the sign's letters drop in and
 ///   swing like hanging ornaments, and the hat lands on the first letter and wobbles.
-/// - `scroll(share)`: the list's scroll, 0 to 1; the shelf turns to the toy the list shows.
-/// - `filter(category)`: a [ToyCategory] index, or -1 for all. Hidden toys sink into the shelf,
-///   shown ones rise, and the shelf turns to keep the list's toy at the front.
-/// - `pick(index)`: toy [index] hops and spins once.
+/// - `page(page)`: the endless carousel's page, counted from [carouselBase] and fractional while
+///   it scrolls; the shelf turns to the toy on it, always forward past hidden slots
+///   ([turnAtPage]).
+/// - `filter(category, page)`: a [ToyCategory] index, or -1 for all, and the page the carousel
+///   goes to for it. Hidden toys sink into the shelf, shown ones rise, and the shelf turns the
+///   short way to that page's toy.
 ///
-/// With [calm] (reduced motion) everything starts in place, `open` and `pick` do nothing and the
-/// shelf turns at once.
+/// With [calm] (reduced motion) everything starts in place, `open` does nothing and the shelf
+/// turns at once.
 MotionInputs shopFrontWith<N>(MotionScene<N> scene, {bool calm = false}) {
   final engine = scene.engine;
   final count = catalogue.length;
@@ -72,9 +74,8 @@ MotionInputs shopFrontWith<N>(MotionScene<N> scene, {bool calm = false}) {
       engine.element(
         scene.node('toy ${toy.id}'),
         calm ? standing : const {'y': dropHeight, 'scale': 0.01},
-      )..lane('hop', mode: LaneMode.add, order: 1),
+      ),
   ];
-  final spins = List.filled(count, 0);
 
   final letters = [
     for (var i = 0; i < signLetters; i++)
@@ -84,10 +85,16 @@ MotionInputs shopFrontWith<N>(MotionScene<N> scene, {bool calm = false}) {
   final hat = engine.element(scene.node('hat'), calm ? _hatOn : _hatAway)
     ..lane('wobble', mode: LaneMode.add, order: 1);
 
-  var share = 0.0;
+  var page = 0.0;
   var shown = [for (var i = 0; i < count; i++) i];
+  // Whole turns added to the page's turn, so the shelf keeps its place when the filter changes.
+  var laps = 0.0;
 
-  void aim() => turn.set(frontTurnOf(indexAt(share, shown)), jump: calm);
+  void aim({bool rebase = false}) {
+    final at = turnAtPage(page, shown);
+    if (rebase) laps = ((turn.current - at) / 360).roundToDouble() * 360;
+    turn.set(at + laps, jump: calm);
+  }
 
   return {
     'open': () {
@@ -116,7 +123,8 @@ MotionInputs shopFrontWith<N>(MotionScene<N> scene, {bool calm = false}) {
             at: now + 900 + i * 2600 / signLetters,
           );
       }
-      final landed = now + 250 + stagger(signLetters - 1, signLetters, each: 70) + 250;
+      final landed =
+          now + 250 + stagger(signLetters - 1, signLetters, each: 70) + 250;
       hat
         ..run(
           springTo,
@@ -130,11 +138,11 @@ MotionInputs shopFrontWith<N>(MotionScene<N> scene, {bool calm = false}) {
           at: landed + 500,
         );
     },
-    'scroll': (double at) {
-      share = at;
+    'page': (double at) {
+      page = at;
       aim();
     },
-    'filter': (double category) {
+    'filter': (double category, double at) {
       final index = category.round();
       final only = index < 0 ? null : ToyCategory.values[index];
       shown = [
@@ -153,31 +161,8 @@ MotionInputs shopFrontWith<N>(MotionScene<N> scene, {bool calm = false}) {
           at: now + (calm ? 0 : stagger(i, count, each: 40)),
         );
       }
-      aim();
-    },
-    'pick': (double index) {
-      if (calm) return;
-      final i = index.round();
-      if (i < 0 || i >= count) return;
-      final base = 360.0 * ++spins[i];
-      toys[i].run(
-        keyframes,
-        KeyframesParams(
-          stops: [
-            Keyframe(
-              at: 260,
-              to: {'y': 0.6, 'rotateY': base - 180},
-              ease: Eases.quadOut,
-            ),
-            Keyframe(
-              at: 560,
-              to: {'y': 0, 'rotateY': base},
-              ease: Eases.quadIn,
-            ),
-          ],
-        ),
-        lane: 'hop',
-      );
+      page = at;
+      aim(rebase: true);
     },
   };
 }

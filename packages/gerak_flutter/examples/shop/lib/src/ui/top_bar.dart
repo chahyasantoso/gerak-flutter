@@ -1,11 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
 import '../motion/shop_stage.dart';
-import 'palette.dart';
+import '../state/shop_controller.dart';
+import 'look.dart';
 
-/// The bar over the top of the stage: the sign and the cart button.
+/// The bar over the top of the stage: the sign, the sun or moon button and the cart button.
 class TopBar extends StatelessWidget {
   const TopBar({super.key});
 
@@ -21,6 +24,8 @@ class TopBar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: Sign()),
+          LookButton(),
+          SizedBox(width: 10),
           CartButton(),
         ],
       ),
@@ -36,6 +41,7 @@ class Sign extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stage = context.read<ShopStage>();
+    final look = ShopLook.of(context);
     return IgnorePointer(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -46,13 +52,13 @@ class Sign extends StatelessWidget {
             children: [
               SplitText(
                 stage.sign,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 34,
                   fontWeight: FontWeight.w900,
-                  color: Palette.signInk,
+                  color: look.signInk,
                   letterSpacing: 0.5,
                   height: 1.1,
-                  shadows: [Shadow(color: Color(0x66000000), blurRadius: 6)],
+                  shadows: [Shadow(color: look.signShadow, blurRadius: 6)],
                 ),
                 // Each letter hangs from its top, as an ornament does.
                 pieceAlignment: Alignment.topCenter,
@@ -71,9 +77,9 @@ class Sign extends StatelessWidget {
               ),
             ],
           ),
-          const Text(
+          Text(
             'Christmas toys that move',
-            style: TextStyle(fontSize: 13, color: Palette.gold),
+            style: TextStyle(fontSize: 13, color: look.subtitle),
           ),
         ],
       ),
@@ -109,7 +115,92 @@ class SantaHatPainter extends CustomPainter {
   bool shouldRepaint(SantaHatPainter oldDelegate) => false;
 }
 
-/// The cart's button: a shopping bag in a round white button. The cart opens from it in a later
+/// A round button in the top bar, drawn by [painter] in the look's ink.
+class _RoundButton extends StatelessWidget {
+  final CustomPainter painter;
+
+  const _RoundButton({required this.painter});
+
+  @override
+  Widget build(BuildContext context) {
+    final look = ShopLook.of(context);
+    return SizedBox.square(
+      dimension: 48,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: look.button,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: look.shadow,
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: CustomPaint(painter: painter),
+      ),
+    );
+  }
+}
+
+/// The button that changes the look: at night it shows the sun, and a tap brings the snowy day; by
+/// day it shows the moon, and a tap brings the night. The old look melts off the screen.
+class LookButton extends StatelessWidget {
+  const LookButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final look = ShopLook.of(context);
+    return Semantics(
+      button: true,
+      label: look.night ? 'Switch to day' : 'Switch to night',
+      child: GestureDetector(
+        key: const ValueKey<String>('look button'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => context.read<ShopController>().toggleLook(),
+        child: _RoundButton(
+          painter: _SunMoonPainter(sun: look.night, ink: look.buttonInk),
+        ),
+      ),
+    );
+  }
+}
+
+/// A sun with its rays, or a crescent moon, in [ink].
+class _SunMoonPainter extends CustomPainter {
+  final bool sun;
+  final Color ink;
+
+  const _SunMoonPainter({required this.sun, required this.ink});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final fill = Paint()..color = ink;
+    if (sun) {
+      final ray = Paint()
+        ..color = ink
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round;
+      canvas.drawCircle(c, 5, fill);
+      for (var i = 0; i < 8; i++) {
+        final dir = Offset.fromDirection(i * math.pi / 4);
+        canvas.drawLine(c + dir * 8, c + dir * 11, ray);
+      }
+      return;
+    }
+    final disc = Path()..addOval(Rect.fromCircle(center: c, radius: 9));
+    final bite = Path()
+      ..addOval(Rect.fromCircle(center: c + const Offset(5, -4), radius: 8));
+    canvas.drawPath(Path.combine(PathOperation.difference, disc, bite), fill);
+  }
+
+  @override
+  bool shouldRepaint(_SunMoonPainter old) => old.sun != sun || old.ink != ink;
+}
+
+/// The cart's button: a shopping bag in a round button. The cart opens from it in a later
 /// milestone; for now it only shows.
 class CartButton extends StatelessWidget {
   const CartButton({super.key});
@@ -117,33 +208,19 @@ class CartButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     label: 'Cart, empty',
-    child: const SizedBox.square(
-      dimension: 48,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Palette.card,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Color(0x1F000000),
-              blurRadius: 8,
-              offset: Offset(0, 2),
-            ),
-          ],
-        ),
-        child: CustomPaint(painter: _BagPainter()),
-      ),
-    ),
+    child: _RoundButton(painter: _BagPainter(ShopLook.of(context).buttonInk)),
   );
 }
 
 class _BagPainter extends CustomPainter {
-  const _BagPainter();
+  final Color ink;
+
+  const _BagPainter(this.ink);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final ink = Paint()
-      ..color = Palette.ink
+    final stroke = Paint()
+      ..color = ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
       ..strokeJoin = StrokeJoin.round
@@ -153,15 +230,15 @@ class _BagPainter extends CustomPainter {
       Rect.fromCenter(center: c + const Offset(0, 3), width: 18, height: 15),
       const Radius.circular(3),
     );
-    canvas.drawRRect(body, ink);
+    canvas.drawRRect(body, stroke);
     final handle = Path()
       ..moveTo(c.dx - 5, c.dy - 4)
       ..lineTo(c.dx - 5, c.dy - 7)
       ..arcToPoint(Offset(c.dx + 5, c.dy - 7), radius: const Radius.circular(5))
       ..lineTo(c.dx + 5, c.dy - 4);
-    canvas.drawPath(handle, ink);
+    canvas.drawPath(handle, stroke);
   }
 
   @override
-  bool shouldRepaint(_BagPainter oldDelegate) => false;
+  bool shouldRepaint(_BagPainter oldDelegate) => oldDelegate.ink != ink;
 }

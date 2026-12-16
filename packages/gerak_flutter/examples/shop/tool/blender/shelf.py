@@ -6,8 +6,14 @@ node, so the shelf's top (the plates' tops) is at Z = 0 and toy i stands on plat
 lib/src/motion/shelf_layout.dart gives it: (R sin a, -R cos a) with R = 2.3 and a = i * 72 degrees.
 
 Nodes the app uses:
-- 'star': the star on top, its origin at its centre; the app turns it slowly.
-- 'bulbs 0' to 'bulbs 3': the tree's lights, one glowing colour each; the app twinkles each.
+- 'tree': the whole tree, its lights and its star, its origin at the foot of the trunk on the
+  shelf's top; the app shakes it from there.
+- 'star': the star on top, in 'tree', its origin at its centre; the app turns it slowly.
+- 'bulbs 0' to 'bulbs 3': the tree's lights, in 'tree', one glowing colour each; the app twinkles
+  each.
+- 'present <slot> big', 'present <slot> small', 'present <slot> under': each present, its origin
+  in the middle of its base, so the app can make it hop. Slot i's presents stand after toy i, the
+  'under' one by the tree.
 """
 
 import math
@@ -79,8 +85,10 @@ for i in range(SLOTS):
                round=0.01, vertices=56)
     t.torus(f'plate rim {i}', 0.8, 0.016, (x, y, -0.006), gold, segments=56, tube_segments=8)
 
-# The tree: a trunk and five tiers, each a cone with a rounded, slightly drooping hem.
-t.cylinder('trunk', 0.17, 0.4, (0, 0, 0.18), bark, round=0.02, vertices=20)
+# The tree: a trunk and five tiers, each a cone with a rounded, slightly drooping hem, all in one
+# 'tree' empty at the trunk's foot so the app can shake it.
+tree = t.pivot('tree', (0, 0, 0))
+t.cylinder('trunk', 0.17, 0.4, (0, 0, 0.18), bark, parent=tree, round=0.02, vertices=20)
 TIERS = [  # (hem radius, top radius, hem height, top height)
     (1.08, 0.3, 0.26, 0.8),
     (0.9, 0.22, 0.62, 1.12),
@@ -94,7 +102,7 @@ for k, (r1, r2, zb, zt) in enumerate(TIERS):
         (0.0, zb + 0.06), (r1 * 0.78, zb + 0.02), (r1 * 0.96, zb - 0.01), (r1, zb + 0.03),
         (r1 * 0.9, zb + 0.12), (r2 + (r1 - r2) * 0.35, zt - (zt - zb) * 0.35), (r2, zt),
         (0.0, zt + 0.001),
-    ], pine if k % 2 == 0 else pine_dark, steps=40, angle=55)
+    ], pine if k % 2 == 0 else pine_dark, parent=tree, steps=40, angle=55)
 
 
 def envelope(z):
@@ -118,7 +126,7 @@ for k, (r1, r2, zb, zt) in enumerate(TIERS[:4]):
         size = rand.uniform(0.06, 0.08)
         which = (j + k) % len(bauble_mats)
         groups[which].append(t.sphere(f'bauble {k} {j}', size, around(a, reach, z - 0.02),
-                                      bauble_mats[which], segments=12, rings=6))
+                                      bauble_mats[which], parent=tree, segments=12, rings=6))
 for which, items in enumerate(groups):
     t.join(items, ['baubles red', 'baubles gold', 'baubles silver'][which])
 
@@ -131,13 +139,13 @@ for n in range(count):
     a = f * 360 * 4.0
     reach = max(envelope(z), 0.08) + 0.035
     lights[n % 4].append(t.sphere(f'bulb {n}', 0.036, around(a, reach, z), bulb_mats[n % 4],
-                                  segments=10, rings=6))
+                                  parent=tree, segments=10, rings=6))
 for i, items in enumerate(lights):
     t.join(items, f'bulbs {i}')
 
 # The star: a five-pointed star facing the front, gold and shining, turning on its own pivot.
 STAR_Z = TREE_TOP + 0.15
-star = t.pivot('star', (0, 0, STAR_Z))
+star = t.pivot('star', (0, 0, STAR_Z), parent=tree)
 points = []
 for n in range(10):
     r = 0.2 if n % 2 == 0 else 0.085
@@ -197,6 +205,9 @@ for i in range(SLOTS):
                            scale=(1.2, 0.9, 0.3), segments=14, rings=7))
 t.join(drifts, 'drifts')
 
-# One mesh per material, so a phone draws the shelf in a few calls; the nodes the app moves stay.
-t.join_by_material(keep={'star', 'bulbs 0', 'bulbs 1', 'bulbs 2', 'bulbs 3'})
+# One mesh per material, so a phone draws the shelf in a few calls. The nodes the app moves stay:
+# the star and the lights as they are, the tree and each present joined within themselves.
+present_names = [f'present {i} {kind}' for i in range(SLOTS) for kind in ('big', 'small', 'under')]
+t.join_by_material(keep={'star', 'bulbs 0', 'bulbs 1', 'bulbs 2', 'bulbs 3'},
+                   groups={'tree', *present_names})
 t.export('shelf', toy=False, budget=60000)

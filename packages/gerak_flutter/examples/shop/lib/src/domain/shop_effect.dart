@@ -27,8 +27,28 @@ final class Filtered extends ShopEffect {
   const Filtered(this.shown, {required this.was, this.focus});
 }
 
-/// The toy [id] was picked: it hops on the shelf and the list brings its card into view.
+/// The toy [id] was picked: it plays its move on the shelf.
 final class Picked extends ShopEffect {
   final String id;
   const Picked(this.id);
+}
+
+/// The tree was tapped: it shakes, its lights chase round, and the presents hop.
+final class TreeShaken extends ShopEffect {
+  const TreeShaken();
+}
+
+/// The digger digs the snow at [distance] from its slew axis, in the direction [angle], as
+/// [SnowTapped] gives them.
+final class Dug extends ShopEffect {
+  final double angle;
+  final double distance;
+  const Dug(this.angle, this.distance);
+}
+
+/// The shop turned to its night look ([night]) or its snowy day. The old look melts off the screen
+/// from the top, as snow melts off a window.
+final class LookChanged extends ShopEffect {
+  final bool night;
+  const LookChanged({required this.night});
 }

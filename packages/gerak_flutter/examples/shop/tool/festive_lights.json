@@ -1,7 +1,9 @@
 {
   "bursts": [
     [{"call": "cheer"}],
-    [{"call": "cheer"}, {"call": "cheer", "after": 120}]
+    [{"call": "cheer"}, {"call": "cheer", "after": 120}],
+    [{"call": "shake"}],
+    [{"call": "shake"}, {"call": "shake", "after": 400}, {"call": "cheer", "after": 200}]
   ],
   "settle": 3000
 }

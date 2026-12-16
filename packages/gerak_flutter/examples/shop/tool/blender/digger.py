@@ -7,8 +7,10 @@ Its left side, with the cab, faces the front (-Y). Parts:
   turntable.
 - 'arm': the shoulder, an empty in the house at the boom's foot.
 - 'boom', 'stick', 'bucket': the arm's joints, each a child of the one before. Each one's origin is
-  the joint, its bone runs along its local +X as long as diggerJoints (lib/src/models/digger.dart)
+  the joint, its bone runs along its local +X as long as diggerJoints (lib/src/motion/digger_dig.dart)
   says, and at rest it is turned by the joint's rest angle (rotation_euler Y = -rest).
+- 'snow': a heap of snow on the floor at the front right, where the digger digs; its origin in
+  the middle of its base, at SNOW_AT, so the app can squash it as a scoop comes out.
 """
 
 import math
@@ -27,7 +29,7 @@ STEEL = 0x9AA3AD
 GLASS = 0x6F97AD
 BEACON = 0xF2541B  # the one accent: the beacon on the cab roof
 
-# diggerJoints in lib/src/models/digger.dart: name, bone length, rest turn in degrees.
+# diggerJoints in lib/src/motion/digger_dig.dart: name, bone length, rest turn in degrees.
 JOINTS = [('boom', 0.5, 45.0), ('stick', 0.5, -135.0), ('bucket', 0.24, -15.0)]
 
 TRACKS_AT = -0.12  # the undercarriage's centre, behind x = 0 so the digger is centred
@@ -39,6 +41,7 @@ BELT_OUT = 0.104  # the belt's outer radius at the ends, under the pads
 BELT_IN = 0.077  # its inner radius
 DECK = 0.26  # the top of the turntable, where the house stands
 SHOULDER = (0.27, 0.09, 0.22)  # the arm's pivot in the house
+SNOW_AT = (0.42, -0.44)  # the snow heap's middle on the floor, front right of the tracks
 
 t.reset()
 paint = t.material('paint', SUNFLOWER, roughness=0.4)
@@ -414,6 +417,25 @@ for i, y in enumerate((-0.08, -0.027, 0.027, 0.08)):
     hang(t.cylinder(f'bucket tooth {i}', 0.017, 0.05, (x, y, z), rubber,
                     rotation=(0, 90 + math.degrees(TILT), 0), top_radius=0.004, round=0,
                     vertices=10), bucket)
+
+# ---------------------------------------------------------------------------------------------
+# The snow heap: lumps of snow, flattened and piled, with a rounded top.
+
+snow_mat = t.material('snow', 0xF3F6FA, roughness=0.9)
+heap = part('snow', None, (SNOW_AT[0], SNOW_AT[1], 0))
+lumps = []
+for i, (dx, dy, r, h) in enumerate([
+    (0.0, 0.0, 0.15, 0.13), (0.09, 0.05, 0.09, 0.08), (-0.08, 0.06, 0.08, 0.07),
+    (0.05, -0.09, 0.08, 0.06), (-0.07, -0.07, 0.07, 0.06), (0.02, 0.02, 0.08, 0.17),
+]):
+    # A dome standing on the floor: nothing pokes below it.
+    lump = t.lathe(f'snow lump {i}', [
+        (0.0, 0.0), (r, 0.0), (r * 0.93, h * 0.4), (r * 0.7, h * 0.78), (r * 0.35, h * 0.97),
+        (0.0, h),
+    ], snow_mat, location=(SNOW_AT[0] + dx, SNOW_AT[1] + dy, 0), steps=16, angle=60)
+    lumps.append(hang(lump, heap))
+    lump.location = (dx, dy, 0)
+t.join(lumps, 'snow heap')
 
 # ---------------------------------------------------------------------------------------------
 # Hotspots, where the old primitive model had them.

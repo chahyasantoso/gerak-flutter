@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_scene/scene.dart' show Scene;
 import 'package:gerak_flutter/gerak_flutter.dart';
@@ -7,7 +9,8 @@ import 'src/domain/shop_state.dart';
 import 'src/models/shop_models.dart';
 import 'src/motion/shop_stage.dart';
 import 'src/state/shop_controller.dart';
-import 'src/ui/palette.dart';
+import 'src/ui/look.dart';
+import 'src/ui/melt_painter.dart';
 import 'src/ui/shop_page.dart';
 import 'src/ui/sky_painter.dart';
 import 'src/ui/sparkle_painter.dart';
@@ -20,6 +23,10 @@ class ShopApp extends StatelessWidget {
 
   /// Forces reduced motion on or off; the platform's setting when null.
   final bool? reduced;
+
+  /// Forces the night look (dark mode) on or off; when null the shop opens in the phone's own
+  /// setting and follows it while it is open.
+  final bool? night;
 
   /// Readies the 3D engine; flutter_scene's own when null. A test without Flutter GPU passes one
   /// that throws, and the shop runs without its 3D view.
@@ -35,6 +42,7 @@ class ShopApp extends StatelessWidget {
     super.key,
     this.clock,
     this.reduced,
+    this.night,
     this.initialize,
     this.newScene,
     this.models,
@@ -43,11 +51,14 @@ class ShopApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => WidgetsApp(
     title: 'Toy Box',
-    color: Palette.page,
+    color: ShopLook.snowyDay.accent,
     debugShowCheckedModeBanner: false,
-    textStyle: const TextStyle(color: Palette.ink, fontFamily: 'Roboto'),
+    textStyle: const TextStyle(fontFamily: 'Roboto'),
     builder: (context, _) {
       final calm = reduced ?? reducedMotion(context);
+      // The shop opens in the phone's look, with no melt.
+      final dark =
+          night ?? MediaQuery.platformBrightnessOf(context) == Brightness.dark;
       return MultiProvider(
         providers: [
           ChangeNotifierProvider(
@@ -55,7 +66,9 @@ class ShopApp extends StatelessWidget {
               clock: clock,
               drawSparkle: drawSparkle,
               drawSky: drawSky,
+              drawMelt: drawMelt,
               reduced: calm,
+              night: dark,
               initialize: initialize,
               newScene: newScene,
               models: models,
@@ -64,12 +77,81 @@ class ShopApp extends StatelessWidget {
           ChangeNotifierProvider(
             create: (context) => ShopController(
               motion: context.read<ShopStage>(),
-              initial: ShopState(reduced: calm),
+              initial: ShopState(reduced: calm, night: dark),
             )..start(),
           ),
         ],
-        child: const ShopPage(),
+        child: _Screen(followPhone: night == null),
       );
     },
+  );
+}
+
+/// The shop's page with the melting sheet over it, in one boundary the stage takes its pictures
+/// of, so a change of look made while one melts starts from what the screen shows. With
+/// [followPhone] it tells the controller when the phone's own light or dark setting changes.
+class _Screen extends StatefulWidget {
+  final bool followPhone;
+
+  const _Screen({required this.followPhone});
+
+  @override
+  State<_Screen> createState() => _ScreenState();
+}
+
+class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
+  final GlobalKey _boundary = GlobalKey();
+  late final ShopStage _stage;
+
+  @override
+  void initState() {
+    super.initState();
+    _stage = context.read<ShopStage>()..snapshot = _picture;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _stage.snapshot = null;
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (!widget.followPhone) return;
+    final dark =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+        Brightness.dark;
+    context.read<ShopController>().phoneLook(night: dark);
+  }
+
+  /// A picture of the screen as it shows now, at the screen's own pixels; null when there is no
+  /// screen yet, or, in a debug build, when a change on it is not painted yet.
+  ScreenShot? _picture() {
+    final render = _boundary.currentContext?.findRenderObject();
+    if (render is! RenderRepaintBoundary || !render.hasSize) return null;
+    if (kDebugMode && render.debugNeedsPaint) return null;
+    return (
+      picture: render.toImageSync(
+        pixelRatio: MediaQuery.devicePixelRatioOf(context),
+      ),
+      size: render.size,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    key: _boundary,
+    child: DefaultTextStyle.merge(
+      style: TextStyle(color: ShopLook.of(context).ink),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const ShopPage(),
+          RepaintBoundary(child: GerakCanvas(writer: _stage.melt)),
+        ],
+      ),
+    ),
   );
 }

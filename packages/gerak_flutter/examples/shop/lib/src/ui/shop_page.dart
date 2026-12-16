@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'filter_chips.dart';
-import 'palette.dart';
+import 'look.dart';
 import 'stage_view.dart';
 import 'top_bar.dart';
 import 'toy_carousel.dart';
@@ -22,19 +22,27 @@ class ShopPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final insets = MediaQuery.paddingOf(context);
     final panel =
-        18 + FilterChips.height + 10 + carouselHeight + math.max(insets.bottom, 8);
+        18 +
+        FilterChips.height +
+        10 +
+        carouselHeight +
+        math.max(insets.bottom, 8);
     final top = insets.top + TopBar.height;
+    final look = ShopLook.of(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Color(0x00000000),
-        // Light icons over the night sky.
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
-        systemNavigationBarColor: Color(0x00000000),
-        systemNavigationBarIconBrightness: Brightness.dark,
+      value: SystemUiOverlayStyle(
+        statusBarColor: const Color(0x00000000),
+        // Light icons over the night sky, dark ones over the day's.
+        statusBarIconBrightness: look.statusIcons,
+        // iOS names the bar's own brightness: a dark bar has light icons.
+        statusBarBrightness: look.statusIcons == Brightness.light
+            ? Brightness.dark
+            : Brightness.light,
+        systemNavigationBarColor: const Color(0x00000000),
+        systemNavigationBarIconBrightness: look.navigationIcons,
       ),
       child: ColoredBox(
-        color: Palette.page,
+        color: look.page,
         child: Stack(
           children: [
             Positioned(
@@ -56,16 +64,16 @@ class ShopPage extends StatelessWidget {
               bottom: 0,
               height: panel,
               child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  color: Palette.page,
-                  borderRadius: BorderRadius.vertical(
+                decoration: BoxDecoration(
+                  color: look.page,
+                  borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(_overlap),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: Color(0x18000000),
+                      color: look.shadow,
                       blurRadius: 16,
-                      offset: Offset(0, -2),
+                      offset: const Offset(0, -2),
                     ),
                   ],
                 ),

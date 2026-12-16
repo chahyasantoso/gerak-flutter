@@ -22,10 +22,7 @@ void main() {
 
   test('another colourway or size is a line of its own, after the first', () {
     final cart = const Cart().add(digger).add(bigRedDigger);
-    expect(cart.lines.map((line) => line.key), [
-      'digger/0/0',
-      'digger/1/1',
-    ]);
+    expect(cart.lines.map((line) => line.key), ['digger/0/0', 'digger/1/1']);
   });
 
   test('the subtotal prices each line in its size', () {
@@ -47,15 +44,18 @@ void main() {
     expect(cart.isEmpty, isTrue);
   });
 
-  test('removing a line keeps the others in order; an unknown key changes nothing', () {
-    final cart = const Cart()
-        .add(digger)
-        .add(const CartLine(toyId: 'top'))
-        .add(bigRedDigger);
-    final removed = cart.remove(digger.key);
-    expect(removed.lines.map((line) => line.toyId), ['top', 'digger']);
-    expect(identical(cart.remove('nope/0/0'), cart), isTrue);
-  });
+  test(
+    'removing a line keeps the others in order; an unknown key changes nothing',
+    () {
+      final cart = const Cart()
+          .add(digger)
+          .add(const CartLine(toyId: 'top'))
+          .add(bigRedDigger);
+      final removed = cart.remove(digger.key);
+      expect(removed.lines.map((line) => line.toyId), ['top', 'digger']);
+      expect(identical(cart.remove('nope/0/0'), cart), isTrue);
+    },
+  );
 
   test('carts with the same lines are equal', () {
     expect(const Cart().add(digger), const Cart().add(digger));

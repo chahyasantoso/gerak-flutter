@@ -1,16 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:gerak/rig.dart' show Joint;
-
 import 'toy_glb.dart';
-
-/// The digger's arm as a gerak rig chain: each joint's bone length and its rest turn relative to
-/// its parent, in degrees, which is also its node's rest rotation about z.
-const diggerJoints = [
-  Joint(name: 'boom', length: 0.5, rest: 45),
-  Joint(name: 'stick', parent: 'boom', length: 0.5, rest: -135),
-  Joint(name: 'bucket', parent: 'stick', length: 0.24, rest: -15),
-];
 
 /// How far apart the exploded view pulls each joint from its parent, along the parent's bone.
 const _jointGap = 0.09;
@@ -24,11 +14,13 @@ const _jointGap = 0.09;
 /// - 'body', the house, a child of 'tracks'. Its origin is on the slew axis, on top of the
 ///   turntable.
 /// - 'arm', the shoulder: a plain node in the house at the boom's foot.
-/// - 'boom', 'stick' and 'bucket', the arm's joints from [diggerJoints], each a child of the one
-///   before. Each one's origin is its joint, its bone runs along its +x, and each after the boom
+/// - 'boom', 'stick' and 'bucket', the arm's joints from `diggerJoints` (in
+///   lib/src/motion/digger_dig.dart), each a child of the one before. Each one's origin is its joint, its bone runs along its +x, and each after the boom
 ///   sits at the end of its parent's bone. At rest each is turned by its joint's rest about z.
+/// - 'snow', a heap of snow on the floor at the front right, where the digger digs. Its origin is in
+///   the middle of its base.
 const diggerSpec = ToySpec(
-  parts: ['tracks', 'body', 'arm', 'boom', 'stick', 'bucket'],
+  parts: ['tracks', 'body', 'arm', 'boom', 'stick', 'bucket', 'snow'],
   exploded: {
     'tracks': {'y': -0.03},
     'body': {'y': 0.3},

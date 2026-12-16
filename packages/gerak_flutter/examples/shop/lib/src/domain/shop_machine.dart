@@ -38,10 +38,32 @@ import 'shop_state.dart';
       if (!state.shown.any((toy) => toy.id == id)) {
         return (state: state, effect: const Unchanged());
       }
-      // Picking the same toy again hops it again.
+      // Picking the same toy again plays it again.
       return (
         state: state.picked == id ? state : state.copyWith(picked: id),
         effect: Picked(id),
+      );
+    case TreeTapped():
+      if (!state.started) return (state: state, effect: const Unchanged());
+      return (state: state, effect: const TreeShaken());
+    case SnowTapped(:final angle, :final distance):
+      // Only a digger on the shelf can dig.
+      if (!state.started || !state.shown.any((toy) => toy.id == 'digger')) {
+        return (state: state, effect: const Unchanged());
+      }
+      return (state: state, effect: Dug(angle, distance));
+    case LookToggled():
+      return (
+        state: state.copyWith(night: !state.night),
+        effect: LookChanged(night: !state.night),
+      );
+    case PhoneLookChanged(:final night):
+      if (night == state.night) {
+        return (state: state, effect: const Unchanged());
+      }
+      return (
+        state: state.copyWith(night: night),
+        effect: LookChanged(night: night),
       );
   }
 }

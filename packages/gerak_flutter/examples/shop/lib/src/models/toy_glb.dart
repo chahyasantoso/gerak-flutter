@@ -53,7 +53,8 @@ Future<ToyModel> toyFromGlb(String id, Uint8List bytes, ToySpec spec) async {
       );
     }
     if (node.name.startsWith('paint')) {
-      for (final primitive in node.mesh?.primitives ?? const <MeshPrimitive>[]) {
+      for (final primitive
+          in node.mesh?.primitives ?? const <MeshPrimitive>[]) {
         final material = primitive.material;
         if (material is PhysicallyBasedMaterial) paint.add(material);
       }
