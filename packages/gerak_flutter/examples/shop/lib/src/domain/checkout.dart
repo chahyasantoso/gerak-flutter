@@ -144,9 +144,7 @@ String? problemOf(Field field, String value, {required DateTime today}) {
       return null;
     case Field.cvv:
       if (text.isEmpty) return 'Enter the CVV';
-      return RegExp(r'^\d{3}$').hasMatch(text)
-          ? null
-          : 'The 3 digits on the back';
+      return RegExp(r'^\d{3}$').hasMatch(text) ? null : 'Enter 3 digits';
   }
 }
 

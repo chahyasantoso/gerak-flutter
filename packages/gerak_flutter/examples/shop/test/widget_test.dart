@@ -1,3 +1,7 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart' show TextField;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -238,6 +242,107 @@ void main() {
       expect(report.clean, isTrue, reason: '$report');
     });
 
+    for (final phone in phones) {
+      testWidgets('no problem line is cut off, ${phone.name}', (tester) async {
+        insets(tester, phone.top, phone.bottom);
+        tester.view
+          ..physicalSize = phone.size
+          ..devicePixelRatio = 1;
+        // Real letters: the test font's are wider than Roboto's.
+        await loadSdkFonts(tester);
+        Finder key(String name) => find.byKey(ValueKey<String>(name));
+
+        // Opens the checkout with [form] filled in, and Next shows the step's problems.
+        Future<ShopController> checkout(CheckoutForm form) async {
+          await tester.pumpWidget(
+            ShopApp(
+              key: UniqueKey(),
+              initialize: noGpu,
+              night: true,
+              clock: testClock(tester),
+              form: form,
+            ),
+          );
+          await frames(tester, 1800);
+          final shop = tester
+              .element(find.byType(ShopPage))
+              .read<ShopController>();
+          await tester.tap(key('look closer digger'));
+          await frames(tester, 1000);
+          await tester.tap(key('add to sack'));
+          await frames(tester, 600);
+          await tester.tap(key('product sack'));
+          await frames(tester, 900);
+          await tester.tap(key('checkout'));
+          await frames(tester, 800);
+          await tester.tap(key('next'));
+          await frames(tester, 800);
+          if (shop.state.checkout?.step == CheckoutStep.payment) {
+            await tester.tap(key('next'));
+            await frames(tester, 800);
+          }
+          return shop;
+        }
+
+        // The problem lines that do not fit, of those on the step. (A hint in an empty field that
+        // is not showing reads as cut too, so only problems count.)
+        List<String> cut(ShopController shop) => [
+          for (final paragraph in tester.renderObjectList<RenderParagraph>(
+            find.descendant(
+              of: find.byType(TextField),
+              matching: find.byType(RichText),
+            ),
+          ))
+            if (paragraph.didExceedMaxLines &&
+                shop.state.checkout!.problems.containsValue(
+                  paragraph.text.toPlainText(),
+                ))
+              paragraph.text.toPlainText(),
+        ];
+
+        // Every field empty.
+        var shop = await checkout(const CheckoutForm());
+        expect(find.text('Enter your postcode'), findsOneWidget);
+        final seen = <String>{...cut(shop)};
+
+        // The longer messages of the half-width fields.
+        shop = await checkout(
+          CheckoutForm(
+            values: {
+              for (final field in [Field.name, Field.address, Field.town])
+                field: 'x',
+              Field.postcode: '#',
+            },
+          ),
+        );
+        expect(find.text('Use letters and digits'), findsOneWidget);
+        seen.addAll(cut(shop));
+
+        shop = await checkout(
+          CheckoutForm(
+            values: {...orderForm.values, Field.expiry: '', Field.cvv: ''},
+          ),
+        );
+        expect(shop.state.checkout?.step, CheckoutStep.payment);
+        expect(find.text('Enter the expiry date'), findsOneWidget);
+        seen.addAll(cut(shop));
+
+        shop = await checkout(
+          CheckoutForm(
+            values: {
+              ...orderForm.values,
+              Field.expiry: '12/20',
+              Field.cvv: '1',
+            },
+          ),
+        );
+        expect(find.text('This card has expired'), findsOneWidget);
+        expect(find.text('Enter 3 digits'), findsOneWidget);
+        seen.addAll(cut(shop));
+        expect(seen, isEmpty);
+      });
+    }
+
     testWidgets(
       'the order page: the letters, number and sleigh come in, and Back to the shop empties the sack',
       (tester) async {
@@ -298,6 +403,67 @@ void main() {
         expect(find.text('Back to the shop'), findsNothing);
         expect(stage.order.number, isNull);
         expect(stage.orderThings.painted, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'closing the checkout, its total rides out with the sheet instead of over the fields',
+      (tester) async {
+        insets(tester, 47, 34);
+        tester.view
+          ..physicalSize = const Size(390, 844)
+          ..devicePixelRatio = 1;
+        await tester.pumpWidget(
+          ShopApp(
+            initialize: noGpu,
+            night: true,
+            clock: testClock(tester),
+            form: orderForm,
+          ),
+        );
+        await frames(tester, 1800);
+        final page = tester.element(find.byType(ShopPage));
+        final shop = page.read<ShopController>();
+        final stage = page.read<ShopStage>();
+        Finder key(String name) => find.byKey(ValueKey<String>(name));
+        await tester.tap(key('look closer digger'));
+        await frames(tester, 1000);
+        await tester.tap(key('add to sack'));
+        await frames(tester, 600);
+        await tester.tap(key('product sack'));
+        await frames(tester, 900);
+        await tester.tap(key('checkout'));
+        await frames(tester, 800);
+        expect(stage.checkout.route, closeTo(1, 0.001));
+
+        await tester.tap(key('checkout back'));
+        var seen = 0;
+        for (var t = 0.0; t < 900; t += 1000 / 60) {
+          await tester.pump(const Duration(microseconds: 16667));
+          if (!stage.checkout.busy || stage.checkout.route <= 0) break;
+          final total = stage.checkout.total.pose;
+          final sheet = stage.checkout.sheet.pose;
+          expect(total['y'] ?? 0.0, closeTo(0, 0.01), reason: 'at ${stage.checkout.route}');
+          expect(
+            total['x'] ?? 0.0,
+            closeTo(sheet['x'] ?? 0.0, 0.5),
+            reason: 'at ${stage.checkout.route}',
+          );
+          seen++;
+        }
+        expect(seen, greaterThan(5));
+        await frames(tester, 600);
+        expect(shop.state.checkout, isNull);
+
+        // Opened again, it arcs up from the sack's subtotal as before.
+        await tester.tap(key('checkout'));
+        var lowest = 0.0;
+        for (var t = 0.0; t < 800; t += 1000 / 60) {
+          await tester.pump(const Duration(microseconds: 16667));
+          lowest = math.max(lowest, stage.checkout.total.pose['y'] ?? 0.0);
+        }
+        expect(lowest, greaterThan(100));
+        expect(stage.checkout.total.pose['y'] ?? 0.0, closeTo(0, 0.5));
       },
     );
 

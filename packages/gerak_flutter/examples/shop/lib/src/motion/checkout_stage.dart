@@ -167,6 +167,9 @@ final class CheckoutStage {
 
   /// The route's number, as the page route's animation plays or a finger swipes it.
   void routeTo(double t) {
+    // Leaving from fully open: the total goes with the sheet, not back over the fields. Both
+    // agree at 1, so the switch doesn't jump.
+    if (_route >= 0.999 && t < _route) _motion['leave']!(0.0);
     _route = t;
     _motion['route']!(t);
     if (SchedulerBinding.instance.schedulerPhase ==

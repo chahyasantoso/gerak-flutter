@@ -41,8 +41,8 @@ void main() {
     expect(problem(Field.expiry, '13/27'), 'Use MM/YY');
     expect(problem(Field.expiry, '1227'), 'Use MM/YY');
     expect(problem(Field.cvv, '123'), isNull);
-    expect(problem(Field.cvv, '12'), 'The 3 digits on the back');
-    expect(problem(Field.cvv, '12a'), 'The 3 digits on the back');
+    expect(problem(Field.cvv, '12'), 'Enter 3 digits');
+    expect(problem(Field.cvv, '12a'), 'Enter 3 digits');
     expect(problem(Field.giftNote, ''), isNull, reason: 'a note is not needed');
     expect(problem(Field.giftNote, 'x' * (giftNoteLength + 1)), isNotNull);
   });

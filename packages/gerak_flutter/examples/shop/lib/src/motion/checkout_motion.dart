@@ -71,7 +71,7 @@ final noteEnter = Move<double>((t, _, ms, _) {
 /// - `checkout sheet`: the page, which slides in from the right.
 /// - `checkout back`, `checkout title`: the back button and the title.
 /// - `checkout total`: the order's total. It lifts out of the sack's subtotal, where it starts,
-///   and arcs up into the header.
+///   and arcs up into the header. Closing from fully open, it rides out with the sheet.
 /// - `checkout steps`: the step bar. `step pill` is its highlight, at the step the pages show
 ///   and stretching as it slides between two; with reduced motion `step pill 0` to `2` fade
 ///   in and out in place. `step on 0` to `2` are the steps' names drawn light, for over the
@@ -93,6 +93,8 @@ final noteEnter = Move<double>((t, _, ms, _) {
 /// - `turn(step)`: with reduced motion, the pages fade out and in for another step, which they
 ///   show from halfway.
 /// - `shake(field, delay)`: field `field` shakes after `delay` ms.
+/// - `leave()`: the page starts closing from fully open, so the total rides out with the
+///   sheet from here on, until the next `open`.
 /// - `flip(side)`: the card turns to its back (1) or its front (0).
 /// - `pick(dy, jump)`: the delivery's highlight springs `dy` px down from its place, or is put
 ///   there at once when `jump` is 1.
@@ -119,6 +121,9 @@ MotionInputs checkoutWith<N>(
       : engine.smooth(side, stiffness: 170, damping: 22);
   var width = 400.0, slot = 100.0;
   var dx = 0.0, dy = 0.0;
+  // Whether the page is closing from fully open: the total then rides out with the sheet,
+  // instead of arcing back down over the fields to the sack's subtotal.
+  var leaving = false;
 
   Element<N> on(String name, [Pose rest = const {}]) =>
       engine.element(scene.node(name), rest);
@@ -162,6 +167,13 @@ MotionInputs checkoutWith<N>(
       return {'y': 10 * (1 - e), 'opacity': e};
     });
     run(total, (t) {
+      if (leaving) {
+        // Out with the sheet, fading as it nears the edge, so nothing shows where it lands.
+        return {
+          'x': width * (1 - Eases.cubicOut(t)),
+          'opacity': _smooth(_span(t, 0, 0.4)),
+        };
+      }
       final e = Eases.cubicInOut(_clamp(t));
       final arc = math.sin(math.pi * e);
       return {
@@ -215,6 +227,7 @@ MotionInputs checkoutWith<N>(
       width = screen;
       dx = fromDx;
       dy = fromDy;
+      leaving = false;
       // Out of sight still, or on the sack's own subtotal: each jumps to this page's start.
       for (final element in [sheet, total]) {
         element.cut();
@@ -231,6 +244,7 @@ MotionInputs checkoutWith<N>(
         at: engine.time().current + delay,
       );
     },
+    'leave': (double _) => leaving = true,
     'flip': (double to) => side.set(to),
     'show': (double _) => pick
       ..cut()

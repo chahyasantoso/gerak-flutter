@@ -103,6 +103,12 @@
   ],
   [
    {
+    "call": "leave",
+    "args": [
+     0
+    ]
+   },
+   {
     "sweep": "route",
     "from": 1,
     "to": 0,

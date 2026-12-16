@@ -207,6 +207,36 @@ class CheckoutField extends StatelessWidget {
 /// The room below a field, between its helper line and the next field's label.
 const _fieldGap = 6.0;
 
+/// Two short fields side by side, such as town and postcode, or one under the other where the
+/// step is narrower than [sideBySide]: there half the width cuts their problem lines short.
+class FieldPair extends StatelessWidget {
+  final Widget first;
+  final Widget second;
+
+  const FieldPair({super.key, required this.first, required this.second});
+
+  /// The narrowest step that keeps the two side by side: each half then has room for the
+  /// longest problem line ("This card has expired").
+  static const sideBySide = 340.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => constraints.maxWidth < sideBySide
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [first, second],
+          )
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: first),
+              const SizedBox(width: 12),
+              Expanded(child: second),
+            ],
+          ),
+  );
+}
+
 /// A heading in a step.
 class _Heading extends StatelessWidget {
   final String text;
@@ -265,65 +295,64 @@ class DeliveryStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final form = checkout.form;
-    return ListView(
+    // A scroll view over a column, not a ListView: a list paints only what is in view, so the
+    // choices, pushed out of view by the gift note, would vanish instead of gliding out.
+    return SingleChildScrollView(
       key: const PageStorageKey<String>('delivery'),
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-      children: [
-        _Heading('Where it goes', look: look),
-        _field(Field.name),
-        _field(Field.address),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: _field(Field.town)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _field(Field.postcode, action: TextInputAction.done),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Material(
-          color: look.card,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: look.line),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Heading('Where it goes', look: look),
+          _field(Field.name),
+          _field(Field.address),
+          FieldPair(
+            first: _field(Field.town),
+            second: _field(Field.postcode, action: TextInputAction.done),
           ),
-          child: SwitchListTile(
-            key: const ValueKey<String>('gift wrap'),
-            value: form.giftWrap,
-            onChanged: (on) => stage.giftNote(
-              on: on,
-              change: () => shop.giftWrap(on: on),
+          const SizedBox(height: 4),
+          Material(
+            color: look.card,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: look.line),
             ),
-            title: Text(
-              'Gift wrap',
-              style: TextStyle(fontWeight: FontWeight.w800, color: look.ink),
-            ),
-            subtitle: Text(
-              'Red paper and a gold bow · +${formatPrice(giftWrapPrice)}',
-              style: TextStyle(color: look.dim),
+            child: SwitchListTile(
+              key: const ValueKey<String>('gift wrap'),
+              value: form.giftWrap,
+              onChanged: (on) => stage.giftNote(
+                on: on,
+                change: () => shop.giftWrap(on: on),
+              ),
+              title: Text(
+                'Gift wrap',
+                style: TextStyle(fontWeight: FontWeight.w800, color: look.ink),
+              ),
+              subtitle: Text(
+                'Red paper and a gold bow · +${formatPrice(giftWrapPrice)}',
+                style: TextStyle(color: look.dim),
+              ),
             ),
           ),
-        ),
-        if (form.giftWrap)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Moved(node: stage.note, child: _field(Field.giftNote)),
+          if (form.giftWrap)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Moved(node: stage.note, child: _field(Field.giftNote)),
+            ),
+          const SizedBox(height: 20),
+          _Heading('How it travels', look: look),
+          DeliveryChoice(
+            stage: stage,
+            chosen: form.delivery,
+            look: look,
+            onChoose: (delivery) {
+              shop.chooseDelivery(delivery);
+              stage.pickDelivery(delivery.index);
+            },
           ),
-        const SizedBox(height: 20),
-        _Heading('How it travels', look: look),
-        DeliveryChoice(
-          stage: stage,
-          chosen: form.delivery,
-          look: look,
-          onChoose: (delivery) {
-            shop.chooseDelivery(delivery);
-            stage.pickDelivery(delivery.index);
-          },
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -564,13 +593,9 @@ class PaymentStep extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         _field(Field.cardNumber),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: _field(Field.expiry)),
-            const SizedBox(width: 12),
-            Expanded(child: _field(Field.cvv, focus: cvv)),
-          ],
+        FieldPair(
+          first: _field(Field.expiry),
+          second: _field(Field.cvv, focus: cvv),
         ),
         _field(Field.cardName, action: TextInputAction.done),
         Text(

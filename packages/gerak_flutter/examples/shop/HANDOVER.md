@@ -3,8 +3,9 @@
 Status on 2026-12-16: milestones 1 to 3 are committed and pushed (up to `2da9250`). Milestone 4
 (checkout and order placed) is half built: the app is on Material, the domain, the checkout page
 with its three steps and Place order work and are tested, and they are committed with this handover
-as work in progress. Since then (2026-12-16, not committed yet) the payment walks are fixed and the
-order-placed page is built and tested. Pick up at "Next steps", item 4.
+as work in progress. Since then (2026-12-16) the payment walks are fixed and the order-placed page
+is built, tested and pushed (up to `592dc3e`), and the two small fixes below are made but not
+committed yet. Pick up at "Next steps", item 4.
 
 ## How the user works
 
@@ -461,7 +462,8 @@ the phone keeps no edge for its own gesture (iOS, Android with 3-button navigati
 ## Checks (2026-12-16, after the payment-walk fixes and the order page)
 
 - `flutter analyze`: no issues.
-- `flutter test -x gpu`: 95 pass (with `--dart-define=SHEETS=true`), 5 of them the order page.
+- `flutter test -x gpu`: 99 pass (with `--dart-define=SHEETS=true`), 5 of them the order page,
+  4 of them the two small fixes.
   gerak_flutter: 71 pass, `flutter analyze lib test` no issues.
 - Motion checks: `checkoutWith` (`tool/checkout.json`), `checkoutCalmChecked`
   (`tool/checkout_calm.json`), `orderWith` (`tool/order.json`) and `orderCalmChecked`
@@ -472,8 +474,25 @@ the phone keeps no edge for its own gesture (iOS, Android with 3-button navigati
 - GPU suite: not run. In the cloud machine every GPU test skips (no Impeller), so run
   `flutter test -t gpu` on the Windows PC.
 - Contact sheets `checkout-phone`, `checkout-small`, `payment-phone`, `payment-calm` looked right.
-  Seen but not fixed (the user did not pick these, 2026-12-16): on the small phone the postcode error reads "Enter your postco…"; the
-  total flyer passes over the fields as the checkout closes.
+
+The two small fixes (the user picked "Small fixes first", 2026-12-16):
+
+1. No problem line is cut off. `FieldPair` in `checkout_steps.dart` puts town and postcode, and
+   expiry and CVV, side by side, or one under the other below 340 px (`FieldPair.sideBySide`),
+   where half the width cut "Enter your postcode" and the card's lines short. The CVV's message is
+   now "Enter 3 digits" (it was cut on the phone too). Test: "no problem line is cut off" on all
+   three phones; it uses `loadSdkFonts`, now exported from `package:gerak_flutter/testing.dart`,
+   since the test font is wider than Roboto.
+2. The total no longer flies back down over the fields as the checkout closes. Closing from fully
+   open (`CheckoutStage.routeTo` calls the motion's `leave` input), it rides out with the sheet and
+   fades over the last 40% of the route; `open` arcs it up from the subtotal as before. The motion
+   check scripts call `leave` before their closing sweep. Test: "closing the checkout, its total
+   rides out with the sheet instead of over the fields" (it fails without the fix).
+
+The stacked fields made the delivery step taller on the small phone, which brought back the
+`relayout` problem below: the gift note pushed the delivery choices out of the list's painted part
+and they vanished instead of gliding. The delivery step is now a `SingleChildScrollView` over a
+`Column`, which paints everything (clipped), so the choices glide out of view.
 
 What fixed the 4 failing payment walks:
 
@@ -491,11 +510,11 @@ What fixed the 4 failing payment walks:
    check reads the instant hide as deliberate.
 
 Because the label now sits on the box's top edge, `CheckoutField` has a 6 px gap below it
-(`_fieldGap` in `checkout_steps.dart`), so an error line no longer touches the next label. Keep it
-small: at 10 px the gift note pushes the delivery block below the list's visible part, `relayout`
-cannot measure a node that does not paint, and the block jumps 94 px (the small and phone walks
-fail). Making `relayout` start shifts for unpainted nodes turned the jump into a one-frame blink,
-so that was not kept.
+(`_fieldGap` in `checkout_steps.dart`), so an error line no longer touches the next label. A
+`ListView` paints only what is in view, so `relayout` cannot glide a node pushed out of view, and
+the scene check flags the jump; that is why the delivery step is a `SingleChildScrollView` now.
+Making `relayout` start shifts for unpainted nodes turned the jump into a one-frame blink, so that
+was not kept.
 
 ## Next steps
 
@@ -504,7 +523,7 @@ so that was not kept.
 3. Done (2026-12-16): its tests and motion checks. Its GPU tests need a run on the user's PC.
 4. Emulator run with the real keyboard (the footer hides while the keyboard is up; the CVV turns the
    card), then contact sheets for the user.
-5. README "Checkout" section, this handover, commit and push when asked. Leave the stickman_scene
+5. Done (2026-12-16): README "Checkout" section, this handover, pushed. Leave the stickman_scene
    generated files out of every commit.
 6. Ask the user about the train's pictures in `assets/thumbs/` (it stands small on its track board).
 7. Milestone 5: whole-trip checks, reel, README entries.

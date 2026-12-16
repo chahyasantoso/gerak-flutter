@@ -130,7 +130,9 @@ flies up from the sack's subtotal into the checkout's header.
   "Merry Christmas!" drops in letter by letter and swings (`splitText`), the order number rolls in,
   and the sky's sleigh swoops down along a path (`pathOf`), the sack hops in, and they fly away.
   "Back to the shop", the back button or the back key empty the sack and close every page.
-- Back goes back a step at a time, then to the sack.
+- Back goes back a step at a time, then to the sack. Closing, the total rides out with the sheet.
+- On a narrow phone, town and postcode, and expiry and CVV, sit one under the other, so no problem
+  line is cut short.
 - With reduced motion the steps fade, nothing shakes or flies, and the order page's letters,
   number and sack only fade in.
 
