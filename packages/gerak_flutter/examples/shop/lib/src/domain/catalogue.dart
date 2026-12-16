@@ -22,6 +22,14 @@ final class ToySize {
   const ToySize(this.name, this.extra);
 }
 
+/// A spot on a toy that the product page labels and explains: [label] is the name its model gives
+/// the spot (a "hotspot <label>" node, see lib/src/models/toy_glb.dart), [detail] a line about it.
+final class ToyFeature {
+  final String label;
+  final String detail;
+  const ToyFeature(this.label, this.detail);
+}
+
 /// A toy on sale. Prices are in cents.
 final class Toy {
   final String id;
@@ -33,6 +41,9 @@ final class Toy {
   final List<Colourway> colourways;
   final List<ToySize> sizes;
 
+  /// The spots its product page labels, in the order the page lists them.
+  final List<ToyFeature> features;
+
   const Toy({
     required this.id,
     required this.name,
@@ -42,6 +53,7 @@ final class Toy {
     required this.blurb,
     required this.colourways,
     required this.sizes,
+    required this.features,
   });
 
   /// The price of one in size [size], in cents.
@@ -67,6 +79,20 @@ const catalogue = <Toy>[
       Colourway('Sky', 0x4A90D9),
     ],
     sizes: [ToySize('Standard', 0), ToySize('Large', 800)],
+    features: [
+      ToyFeature(
+        'Boom',
+        'A long boom on real joints: it bends at the elbow and at the wrist.',
+      ),
+      ToyFeature(
+        'Bucket',
+        'Toothed and deep, it scoops a load of snow and tips it out again.',
+      ),
+      ToyFeature(
+        'Tracks',
+        'Chunky rubber tracks that grip a snowy floor and turn on the spot.',
+      ),
+    ],
   ),
   Toy(
     id: 'train',
@@ -81,6 +107,17 @@ const catalogue = <Toy>[
       Colourway('Navy', 0x2B4C7E),
     ],
     sizes: [ToySize('Standard', 0), ToySize('Large', 1000)],
+    features: [
+      ToyFeature('Chimney', 'Puffs a little cloud of steam as it goes round.'),
+      ToyFeature(
+        'Wooden wheels',
+        'Beech wheels on steel axles: smooth, quiet and hard to wear out.',
+      ),
+      ToyFeature(
+        'Figure-eight track',
+        'Its own track in one piece, crossing over itself on a bridge.',
+      ),
+    ],
   ),
   Toy(
     id: 'top',
@@ -95,6 +132,20 @@ const catalogue = <Toy>[
       Colourway('Plum', 0x8A4F9E),
     ],
     sizes: [ToySize('Standard', 0), ToySize('Large', 400)],
+    features: [
+      ToyFeature(
+        'Twist handle',
+        'A turned handle just right for small fingers to twist.',
+      ),
+      ToyFeature(
+        'Painted beech',
+        'Solid beech, painted by hand in bright bands.',
+      ),
+      ToyFeature(
+        'Steel tip',
+        'A hard steel point that spins for a long time on any table.',
+      ),
+    ],
   ),
   Toy(
     id: 'rings',
@@ -110,6 +161,17 @@ const catalogue = <Toy>[
       Colourway('Ocean', 0x3C8DBC),
     ],
     sizes: [ToySize('Standard', 0), ToySize('Large', 600)],
+    features: [
+      ToyFeature('Wobbly cap', 'A round cap that rocks on top of the peg.'),
+      ToyFeature(
+        'Soft rings',
+        'Five soft rings that never hurt when the tower falls.',
+      ),
+      ToyFeature(
+        'Weighted base',
+        'A heavy base, so the tower stays up when it is bumped.',
+      ),
+    ],
   ),
   Toy(
     id: 'robot',
@@ -125,6 +187,20 @@ const catalogue = <Toy>[
       Colourway('Tangerine', 0xF39237),
     ],
     sizes: [ToySize('Standard', 0), ToySize('Large', 600)],
+    features: [
+      ToyFeature(
+        'Wind-up key',
+        'Turn it a few times and let go: no batteries needed.',
+      ),
+      ToyFeature(
+        'Blinking eyes',
+        'Two round eyes that look about as it walks.',
+      ),
+      ToyFeature(
+        'Waddling legs',
+        'Legs on little cranks that waddle it along.',
+      ),
+    ],
   ),
 ];
 

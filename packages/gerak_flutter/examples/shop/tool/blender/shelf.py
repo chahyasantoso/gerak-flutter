@@ -14,6 +14,9 @@ Nodes the app uses:
 - 'present <slot> big', 'present <slot> small', 'present <slot> under': each present, its origin
   in the middle of its base, so the app can make it hop. Slot i's presents stand after toy i, the
   'under' one by the tree.
+- 'turntable': the turntable a product page stands its toy on, its origin in the middle of its felt
+  top. It waits at the shelf's middle, inside the tree's trunk; the app takes it out of the shelf
+  as the models load and stands it in front of the shelf, keeping only its turn.
 """
 
 import math
@@ -205,9 +208,21 @@ for i in range(SLOTS):
                            scale=(1.2, 0.9, 0.3), segments=14, rings=7))
 t.join(drifts, 'drifts')
 
+# The turntable: a gold drum on a red lacquer foot, with a green felt top in a gold rim. Its top is
+# its origin, where a toy's base stands.
+turntable = t.pivot('turntable', (0, 0, 0))
+t.cylinder('turntable foot', 0.8, 0.05, (0, 0, -0.155), red, parent=turntable, round=0.012,
+           vertices=64)
+t.cylinder('turntable drum', 0.74, 0.11, (0, 0, -0.075), gold, parent=turntable, round=0.01,
+           vertices=64)
+t.cylinder('turntable felt', 0.72, 0.02, (0, 0, -0.01), felt_green, parent=turntable, round=0.004,
+           vertices=64)
+t.torus('turntable rim', 0.73, 0.022, (0, 0, -0.012), gold, parent=turntable, segments=64,
+        tube_segments=8)
+
 # One mesh per material, so a phone draws the shelf in a few calls. The nodes the app moves stay:
 # the star and the lights as they are, the tree and each present joined within themselves.
 present_names = [f'present {i} {kind}' for i in range(SLOTS) for kind in ('big', 'small', 'under')]
 t.join_by_material(keep={'star', 'bulbs 0', 'bulbs 1', 'bulbs 2', 'bulbs 3'},
-                   groups={'tree', *present_names})
+                   groups={'tree', 'turntable', *present_names})
 t.export('shelf', toy=False, budget=60000)

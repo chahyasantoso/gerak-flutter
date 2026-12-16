@@ -5,8 +5,9 @@ import 'catalogue.dart';
 const Object _keep = Object();
 
 /// What the shop shows: the chosen filter, the toy picked last, the cart, whether the shop has
-/// opened, whether motion is reduced, and whether it shows its night (dark mode) or its snowy day
-/// (light mode).
+/// opened, whether motion is reduced, whether it shows its night (dark mode) or its snowy day
+/// (light mode), and the toy whose product page is open, with the colourway and size chosen for
+/// each toy.
 final class ShopState {
   /// The category the chips filter by; null for All.
   final ToyCategory? filter;
@@ -20,6 +21,18 @@ final class ShopState {
   /// True for the night look (dark mode), false for the snowy day (light mode).
   final bool night;
 
+  /// The id of the toy whose product page is open; null on the shop front.
+  final String? open;
+
+  /// The colourway chosen for each toy, by id; a toy left out has its first.
+  final Map<String, int> colourways;
+
+  /// The size chosen for each toy, by id; a toy left out has its first.
+  final Map<String, int> sizes;
+
+  /// The open toy's feature shown last, as an index into its features; null for none.
+  final int? feature;
+
   const ShopState({
     this.filter,
     this.picked,
@@ -27,10 +40,20 @@ final class ShopState {
     this.started = false,
     this.reduced = false,
     this.night = true,
+    this.open,
+    this.colourways = const {},
+    this.sizes = const {},
+    this.feature,
   });
 
   /// The toys the filter shows, in shelf order.
   List<Toy> get shown => toysIn(filter);
+
+  /// The colourway chosen for toy [id].
+  int colourwayOf(String id) => colourways[id] ?? 0;
+
+  /// The size chosen for toy [id].
+  int sizeOf(String id) => sizes[id] ?? 0;
 
   ShopState copyWith({
     Object? filter = _keep,
@@ -39,6 +62,10 @@ final class ShopState {
     bool? started,
     bool? reduced,
     bool? night,
+    Object? open = _keep,
+    Map<String, int>? colourways,
+    Map<String, int>? sizes,
+    Object? feature = _keep,
   }) => ShopState(
     filter: identical(filter, _keep) ? this.filter : filter as ToyCategory?,
     picked: identical(picked, _keep) ? this.picked : picked as String?,
@@ -46,6 +73,10 @@ final class ShopState {
     started: started ?? this.started,
     reduced: reduced ?? this.reduced,
     night: night ?? this.night,
+    open: identical(open, _keep) ? this.open : open as String?,
+    colourways: colourways ?? this.colourways,
+    sizes: sizes ?? this.sizes,
+    feature: identical(feature, _keep) ? this.feature : feature as int?,
   );
 
   @override
@@ -56,14 +87,37 @@ final class ShopState {
       other.cart == cart &&
       other.started == started &&
       other.reduced == reduced &&
-      other.night == night;
+      other.night == night &&
+      other.open == open &&
+      _sameMap(other.colourways, colourways) &&
+      _sameMap(other.sizes, sizes) &&
+      other.feature == feature;
 
   @override
-  int get hashCode =>
-      Object.hash(filter, picked, cart, started, reduced, night);
+  int get hashCode => Object.hash(
+    filter,
+    picked,
+    cart,
+    started,
+    reduced,
+    night,
+    open,
+    Object.hashAllUnordered(colourways.entries.map((e) => (e.key, e.value))),
+    Object.hashAllUnordered(sizes.entries.map((e) => (e.key, e.value))),
+    feature,
+  );
 
   @override
   String toString() =>
       'ShopState(filter: ${filter?.name}, picked: $picked, cart: ${cart.count}, '
-      'started: $started, reduced: $reduced, night: $night)';
+      'started: $started, reduced: $reduced, night: $night, open: $open, '
+      'colourways: $colourways, sizes: $sizes, feature: $feature)';
+}
+
+bool _sameMap(Map<String, int> a, Map<String, int> b) {
+  if (a.length != b.length) return false;
+  for (final MapEntry(:key, :value) in a.entries) {
+    if (b[key] != value) return false;
+  }
+  return true;
 }

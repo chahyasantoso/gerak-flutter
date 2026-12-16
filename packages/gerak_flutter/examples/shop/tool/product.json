@@ -1,0 +1,268 @@
+{
+ "bursts": [
+  [
+   {
+    "call": "open",
+    "args": [
+     0.05,
+     -0.35,
+     2.4,
+     3,
+     1,
+     520
+    ]
+   },
+   {
+    "call": "fly"
+   },
+   {
+    "call": "aim",
+    "args": [
+     24,
+     -236,
+     150,
+     -230,
+     0.69,
+     0.82,
+     1,
+     1
+    ],
+    "after": 17
+   },
+   {
+    "sweep": "route",
+    "from": 0,
+    "to": 1,
+    "ms": 650
+   }
+  ],
+  [
+   {
+    "call": "spot",
+    "args": [
+     120,
+     200,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "call": "spot",
+    "args": [
+     260,
+     150,
+     0,
+     1,
+     0
+    ]
+   },
+   {
+    "call": "spot",
+    "args": [
+     120,
+     200,
+     1,
+     0,
+     0
+    ],
+    "after": 17
+   },
+   {
+    "call": "spot",
+    "args": [
+     260,
+     150,
+     1,
+     1,
+     0
+    ]
+   },
+   {
+    "sweep": "spot",
+    "from": 120,
+    "to": 160,
+    "ms": 300,
+    "args": [
+     200,
+     1,
+     0,
+     0
+    ],
+    "after": 400
+   },
+   {
+    "sweep": "spot",
+    "from": 260,
+    "to": 230,
+    "ms": 300,
+    "args": [
+     150,
+     1,
+     1,
+     0
+    ]
+   },
+   {
+    "call": "pick",
+    "args": [
+     1
+    ]
+   }
+  ],
+  [
+   {
+    "sweep": "inside",
+    "from": 0,
+    "to": 1,
+    "ms": 1600
+   }
+  ],
+  [
+   {
+    "sweep": "drag",
+    "from": 0,
+    "to": 140,
+    "ms": 400
+   },
+   {
+    "call": "release",
+    "args": [
+     520
+    ]
+   }
+  ],
+  [
+   {
+    "call": "face",
+    "args": [
+     300
+    ]
+   },
+   {
+    "call": "size",
+    "args": [
+     1.14
+    ],
+    "after": 300
+   }
+  ],
+  [
+   {
+    "sweep": "shrink",
+    "from": 0,
+    "to": 1,
+    "ms": 300
+   },
+   {
+    "sweep": "shrink",
+    "from": 1,
+    "to": 0,
+    "ms": 300,
+    "after": 400
+   }
+  ],
+  [
+   {
+    "call": "shrink",
+    "args": [
+     1
+    ]
+   },
+   {
+    "call": "absorb",
+    "args": [
+     40
+    ],
+    "after": 600
+   },
+   {
+    "call": "aim",
+    "args": [
+     4,
+     -236,
+     162,
+     -230,
+     0.69,
+     0.82,
+     0.72,
+     0.82
+    ]
+   },
+   {
+    "call": "close"
+   },
+   {
+    "sweep": "route",
+    "from": 1,
+    "to": 0,
+    "ms": 520
+   },
+   {
+    "call": "reset",
+    "after": 600
+   }
+  ],
+  [
+   {
+    "call": "open",
+    "args": [
+     -0.1,
+     -0.35,
+     2.4,
+     -6,
+     1.14,
+     520
+    ]
+   },
+   {
+    "call": "fly"
+   },
+   {
+    "call": "aim",
+    "args": [
+     24,
+     -236,
+     150,
+     -230,
+     0.69,
+     0.82,
+     1,
+     1
+    ],
+    "after": 17
+   },
+   {
+    "sweep": "route",
+    "from": 0,
+    "to": 1,
+    "ms": 650
+   },
+   {
+    "sweep": "route",
+    "from": 1,
+    "to": 0.45,
+    "ms": 350,
+    "after": 300
+   },
+   {
+    "sweep": "route",
+    "from": 0.45,
+    "to": 1,
+    "ms": 250,
+    "after": 100
+   },
+   {
+    "call": "close",
+    "after": 400
+   },
+   {
+    "sweep": "route",
+    "from": 1,
+    "to": 0,
+    "ms": 520
+   }
+  ]
+ ],
+ "settle": 3000
+}

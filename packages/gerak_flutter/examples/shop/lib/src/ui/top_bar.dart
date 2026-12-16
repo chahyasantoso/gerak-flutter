@@ -206,10 +206,57 @@ class CartButton extends StatelessWidget {
   const CartButton({super.key});
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Cart, empty',
-    child: _RoundButton(painter: _BagPainter(ShopLook.of(context).buttonInk)),
-  );
+  Widget build(BuildContext context) {
+    final look = ShopLook.of(context);
+    final count = context.select<ShopController, int>(
+      (shop) => shop.state.cart.count,
+    );
+    return Semantics(
+      label: count == 0
+          ? 'Bag, empty'
+          : 'Bag, $count ${count == 1 ? 'toy' : 'toys'}',
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          _RoundButton(painter: _BagPainter(look.buttonInk)),
+          if (count > 0)
+            Positioned(
+              right: -3,
+              top: -3,
+              child: DecoratedBox(
+                key: const ValueKey<String>('bag count'),
+                decoration: BoxDecoration(
+                  color: look.accent,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: look.button, width: 2),
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 22,
+                    minHeight: 22,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Text(
+                        '$count',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: look.onAccent,
+                          height: 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _BagPainter extends CustomPainter {

@@ -19,6 +19,7 @@ import '../models/shop_models.dart';
 import 'digger_dig.dart';
 import 'festive_lights.dart';
 import 'melt.dart';
+import 'product_stage.dart';
 import 'rings_hop.dart';
 import 'robot_march.dart';
 import 'shelf_layout.dart';
@@ -125,7 +126,20 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   final double Function() _random;
 
   final WidgetWriter _widgets = WidgetWriter();
-  late final SceneWriter _models = SceneWriter(custom: {'glow': _writeGlow});
+  late final SceneWriter _models = SceneWriter(
+    custom: {
+      'glow': _writeGlow,
+      'tint': (node, v) => product.writeTint(node, v),
+    },
+  );
+  final BlueprintWriter _blueprint = BlueprintWriter();
+
+  /// The product page's side of the stage: the toy's hop to the turntable and the page's motion.
+  late final ProductStage product;
+
+  /// The carousel's page in the middle, counted from [carouselBase], for the cards to show which
+  /// one is there.
+  final ValueNotifier<int> centre = ValueNotifier(0);
 
   /// The sparks, for the stage's canvas.
   late final CanvasWriter<Sparkle> sparkles;
@@ -220,7 +234,11 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           _sheets,
           routeWriters<Sparkle, Object>(
             sparkles,
-            routeWriters<SkyThing, Node>(sky, _models),
+            // The blueprint of a product page's toy draws the very poses the 3D toy shows.
+            routeWriters<SkyThing, Node>(
+              sky,
+              composeWriters<Node>([_models, _blueprint]),
+            ),
           ),
         ),
       ),
@@ -233,6 +251,18 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       _slots[toy.id] = node;
       shelf.add(node);
     }
+    product = ProductStage(
+      engine: engine,
+      models: _models,
+      clock: _clock,
+      blueprint: _blueprint,
+      reduced: reduced,
+      toyOf: (id) => _toys[id],
+      slotOf: (id) => _slots[id]!,
+      project: (world) => _place(world)?.at,
+      view: () => _view,
+    );
+    product.sink.add(shelf);
     final letters = sign.nodes;
     _front = shopFrontWith<Object>(
       motionScene(engine, (name, _) {
@@ -292,7 +322,11 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         _toys[toy.id] = toyModel;
         _slots[toy.id]!.add(toyModel.root);
       }
-      _scene = _newScene()..add(shelf);
+      // The toys' parts get their wrappers for pulling apart before any motion writes them.
+      product.attach(model, _toys);
+      _scene = _newScene()
+        ..add(product.sink)
+        ..add(product.anchor);
       _shelfModel = model;
       _applyLook();
       final scene = motionScene<Object>(engine, _sceneNode);
@@ -484,6 +518,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         final page = nearestPageOf(index, _shown.length, _page);
         _front['filter']!(filter, page.toDouble());
         _page = page.toDouble();
+        centre.value = page;
         // The list rebuilds with the new cards in the next frame, when the controller tells its
         // listeners. Jumping now lays them out on the new page in that same frame, and they
         // spring in there.
@@ -505,6 +540,19 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         _moves['digger']?['dig']!(angle, distance);
       case LookChanged(:final night):
         _changeLook(night);
+      case ProductOpen(:final id, :final size):
+        product.openFor(toyById(id), size: size);
+      case ProductClose():
+        product.close();
+      case Repainted(:final id, :final rgb):
+        product.repaint(id, rgb);
+      case Resized(:final id, :final size):
+        product.resize(id, size);
+      case FeatureShown(:final id, :final index):
+        product.showFeature(id, index);
+      case Bagged():
+        // The bag's own count shows it; its flight is the next milestone's.
+        return;
     }
   }
 
@@ -588,6 +636,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     final page = carousel.page;
     if (page == null || !page.isFinite) return;
     _page = page - carouselBase;
+    centre.value = centrePage;
     _front['page']!(_page);
     _idleCentre();
   }
@@ -695,6 +744,14 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     return node;
   }
 
+  /// The nodes of the name and price on the card in [slot], made for [filter]; the card must be
+  /// attached. They live as long as the stage, as the card's own node does, so a flight that ends
+  /// after the card has gone writes to a node that is still there.
+  ({GerakNode name, GerakNode price}) cardText(
+    String slot, {
+    String filter = '',
+  }) => _cards['$filter:$slot']!.text;
+
   /// The card in [slot], made for [filter], is gone from the list, and its element goes too.
   void detachCard(String slot, {String filter = ''}) {
     final key = '$filter:$slot';
@@ -725,9 +782,12 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     sky.dispose();
     hat.dispose();
     _models.dispose();
+    _blueprint.dispose();
+    product.dispose();
+    centre.dispose();
     sign.dispose();
     for (final card in _cards.values) {
-      card.node.dispose();
+      card.dispose();
     }
     super.dispose();
   }
@@ -772,7 +832,23 @@ final class _Card {
   final GerakNode node;
   final GerakElement<Object> element;
   int users = 1;
+
+  ({GerakNode name, GerakNode price})? _text;
+
   _Card(this.node, this.element);
+
+  /// The nodes of the card's name and price, which fly to a product page's header; made when
+  /// first asked for.
+  ({GerakNode name, GerakNode price}) get text => _text ??= (
+    name: GerakNode(name: '${node.name} name'),
+    price: GerakNode(name: '${node.name} price'),
+  );
+
+  void dispose() {
+    node.dispose();
+    _text?.name.dispose();
+    _text?.price.dispose();
+  }
 }
 
 /// How strongly each material shone as it was made, before [writeGlow] first changed it.

@@ -5,12 +5,16 @@ import 'package:flutter_scene/scene.dart' show Scene;
 import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
+import 'src/domain/catalogue.dart' show toyById;
 import 'src/domain/shop_state.dart';
 import 'src/models/shop_models.dart';
+import 'src/motion/product_stage.dart' show productLayout;
 import 'src/motion/shop_stage.dart';
 import 'src/state/shop_controller.dart';
 import 'src/ui/look.dart';
 import 'src/ui/melt_painter.dart';
+import 'src/ui/product_route.dart';
+import 'src/ui/product_screen.dart' show FlightLayer;
 import 'src/ui/shop_page.dart';
 import 'src/ui/sky_painter.dart';
 import 'src/ui/sparkle_painter.dart';
@@ -87,9 +91,13 @@ class ShopApp extends StatelessWidget {
   );
 }
 
-/// The shop's page with the melting sheet over it, in one boundary the stage takes its pictures
+/// The shop's pages with the melting sheet over them, in one boundary the stage takes its pictures
 /// of, so a change of look made while one melts starts from what the screen shows. With
 /// [followPhone] it tells the controller when the phone's own light or dark setting changes.
+///
+/// The pages are the shop, with its 3D stage, and over it the open toy's product page, which is
+/// see-through: the one stage shows behind both. The name and price that fly from the card to the
+/// page's header fly over both, and the back button or gesture closes the page.
 class _Screen extends StatefulWidget {
   final bool followPhone;
 
@@ -101,6 +109,7 @@ class _Screen extends StatefulWidget {
 
 class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
   final GlobalKey _boundary = GlobalKey();
+  final HeroController _heroes = HeroController();
   late final ShopStage _stage;
 
   @override
@@ -114,7 +123,19 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _stage.snapshot = null;
+    _heroes.dispose();
     super.dispose();
+  }
+
+  /// Back closes an open product page; with none open the system has it.
+  @override
+  Future<bool> didPopRoute() async {
+    final shop = context.read<ShopController>();
+    // A page still closing takes the back too: a swipe on the page's edge may have closed it
+    // just before the phone's own back gesture, from the same finger, arrives.
+    if (shop.state.open == null) return _stage.product.busy;
+    shop.closeProduct();
+    return true;
   }
 
   @override
@@ -141,17 +162,58 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    key: _boundary,
-    child: DefaultTextStyle.merge(
-      style: TextStyle(color: ShopLook.of(context).ink),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const ShopPage(),
-          RepaintBoundary(child: GerakCanvas(writer: _stage.melt)),
-        ],
+  Widget build(BuildContext context) {
+    final open = context.select<ShopController, String?>(
+      (shop) => shop.state.open,
+    );
+    final calm = context.select<ShopController, bool>(
+      (shop) => shop.state.reduced,
+    );
+    _stage.product.layout = productLayout(
+      MediaQuery.sizeOf(context),
+      MediaQuery.paddingOf(context),
+    );
+    return RepaintBoundary(
+      key: _boundary,
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: ShopLook.of(context).ink),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            HeroControllerScope(
+              controller: _heroes,
+              child: Navigator(
+                pages: [
+                  const _ShopRoutePage(),
+                  if (open != null)
+                    ProductRoutePage(toy: toyById(open), calm: calm),
+                ],
+                // A page popped by the edge swipe is closed here too.
+                onDidRemovePage: (page) {
+                  if (page is ProductRoutePage) {
+                    context.read<ShopController>().closeProduct();
+                  }
+                },
+              ),
+            ),
+            const FlightLayer(),
+            RepaintBoundary(child: GerakCanvas(writer: _stage.melt)),
+          ],
+        ),
       ),
-    ),
+    );
+  }
+}
+
+/// The shop's own page, at the bottom of the screen's pages; it shows at once.
+class _ShopRoutePage extends Page<void> {
+  const _ShopRoutePage() : super(key: const ValueKey<String>('shop'));
+
+  @override
+  Route<void> createRoute(BuildContext context) => PageRouteBuilder<void>(
+    settings: this,
+    pageBuilder: (_, _, _) => const ShopPage(),
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
   );
 }

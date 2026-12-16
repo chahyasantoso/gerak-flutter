@@ -46,3 +46,38 @@ final class PhoneLookChanged extends ShopEvent {
   final bool night;
   const PhoneLookChanged(this.night);
 }
+
+/// "Look closer" on the card of toy [id] was tapped: its product page opens.
+final class ProductOpened extends ShopEvent {
+  final String id;
+  const ProductOpened(this.id);
+}
+
+/// The product page was closed: its back button, a swipe from the screen's left edge, or the
+/// phone's back.
+final class ProductClosed extends ShopEvent {
+  const ProductClosed();
+}
+
+/// Colourway [index] of the open toy was chosen.
+final class ColourChosen extends ShopEvent {
+  final int index;
+  const ColourChosen(this.index);
+}
+
+/// Size [index] of the open toy was chosen.
+final class SizeChosen extends ShopEvent {
+  final int index;
+  const SizeChosen(this.index);
+}
+
+/// Feature [index] of the open toy was tapped, to see where on the toy it is.
+final class FeatureChosen extends ShopEvent {
+  final int index;
+  const FeatureChosen(this.index);
+}
+
+/// "Add to bag" on the product page was tapped.
+final class AddedToBag extends ShopEvent {
+  const AddedToBag();
+}

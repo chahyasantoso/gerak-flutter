@@ -33,6 +33,20 @@ void main() {
       expect(formatPrice(0), '\$0.00');
     });
 
+    test('every toy has three features, each with a line about it', () {
+      for (final toy in catalogue) {
+        expect(toy.features, hasLength(3), reason: toy.id);
+        expect(
+          toy.features.map((f) => f.label).toSet(),
+          hasLength(3),
+          reason: toy.id,
+        );
+        for (final feature in toy.features) {
+          expect(feature.detail, isNotEmpty, reason: feature.label);
+        }
+      }
+    });
+
     test('an unknown id throws', () {
       expect(() => toyById('kite'), throwsStateError);
     });
@@ -169,6 +183,106 @@ void main() {
       final day = transition(night, const PhoneLookChanged(false));
       expect(day.state.night, isFalse);
       expect((day.effect as LookChanged).night, isFalse);
+    });
+  });
+
+  group('the product page', () {
+    const shop = ShopState(started: true);
+
+    test('opens for a shown toy, once, and closes', () {
+      final open = transition(shop, const ProductOpened('train'));
+      expect(open.state.open, 'train');
+      final effect = open.effect as ProductOpen;
+      expect(effect.id, 'train');
+      expect(effect.colourway, 0);
+      expect(
+        transition(open.state, const ProductOpened('top')).effect,
+        isA<Unchanged>(),
+        reason: 'one page at a time',
+      );
+      final closed = transition(open.state, const ProductClosed());
+      expect(closed.state.open, isNull);
+      expect((closed.effect as ProductClose).id, 'train');
+      expect(
+        transition(closed.state, const ProductClosed()).effect,
+        isA<Unchanged>(),
+      );
+    });
+
+    test(
+      'does not open before the shop has, or for a toy the filter hides',
+      () {
+        expect(
+          transition(const ShopState(), const ProductOpened('train')).effect,
+          isA<Unchanged>(),
+        );
+        final classics = shop.copyWith(filter: ToyCategory.classics);
+        expect(
+          transition(classics, const ProductOpened('train')).effect,
+          isA<Unchanged>(),
+        );
+      },
+    );
+
+    test(
+      'a colourway repaints the toy and is kept for when it opens again',
+      () {
+        final open = transition(shop, const ProductOpened('top')).state;
+        final teal = transition(open, const ColourChosen(1));
+        expect(teal.state.colourwayOf('top'), 1);
+        final repainted = teal.effect as Repainted;
+        expect(repainted.id, 'top');
+        expect(repainted.rgb, toyById('top').colourways[1].rgb);
+        expect(
+          transition(teal.state, const ColourChosen(1)).effect,
+          isA<Unchanged>(),
+          reason: 'the same colour again',
+        );
+        expect(
+          transition(teal.state, const ColourChosen(9)).effect,
+          isA<Unchanged>(),
+        );
+        final closed = transition(teal.state, const ProductClosed()).state;
+        expect(
+          transition(closed, const ColourChosen(2)).effect,
+          isA<Unchanged>(),
+          reason: 'only on an open page',
+        );
+        final again = transition(closed, const ProductOpened('top'));
+        expect((again.effect as ProductOpen).colourway, 1);
+      },
+    );
+
+    test('a size resizes the toy and prices the bag line', () {
+      final open = transition(shop, const ProductOpened('digger')).state;
+      final large = transition(open, const SizeChosen(1));
+      expect(large.state.sizeOf('digger'), 1);
+      expect((large.effect as Resized).size, 1);
+      final bagged = transition(large.state, const AddedToBag());
+      final line = bagged.state.cart.lines.single;
+      expect(line.toyId, 'digger');
+      expect(line.size, 1);
+      expect(line.total, toyById('digger').priceFor(1));
+      expect((bagged.effect as Bagged).count, 1);
+      final twice = transition(bagged.state, const AddedToBag());
+      expect(twice.state.cart.lines.single.quantity, 2);
+      expect((twice.effect as Bagged).count, 2);
+    });
+
+    test('a feature turns the toy to it, again on a second tap', () {
+      final open = transition(shop, const ProductOpened('robot')).state;
+      final key = transition(open, const FeatureChosen(0));
+      expect(key.state.feature, 0);
+      expect((key.effect as FeatureShown).index, 0);
+      final again = transition(key.state, const FeatureChosen(0));
+      expect(identical(again.state, key.state), isTrue);
+      expect(again.effect, isA<FeatureShown>());
+      expect(
+        transition(key.state, const FeatureChosen(3)).effect,
+        isA<Unchanged>(),
+      );
+      final closed = transition(key.state, const ProductClosed()).state;
+      expect(closed.feature, isNull);
     });
   });
 }

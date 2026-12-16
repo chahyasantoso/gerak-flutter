@@ -1,11 +1,10 @@
 # Toy shop example: handover
 
-Status on 2026-12-16: milestone 1 (the shop screen) is done for portrait phones, with Blender models
-and the Christmas theme, and so is the user's feedback round on it: each toy has its own move, the
-tree and the snow by the digger can be tapped, the centre toy idles, a shooting star crosses the sky.
-Dark and light mode are done too: the night and a snowy day, switched with a melt. It runs on the
-Pixel 9 emulator (Impeller on OpenGLES, Flutter GPU on). Commits up to `9dd716b` hold the first
-milestone; the feedback round and the two looks are not committed yet. Pick up at "Next steps".
+Status on 2026-12-16: milestone 1 (the shop screen, the feedback round, night and day) is committed
+and pushed up to `b6a9fe2`. Milestone 2 (the product page) is built and passes its tests and motion
+checks, but it is **not committed**. One bug is open: on the Android emulator a back swipe from the
+left edge often sends the whole app to the home screen (see "Open bug"). The README section for
+milestone 2 is not written yet. Pick up at "Next steps".
 
 ## How the user works
 
@@ -48,12 +47,15 @@ One 3D stage stays behind every screen, so toys move between screens instead of 
    a light cheer); a tap on a side toy or card slides it to the centre. A tap on the tree shakes it
    (a `kick`), chases the bulbs, spins the star, hops the presents and drops snow off its hems. The
    centre toy idles with a small loop on an `idle` add lane; a shooting star crosses every 36 s.
-2. **Product (milestone 2):** the toy hops onto a turntable, others fade back; drag to turn it.
-   Colour swatches fade the paint; a size choice rolls the price digits (`SplitText`). Labels pinned
-   to the hotspots with `project3d` + `lensOf`. Feature cards; tap one and the toy turns to show that
-   part. Scrolling the spec sheet pulls the toy apart (`exploded`, `scrollValue`); a 2D blueprint
-   canvas follows the same poses (`composeWriters`). "360 tour" on a looping `Timeline` with a
-   `Scrubber`.
+2. **Product (milestone 2, built, not committed):** each card has a "Look closer" button. Opening:
+   the toy hops onto a turntable, the shelf sinks, the panel makes way, the sheet rises; the name and
+   price fly from the card to the page's header (gerak flyers), the colour dots fly as a Flutter
+   `Hero` wrapped in `Moved` so they spin. The sheet is a `CustomScrollView`: a pinned header that
+   shrinks, colours (a paint fade), size (the price digits roll), features (a tap turns the toy to
+   that part), "Inside" (scrolling pulls the toy apart and a 2D blueprint follows), and a 360 tour on
+   a `Timeline` with a `Scrubber`. Labels are pinned to the toy's `hotspot <label>` nodes and
+   follow the turn and the scroll. Drag the toy to turn it. "Add to bag" counts up. The back button,
+   the back key or a swipe from the left edge closes the page and plays it all in reverse.
 3. **Add to cart (milestone 3):** the cart is a gift sack. The toy, wrapped as a present, leaves its
    screen point (`project3d`) and flies on an `arc` into the sack, which bumps (`kick` on a lane).
    Cart drawer: lines spring in, a removed line is thrown out (`throwOut` via `removeWith`), the
@@ -140,6 +142,62 @@ calm version of its move (`calm: true`).
 - **No GPU, still testable:** without Flutter GPU the stage records `loadError`, the widgets and
   canvases still run, and `checkScene` works in a plain `flutter test`.
 
+## Product page (milestone 2)
+
+- `ui/product_route.dart`: `ProductRoutePage` sits in the nested `Navigator` in `app.dart`
+  (its pages come from `ShopState.open`). `ProductRoute` is a see-through `PageRoute` that draws
+  no transition of its own: its animation drives the gerak value `route` (`ProductStage.routeTo`).
+  A swipe on a 20 px strip at the left edge drags it back by hand (`swipeEnd`).
+- `motion/product_stage.dart` (`ProductStage`): the product part of the one engine. `routeTo(t)`,
+  `inside(t)` (the explode follows `inside * route`, so the toy comes back together as the page
+  closes), `aim(...)` for the flyers, `busy`, `onLeaving` (the page re-aims the flyers at the
+  header as it starts to close, as the header may be scrolled or shrunk), `gone()` (resets explode,
+  header and turn). `_KeepWriter` keeps the tour's nodes when the timeline rebuilds.
+- `motion/product_motion.dart`: `open`, `close`, `aim` (8 args: name and price from, to, and
+  scales), the turn (drag; a `_hold` run stops it), the header `shrink`, input `reset`.
+- `motion/product_parts.dart`: `labelsWith` (the spot x, y and lift share one spring, 700/53, so a
+  pin stays on its spot), the explode and the tour.
+- `ui/product_screen.dart`: the page. Labels: a chip of `_Label.room` (220x26) whose stem and pin
+  are painted outside its box by a `foregroundPainter`. `_scrolled()` shrinks the header and turns
+  the dots' `HeroMode` off once they scroll out of sight. `_aimBack()` re-aims the flyers.
+- `ui/blueprint_painter.dart`: the 2D blueprint; part names are placed so they do not overlap.
+- `ui/parts/colour_dots.dart`, `ui/parts/rolling_price.dart`.
+- The GLBs carry a `hotspot <label>` node for each catalogue feature and the shelf a `turntable`
+  node (`tool/blender/shelf.py`); `test/models/hotspots_test.dart` checks them.
+- Motion checks: `dart run gerak_flutter:check lib/src/motion/product_parts.dart tool/product.json
+  --name productChecked --text`, and `tool/product_calm.json` with `--name productCalmChecked`.
+- Reduced motion: the page only fades; the shelf does not sink; no flyers.
+- Known rough edges to show the user: the `Scrubber` is gerak's dark debug style with a monospace
+  time; the price flyer shows the card's price, not the chosen size's.
+
+## Open bug: a back swipe can close the whole app (Android)
+
+Seen on the Pixel 9 emulator (API 35, gesture navigation). Steps: open a product page ("Look closer"
+at (826, 2245) on the 1080x2424 screen), then `adb shell input swipe 2 1500 800 1500 350`.
+
+- The back key (`adb shell input keyevent KEYCODE_BACK`) closes the page and keeps the app open,
+  3 times out of 3. The back button on the page works too.
+- The edge swipe sometimes closes the page (the first one after launch, about 2 s after opening),
+  but often the app goes to the home screen: always on the second open, and on the first when the
+  page had been open about 3 s. Logcat: `ShellBackPreview ... TYPE_CALLBACK ... triggerBack=true`,
+  then a CLOSE transition of the task.
+- Logcat shows `OnBackInvokedCallback is not enabled for the application` each time the page opens:
+  Flutter calls `setFrameworkHandlesBack(true)` and Android ignores it, because the manifest has no
+  `android:enableOnBackInvokedCallback="true"`.
+- A temporary `print` in `_ScreenState.didPopRoute` (`app.dart`) never showed in logcat, not even
+  for the back key, which does close the page. So either `print` does not reach logcat in this
+  release build (not checked), or something before our observer takes the back. Find out which first.
+- Tried, still in the code, none fixed it: the edge strip's `onHorizontalDragCancel` calls
+  `swipeEnd(0)`; `didPopRoute` returns `_stage.product.busy` while the page is still closing
+  (`app.dart`); the in-app edge strip is left out when `MediaQuery.systemGestureInsets.left > 0`,
+  so the phone's own back gesture has the edge (`product_screen.dart`). Not checked yet that the
+  emulator reports a left gesture inset, so the strip may still be there.
+- Next to try: (1) see whether `didPopRoute` runs for the swipe (a profile build, or a log line that
+  surely reaches logcat); (2) add `android:enableOnBackInvokedCallback="true"` to the
+  `<application>` in `android/app/src/main/AndroidManifest.xml`, so Flutter's
+  `setFrameworkHandlesBack` counts and Android finishes the app only when no page is open; (3) log
+  `systemGestureInsets` on the emulator.
+
 ## Blender pipeline
 
 - Scripts in `tool/blender/`: `toybox.py` (helpers and the export gate) and one script per model
@@ -193,34 +251,53 @@ calm version of its move (`calm: true`).
   `remove()`, so a melt cannot be cut short; the stage hides the older sheet instead.
 - `RenderRepaintBoundary.toImageSync` captures the 3D `SceneView` too. In a debug build it asserts
   if the boundary still needs paint; `_picture` returns null then and the look changes at once.
+- Add lanes multiply `scale`, `scaleX/Y/Z` and `opacity`, and add every other property
+  (`_multiplied` in gerak's `compose.dart`). Replace lanes take over per property.
+- `element.cut()` only marks the next change as a jump; it does not stop a run. To stop one, run
+  something else on the same lane (`run(_hold, {'rotateY': 0.0})` in `product_motion.dart`).
+- `place(node, origin:)` gives the layout box centre without the node's own pose; the ancestors'
+  transforms count, the origin's own pose too. A flyer aimed at a scaled node must add the scale
+  offset itself (`_aimBack` in `product_screen.dart`).
+- A `Timeline` seek back rebuilds its engine, which writes nothing at time 0, so the timeline
+  detaches the nodes the old build wrote (`writer.detach(node, keep: true)`). `_KeepWriter.detach`
+  also writes `rotateY: 0`, so a tour stopped part way leaves no turn.
+- An `engine.draw()` from the route animation's listener outside the `transientCallbacks` phase
+  made the sheet jump 397 px at open; `ProductStage.routeTo` draws only in that phase.
+- A `ModalRoute` ignores pointers while a user gesture runs and while it reverses: a script needs
+  about 700 ms after a let-go before the next swipe, or it fails with "no widget to drag".
+- `checkScene`'s "held over text" uses node boxes: a label's box must be the chip only (its stem is
+  painted outside the box), or it is flagged. `allowOverlap` takes node base names
+  (`productOverlap` in `test/support/shop_tests.dart`).
+- A Flutter `Hero` whose source has scrolled out of sight flies from the screen top; turn it off
+  with `HeroMode(enabled: false)` while it is out of sight.
+- On Android with gesture navigation, a swipe from the left edge is also the phone's back gesture:
+  an in-app edge strip and the system back can both fire from one swipe (see "Open bug").
 
-## Checks (all passing on 2026-12-16)
+## Checks (2026-12-16, with milestone 2 uncommitted)
 
-- `flutter analyze lib test`: no issues.
-- `flutter test test/domain test/state test/motion test/widget_test.dart`: all pass, GPU tests
-  skipped. `checkScene` sheets for 360x800, 390x844 and 430x932 in `build/sheets/`.
-- GPU: the widget walk with the shelf, the tree and snow taps (the 3D shelf must load without an
-  error), the model previews, and `test/models/moves_preview_test.dart` (each toy's move at 8 times
-  in `build/previews/moves-<toy>.png`).
-- The nine motion files with `gerak_flutter:check`, each with its `tool/<file>.json`.
-- Sheets for both looks: `shop-<phone>.png` (night), `shop-<phone>-day.png`, `shop-melt.png`, and
-  with the shelf `shop-phone-day-3d.png` and `shop-phone-melt-3d.png`.
+- `dart analyze`: no issues.
+- `flutter test -x gpu`: 61 pass (about 25 s). `dart_test.yaml` has the tags `gpu` and `preview`.
+- `flutter test -t gpu -x preview --enable-impeller --enable-flutter-gpu -j 2`: 8 pass (about 2.5
+  min). With the default concurrency 5 GPU files once ended "did not complete"; `-j 2` passes.
+  `--dart-define=SHEETS=true` writes contact sheets to `build/sheets/` (`product-3d`,
+  `product-day-3d`, `product-calm-3d`, plus the shop ones). The previews: `-t preview`.
+- The product page widget tests: per phone "draws nothing out of place", reduced motion "only
+  fades", and "choices, the bag, and back closes it, then the system" (`test/widget_test.dart`).
+  The walk is `productWalk` in `test/support/shop_tests.dart`.
+- Motion checks: the nine earlier files plus `productChecked` and `productCalmChecked`, all clean.
+- Emulator (release x64 APK): open, flight, colour, size, turn, labels, scroll and blueprint, tour,
+  bag, back button, back key and reopen all work. The edge swipe is the open bug above.
 
 ## Next steps
 
-1. Milestone 2, the product page: turntable, swatches with a paint fade, hotspot labels, feature
-   cards, exploded view on scroll with the blueprint canvas, the 360 tour on a `Timeline`, and each
-   toy's own move. The digger's joints are nested in the GLB (`stick` under `boom`, `bucket` under
-   `stick`, each at its parent's (0.5, 0, 0)), so drive them as a skeleton.
-   Agreed additions for M2–M4 (screen transitions and scroll): a gerak-made hero from the card to
-   the header (`place` plus an `Overlay`, an interruptible spring); a `PageRouteBuilder` whose
-   animation scrubs a gerak timeline (a swipe from the left edge scrubs it back, Android back plays
-   it in reverse); a `CustomScrollView` with a pinned `SliverPersistentHeader` whose `shrinkOffset`
-   drives a spring; `scrollValue(section:)` with `ScrollSpan.pass` and `ScrollSpan.pin`; hotspot
-   labels that `follow` the scroll; a Hero whose `flightShuttleBuilder` wraps the copy in `Moved`;
-   a README section "Screen transitions and scroll". The card's button opens the product page.
-2. Milestone 3: gift-sack cart and fly-to-cart as wrapped presents; a cart sheet that scrubs its
+1. Fix the open bug (back swipe closes the app), then rerun the fast suite, the GPU suite with
+   `-j 2`, and the emulator steps above.
+2. Milestone 2 docs: the README section "Screen transitions and scroll", and the test commands and
+   tags in the README.
+3. Show the user the product contact sheets (`build/sheets/product-*.png`) and the emulator
+   screens; commit milestone 2 only when the user asks. Leave the stickman_scene generated files out.
+4. Milestone 3: gift-sack cart and fly-to-cart as wrapped presents; a cart sheet that scrubs its
    timeline.
-3. Milestone 4: checkout (steps that change on the route scrub) and the "Merry Christmas"
+5. Milestone 4: checkout (steps that change on the route scrub) and the "Merry Christmas"
    order-placed screen.
-4. Milestone 5: whole-trip checks, reel, README entries.
+6. Milestone 5: whole-trip checks, reel, README entries.

@@ -30,6 +30,13 @@ final class ShopController extends ChangeNotifier {
   /// The phone's own light or dark setting changed to [night] (dark) or day (light).
   void phoneLook({required bool night}) => _dispatch(PhoneLookChanged(night));
 
+  void openProduct(String id) => _dispatch(ProductOpened(id));
+  void closeProduct() => _dispatch(const ProductClosed());
+  void chooseColourway(int index) => _dispatch(ColourChosen(index));
+  void chooseSize(int index) => _dispatch(SizeChosen(index));
+  void showFeature(int index) => _dispatch(FeatureChosen(index));
+  void addToBag() => _dispatch(const AddedToBag());
+
   void _dispatch(ShopEvent event) {
     if (_disposed) return;
     final step = transition(_state, event);

@@ -25,7 +25,18 @@ final class ShelfModel {
   /// Each present, by its name in [presentNames], its origin in the middle of its base.
   final Map<String, Node> presents;
 
-  const ShelfModel(this.root, this.tree, this.star, this.bulbs, this.presents);
+  /// The turntable a product page stands its toy on, its top at its origin; it waits inside the
+  /// shelf until the stage takes it out. Null in a shelf file made before it had one.
+  final Node? turntable;
+
+  const ShelfModel(
+    this.root,
+    this.tree,
+    this.star,
+    this.bulbs,
+    this.presents, {
+    this.turntable,
+  });
 }
 
 /// Loads the shelf from the app's assets. Needs Flutter GPU.
@@ -43,5 +54,6 @@ Future<ShelfModel> loadShelf({AssetBundle? bundle}) async {
     named('star'),
     [for (var i = 0; i < bulbColours; i++) named('bulbs $i')],
     {for (final name in presentNames) name: named(name)},
+    turntable: imported.getChildByName('turntable'),
   );
 }

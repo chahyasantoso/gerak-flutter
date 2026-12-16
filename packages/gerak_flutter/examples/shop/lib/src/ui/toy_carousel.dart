@@ -98,6 +98,7 @@ class ToyTile extends StatefulWidget {
 class _ToyTileState extends State<ToyTile> {
   late final ShopStage _stage;
   late final GerakNode _node;
+  late final ({GerakNode name, GerakNode price}) _text;
 
   String get _slot => '${widget.toy.id}/${widget.page}';
 
@@ -106,6 +107,7 @@ class _ToyTileState extends State<ToyTile> {
     super.initState();
     _stage = context.read<ShopStage>();
     _node = _stage.attachCard(_slot, filter: widget.filter);
+    _text = _stage.cardText(_slot, filter: widget.filter);
   }
 
   @override
@@ -122,6 +124,20 @@ class _ToyTileState extends State<ToyTile> {
     }
   }
 
+  /// Opens the toy's product page from the card in the middle, its name and price flying from
+  /// here; a card either side slides to the middle first.
+  void _lookCloser() {
+    if (!_stage.isCentre(widget.page)) {
+      _stage.scrollToPage(widget.page);
+      return;
+    }
+    final product = _stage.product;
+    final shop = context.read<ShopController>();
+    if (product.busy || shop.state.open != null) return;
+    product.flyFrom(toy: widget.toy, name: _text.name, price: _text.price);
+    shop.openProduct(widget.toy.id);
+  }
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(6, 4, 6, 16),
@@ -134,7 +150,22 @@ class _ToyTileState extends State<ToyTile> {
           key: ValueKey<String>('card $_slot'),
           behavior: HitTestBehavior.opaque,
           onTap: _tap,
-          child: ToyCard(toy: widget.toy, picked: widget.picked),
+          // Only the card in the middle has its name, price and dots ready to fly, so no two cards
+          // share a hero.
+          child: ValueListenableBuilder<int>(
+            valueListenable: _stage.centre,
+            builder: (context, _, _) {
+              final centre = _stage.isCentre(widget.page);
+              return ToyCard(
+                toy: widget.toy,
+                picked: widget.picked,
+                nameNode: centre ? _text.name : null,
+                priceNode: centre ? _text.price : null,
+                dotsFlight: centre ? _stage.product.dotsFlight : null,
+                onLookCloser: _lookCloser,
+              );
+            },
+          ),
         ),
       ),
     ),

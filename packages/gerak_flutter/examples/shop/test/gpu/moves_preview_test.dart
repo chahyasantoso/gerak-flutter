@@ -1,3 +1,8 @@
+// Writes pictures to build/previews through Flutter GPU, on demand:
+// `flutter test -t preview --enable-impeller --enable-flutter-gpu`. Without the GPU it skips.
+@Tags(['gpu', 'preview'])
+library;
+
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;

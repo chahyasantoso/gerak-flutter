@@ -1,18 +1,47 @@
 import 'package:flutter/widgets.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
 
 import '../../domain/catalogue.dart';
 import '../look.dart';
+import 'colour_dots.dart';
 
-/// One toy in the carousel: its name and price, category and ages, blurb and colourways.
+/// One toy in the carousel: its name and price, category and ages, blurb and colourways, and the
+/// button that opens its product page.
 class ToyCard extends StatelessWidget {
   final Toy toy;
   final bool picked;
 
-  const ToyCard({super.key, required this.toy, this.picked = false});
+  /// The nodes of the name and price, which fly to the product page's header; none when null.
+  final GerakNode? nameNode;
+  final GerakNode? priceNode;
+
+  /// Whether the colour dots fly to the product page: only the card in the middle's do.
+  final GerakNode? dotsFlight;
+
+  /// Opens the product page; no button when null.
+  final VoidCallback? onLookCloser;
+
+  const ToyCard({
+    super.key,
+    required this.toy,
+    this.picked = false,
+    this.nameNode,
+    this.priceNode,
+    this.dotsFlight,
+    this.onLookCloser,
+  });
 
   @override
   Widget build(BuildContext context) {
     final look = ShopLook.of(context);
+    final style = TextStyle(
+      fontSize: 18,
+      fontWeight: FontWeight.w800,
+      color: look.ink,
+    );
+    final dots = ColourDots(colourways: toy.colourways);
+    final flight = dotsFlight;
+    final lookCloser = onLookCloser;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: look.card,
@@ -30,7 +59,7 @@ class ToyCard extends StatelessWidget {
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        padding: const EdgeInsets.fromLTRB(18, 16, 14, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -38,26 +67,22 @@ class ToyCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Text(
-                    toy.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: look.ink,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _moved(
+                      nameNode,
+                      Text(
+                        toy.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style,
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  formatPrice(toy.price),
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: look.ink,
-                  ),
-                ),
+                _moved(priceNode, Text(formatPrice(toy.price), style: style)),
+                const SizedBox(width: 4),
               ],
             ),
             const SizedBox(height: 2),
@@ -75,20 +100,18 @@ class ToyCard extends StatelessWidget {
             const Spacer(),
             Row(
               children: [
-                for (final colourway in toy.colourways)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: SizedBox.square(
-                      dimension: 18,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Color(0xFF000000 | colourway.rgb),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: const Color(0x22000000)),
-                        ),
-                      ),
-                    ),
+                if (flight == null)
+                  dots
+                else
+                  Hero(
+                    tag: dotsTag(toy.id),
+                    transitionOnUserGestures: true,
+                    flightShuttleBuilder: spinningDots(flight),
+                    child: dots,
                   ),
+                const Spacer(),
+                if (lookCloser != null)
+                  _LookCloser(toy: toy, look: look, onTap: lookCloser),
               ],
             ),
           ],
@@ -96,4 +119,48 @@ class ToyCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _moved(GerakNode? node, Widget child) =>
+      node == null ? child : Moved(node: node, child: child);
+}
+
+class _LookCloser extends StatelessWidget {
+  final Toy toy;
+  final ShopLook look;
+  final VoidCallback onTap;
+
+  const _LookCloser({
+    required this.toy,
+    required this.look,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Look closer at the ${toy.name}',
+    excludeSemantics: true,
+    child: GestureDetector(
+      key: ValueKey<String>('look closer ${toy.id}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: look.accent,
+          borderRadius: BorderRadius.circular(15),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Text(
+            'Look closer',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: look.onAccent,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
