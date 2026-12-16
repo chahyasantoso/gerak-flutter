@@ -5,9 +5,11 @@ import 'package:gerak_flutter/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shop/app.dart';
 import 'package:shop/src/domain/catalogue.dart';
+import 'package:shop/src/domain/checkout.dart';
 import 'package:shop/src/motion/melt.dart';
 import 'package:shop/src/motion/shop_stage.dart';
 import 'package:shop/src/state/shop_controller.dart';
+import 'package:shop/src/ui/parts/card_preview.dart';
 import 'package:shop/src/ui/shop_page.dart';
 
 import 'support/shop_tests.dart';
@@ -120,6 +122,201 @@ void main() {
       expect(report.errors, isEmpty, reason: '$report');
       expect(report.clean, isTrue, reason: '$report');
     });
+
+    for (final phone in phones) {
+      testWidgets('the checkout draws nothing out of place, ${phone.name}', (
+        tester,
+      ) async {
+        insets(tester, phone.top, phone.bottom);
+        final report = await checkScene(
+          tester,
+          () => ShopApp(initialize: noGpu, night: phone.name != 'large'),
+          checkoutWalk,
+          size: phone.size,
+          allowOverlap: const {'hat', ...checkoutOverlap},
+          sheet: sheetPath('checkout-${phone.name}'),
+        );
+        expect(report.errors, isEmpty, reason: '$report');
+        expect(report.clean, isTrue, reason: '$report');
+      });
+
+      testWidgets('the payment draws nothing out of place, ${phone.name}', (
+        tester,
+      ) async {
+        insets(tester, phone.top, phone.bottom);
+        final report = await checkScene(
+          tester,
+          () => ShopApp(
+            initialize: noGpu,
+            night: phone.name == 'large',
+            form: filledForm,
+          ),
+          checkoutPayWalk,
+          size: phone.size,
+          allowOverlap: const {'hat', ...checkoutOverlap},
+          sheet: sheetPath('payment-${phone.name}'),
+        );
+        expect(report.errors, isEmpty, reason: '$report');
+        expect(report.clean, isTrue, reason: '$report');
+      });
+    }
+
+    testWidgets('with reduced motion the checkout only fades', (tester) async {
+      insets(tester, 47, 34);
+      final report = await checkScene(
+        tester,
+        () => ShopApp(initialize: noGpu, night: true, reduced: true),
+        checkoutWalk,
+        size: const Size(390, 844),
+        allowOverlap: const {'hat', ...checkoutOverlap},
+        sheet: sheetPath('checkout-calm'),
+      );
+      expect(report.errors, isEmpty, reason: '$report');
+      expect(report.clean, isTrue, reason: '$report');
+    });
+
+    testWidgets('with reduced motion the payment only fades', (tester) async {
+      insets(tester, 47, 34);
+      final report = await checkScene(
+        tester,
+        () => ShopApp(
+          initialize: noGpu,
+          night: false,
+          reduced: true,
+          form: filledForm,
+        ),
+        checkoutPayWalk,
+        size: const Size(390, 844),
+        allowOverlap: const {'hat', ...checkoutOverlap},
+        sheet: sheetPath('payment-calm'),
+      );
+      expect(report.errors, isEmpty, reason: '$report');
+      expect(report.clean, isTrue, reason: '$report');
+    });
+
+    testWidgets(
+      'the checkout: a step with problems stops it, the card turns for its CVV, and the order goes through',
+      (tester) async {
+        insets(tester, 47, 34);
+        tester.view
+          ..physicalSize = const Size(390, 844)
+          ..devicePixelRatio = 1;
+        final clock = testClock(tester);
+        await tester.pumpWidget(
+          ShopApp(initialize: noGpu, night: true, clock: clock),
+        );
+        await frames(tester, 1800);
+        final page = tester.element(find.byType(ShopPage));
+        final shop = page.read<ShopController>();
+        final stage = page.read<ShopStage>();
+        Finder key(String name) => find.byKey(ValueKey<String>(name));
+        // Scrolls step [list]'s page until [name] is on it.
+        Future<void> reveal(String name, String list) async {
+          await tester.scrollUntilVisible(
+            key(name),
+            150,
+            scrollable: find
+                .descendant(
+                  of: find.byKey(PageStorageKey<String>(list)),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          await frames(tester, 100);
+        }
+
+        Future<void> type(Field field, String text) async {
+          await tester.ensureVisible(key('field ${field.name}'));
+          await tester.enterText(key('field ${field.name}'), text);
+          await frames(tester, 100);
+        }
+
+        await tester.tap(key('look closer digger'));
+        await frames(tester, 1000);
+        await tester.tap(key('add to sack'));
+        await frames(tester, 600);
+        await tester.tap(key('product sack'));
+        await frames(tester, 900);
+        await tester.tap(key('checkout'));
+        await frames(tester, 800);
+        expect(shop.state.checkout?.step, CheckoutStep.delivery);
+        expect(find.text('Checkout'), findsWidgets);
+
+        // Next with nothing filled in: the step stays, and says what is missing.
+        await tester.tap(key('next'));
+        await frames(tester, 700);
+        expect(shop.state.checkout?.step, CheckoutStep.delivery);
+        expect(find.text('Enter your name'), findsOneWidget);
+        await type(Field.name, 'Ada');
+        expect(find.text('Enter your name'), findsNothing);
+        await type(Field.address, '1 Snowdrift Lane');
+        await type(Field.town, 'Frostbury');
+        await type(Field.postcode, 'FB1 2XM');
+
+        // Gift wrap brings its note; the reindeer travel free.
+        await reveal('gift wrap', 'delivery');
+        await tester.tap(key('gift wrap'));
+        await frames(tester, 600);
+        expect(shop.state.checkout?.form.giftWrap, isTrue);
+        expect(key('field giftNote'), findsOneWidget);
+        await reveal('delivery reindeer', 'delivery');
+        await tester.tap(key('delivery reindeer'));
+        await frames(tester, 600);
+        final digger = toyById('digger').priceFor(0);
+        expect(
+          find.bySemanticsLabel(formatPrice(digger + giftWrapPrice)),
+          findsWidgets,
+        );
+
+        await tester.tap(key('next'));
+        await frames(tester, 700);
+        expect(shop.state.checkout?.step, CheckoutStep.payment);
+        expect(stage.checkout.pages.page, closeTo(1, 0.01));
+
+        // The card turns over while its CVV is typed.
+        await tester.tap(key('field cvv'));
+        await frames(tester, 900);
+        expect(stage.checkout.front.pose['rotateY'], closeTo(180, 2));
+        await type(Field.cvv, '123');
+        await type(Field.cardNumber, '4242424242424242');
+        expect(find.text('4242 4242 4242 4242'), findsWidgets);
+        await frames(tester, 900);
+        expect(stage.checkout.front.pose['rotateY'], closeTo(0, 2));
+        await type(Field.expiry, '1240');
+        expect(find.text('12/40'), findsWidgets);
+        await type(Field.cardName, 'Ada Snow');
+
+        // Swiped on to the review.
+        // From the card: on a text field a sideways drag moves the cursor instead.
+        await tester.drag(find.byType(CardPreview), const Offset(-300, 0));
+        await frames(tester, 900);
+        expect(shop.state.checkout?.step, CheckoutStep.review);
+        expect(find.textContaining('Card ending 4242'), findsOneWidget);
+
+        // Back is a step back; the step bar goes forward again.
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await frames(tester, 700);
+        expect(shop.state.checkout?.step, CheckoutStep.payment);
+        await tester.tap(key('step review'));
+        await frames(tester, 700);
+        expect(shop.state.checkout?.step, CheckoutStep.review);
+
+        // Placing waits a moment, then the order has its number.
+        await tester.tap(key('place order'));
+        await frames(tester, 300);
+        expect(shop.state.checkout?.placing, isTrue);
+        expect(find.text('Wrapping your toys…'), findsOneWidget);
+        await frames(tester, placingMs.toDouble());
+        expect(shop.state.checkout?.order, matches(RegExp(r'^TB-')));
+
+        // Back on the order goes back to the shop, with an empty sack.
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await frames(tester, 1200);
+        expect(shop.state.checkout, isNull);
+        expect(shop.state.sack, isFalse);
+        expect(shop.state.cart.isEmpty, isTrue);
+      },
+    );
 
     testWidgets(
       'the sack: it counts, steps, throws a line out, empties, and back closes it first',

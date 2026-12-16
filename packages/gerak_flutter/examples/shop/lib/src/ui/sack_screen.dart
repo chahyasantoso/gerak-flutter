@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:flutter/widgets.dart';
 import 'package:gerak/moves.dart' show throwOut;
+import 'package:material_ui/material_ui.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
@@ -44,6 +44,21 @@ class _SackScreenState extends State<SackScreen> {
   late final ShopStage _stage;
   final Map<String, GerakNode> _nodes = {};
   final Map<String, GerakElement<Object>> _elements = {};
+
+  /// On the subtotal: the checkout's total flies from it.
+  final GlobalKey _subtotal = GlobalKey();
+
+  /// Opens the checkout, its total flying from the right end of the subtotal's line.
+  void _checkout(ShopController shop) {
+    final box = _subtotal.currentContext?.findRenderObject();
+    if (box is RenderBox && box.hasSize) {
+      _stage.checkout.from = box.localToGlobal(
+        box.size.centerRight(Offset.zero),
+      );
+    }
+    shop.openCheckout();
+  }
+
   final Map<String, GlobalKey> _keys = {};
   final Map<String, CartLine> _lines = {};
   final List<_Ghost> _ghosts = [];
@@ -195,6 +210,8 @@ class _SackScreenState extends State<SackScreen> {
                     look: look,
                     subtotal: cart.subtotal,
                     bottom: math.max(media.padding.bottom, 12),
+                    subtotalKey: _subtotal,
+                    onCheckout: cart.isEmpty ? null : () => _checkout(shop),
                   ),
                 ],
               ),
@@ -662,10 +679,18 @@ class _Footer extends StatelessWidget {
   final int subtotal;
   final double bottom;
 
+  /// On the subtotal, for where the checkout's total flies from.
+  final GlobalKey subtotalKey;
+
+  /// Opens the checkout; null while the sack is empty.
+  final VoidCallback? onCheckout;
+
   const _Footer({
     required this.look,
     required this.subtotal,
     required this.bottom,
+    required this.subtotalKey,
+    required this.onCheckout,
   });
 
   @override
@@ -683,45 +708,31 @@ class _Footer extends StatelessWidget {
             children: [
               Text('Subtotal', style: TextStyle(fontSize: 15, color: look.dim)),
               const Spacer(),
-              RollingPrice(
-                key: const ValueKey<String>('subtotal'),
-                formatPrice(subtotal),
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  color: look.ink,
+              KeyedSubtree(
+                key: subtotalKey,
+                child: RollingPrice(
+                  key: const ValueKey<String>('subtotal'),
+                  formatPrice(subtotal),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: look.ink,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          Semantics(
-            button: true,
-            enabled: false,
-            label: 'Checkout, coming soon',
-            excludeSemantics: true,
-            child: Opacity(
-              opacity: 0.45,
-              child: SizedBox(
-                height: 50,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: look.accent,
-                    borderRadius: BorderRadius.circular(25),
-                  ),
-                  child: Center(
-                    child: Text(
-                      'Checkout',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: look.onAccent,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+          FilledButton(
+            key: const ValueKey<String>('checkout'),
+            onPressed: onCheckout,
+            style: FilledButton.styleFrom(
+              backgroundColor: look.accent,
+              foregroundColor: look.onAccent,
+              disabledBackgroundColor: look.accent.withValues(alpha: 0.4),
+              disabledForegroundColor: look.onAccent,
             ),
+            child: const Text('Checkout'),
           ),
         ],
       ),

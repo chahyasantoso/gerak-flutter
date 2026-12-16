@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shop/src/domain/cart.dart';
 import 'package:shop/src/domain/catalogue.dart';
+import 'package:shop/src/domain/checkout.dart';
 import 'package:shop/src/domain/shop_effect.dart';
 import 'package:shop/src/domain/shop_event.dart';
 import 'package:shop/src/domain/shop_machine.dart';
@@ -383,6 +384,194 @@ void main() {
       expect(
         transition(zero.state, LineRemoved(robot.key)).effect,
         isA<Unchanged>(),
+      );
+    });
+  });
+
+  group('the checkout', () {
+    final today = DateTime(2026, 12, 16);
+
+    // The sack's page open with a digger in it.
+    ShopState sack() {
+      var state = transition(
+        const ShopState(started: true),
+        const ProductOpened('digger'),
+      ).state;
+      state = transition(state, const AddedToBag()).state;
+      state = transition(state, const ProductClosed()).state;
+      return transition(state, const SackOpened()).state;
+    }
+
+    ShopState fill(ShopState state, Map<Field, String> values) {
+      for (final MapEntry(:key, :value) in values.entries) {
+        state = transition(state, FieldChanged(key, value)).state;
+      }
+      return state;
+    }
+
+    const address = {
+      Field.name: 'Ada',
+      Field.address: '1 Snow Lane',
+      Field.town: 'Frost',
+      Field.postcode: 'AB1 2CD',
+    };
+    const card = {
+      Field.cardNumber: '4242 4242 4242 4242',
+      Field.cardName: 'Ada',
+      Field.expiry: '12/28',
+      Field.cvv: '123',
+    };
+
+    test('opens over the sack, not on an empty sack nor twice', () {
+      final open = transition(sack(), CheckoutOpened(today));
+      expect(open.state.checkout?.step, CheckoutStep.delivery);
+      expect(
+        (open.effect as CheckoutOpen).total,
+        open.state.cart.subtotal + Delivery.sleigh.price,
+      );
+      expect(
+        transition(open.state, CheckoutOpened(today)).effect,
+        isA<Unchanged>(),
+      );
+      final empty = transition(
+        const ShopState(started: true),
+        const SackOpened(),
+      ).state;
+      expect(transition(empty, CheckoutOpened(today)).effect, isA<Unchanged>());
+      expect(
+        transition(open.state, const SackClosed()).effect,
+        isA<Unchanged>(),
+        reason: 'the checkout over it closes first',
+      );
+      final line = open.state.cart.lines.first.key;
+      expect(
+        transition(open.state, QuantityChosen(line, 3)).effect,
+        isA<Unchanged>(),
+      );
+    });
+
+    test('a step with problems stops Next, shaking its fields; each goes as it is fixed', () {
+      final open = transition(sack(), CheckoutOpened(today)).state;
+      final stuck = transition(open, const StepChosen(CheckoutStep.payment));
+      final shaken = stuck.effect as Shaken;
+      expect(shaken.step, CheckoutStep.delivery);
+      expect(shaken.fields, [
+        Field.name,
+        Field.address,
+        Field.town,
+        Field.postcode,
+      ]);
+      expect(stuck.state.checkout?.step, CheckoutStep.delivery);
+      final named = transition(
+        stuck.state,
+        const FieldChanged(Field.name, 'Ada'),
+      );
+      expect(named.state.checkout?.problems.keys, isNot(contains(Field.name)));
+      expect(named.state.checkout?.problems, hasLength(3));
+      // A field with no problem shown is not checked while it is typed.
+      final typing = transition(open, const FieldChanged(Field.postcode, '1'));
+      expect(typing.state.checkout?.problems, isEmpty);
+      final filled = fill(open, address);
+      final next = transition(filled, const StepChosen(CheckoutStep.payment));
+      expect((next.effect as StepTo).step, CheckoutStep.payment);
+      // Straight to the review stops at the payment.
+      final skip = transition(filled, const StepChosen(CheckoutStep.review));
+      expect((skip.effect as Shaken).step, CheckoutStep.payment);
+    });
+
+    test('back goes a step back, then to the sack, keeping the form', () {
+      var state = fill(
+        transition(sack(), CheckoutOpened(today)).state,
+        address,
+      );
+      state = transition(state, const StepChosen(CheckoutStep.payment)).state;
+      final back = transition(state, const CheckoutBack());
+      expect((back.effect as StepTo).step, CheckoutStep.delivery);
+      final shut = transition(back.state, const CheckoutBack());
+      expect(shut.effect, isA<CheckoutClose>());
+      expect(shut.state.checkout, isNull);
+      expect(shut.state.sack, isTrue);
+      final again = transition(shut.state, CheckoutOpened(today)).state;
+      expect(again.checkout?.form[Field.town], 'Frost');
+      expect(again.checkout?.step, CheckoutStep.delivery);
+    });
+
+    test('the delivery and gift wrap change the total; the note only with the wrap', () {
+      final open = transition(sack(), CheckoutOpened(today)).state;
+      final reindeer = transition(
+        open,
+        const DeliveryChosen(Delivery.reindeer),
+      );
+      expect((reindeer.effect as Retotalled).total, open.cart.subtotal);
+      final wrapped = transition(reindeer.state, const GiftWrapChosen(true));
+      expect(
+        (wrapped.effect as Retotalled).total,
+        open.cart.subtotal + giftWrapPrice,
+      );
+      expect(
+        transition(wrapped.state, const GiftWrapChosen(true)).effect,
+        isA<Unchanged>(),
+      );
+      final long = fill(wrapped.state, {
+        ...address,
+        Field.giftNote: 'x' * (giftNoteLength + 5),
+      });
+      final stuck = transition(long, const StepChosen(CheckoutStep.payment));
+      expect((stuck.effect as Shaken).fields, [Field.giftNote]);
+      final unwrapped = transition(stuck.state, const GiftWrapChosen(false));
+      expect(unwrapped.state.checkout?.problems, isEmpty);
+      expect(
+        transition(
+          unwrapped.state,
+          const StepChosen(CheckoutStep.payment),
+        ).effect,
+        isA<StepTo>(),
+      );
+    });
+
+    test('placing checks every step, then goes through; back to the shop empties the sack', () {
+      var state = transition(sack(), CheckoutOpened(today)).state;
+      state = fill(state, {...address, ...card});
+      state = transition(state, const StepChosen(CheckoutStep.review)).state;
+      expect(state.checkout?.step, CheckoutStep.review);
+      // A card number spoilt on the way: placing goes back to the payment.
+      final spoilt = transition(
+        transition(state, const CheckoutBack()).state,
+        const FieldChanged(Field.cardNumber, '4242'),
+      ).state;
+      final forward = transition(spoilt, const StepChosen(CheckoutStep.review));
+      expect((forward.effect as Shaken).fields, [Field.cardNumber]);
+
+      final placing = transition(state, const OrderPlaced());
+      expect(placing.effect, isA<Placing>());
+      expect(placing.state.checkout?.placing, isTrue);
+      for (final event in [
+        const CheckoutBack(),
+        const FieldChanged(Field.name, 'Grace'),
+        const OrderPlaced(),
+      ]) {
+        expect(transition(placing.state, event).effect, isA<Unchanged>());
+      }
+      final placed = transition(placing.state, const OrderConfirmed());
+      final effect = placed.effect as Placed;
+      expect(effect.number, orderNumberOf(state.cart, state.checkout!.form));
+      expect(effect.count, 1);
+      expect(placed.state.checkout?.order, effect.number);
+      expect(
+        transition(placed.state, const CheckoutBack()).effect,
+        isA<Unchanged>(),
+      );
+
+      final home = transition(placed.state, const OrderFinished());
+      expect(home.effect, isA<OrderClose>());
+      expect(home.state.cart.isEmpty, isTrue);
+      expect(home.state.sack, isFalse);
+      expect(home.state.checkout, isNull);
+      expect(home.state.form[Field.town], 'Frost', reason: 'the address stays');
+      expect(
+        home.state.form[Field.cardNumber],
+        '',
+        reason: 'the card does not',
       );
     });
   });

@@ -1,4 +1,5 @@
 import 'catalogue.dart';
+import 'checkout.dart';
 
 /// What the motion should show for a step of the machine.
 sealed class ShopEffect {
@@ -137,4 +138,57 @@ final class Unbagged extends ShopEffect {
     required this.count,
     required this.subtotal,
   });
+}
+
+/// The checkout opens over the sack's page; the order costs [total] cents.
+final class CheckoutOpen extends ShopEffect {
+  final int total;
+  const CheckoutOpen({required this.total});
+}
+
+/// The checkout closes, back to the sack's page.
+final class CheckoutClose extends ShopEffect {
+  const CheckoutClose();
+}
+
+/// The checkout moves from step [from] to [step].
+final class StepTo extends ShopEffect {
+  final CheckoutStep step;
+  final CheckoutStep from;
+  const StepTo(this.step, {required this.from});
+}
+
+/// [fields] on [step] have problems: the checkout shows [step] (it was on [from]) and each of the
+/// fields shakes.
+final class Shaken extends ShopEffect {
+  final CheckoutStep step;
+  final CheckoutStep from;
+  final List<Field> fields;
+  const Shaken(this.step, {required this.from, required this.fields});
+}
+
+/// The order now costs [total] cents: the delivery or the gift wrap changed.
+final class Retotalled extends ShopEffect {
+  final int total;
+  const Retotalled({required this.total});
+}
+
+/// The order is being placed.
+final class Placing extends ShopEffect {
+  const Placing();
+}
+
+/// The order went through as [number], for [count] toys and [total] cents: its page opens.
+final class Placed extends ShopEffect {
+  final String number;
+  final int count;
+  final int total;
+  const Placed(this.number, {required this.count, required this.total});
+}
+
+/// Back to the shop after the order: the sack empties and every page closes, the product page
+/// too when [overProduct].
+final class OrderClose extends ShopEffect {
+  final bool overProduct;
+  const OrderClose({required this.overProduct});
 }

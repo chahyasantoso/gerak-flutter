@@ -18,6 +18,7 @@ dependencies:
     path: ../..
   gerak_scene:
     path: ../../../gerak_scene
+  material_ui: ^1.14.0
   provider: ^6.1.6
   vector_math: ^2.1.4
 

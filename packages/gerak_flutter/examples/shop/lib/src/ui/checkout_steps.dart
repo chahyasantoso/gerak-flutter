@@ -1,0 +1,721 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
+
+import '../domain/cart.dart';
+import '../domain/catalogue.dart';
+import '../domain/checkout.dart';
+import '../motion/checkout_stage.dart';
+import '../state/shop_controller.dart';
+import 'look.dart';
+import 'parts/card_preview.dart';
+import 'sack_screen.dart' show thumbAsset;
+
+/// What a field asks for: its label, a hint, its keyboard and what it lets through.
+typedef FieldSpec = ({
+  String label,
+  String hint,
+  TextInputType keyboard,
+  TextCapitalization capitals,
+  List<TextInputFormatter> formatters,
+  List<String> autofill,
+});
+
+final Map<Field, FieldSpec> fieldSpecs = {
+  Field.name: (
+    label: 'Name',
+    hint: 'Who the sack goes to',
+    keyboard: TextInputType.name,
+    capitals: TextCapitalization.words,
+    formatters: const [],
+    autofill: const [AutofillHints.name],
+  ),
+  Field.address: (
+    label: 'Street and number',
+    hint: '1 Snowdrift Lane',
+    keyboard: TextInputType.streetAddress,
+    capitals: TextCapitalization.words,
+    formatters: const [],
+    autofill: const [AutofillHints.streetAddressLine1],
+  ),
+  Field.town: (
+    label: 'Town',
+    hint: 'Frostbury',
+    keyboard: TextInputType.text,
+    capitals: TextCapitalization.words,
+    formatters: const [],
+    autofill: const [AutofillHints.addressCity],
+  ),
+  Field.postcode: (
+    label: 'Postcode',
+    hint: 'FB1 2XM',
+    keyboard: TextInputType.text,
+    capitals: TextCapitalization.characters,
+    formatters: [LengthLimitingTextInputFormatter(10)],
+    autofill: const [AutofillHints.postalCode],
+  ),
+  Field.giftNote: (
+    label: 'Gift note',
+    hint: 'Merry Christmas! Love from…',
+    keyboard: TextInputType.multiline,
+    capitals: TextCapitalization.sentences,
+    formatters: const [],
+    autofill: const [],
+  ),
+  Field.cardNumber: (
+    label: 'Card number',
+    hint: cardGroups(testCardNumber),
+    keyboard: TextInputType.number,
+    capitals: TextCapitalization.none,
+    formatters: [CardNumberFormatter()],
+    autofill: const [AutofillHints.creditCardNumber],
+  ),
+  Field.cardName: (
+    label: 'Name on the card',
+    hint: 'As it is on the card',
+    keyboard: TextInputType.name,
+    capitals: TextCapitalization.characters,
+    formatters: const [],
+    autofill: const [AutofillHints.creditCardName],
+  ),
+  Field.expiry: (
+    label: 'Expiry',
+    hint: 'MM/YY',
+    keyboard: TextInputType.number,
+    capitals: TextCapitalization.none,
+    formatters: [ExpiryFormatter()],
+    autofill: const [AutofillHints.creditCardExpirationDate],
+  ),
+  Field.cvv: (
+    label: 'CVV',
+    hint: '123',
+    keyboard: TextInputType.number,
+    capitals: TextCapitalization.none,
+    formatters: [
+      FilteringTextInputFormatter.digitsOnly,
+      LengthLimitingTextInputFormatter(3),
+    ],
+    autofill: const [AutofillHints.creditCardSecurityCode],
+  ),
+};
+
+/// Keeps a card number's digits, at most 16, in groups of four.
+class CardNumberFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = digitsOf(newValue.text);
+    final text = cardGroups(
+      digits.length > 16 ? digits.substring(0, 16) : digits,
+    );
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+}
+
+/// Keeps an expiry's four digits as MM/YY.
+class ExpiryFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    var digits = digitsOf(newValue.text);
+    if (digits.length > 4) digits = digits.substring(0, 4);
+    final text = digits.length > 2
+        ? '${digits.substring(0, 2)}/${digits.substring(2)}'
+        : digits;
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+}
+
+/// One of the form's fields: a Material text field that shakes on its own node when its problem
+/// shows. A line under it is kept for the problem, so a problem showing moves nothing below.
+class CheckoutField extends StatelessWidget {
+  final Field field;
+  final GerakNode node;
+  final TextEditingController controller;
+  final String? problem;
+  final FocusNode? focus;
+  final TextInputAction action;
+  final ValueChanged<String> onChanged;
+
+  const CheckoutField({
+    super.key,
+    required this.field,
+    required this.node,
+    required this.controller,
+    required this.problem,
+    required this.onChanged,
+    this.focus,
+    this.action = TextInputAction.next,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = fieldSpecs[field]!;
+    final note = field == Field.giftNote;
+    final theme = Theme.of(context);
+    final looks = theme.inputDecorationTheme;
+    final wrong = problem != null;
+    final red = TextStyle(color: theme.colorScheme.error);
+    return Moved(
+      node: node,
+      child: TextField(
+        key: ValueKey<String>('field ${field.name}'),
+        controller: controller,
+        focusNode: focus,
+        // The problem is the helper line, in red, which shows at once. As Material's error line
+        // it would fade and slide in by itself, apart from the field's shake.
+        decoration: InputDecoration(
+          labelText: spec.label,
+          hintText: spec.hint,
+          helperText: problem ?? (note ? null : ' '),
+          helperStyle: wrong ? looks.errorStyle : null,
+          helperMaxLines: 1,
+          labelStyle: wrong ? red : null,
+          floatingLabelStyle: wrong ? red : null,
+          enabledBorder: wrong ? looks.errorBorder : null,
+          focusedBorder: wrong ? looks.focusedErrorBorder : null,
+        ),
+        keyboardType: spec.keyboard,
+        textInputAction: note ? TextInputAction.newline : action,
+        textCapitalization: spec.capitals,
+        inputFormatters: spec.formatters,
+        autofillHints: spec.autofill,
+        minLines: 1,
+        maxLines: note ? 2 : 1,
+        maxLength: note ? giftNoteLength : null,
+        onChanged: onChanged,
+      ),
+    );
+  }
+}
+
+/// A heading in a step.
+class _Heading extends StatelessWidget {
+  final String text;
+  final ShopLook look;
+  final Widget? action;
+
+  const _Heading(this.text, {required this.look, this.action});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      children: [
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w900,
+            color: look.ink,
+          ),
+        ),
+        const Spacer(),
+        ?action,
+      ],
+    ),
+  );
+}
+
+/// The first step: where the sack goes, gift wrap, and how it travels.
+class DeliveryStep extends StatelessWidget {
+  final CheckoutStage stage;
+  final Checkout checkout;
+  final Map<Field, TextEditingController> text;
+  final ShopController shop;
+  final ShopLook look;
+
+  const DeliveryStep({
+    super.key,
+    required this.stage,
+    required this.checkout,
+    required this.text,
+    required this.shop,
+    required this.look,
+  });
+
+  Widget _field(Field field, {TextInputAction action = TextInputAction.next}) =>
+      CheckoutField(
+        field: field,
+        node: stage.fields[field.index],
+        controller: text[field]!,
+        problem: checkout.problems[field],
+        action: action,
+        onChanged: (value) => shop.fill(field, value),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final form = checkout.form;
+    return ListView(
+      key: const PageStorageKey<String>('delivery'),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+      children: [
+        _Heading('Where it goes', look: look),
+        _field(Field.name),
+        _field(Field.address),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: _field(Field.town)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _field(Field.postcode, action: TextInputAction.done),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Material(
+          color: look.card,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: look.line),
+          ),
+          child: SwitchListTile(
+            key: const ValueKey<String>('gift wrap'),
+            value: form.giftWrap,
+            onChanged: (on) => stage.giftNote(
+              on: on,
+              change: () => shop.giftWrap(on: on),
+            ),
+            title: Text(
+              'Gift wrap',
+              style: TextStyle(fontWeight: FontWeight.w800, color: look.ink),
+            ),
+            subtitle: Text(
+              'Red paper and a gold bow · +${formatPrice(giftWrapPrice)}',
+              style: TextStyle(color: look.dim),
+            ),
+          ),
+        ),
+        if (form.giftWrap)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Moved(node: stage.note, child: _field(Field.giftNote)),
+          ),
+        const SizedBox(height: 20),
+        _Heading('How it travels', look: look),
+        DeliveryChoice(
+          stage: stage,
+          chosen: form.delivery,
+          look: look,
+          onChoose: (delivery) {
+            shop.chooseDelivery(delivery);
+            stage.pickDelivery(delivery.index);
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// How tall a delivery's choice is, and the gap between two.
+const choiceHeight = 68.0;
+const choiceGap = 10.0;
+
+/// The two ways the sack can travel, and a red outline round the chosen one that springs to it
+/// (`delivery pick`, placed by the choices' own places).
+class DeliveryChoice extends StatefulWidget {
+  final CheckoutStage stage;
+  final Delivery chosen;
+  final ShopLook look;
+  final ValueChanged<Delivery> onChoose;
+
+  const DeliveryChoice({
+    super.key,
+    required this.stage,
+    required this.chosen,
+    required this.look,
+    required this.onChoose,
+  });
+
+  @override
+  State<DeliveryChoice> createState() => _DeliveryChoiceState();
+}
+
+class _DeliveryChoiceState extends State<DeliveryChoice> {
+  @override
+  void initState() {
+    super.initState();
+    // The outline starts round the choice made before, once the choices are laid out.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.stage.pickDelivery(widget.chosen.index, jump: true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final look = widget.look;
+    return Moved(
+      node: widget.stage.delivery,
+      child: Stack(
+        children: [
+          Column(
+            children: [
+              for (final delivery in Delivery.values)
+                Padding(
+                  padding: EdgeInsets.only(
+                    bottom: delivery == Delivery.values.last ? 0 : choiceGap,
+                  ),
+                  child: Moved(
+                    node: widget.stage.choices[delivery.index],
+                    child: _Choice(
+                      delivery: delivery,
+                      chosen: delivery == widget.chosen,
+                      look: look,
+                      onTap: () => widget.onChoose(delivery),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: choiceHeight,
+            child: IgnorePointer(
+              child: Moved(
+                node: widget.stage.pick,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: look.accent.withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: look.accent, width: 2),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Choice extends StatelessWidget {
+  final Delivery delivery;
+  final bool chosen;
+  final ShopLook look;
+  final VoidCallback onTap;
+
+  const _Choice({
+    required this.delivery,
+    required this.chosen,
+    required this.look,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: choiceHeight,
+    child: Material(
+      color: look.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: look.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Semantics(
+        inMutuallyExclusiveGroup: true,
+        checked: chosen,
+        child: InkWell(
+          key: ValueKey<String>('delivery ${delivery.name}'),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                // A radio dot, filled for the chosen one.
+                Container(
+                  width: 20,
+                  height: 20,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: chosen ? look.accent : look.dim,
+                      width: 2,
+                    ),
+                  ),
+                  child: chosen
+                      ? DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: look.accent,
+                          ),
+                          child: const SizedBox.square(dimension: 10),
+                        )
+                      : null,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        delivery.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: look.ink,
+                        ),
+                      ),
+                      Text(
+                        delivery.when,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: look.dim),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  delivery.price == 0 ? 'Free' : formatPrice(delivery.price),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: look.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The second step: the card, which turns over for its CVV.
+class PaymentStep extends StatelessWidget {
+  final CheckoutStage stage;
+  final Checkout checkout;
+  final Map<Field, TextEditingController> text;
+  final FocusNode cvv;
+  final ShopController shop;
+  final ShopLook look;
+
+  const PaymentStep({
+    super.key,
+    required this.stage,
+    required this.checkout,
+    required this.text,
+    required this.cvv,
+    required this.shop,
+    required this.look,
+  });
+
+  Widget _field(
+    Field field, {
+    TextInputAction action = TextInputAction.next,
+    FocusNode? focus,
+  }) => CheckoutField(
+    field: field,
+    node: stage.fields[field.index],
+    controller: text[field]!,
+    problem: checkout.problems[field],
+    action: action,
+    focus: focus,
+    onChanged: (value) => shop.fill(field, value),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final form = checkout.form;
+    return ListView(
+      key: const PageStorageKey<String>('payment'),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+      children: [
+        Center(
+          child: Moved(
+            node: stage.card,
+            child: CardPreview(
+              front: stage.front,
+              back: stage.rear,
+              number: form[Field.cardNumber],
+              name: form[Field.cardName],
+              expiry: form[Field.expiry],
+              cvv: form[Field.cvv],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        _field(Field.cardNumber),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: _field(Field.expiry)),
+            const SizedBox(width: 12),
+            Expanded(child: _field(Field.cvv, focus: cvv)),
+          ],
+        ),
+        _field(Field.cardName, action: TextInputAction.done),
+        Text(
+          'No card is charged: this shop only pretends. Try ${cardGroups(testCardNumber)}.',
+          style: TextStyle(fontSize: 12, color: look.dim),
+        ),
+      ],
+    );
+  }
+}
+
+/// The last step: everything at a glance before the order is placed.
+class ReviewStep extends StatelessWidget {
+  final Checkout checkout;
+  final Cart cart;
+  final ShopController shop;
+  final ShopLook look;
+
+  const ReviewStep({
+    super.key,
+    required this.checkout,
+    required this.cart,
+    required this.shop,
+    required this.look,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final form = checkout.form;
+    final digits = digitsOf(form[Field.cardNumber]);
+    final note = form[Field.giftNote].trim();
+    TextStyle body([Color? colour]) =>
+        TextStyle(fontSize: 14, height: 1.35, color: colour ?? look.ink);
+    Widget change(CheckoutStep step, String what) => TextButton(
+      key: ValueKey<String>('change ${step.name}'),
+      onPressed: () => shop.chooseStep(step),
+      style: TextButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        foregroundColor: look.accent,
+      ),
+      child: Text('Change', semanticsLabel: 'Change the $what'),
+    );
+    Widget section(String title, List<Widget> lines, {Widget? action}) =>
+        Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 14),
+          decoration: BoxDecoration(
+            color: look.card,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: look.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Heading(title, look: look, action: action),
+              ...lines,
+            ],
+          ),
+        );
+    Widget sum(String label, int cents, {bool strong = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: strong
+                ? TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w900,
+                    color: look.ink,
+                  )
+                : body(look.dim),
+          ),
+          const Spacer(),
+          Text(
+            cents == 0 && !strong ? 'Free' : formatPrice(cents),
+            style: strong
+                ? TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w900,
+                    color: look.ink,
+                  )
+                : body(),
+          ),
+        ],
+      ),
+    );
+    return ListView(
+      key: const PageStorageKey<String>('review'),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+      children: [
+        section('Your toys', [
+          for (final line in cart.lines)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.asset(
+                      thumbAsset(line.toyId, line.colourway),
+                      width: 40,
+                      height: 40,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => ColoredBox(
+                        color: look.chip,
+                        child: const SizedBox.square(dimension: 40),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      '${line.toy.name} × ${line.quantity}',
+                      style: body(),
+                    ),
+                  ),
+                  Text(formatPrice(line.total), style: body()),
+                ],
+              ),
+            ),
+        ]),
+        section('Deliver to', [
+          Text(form[Field.name], style: body()),
+          Text(form[Field.address], style: body()),
+          Text('${form[Field.town]} ${form[Field.postcode]}', style: body()),
+          const SizedBox(height: 4),
+          Text(
+            '${form.delivery.title} · ${form.delivery.when}',
+            style: body(look.dim),
+          ),
+          Text(
+            form.giftWrap
+                ? (note.isEmpty
+                      ? 'Gift wrapped'
+                      : 'Gift wrapped, with a note: “$note”')
+                : 'Not gift wrapped',
+            style: body(look.dim),
+          ),
+        ], action: change(CheckoutStep.delivery, 'delivery')),
+        section('Pay with', [
+          Text(
+            'Card ending ${digits.length >= 4 ? digits.substring(digits.length - 4) : '····'}'
+            ' · ${form[Field.expiry]}',
+            style: body(),
+          ),
+        ], action: change(CheckoutStep.payment, 'card')),
+        sum('Toys', cart.subtotal),
+        sum('Delivery', form.delivery.price),
+        if (form.giftWrap) sum('Gift wrap', giftWrapPrice),
+        const Divider(height: 18),
+        sum('Total', totalOf(cart, form), strong: true),
+      ],
+    );
+  }
+}

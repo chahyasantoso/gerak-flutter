@@ -1,5 +1,6 @@
 import 'cart.dart';
 import 'catalogue.dart';
+import 'checkout.dart';
 
 /// Leaves a nullable field of [ShopState.copyWith] as it is.
 const Object _keep = Object();
@@ -7,7 +8,7 @@ const Object _keep = Object();
 /// What the shop shows: the chosen filter, the toy picked last, the cart, whether the shop has
 /// opened, whether motion is reduced, whether it shows its night (dark mode) or its snowy day
 /// (light mode), the toy whose product page is open, with the colourway and size chosen for each
-/// toy, and whether the sack's page is open.
+/// toy, whether the sack's page is open, and the checkout over it.
 final class ShopState {
   /// The category the chips filter by; null for All.
   final ToyCategory? filter;
@@ -36,6 +37,12 @@ final class ShopState {
   /// Whether the sack's page is open, over the shop front or over the open product page.
   final bool sack;
 
+  /// The checkout, open over the sack's page; null when it is closed.
+  final Checkout? checkout;
+
+  /// The checkout's form as it was left, so it opens again as it was.
+  final CheckoutForm form;
+
   const ShopState({
     this.filter,
     this.picked,
@@ -48,6 +55,8 @@ final class ShopState {
     this.sizes = const {},
     this.feature,
     this.sack = false,
+    this.checkout,
+    this.form = const CheckoutForm(),
   });
 
   /// The toys the filter shows, in shelf order.
@@ -71,6 +80,8 @@ final class ShopState {
     Map<String, int>? sizes,
     Object? feature = _keep,
     bool? sack,
+    Object? checkout = _keep,
+    CheckoutForm? form,
   }) => ShopState(
     filter: identical(filter, _keep) ? this.filter : filter as ToyCategory?,
     picked: identical(picked, _keep) ? this.picked : picked as String?,
@@ -83,6 +94,10 @@ final class ShopState {
     sizes: sizes ?? this.sizes,
     feature: identical(feature, _keep) ? this.feature : feature as int?,
     sack: sack ?? this.sack,
+    checkout: identical(checkout, _keep)
+        ? this.checkout
+        : checkout as Checkout?,
+    form: form ?? this.form,
   );
 
   @override
@@ -98,7 +113,9 @@ final class ShopState {
       _sameMap(other.colourways, colourways) &&
       _sameMap(other.sizes, sizes) &&
       other.feature == feature &&
-      other.sack == sack;
+      other.sack == sack &&
+      other.checkout == checkout &&
+      other.form == form;
 
   @override
   int get hashCode => Object.hash(
@@ -113,13 +130,16 @@ final class ShopState {
     Object.hashAllUnordered(sizes.entries.map((e) => (e.key, e.value))),
     feature,
     sack,
+    checkout,
+    form,
   );
 
   @override
   String toString() =>
       'ShopState(filter: ${filter?.name}, picked: $picked, cart: ${cart.count}, '
       'started: $started, reduced: $reduced, night: $night, open: $open, '
-      'colourways: $colourways, sizes: $sizes, feature: $feature, sack: $sack)';
+      'colourways: $colourways, sizes: $sizes, feature: $feature, sack: $sack, '
+      'checkout: $checkout)';
 }
 
 bool _sameMap(Map<String, int> a, Map<String, int> b) {

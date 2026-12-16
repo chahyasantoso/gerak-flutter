@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/gerak_flutter.dart' show FrameClock;
 import 'package:gerak_flutter/testing.dart';
 import 'package:shop/app.dart';
+import 'package:shop/src/domain/checkout.dart';
 import 'package:shop/src/models/shop_models.dart';
 
 import 'toys.dart';
@@ -219,6 +220,135 @@ final lookWalk = SceneScript.parse('''{"steps": [
   {"wait": 1300},
   {"frame": "night again"}
 ]}''');
+
+/// The checkout with an empty form: it slides in over the sack's page as the subtotal lifts into
+/// its header; Next shakes the fields that are missing and says what is missing; gift wrap brings
+/// its note in and the choices below glide down; the reindeer are chosen and the highlight springs
+/// to them; back closes it.
+final checkoutWalk = SceneScript.parse('''{"steps": [
+  {"wait": 1800},
+  {"tap": {"key": "look closer digger"}},
+  {"wait": 1000},
+  {"tap": {"key": "add to sack"}},
+  {"wait": 2000},
+  {"tap": {"key": "product sack"}},
+  {"wait": 900},
+  {"tap": {"key": "checkout"}},
+  {"wait": 200},
+  {"frame": "checkout opening"},
+  {"wait": 700},
+  {"frame": "checkout open"},
+  {"tap": {"key": "next"}},
+  {"wait": 120},
+  {"frame": "fields shake"},
+  {"wait": 700},
+  {"frame": "what is missing"},
+  {"tap": {"key": "gift wrap"}},
+  {"wait": 150},
+  {"frame": "the note comes in"},
+  {"wait": 600},
+  {"frame": "gift wrapped"},
+  {"drag": {"text": "Where it goes"}, "by": [0, -400], "ms": 300},
+  {"wait": 900},
+  {"tap": {"key": "delivery reindeer"}},
+  {"wait": 120},
+  {"frame": "the highlight springs"},
+  {"wait": 700},
+  {"frame": "reindeer post"},
+  {"tap": {"key": "checkout back"}},
+  {"wait": 200},
+  {"frame": "closing"},
+  {"wait": 800},
+  {"frame": "back on the sack"}
+]}''');
+
+/// A form filled in as far as the card's CVV, for [checkoutPayWalk].
+const filledForm = CheckoutForm(
+  values: {
+    Field.name: 'Ada Snow',
+    Field.address: '1 Snowdrift Lane',
+    Field.town: 'Frostbury',
+    Field.postcode: 'FB1 2XM',
+    Field.cardNumber: '4242 4242 4242 4242',
+    Field.cardName: 'ADA SNOW',
+    Field.expiry: '12/40',
+  },
+  giftWrap: true,
+);
+
+/// The checkout with the form filled in but for the CVV: Next slides to the payment, where the
+/// step bar's highlight stretches along; Next shakes the CVV; the CVV field turns the card over,
+/// and Next turns it back; the step bar goes to the review, and the order is placed.
+final checkoutPayWalk = SceneScript.parse('''{"steps": [
+  {"wait": 1800},
+  {"tap": {"key": "look closer digger"}},
+  {"wait": 1000},
+  {"tap": {"key": "add to sack"}},
+  {"wait": 2000},
+  {"tap": {"key": "product sack"}},
+  {"wait": 900},
+  {"tap": {"key": "checkout"}},
+  {"wait": 900},
+  {"frame": "filled in"},
+  {"tap": {"key": "next"}},
+  {"wait": 190},
+  {"frame": "to the payment"},
+  {"wait": 700},
+  {"frame": "payment"},
+  {"tap": {"key": "next"}},
+  {"wait": 700},
+  {"frame": "the CVV is missing"},
+  {"tap": {"key": "field cvv"}},
+  {"wait": 250},
+  {"frame": "the card turns"},
+  {"wait": 700},
+  {"frame": "its back"},
+  {"tap": {"key": "step delivery"}},
+  {"wait": 900},
+  {"frame": "back to the delivery"},
+  {"tap": {"key": "step payment"}},
+  {"wait": 900},
+  {"frame": "the card turned back"}
+]}''');
+
+/// What the checkout may rest over: its sheet covers the sack's page, which dims under its scrim,
+/// so each of its parts rests over the sack's text below; the step bar's names are drawn under and
+/// over its highlight, the delivery's highlight rests on its choice, and the card's faces lie on
+/// each other.
+const checkoutOverlap = {
+  ...sackOverlap,
+  'checkout scrim',
+  'checkout sheet',
+  'checkout back',
+  'checkout title',
+  'checkout total',
+  'checkout steps',
+  'checkout pages',
+  'step pill',
+  'step pill 0',
+  'step pill 1',
+  'step pill 2',
+  'step on 0',
+  'step on 1',
+  'step on 2',
+  'card',
+  'card front',
+  'card back',
+  'delivery',
+  'delivery 0',
+  'delivery 1',
+  'delivery pick',
+  'gift note',
+  'field 0',
+  'field 1',
+  'field 2',
+  'field 3',
+  'field 4',
+  'field 5',
+  'field 6',
+  'field 7',
+  'field 8',
+};
 
 /// Contact sheets are written only when asked for, with `--dart-define=SHEETS=true`: on the 3D
 /// view each picture waits on the GPU, which is most of a walk's time.

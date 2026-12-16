@@ -16,6 +16,8 @@ import '../models/materials.dart';
 import '../models/shelf_model.dart';
 import '../models/toy_model.dart';
 import '../models/shop_models.dart';
+import 'checkout_motion.dart' show stepCalmMs, stepMs;
+import 'checkout_stage.dart';
 import 'digger_dig.dart';
 import 'festive_lights.dart';
 import 'melt.dart';
@@ -145,6 +147,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// A toy wrapped as a present and flown into the sack.
   late final PresentStage present;
 
+  /// The checkout: its page's motion, its steps, fields, card and choices.
+  late final CheckoutStage checkout;
+
   /// The carousel's page in the middle, counted from [carouselBase], for the cards to show which
   /// one is there.
   final ValueNotifier<int> centre = ValueNotifier(0);
@@ -272,6 +277,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     );
     product.sink.add(shelf);
     sack = SackStage(engine: engine, reduced: reduced);
+    checkout = CheckoutStage(engine: engine, reduced: reduced);
     present = PresentStage(engine: engine, reduced: reduced, place: _place)
       ..onLanded = sack.land;
     product.wrapped = () => present.flying;
@@ -588,6 +594,20 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         sack
           ..count(count)
           ..unbag(key, index);
+      case CheckoutOpen():
+        checkout.open();
+      case Shaken(:final step, :final from, :final fields):
+        // On another step, they shake once its page has come.
+        final delay = step == from ? 0.0 : (reduced ? stepCalmMs / 2 : stepMs);
+        checkout.shake(fields, delay: delay.toDouble());
+      case CheckoutClose() ||
+          StepTo() ||
+          Retotalled() ||
+          Placing() ||
+          Placed() ||
+          OrderClose():
+        // The pages follow the state: the routes, the steps' pages and the totals.
+        return;
     }
   }
 
@@ -821,6 +841,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     _blueprint.dispose();
     product.dispose();
     sack.dispose();
+    checkout.dispose();
     present.dispose();
     centre.dispose();
     sign.dispose();

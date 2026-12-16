@@ -1,17 +1,20 @@
 import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_scene/scene.dart' show Scene;
 import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
 import 'src/domain/catalogue.dart' show toyById;
+import 'src/domain/checkout.dart' show CheckoutForm;
 import 'src/domain/shop_state.dart';
 import 'src/models/shop_models.dart';
+import 'src/motion/checkout_stage.dart' show checkoutLayout;
 import 'src/motion/product_stage.dart' show productLayout;
 import 'src/motion/sack_stage.dart' show sackLayout;
 import 'src/motion/shop_stage.dart';
 import 'src/state/shop_controller.dart';
+import 'src/ui/checkout_route.dart';
 import 'src/ui/look.dart';
 import 'src/ui/melt_painter.dart';
 import 'src/ui/product_route.dart';
@@ -19,6 +22,7 @@ import 'src/ui/present_layer.dart';
 import 'src/ui/product_screen.dart' show FlightLayer;
 import 'src/ui/sack_route.dart';
 import 'src/ui/shop_page.dart';
+import 'src/ui/shop_theme.dart';
 import 'src/ui/sky_painter.dart';
 import 'src/ui/sparkle_painter.dart';
 
@@ -45,6 +49,10 @@ class ShopApp extends StatelessWidget {
   /// Loads the 3D models; from the app's assets when null. Tests load them up front.
   final Future<ShopModels> Function()? models;
 
+  /// The checkout's form as filled in before; empty when null. A walk that cannot type passes
+  /// one, to get past the steps that need it.
+  final CheckoutForm? form;
+
   const ShopApp({
     super.key,
     this.clock,
@@ -53,14 +61,18 @@ class ShopApp extends StatelessWidget {
     this.initialize,
     this.newScene,
     this.models,
+    this.form,
   });
 
   @override
-  Widget build(BuildContext context) => WidgetsApp(
+  Widget build(BuildContext context) => MaterialApp(
     title: 'Toy Box',
     color: ShopLook.snowyDay.accent,
     debugShowCheckedModeBanner: false,
-    textStyle: const TextStyle(fontFamily: 'Roboto'),
+    // The screen sets the theme of the look the shop shows (`_Screen`), which can differ from
+    // the phone's own setting.
+    theme: shopTheme(ShopLook.snowyDay),
+    scrollBehavior: const ShopScrollBehavior(),
     builder: (context, _) {
       final calm = reduced ?? reducedMotion(context);
       // The shop opens in the phone's look, with no melt.
@@ -84,7 +96,11 @@ class ShopApp extends StatelessWidget {
           ChangeNotifierProvider(
             create: (context) => ShopController(
               motion: context.read<ShopStage>(),
-              initial: ShopState(reduced: calm, night: dark),
+              initial: ShopState(
+                reduced: calm,
+                night: dark,
+                form: form ?? const CheckoutForm(),
+              ),
             )..start(),
           ),
         ],
@@ -135,10 +151,11 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
   bool _pagesCanPop = false;
 
   /// Whether a page is open or still closing.
-  bool get _pagesBusy => _stage.product.busy || _stage.sack.busy;
+  bool get _pagesBusy =>
+      _stage.product.busy || _stage.sack.busy || _stage.checkout.busy;
 
   /// Tells the phone whether back is the app's (the navigator's notice, passed on by
-  /// [WidgetsApp] to `SystemNavigator.setFrameworkHandlesBack`): while a page is open, and also
+  /// [MaterialApp] to `SystemNavigator.setFrameworkHandlesBack`): while a page is open, and also
   /// while one is still closing, so a back that comes then closes nothing rather than the app.
   /// Without it Android handles back itself and leaves the app.
   bool _pagesChanged(NavigationNotification notification) {
@@ -148,12 +165,22 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
     return true;
   }
 
-  /// Back closes the page on top: the sack's, or else an open product page; with none open the
-  /// system has it. Android's back gesture over an open page is the page's own (`BackGesture`);
+  /// Back closes the page on top: the checkout goes a step back, or from its first step to the
+  /// sack's page; else the sack's closes, or else an open product page; with none open the system
+  /// has it. Android's back gesture over an open page is the page's own (`BackGesture`);
   /// this is a back button, or a back on a phone without predictive back.
   @override
   Future<bool> didPopRoute() async {
     final shop = context.read<ShopController>();
+    final checkout = shop.state.checkout;
+    if (checkout != null) {
+      if (checkout.order != null) {
+        shop.finishOrder();
+      } else {
+        shop.checkoutBack();
+      }
+      return true;
+    }
     if (shop.state.sack) {
       shop.closeSack();
       return true;
@@ -198,41 +225,53 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
     final calm = context.select<ShopController, bool>(
       (shop) => shop.state.reduced,
     );
+    final checkout = context.select<ShopController, bool>(
+      (shop) => shop.state.checkout != null,
+    );
     final size = MediaQuery.sizeOf(context);
     final padding = MediaQuery.paddingOf(context);
     _stage.product.layout = productLayout(size, padding);
     _stage.sack.layout = sackLayout(size, padding);
+    _stage.checkout.layout = checkoutLayout(size, padding);
+    final look = ShopLook.of(context);
+    // The look's Material theme, at once: the melt shows the change. Text outside a Material
+    // widget gets the shop's own style, not Material's warning style.
     return RepaintBoundary(
       key: _boundary,
-      child: DefaultTextStyle.merge(
-        style: TextStyle(color: ShopLook.of(context).ink),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            HeroControllerScope(
-              controller: _heroes,
-              child: NotificationListener<NavigationNotification>(
-                onNotification: _pagesChanged,
-                child: Navigator(
-                  pages: [
-                    const _ShopRoutePage(),
-                    if (open != null)
-                      ProductRoutePage(toy: toyById(open), calm: calm),
-                    if (sack) SackRoutePage(calm: calm),
-                  ],
-                  // A page popped by a swipe is closed here too.
-                  onDidRemovePage: (page) {
-                    final shop = context.read<ShopController>();
-                    if (page is SackRoutePage) shop.closeSack();
-                    if (page is ProductRoutePage) shop.closeProduct();
-                  },
+      child: Theme(
+        data: shopTheme(look),
+        child: DefaultTextStyle(
+          style: TextStyle(fontFamily: 'Roboto', color: look.ink),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              HeroControllerScope(
+                controller: _heroes,
+                child: NotificationListener<NavigationNotification>(
+                  onNotification: _pagesChanged,
+                  child: Navigator(
+                    pages: [
+                      const _ShopRoutePage(),
+                      if (open != null)
+                        ProductRoutePage(toy: toyById(open), calm: calm),
+                      if (sack) SackRoutePage(calm: calm),
+                      if (checkout) CheckoutRoutePage(calm: calm),
+                    ],
+                    // A page popped by a swipe is closed here too.
+                    onDidRemovePage: (page) {
+                      final shop = context.read<ShopController>();
+                      if (page is CheckoutRoutePage) shop.closeCheckout();
+                      if (page is SackRoutePage) shop.closeSack();
+                      if (page is ProductRoutePage) shop.closeProduct();
+                    },
+                  ),
                 ),
               ),
-            ),
-            const PresentLayer(),
-            const FlightLayer(),
-            RepaintBoundary(child: GerakCanvas(writer: _stage.melt)),
-          ],
+              const PresentLayer(),
+              const FlightLayer(),
+              RepaintBoundary(child: GerakCanvas(writer: _stage.melt)),
+            ],
+          ),
         ),
       ),
     );

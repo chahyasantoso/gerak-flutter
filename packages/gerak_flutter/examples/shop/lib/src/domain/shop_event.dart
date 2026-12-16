@@ -1,4 +1,5 @@
 import 'catalogue.dart';
+import 'checkout.dart';
 
 /// Something that happened in the shop: the user's taps, the shop opening, or the phone's own
 /// light or dark setting changing.
@@ -103,4 +104,62 @@ final class QuantityChosen extends ShopEvent {
 final class LineRemoved extends ShopEvent {
   final String key;
   const LineRemoved(this.key);
+}
+
+/// "Checkout" on the sack's page was tapped, on [today]: the checkout opens at its first step.
+final class CheckoutOpened extends ShopEvent {
+  final DateTime today;
+  const CheckoutOpened(this.today);
+}
+
+/// Back on the checkout: to the step before, or from the first step to the sack's page.
+final class CheckoutBack extends ShopEvent {
+  const CheckoutBack();
+}
+
+/// The checkout was closed from whichever step it showed, as by a swipe that took its page away.
+final class CheckoutClosed extends ShopEvent {
+  const CheckoutClosed();
+}
+
+/// The checkout was asked to show [step]: by "Next", a swipe or the step bar. A step after one
+/// with problems cannot be reached; that one shows instead, with its problems.
+final class StepChosen extends ShopEvent {
+  final CheckoutStep step;
+  const StepChosen(this.step);
+}
+
+/// The text in the checkout's [field] changed to [value].
+final class FieldChanged extends ShopEvent {
+  final Field field;
+  final String value;
+  const FieldChanged(this.field, this.value);
+}
+
+/// [delivery] was chosen for the sack.
+final class DeliveryChosen extends ShopEvent {
+  final Delivery delivery;
+  const DeliveryChosen(this.delivery);
+}
+
+/// Gift wrap was switched [on] or off.
+final class GiftWrapChosen extends ShopEvent {
+  final bool on;
+  const GiftWrapChosen(this.on);
+}
+
+/// "Place order" was tapped.
+final class OrderPlaced extends ShopEvent {
+  const OrderPlaced();
+}
+
+/// The order being placed went through.
+final class OrderConfirmed extends ShopEvent {
+  const OrderConfirmed();
+}
+
+/// "Back to the shop" on the order's page: the sack is on its way, so it empties, and every page
+/// closes.
+final class OrderFinished extends ShopEvent {
+  const OrderFinished();
 }

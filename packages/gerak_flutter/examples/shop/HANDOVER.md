@@ -1,9 +1,9 @@
 # Toy shop example: handover
 
-Status on 2026-12-16: milestones 1 and 2 (the shop screen, night and day, and the product page)
-are committed and pushed up to `7c00eaa`. The back gesture fix is committed as `3268d59` but not
-pushed. Milestone 3 (the gift sack and the present's flight, the README for milestones 2 and 3) is
-built and tested but not committed. Pick up at "Next steps".
+Status on 2026-12-16: milestones 1 to 3 are committed and pushed (up to `2da9250`). Milestone 4
+(checkout and order placed) is half built: the app is on Material, the domain, the checkout page
+with its three steps and Place order work and are tested, and they are committed with this handover
+as work in progress. The order-placed page is not built yet. Pick up at "Next steps".
 
 ## How the user works
 
@@ -14,6 +14,11 @@ built and tested but not committed. Pick up at "Next steps".
   this twice). The Windows runner opens a 412x892 phone-sized window for quick looks.
 - Workers (subagents) may make models. Blender is installed and may be used, with the Blender skills.
 - Commit and push only when asked.
+- **Use Material.** The user wants Material widgets on every screen: this example exercises
+  Material UI with gerak. Import `package:material_ui/material_ui.dart` (`package:flutter/material.dart`
+  is deprecated in Flutter 3.50). The app is a `MaterialApp` with `shopTheme(look)`
+  (`lib/src/ui/shop_theme.dart`).
+- The user may run low on quota: when told so, write the handover and commit and push at once.
 - At the end of each milestone, show the contact sheet.
 - The user installed the "Dart and Flutter" plugin and the "Very Good AI Flutter Plugin"
   (2026-12-16). Their skills did not load in the session that installed them; use them from a new
@@ -58,7 +63,7 @@ One 3D stage stays behind every screen, so toys move between screens instead of 
    a `Timeline` with the shop's own `TourBar`. Labels are pinned to the toy's `hotspot <label>`
    nodes and follow the turn and the scroll. Drag the toy to turn it. The back button, the back
    key, the back gesture or a swipe from the left edge closes the page and plays it all in reverse.
-3. **Gift sack (milestone 3, built, not committed):** the cart is a gift sack. "Add to sack" wraps
+3. **Gift sack (milestone 3, done):** the cart is a gift sack. "Add to sack" wraps
    the toy as a present in its colour on the turntable; the present hops off, a 2D twin takes over
    at its screen point (`project3d`) and flies on an arc into the sack, which counts it as it lands
    and bumps (`kick` on an add lane). The sack's page is a full page (the user chose it over a
@@ -66,9 +71,13 @@ One 3D stage stays behind every screen, so toys move between screens instead of 
    another, a removed line is thrown out (`throwOut` via `removeWith`) and the rest glide up
    (`relayout`), quantity steppers, the subtotal's digits roll, an empty state, a greyed-out
    Checkout. See "Gift sack (milestone 3)".
-4. **Checkout and order placed (milestone 4):** Delivery, Payment, Review steps; a field with an
-   error shakes; the card preview flips in 3D for the CVV; Gift wrap switch. Order placed: snow and
-   stars burst on the canvas and "Merry Christmas" comes in letter by letter with the order number.
+4. **Checkout and order placed (milestone 4, half built):** the sack's Checkout opens a checkout page
+   over it; the total lifts out of the subtotal into its header. Delivery, Payment and Review are
+   swipeable pages under a step bar whose highlight follows the swipe. Next checks the step; a field
+   with a problem shakes and says what is wrong. Gift wrap brings a note in and the delivery choices
+   glide down; the delivery highlight springs to the choice. The card preview turns over in 3D for
+   the CVV. Review lists it all; Place order shows "Wrapping your toys…" for 1.2 s and makes the
+   order number. Still to build: the order-placed page. See "Checkout (milestone 4)".
 5. **Checks and docs (milestone 5):** `checkScene` over a whole shopping trip on the three phones,
    GPU tests and `renderReel` with `verify`, the example README, an entry in the root README.
 
@@ -220,6 +229,53 @@ calm version of its move (`calm: true`).
   colourway); `tool/build_models.dart` skips it. The worker asked whether the train should fill
   its picture more: it stands small on its track board.
 
+## Checkout (milestone 4)
+
+The approved plan (the user said "start milestone 4 with your recommendation", then "use material"):
+
+1. The sack page's Checkout opens a checkout page over the sack, route-driven; the total flies from
+   the sack's subtotal to the checkout's total. Back goes back a step at a time, then to the sack.
+2. Delivery, Payment, Review as swipeable pages; a step bar follows the swipe (`scrollValue` on the
+   `PageController`): a pill slides and stretches, finished steps show ticks. Next checks the step.
+3. Delivery: Material fields (name, address, town, postcode); Sleigh express $6.00 or Reindeer post
+   free, with a highlight that springs (`place`); a gift-wrap switch (+$3.00) that opens a note,
+   the parts below glide (`relayout`).
+4. Payment: a card preview that shows the number, name and expiry as typed and turns over in 3D for
+   the CVV (`Perspective` + `DepthStack`). A real Luhn check; the hint is 4242 4242 4242 4242.
+5. Errors shake (a `kick` on an add lane `shake`, 45 ms stagger).
+6. Review: lines, delivery, wrap, card, totals, "Change" links; "Place order · $X" shows
+   "Wrapping your toys…" for about 1.2 s (`placingMs`).
+7. **Not built yet:** the order-placed page: snow and stars burst, "Merry Christmas!" comes in letter
+   by letter (`splitText`) and swings, the order number rolls, the sky's sleigh swoops down and takes
+   the sack, "Back to the shop" empties the sack and closes every page (`OrderFinished`, already in
+   the machine and wired to back).
+8. Reduced motion: steps fade (`pagesTurn`), no shake (red edge and message only), the card
+   crossfades, what moves under the gift note hides for two frames and fades in (`lineShow` on a
+   `show` add lane); the order page will have no burst or sleigh and the letters fade.
+9. Tests, emulator run with the real keyboard, contact sheets, README "Checkout" section.
+
+What is where:
+
+- Domain: `lib/src/domain/checkout.dart` (`CheckoutStep`, `Delivery` with `title`, `when`,
+  `price`; `Field`; `CheckoutForm`; `problemOf`/`problemsOf` with the messages; `totalOf`,
+  `luhn`, `cardGroups`, `orderNumberOf`; `Checkout` state). Events `CheckoutOpened`,
+  `CheckoutBack`, `CheckoutClosed`, `StepChosen`, `FieldChanged`, `DeliveryChosen`,
+  `GiftWrapChosen`, `OrderPlaced`, `OrderConfirmed`, `OrderFinished`; effects `CheckoutOpen`,
+  `CheckoutClose`, `StepTo`, `Shaken`, `Retotalled`, `Placing`, `Placed`, `OrderClose`. The
+  form is kept in `ShopState.form` after the checkout closes (the note is dropped after an order).
+- Motion: `lib/src/motion/checkout_motion.dart` (`checkoutWith`, `checkoutCalmChecked`; checked
+  with `tool/checkout.json` and `tool/checkout_calm.json`) and `checkout_stage.dart`
+  (`CheckoutStage`, `checkoutLayout`), made and disposed by `ShopStage`.
+- UI: `ui/checkout_route.dart` (`CheckoutRoutePage`, `CheckoutRoute with HandSwipe`; the back
+  gesture drags the page only on Delivery, via `BackGesture(takes:)`), `ui/checkout_screen.dart`
+  (scrim, sheet, header, step bar, `PageView`, footer button, total layer, back button),
+  `ui/checkout_steps.dart` (fields, `DeliveryStep`, `DeliveryChoice`, `PaymentStep`,
+  `ReviewStep`, formatters), `ui/parts/step_bar.dart`, `ui/parts/card_preview.dart`. The sack's
+  footer is now a `FilledButton` (key `checkout`) that measures the subtotal for the flight.
+- `app.dart`: `MaterialApp`, pages add `CheckoutRoutePage`, `didPopRoute` steps back (or finishes
+  the order), `onDidRemovePage` closes the checkout, `_pagesBusy` includes `checkout.busy`.
+  `ShopApp(form:)` pre-fills the form for walks that cannot type.
+
 ## Back on Android
 
 The page closes with its back button, a back key or button, the phone's back gesture, and, where
@@ -358,31 +414,52 @@ the phone keeps no edge for its own gesture (iOS, Android with 3-button navigati
   second with half-second gaps: too coarse for the 600 ms flight. Look at the flight frame by frame
   in the GPU contact sheets; use the emulator to see that it works.
 - `uiautomator dump` can return the tree from before a route change; take a screenshot instead.
+- Material in `checkScene`: M3's stretch overscroll is a transform and is flagged; `ShopScrollBehavior`
+  uses the glow instead. Material's error line fades and slides in by itself ("drawn differs"), so a
+  field's problem is shown as its helper line in red, with the error borders (`CheckoutField`).
+- A `Moved` whose node has no element is `Offstage`, and finders skip it: every node a screen
+  wraps needs an element, even one that only holds still (the delivery choices, the card).
+- A widget with a constant transform (`Perspective`) that enters a `Moved`'s subtree as a
+  `PageView` builds a page is flagged as "drawn differs"; give it a still node of its own.
+- An enhanced enum's own field `name` hides `Enum.name` (`Delivery` uses `title`).
+- `MaterialApp`'s default text style is red with a double underline (`_errorTextStyle`): the screen
+  sets its own `DefaultTextStyle`. A button's `textStyle` replaces the text style around it, so
+  the theme names the font in it (else tests draw the blocky test font).
+- On Android a sideways drag that starts on a text field moves its cursor, not the `PageView`;
+  tests swipe the pages from the card.
+- Material fades of a field's error line take about 167 ms; a test that looks sooner still finds it.
 
-## Checks (2026-12-16, milestone 3, not committed)
+## Checks (2026-12-16, milestone 4 work in progress)
 
 - `dart analyze`: no issues.
-- `flutter test -x gpu`: 71 pass (about 1.5 min). New: the group "the sack" in
-  `test/domain/shop_machine_test.dart`; in `test/widget_test.dart` "the sack draws nothing out of
-  place" on each phone (`sackWalk`, `sackOverlap` in `test/support/shop_tests.dart`), "with reduced
-  motion the sack only fades", and "the sack: it counts, steps, throws a line out, empties, and back
-  closes it first".
-- `flutter test -t gpu -x preview --enable-impeller --enable-flutter-gpu -j 2`: 13 pass (about 3.5
-  min). New: `present_3d_test.dart` and `present_day_3d_test.dart` (`presentWalk`),
-  `sack_3d_test.dart`, `present_flight_3d_test.dart` (the count waits for the landing; a second
-  tap while the present flies adds nothing) and `present_model_3d_test.dart`. With
-  `--dart-define=SHEETS=true`: `present-3d`, `present-day-3d` and `sack-3d` in `build/sheets/`.
-- Motion checks: all the earlier ones plus `presentWith`, `sackWith`, `sackCalmChecked` and
-  `sackLinesChecked`, all clean.
-- Emulator (release x64 APK): "Add to sack" wraps the toy and the present flies (the sack counts 1,
-  then 2), the labels hide while it is wrapped, the sack's page shows the pictures, one more makes
-  3 ($102.00), × empties it, and back closes the sack, then the product page.
+- `flutter test -x gpu`: 86 pass, 4 fail: the payment walks ("the payment draws nothing out of place" on each phone and "with reduced motion the payment only fades"). Their remaining finding: "drawn differs: checkout pages has a transform or opacity inside its Moved that changed at about 7083 ms" (as the slide to Payment ends; find which widget inside the pages, not inside a nested `Moved`, has a `Transform`, `Opacity`, `FadeTransition` or `FractionalTranslation` that changes then). The "card rests over text" findings were fixed by adding `card` to `checkoutOverlap` after this run (not rerun). New: `test/domain/checkout_test.dart`, the group "the checkout" in
+  `shop_machine_test.dart`; in `widget_test.dart` "the checkout draws nothing out of place" and "the
+  payment draws nothing out of place" on each phone (`checkoutWalk`, `checkoutPayWalk`,
+  `filledForm`, `checkoutOverlap` in `test/support/shop_tests.dart`), "with reduced motion the
+  checkout only fades", "with reduced motion the payment only fades", and "the checkout: a step with
+  problems stops it, the card turns for its CVV, and the order goes through" (types into the real
+  Material fields).
+- Motion checks: `checkoutWith` (`tool/checkout.json`) clean. `checkoutCalmChecked`
+  (`tool/checkout_calm.json`) reports one item: "delivery pick opacity jumps" (the `show` input
+  hides the highlight at once before it fades in). Open: fade it out over a frame or two, or make the
+  check's input start hidden.
+- GPU suite: not rerun since milestone 3 (13 passed then). Contact sheets `checkout-phone` and
+  `payment-phone` looked right (night, 390x844); the payment walk's sheet was last seen before the
+  fixes, so look at it again.
 
 ## Next steps
 
-1. Commit milestone 3 and push it with `3268d59` when the user asks. Leave the stickman_scene
+1. Make the payment walks clean (see Checks), then look at the contact sheets again (`--dart-define=SHEETS=true`, `build/sheets/checkout-*.png`,
+   `payment-*.png`, the calm ones) and fix the calm check's "delivery pick opacity jumps".
+2. Build the order-placed page (plan item 7 above): an `OrderRoutePage` over the checkout, or the
+   checkout's own last state; `splitText` for "Merry Christmas!", a canvas burst, `RollingPrice`-style
+   order number, the sky's sleigh swoop taking the sack; "Back to the shop" calls `finishOrder`.
+   `Placed` and `OrderClose` effects are still ignored in `ShopStage.play`.
+3. Tests for it: a walk on three phones with and without reduced motion, GPU tests of the order page
+   by night and by day (`test/gpu`), motion checks.
+4. Emulator run with the real keyboard (the footer hides while the keyboard is up; the CVV turns the
+   card), then contact sheets for the user.
+5. README "Checkout" section, this handover, commit and push when asked. Leave the stickman_scene
    generated files out of every commit.
-2. Ask the user about the train's pictures in `assets/thumbs/` (it stands small on its track board).
-3. Milestone 4: checkout (Delivery, Payment, Review; a field with an error shakes; the card flips in
-   3D for the CVV; a gift-wrap switch) and the "Merry Christmas" order-placed screen.
-4. Milestone 5: whole-trip checks, reel, README entries.
+6. Ask the user about the train's pictures in `assets/thumbs/` (it stands small on its track board).
+7. Milestone 5: whole-trip checks, reel, README entries.

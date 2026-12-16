@@ -111,7 +111,16 @@ class BackGesture extends StatefulWidget {
   final HandSwipe<Object?> route;
   final Widget child;
 
-  const BackGesture({super.key, required this.route, required this.child});
+  /// Whether the page takes a gesture now; always when null. A gesture it leaves is a plain
+  /// back when the phone commits it, which the screen's `didPopRoute` gets.
+  final bool Function()? takes;
+
+  const BackGesture({
+    super.key,
+    required this.route,
+    required this.child,
+    this.takes,
+  });
 
   @override
   State<BackGesture> createState() => _BackGestureState();
@@ -136,6 +145,7 @@ class _BackGestureState extends State<BackGesture> with WidgetsBindingObserver {
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
     if (backEvent.touchOffset == null) return false;
+    if (!(widget.takes?.call() ?? true)) return false;
     return _dragging = widget.route.swipeStart();
   }
 
