@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shop/app.dart';
+import 'package:shop/src/domain/catalogue.dart';
 import 'package:shop/src/motion/melt.dart';
 import 'package:shop/src/motion/shop_stage.dart';
 import 'package:shop/src/state/shop_controller.dart';
@@ -88,8 +89,138 @@ void main() {
       expect(report.clean, isTrue, reason: '$report');
     });
 
+    for (final phone in phones) {
+      testWidgets('the sack draws nothing out of place, ${phone.name}', (
+        tester,
+      ) async {
+        insets(tester, phone.top, phone.bottom);
+        final report = await checkScene(
+          tester,
+          () => ShopApp(initialize: noGpu, night: phone.name != 'large'),
+          sackWalk,
+          size: phone.size,
+          allowOverlap: const {'hat', ...sackOverlap},
+          sheet: sheetPath('sack-${phone.name}'),
+        );
+        expect(report.errors, isEmpty, reason: '$report');
+        expect(report.clean, isTrue, reason: '$report');
+      });
+    }
+
+    testWidgets('with reduced motion the sack only fades', (tester) async {
+      insets(tester, 47, 34);
+      final report = await checkScene(
+        tester,
+        () => ShopApp(initialize: noGpu, night: true, reduced: true),
+        sackWalk,
+        size: const Size(390, 844),
+        allowOverlap: const {'hat', ...sackOverlap},
+        sheet: sheetPath('sack-calm'),
+      );
+      expect(report.errors, isEmpty, reason: '$report');
+      expect(report.clean, isTrue, reason: '$report');
+    });
+
     testWidgets(
-      'the product page: choices, the bag, and back closes it, then the system',
+      'the sack: it counts, steps, throws a line out, empties, and back closes it first',
+      (tester) async {
+        insets(tester, 47, 34);
+        tester.view
+          ..physicalSize = const Size(390, 844)
+          ..devicePixelRatio = 1;
+        final clock = testClock(tester);
+        await tester.pumpWidget(
+          ShopApp(initialize: noGpu, night: true, clock: clock),
+        );
+        await frames(tester, 1800);
+        final shop = tester
+            .element(find.byType(ShopPage))
+            .read<ShopController>();
+        Finder key(String name) => find.byKey(ValueKey<String>(name));
+        String badge() => tester
+            .widgetList<Text>(
+              find.descendant(
+                of: key('sack count'),
+                matching: find.byType(Text),
+              ),
+            )
+            .map((text) => text.data)
+            .join();
+
+        // Nothing in it: no badge. Two diggers go in, a small and a large.
+        expect(key('sack count'), findsNothing);
+        await tester.tap(key('look closer digger'));
+        await frames(tester, 1000);
+        await tester.tap(key('add to sack'));
+        await tester.tap(key('size 1'));
+        await frames(tester, 600);
+        await tester.tap(key('add to sack'));
+        await frames(tester, 600);
+        expect(shop.state.cart.count, 2);
+        expect(badge(), contains('2'));
+
+        // Over the product page the sack opens, and back closes the sack first, then the page.
+        await tester.tap(key('product sack'));
+        await frames(tester, 900);
+        expect(shop.state.sack, isTrue);
+        expect(find.text('Your sack'), findsOneWidget);
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await frames(tester, 800);
+        expect(shop.state.sack, isFalse);
+        expect(shop.state.open, 'digger');
+        expect(find.text('Your sack'), findsNothing);
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await frames(tester, 900);
+        expect(shop.state.open, isNull);
+
+        // From the top bar: the lines, each priced, and the subtotal.
+        await tester.tap(key('sack button'));
+        await frames(tester, 900);
+        final small = toyById('digger').priceFor(0);
+        final large = toyById('digger').priceFor(1);
+        expect(key('line digger/0/0'), findsOneWidget);
+        expect(key('line digger/0/1'), findsOneWidget);
+        expect(find.text('2 toys for Christmas'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(formatPrice(small + large)),
+          findsOneWidget,
+        );
+
+        // One more small one: its line, the subtotal and the badge count it.
+        await tester.tap(key('more digger/0/0'));
+        await frames(tester, 700);
+        expect(shop.state.cart.lineOf('digger/0/0')!.quantity, 2);
+        expect(
+          find.bySemanticsLabel(formatPrice(small * 2 + large)),
+          findsOneWidget,
+        );
+        expect(badge(), contains('3'));
+
+        // Taken out, the small ones are thrown off the page and the large one slides up.
+        final before = tester.getTopLeft(key('line digger/0/1')).dy;
+        await tester.tap(key('remove digger/0/0'));
+        await frames(tester, 900);
+        expect(key('line digger/0/0'), findsNothing);
+        expect(tester.getTopLeft(key('line digger/0/1')).dy, lessThan(before));
+        expect(shop.state.cart.count, 1);
+
+        // One fewer than one takes the last out: the sack is empty, and Find a toy closes it.
+        await tester.tap(key('fewer digger/0/1'));
+        await frames(tester, 900);
+        expect(shop.state.cart.isEmpty, isTrue);
+        expect(find.text('Your sack is empty'), findsOneWidget);
+        expect(key('sack count'), findsNothing);
+        await tester.tap(key('find a toy'));
+        await frames(tester, 800);
+        expect(shop.state.sack, isFalse);
+        expect(find.text('Your sack'), findsNothing);
+        // With nothing open, back is the system's.
+        expect(await tester.binding.handlePopRoute(), isFalse);
+      },
+    );
+
+    testWidgets(
+      'the product page: choices, the sack, and back closes it, then the system',
       (tester) async {
         insets(tester, 47, 34);
         tester.view
@@ -108,23 +239,23 @@ void main() {
         );
         await frames(tester, 900);
         expect(shop.state.open, 'digger');
-        expect(find.text('Add to bag · \$34.00'), findsOneWidget);
+        expect(find.text('Add to sack · \$34.00'), findsOneWidget);
 
         await tester.tap(find.byKey(const ValueKey<String>('size 1')));
         await frames(tester, 600);
         expect(shop.state.sizeOf('digger'), 1);
-        expect(find.text('Add to bag · \$42.00'), findsOneWidget);
+        expect(find.text('Add to sack · \$42.00'), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey<String>('colour 2')));
         await frames(tester, 600);
         expect(shop.state.colourwayOf('digger'), 2);
 
-        await tester.tap(find.byKey(const ValueKey<String>('add to bag')));
-        await tester.tap(find.byKey(const ValueKey<String>('add to bag')));
+        await tester.tap(find.byKey(const ValueKey<String>('add to sack')));
+        await tester.tap(find.byKey(const ValueKey<String>('add to sack')));
         await frames(tester, 300);
         expect(shop.state.cart.count, 2);
-        expect(find.byKey(const ValueKey<String>('bag count')), findsWidgets);
+        expect(find.byKey(const ValueKey<String>('sack count')), findsWidgets);
 
-        // Android's back closes the page, and the shop keeps the bag.
+        // Android's back closes the page, and the shop keeps the sack.
         expect(await tester.binding.handlePopRoute(), isTrue);
         await frames(tester, 900);
         expect(shop.state.open, isNull);
@@ -132,7 +263,12 @@ void main() {
           find.byKey(const ValueKey<String>('product sheet')),
           findsNothing,
         );
-        expect(find.byKey(const ValueKey<String>('bag count')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('sack count')),
+          findsOneWidget,
+        );
+        // The card shows the price of the size chosen, the price that flew back to it.
+        expect(find.text('\$42.00'), findsWidgets);
         // With no page open, back is the system's.
         expect(await tester.binding.handlePopRoute(), isFalse);
 

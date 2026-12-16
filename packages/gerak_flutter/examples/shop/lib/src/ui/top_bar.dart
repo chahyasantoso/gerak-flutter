@@ -7,8 +7,9 @@ import 'package:provider/provider.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'look.dart';
+import 'parts/sack_button.dart';
 
-/// The bar over the top of the stage: the sign, the sun or moon button and the cart button.
+/// The bar over the top of the stage: the sign, the sun or moon button and the gift sack.
 class TopBar extends StatelessWidget {
   const TopBar({super.key});
 
@@ -26,7 +27,7 @@ class TopBar extends StatelessWidget {
           Expanded(child: Sign()),
           LookButton(),
           SizedBox(width: 10),
-          CartButton(),
+          SackButton(),
         ],
       ),
     ),
@@ -198,94 +199,4 @@ class _SunMoonPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SunMoonPainter old) => old.sun != sun || old.ink != ink;
-}
-
-/// The cart's button: a shopping bag in a round button. The cart opens from it in a later
-/// milestone; for now it only shows.
-class CartButton extends StatelessWidget {
-  const CartButton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final look = ShopLook.of(context);
-    final count = context.select<ShopController, int>(
-      (shop) => shop.state.cart.count,
-    );
-    return Semantics(
-      label: count == 0
-          ? 'Bag, empty'
-          : 'Bag, $count ${count == 1 ? 'toy' : 'toys'}',
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          _RoundButton(painter: _BagPainter(look.buttonInk)),
-          if (count > 0)
-            Positioned(
-              right: -3,
-              top: -3,
-              child: DecoratedBox(
-                key: const ValueKey<String>('bag count'),
-                decoration: BoxDecoration(
-                  color: look.accent,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: look.button, width: 2),
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minWidth: 22,
-                    minHeight: 22,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    child: Center(
-                      widthFactor: 1,
-                      child: Text(
-                        '$count',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: look.onAccent,
-                          height: 1,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BagPainter extends CustomPainter {
-  final Color ink;
-
-  const _BagPainter(this.ink);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final stroke = Paint()
-      ..color = ink
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round;
-    final c = size.center(Offset.zero);
-    final body = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: c + const Offset(0, 3), width: 18, height: 15),
-      const Radius.circular(3),
-    );
-    canvas.drawRRect(body, stroke);
-    final handle = Path()
-      ..moveTo(c.dx - 5, c.dy - 4)
-      ..lineTo(c.dx - 5, c.dy - 7)
-      ..arcToPoint(Offset(c.dx + 5, c.dy - 7), radius: const Radius.circular(5))
-      ..lineTo(c.dx + 5, c.dy - 4);
-    canvas.drawPath(handle, stroke);
-  }
-
-  @override
-  bool shouldRepaint(_BagPainter oldDelegate) => oldDelegate.ink != ink;
 }

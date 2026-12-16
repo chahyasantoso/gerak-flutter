@@ -11,10 +11,13 @@ import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'blueprint_painter.dart';
 import 'look.dart';
+import 'page_swipe.dart';
+import 'parts/back_button.dart';
 import 'parts/colour_dots.dart';
 import 'parts/rolling_price.dart';
+import 'parts/sack_button.dart';
+import 'parts/tour_bar.dart';
 import 'product_route.dart';
-import 'top_bar.dart' show CartButton;
 
 /// The product page's name and price, in its header and as they fly there from the card.
 TextStyle productNameStyle(ShopLook look) => TextStyle(
@@ -105,6 +108,12 @@ class _ProductScreenState extends State<ProductScreen> {
         dots.localToGlobal(Offset.zero).dy >= layout.sheetTop + header - 2;
   }
 
+  /// "Add to sack": one present at a time flies into the sack.
+  void _addToSack() {
+    if (context.read<ShopStage>().present.flying) return;
+    context.read<ShopController>().addToBag();
+  }
+
   void _aim() {
     if (!mounted) return;
     final layout = _product.layout;
@@ -149,7 +158,6 @@ class _ProductScreenState extends State<ProductScreen> {
     final shop = context.read<ShopController>();
     final media = MediaQuery.of(context);
     final layout = productLayout(media.size, media.padding);
-    final width = media.size.width;
     return Stack(
       children: [
         // The toy's window: a drag turns the toy and lets it spin on; a tap plays it.
@@ -201,34 +209,21 @@ class _ProductScreenState extends State<ProductScreen> {
             child: _sheet(context, look, shop, media),
           ),
         ),
-        // The left edge: a swipe from it drags the page back. Where the phone keeps that edge for
-        // its own back gesture, as Android's gesture navigation does, the edge is left to it, and
-        // that gesture drags the page (ProductBackGesture): one finger must not do both.
-        if (media.systemGestureInsets.left == 0)
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: 20,
-            child: GestureDetector(
-              key: const ValueKey<String>('back edge'),
-              behavior: HitTestBehavior.translucent,
-              onHorizontalDragStart: (_) => widget.route.swipeStart(),
-              onHorizontalDragUpdate: (d) =>
-                  widget.route.swipeBy((d.primaryDelta ?? 0) / width),
-              onHorizontalDragEnd: (d) =>
-                  widget.route.swipeEnd((d.primaryVelocity ?? 0) / width),
-              // The phone may take the finger for its own back gesture: the page settles by where
-              // it is, and the phone's back, if it comes, closes it.
-              onHorizontalDragCancel: () => widget.route.swipeEnd(0),
-            ),
-          ),
+        // The left edge: a swipe from it drags the page back, where the phone leaves it free.
+        EdgeSwipe(
+          route: widget.route,
+          stripKey: const ValueKey<String>('back edge'),
+        ),
         Positioned(
           left: 16,
           top: media.padding.top + 8,
           child: Moved(
             node: _product.back,
-            child: _BackButton(onTap: shop.closeProduct),
+            child: PageBackButton(
+              label: 'Back to the shop',
+              buttonKey: const ValueKey<String>('product back'),
+              onTap: shop.closeProduct,
+            ),
           ),
         ),
       ],
@@ -390,10 +385,7 @@ class _ProductScreenState extends State<ProductScreen> {
                             style: TextStyle(fontSize: 13, color: look.dim),
                           ),
                           const SizedBox(height: 10),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Scrubber(timeline: _product.tour),
-                          ),
+                          TourBar(timeline: _product.tour, look: look),
                         ],
                       ),
                     ),
@@ -410,7 +402,7 @@ class _ProductScreenState extends State<ProductScreen> {
             price: price,
             look: look,
             bottom: math.max(media.padding.bottom, 12),
-            onAdd: shop.addToBag,
+            onAdd: _addToSack,
           ),
         ],
       ),
@@ -623,72 +615,6 @@ class _Stem extends CustomPainter {
       old.length != length || old.stem != stem || old.pin != pin;
 }
 
-class _BackButton extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _BackButton({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final look = ShopLook.of(context);
-    return Semantics(
-      button: true,
-      label: 'Back to the shop',
-      child: GestureDetector(
-        key: const ValueKey<String>('product back'),
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox.square(
-          dimension: 44,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: look.button,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: look.shadow,
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: CustomPaint(painter: _ArrowPainter(look.buttonInk)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ArrowPainter extends CustomPainter {
-  final Color ink;
-
-  const _ArrowPainter(this.ink);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    final stroke = Paint()
-      ..color = ink
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas
-      ..drawLine(c + const Offset(-7, 0), c + const Offset(7, 0), stroke)
-      ..drawPath(
-        Path()
-          ..moveTo(c.dx - 1, c.dy - 6)
-          ..lineTo(c.dx - 7, c.dy)
-          ..lineTo(c.dx - 1, c.dy + 6),
-        stroke,
-      );
-  }
-
-  @override
-  bool shouldRepaint(_ArrowPainter old) => old.ink != ink;
-}
-
 /// A size to choose: a chip, red when chosen.
 class _Choice extends StatelessWidget {
   final String label;
@@ -847,15 +773,18 @@ class _BagBar extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(20, 10, 20, bottom),
       child: Row(
         children: [
-          const CartButton(),
+          const SackButton(
+            landing: true,
+            buttonKey: ValueKey<String>('product sack'),
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Semantics(
               button: true,
-              label: 'Add to bag, $price',
+              label: 'Add to sack, $price',
               excludeSemantics: true,
               child: GestureDetector(
-                key: const ValueKey<String>('add to bag'),
+                key: const ValueKey<String>('add to sack'),
                 behavior: HitTestBehavior.opaque,
                 onTap: onAdd,
                 child: SizedBox(
@@ -867,7 +796,7 @@ class _BagBar extends StatelessWidget {
                     ),
                     child: Center(
                       child: Text(
-                        'Add to bag · $price',
+                        'Add to sack · $price',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,

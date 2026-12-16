@@ -67,8 +67,9 @@ import 'shop_state.dart';
         effect: LookChanged(night: night),
       );
     case ProductOpened(:final id):
-      // One page at a time, for a toy the shelf shows.
+      // One page at a time, for a toy the shelf shows, and not under the sack's page.
       if (!state.started ||
+          state.sack ||
           state.open != null ||
           !state.shown.any((toy) => toy.id == id)) {
         return (state: state, effect: const Unchanged());
@@ -83,7 +84,10 @@ import 'shop_state.dart';
       );
     case ProductClosed():
       final id = state.open;
-      if (id == null) return (state: state, effect: const Unchanged());
+      // The sack's page over it closes first.
+      if (id == null || state.sack) {
+        return (state: state, effect: const Unchanged());
+      }
       return (
         state: state.copyWith(open: null, feature: null),
         effect: ProductClose(id),
@@ -124,7 +128,9 @@ import 'shop_state.dart';
       );
     case AddedToBag():
       final toy = _openToy(state);
-      if (toy == null) return (state: state, effect: const Unchanged());
+      if (toy == null || state.sack) {
+        return (state: state, effect: const Unchanged());
+      }
       final line = CartLine(
         toyId: toy.id,
         colourway: state.colourwayOf(toy.id),
@@ -135,9 +141,65 @@ import 'shop_state.dart';
       if (cart == state.cart) return (state: state, effect: const Unchanged());
       return (
         state: state.copyWith(cart: cart),
-        effect: Bagged(toy.id, count: cart.count),
+        effect: Bagged(
+          toy.id,
+          rgb: toy.colourways[line.colourway].rgb,
+          count: cart.count,
+        ),
       );
+    case SackOpened():
+      if (!state.started || state.sack) {
+        return (state: state, effect: const Unchanged());
+      }
+      return (
+        state: state.copyWith(sack: true),
+        effect: SackOpen(overProduct: state.open != null),
+      );
+    case SackClosed():
+      if (!state.sack) return (state: state, effect: const Unchanged());
+      return (state: state.copyWith(sack: false), effect: const SackClose());
+    case QuantityChosen(:final key, :final quantity):
+      return _recount(state, key, quantity);
+    case LineRemoved(:final key):
+      return _recount(state, key, 0);
   }
+}
+
+/// Sets the sack's line [key] to [quantity], or takes it out at 0 or less. Only on the sack's
+/// page, and only for a line the sack holds.
+({ShopState state, ShopEffect effect}) _recount(
+  ShopState state,
+  String key,
+  int quantity,
+) {
+  final index = state.cart.lines.indexWhere((line) => line.key == key);
+  if (!state.sack || index < 0) {
+    return (state: state, effect: const Unchanged());
+  }
+  final cart = state.cart.setQuantity(key, quantity);
+  if (cart == state.cart) return (state: state, effect: const Unchanged());
+  final next = state.copyWith(cart: cart);
+  final line = cart.lineOf(key);
+  if (line == null) {
+    return (
+      state: next,
+      effect: Unbagged(
+        key,
+        index: index,
+        count: cart.count,
+        subtotal: cart.subtotal,
+      ),
+    );
+  }
+  return (
+    state: next,
+    effect: Recounted(
+      key,
+      quantity: line.quantity,
+      count: cart.count,
+      subtotal: cart.subtotal,
+    ),
+  );
 }
 
 /// The toy whose product page is open, or null.

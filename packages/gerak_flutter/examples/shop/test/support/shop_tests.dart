@@ -41,7 +41,7 @@ final browseWalk = SceneScript.parse('''{"steps": [
 
 /// The product page: "Look closer" on the digger opens it, its name and price flying to the
 /// header; a colour, a size and a feature are chosen, the sheet scrolls down to the inside and on
-/// to the turn round, which plays, and back up; a drag turns the toy, it goes in the bag, and back
+/// to the turn round, which plays, and back up; a drag turns the toy, it goes in the sack, and back
 /// closes the page. Then it opens again, as it was at first, scrolls to the inside, and an edge
 /// swipe that lets go half way stays; a second one closes it from there.
 final productWalk = SceneScript.parse('''{"steps": [
@@ -65,7 +65,7 @@ final productWalk = SceneScript.parse('''{"steps": [
   {"frame": "inside"},
   {"drag": {"key": "product sheet"}, "by": [0, -320], "ms": 400},
   {"wait": 700},
-  {"tap": {"key": "gerak scrubber button"}},
+  {"tap": {"key": "tour play"}},
   {"wait": 1500},
   {"frame": "a turn round"},
   {"drag": {"key": "product sheet"}, "by": [0, 900], "ms": 500},
@@ -73,9 +73,9 @@ final productWalk = SceneScript.parse('''{"steps": [
   {"drag": {"key": "toy window"}, "by": [-180, 0], "ms": 250},
   {"wait": 1200},
   {"frame": "turned by hand"},
-  {"tap": {"key": "add to bag"}},
+  {"tap": {"key": "add to sack"}},
   {"wait": 500},
-  {"frame": "in the bag"},
+  {"frame": "in the sack"},
   {"tap": {"key": "product back"}},
   {"wait": 300},
   {"frame": "closing"},
@@ -100,7 +100,8 @@ final productWalk = SceneScript.parse('''{"steps": [
 
 /// What the product page may rest over: its sheet, the header in it and its back button cover the
 /// shop's own text, which has made way under them (faded out, which the overlap check does not see)
-/// or, without the 3D view, the note that says so.
+/// or, without the 3D view, the note that says so. The sack button sits in the bar at the bottom,
+/// which covers the sheet's text as it scrolls under it.
 const productOverlap = {
   'sheet',
   'back',
@@ -109,7 +110,97 @@ const productOverlap = {
   'header subtitle',
   'roll in',
   'roll out',
+  'sack button',
+  'sack count',
 };
+
+/// The sack: two diggers go in from the product page, a small one and a large one, each as a
+/// present flying into the sack. The sack opens from the top bar, growing into its page's header;
+/// one more small digger, then the small ones are taken out and thrown off the page as the large
+/// one slides up; one fewer large one empties the sack, which hangs limp, and "Find a toy" closes
+/// it. Then it opens over the product page, and a swipe from the edge closes it.
+final sackWalk = SceneScript.parse('''{"steps": [
+  {"wait": 1800},
+  {"tap": {"key": "look closer digger"}},
+  {"wait": 1000},
+  {"tap": {"key": "add to sack"}},
+  {"wait": 2000},
+  {"tap": {"key": "size 1"}},
+  {"wait": 600},
+  {"tap": {"key": "add to sack"}},
+  {"wait": 2000},
+  {"frame": "two in the sack"},
+  {"tap": {"key": "product back"}},
+  {"wait": 1000},
+  {"tap": {"key": "sack button"}},
+  {"wait": 250},
+  {"frame": "sack opening"},
+  {"wait": 700},
+  {"frame": "sack open"},
+  {"tap": {"key": "more digger/0/0"}},
+  {"wait": 700},
+  {"frame": "one more"},
+  {"tap": {"key": "remove digger/0/0"}},
+  {"wait": 150},
+  {"frame": "thrown out"},
+  {"wait": 750},
+  {"frame": "slid up"},
+  {"tap": {"key": "fewer digger/0/1"}},
+  {"wait": 900},
+  {"frame": "empty"},
+  {"tap": {"key": "find a toy"}},
+  {"wait": 250},
+  {"frame": "closing"},
+  {"wait": 700},
+  {"frame": "closed"},
+  {"tap": {"key": "look closer digger"}},
+  {"wait": 1000},
+  {"tap": {"key": "product sack"}},
+  {"wait": 900},
+  {"frame": "sack over the page"},
+  {"drag": {"key": "sack edge"}, "by": [260, 0], "ms": 300},
+  {"wait": 100},
+  {"frame": "swiping the sack"},
+  {"wait": 800},
+  {"frame": "back on the page"}
+]}''');
+
+/// What the sack's page may rest over: it covers the page below it, which dims under its scrim.
+const sackOverlap = {
+  ...productOverlap,
+  'sack scrim',
+  'sack sheet',
+  'sack back',
+  'sack header',
+  'sack title',
+};
+
+/// "Add to sack" on the 3D turntable: the present drops round the toy, closes, hops and flies
+/// into the sack, and the toy grows back.
+final presentWalk = SceneScript.parse('''{"steps": [
+  {"wait": 1800},
+  {"tap": {"key": "look closer digger"}},
+  {"wait": 1000},
+  {"tap": {"key": "colour 2"}},
+  {"wait": 600},
+  {"tap": {"key": "add to sack"}},
+  {"wait": 200},
+  {"frame": "the present drops"},
+  {"wait": 450},
+  {"frame": "the lid comes down"},
+  {"wait": 250},
+  {"frame": "the bow pops"},
+  {"wait": 300},
+  {"frame": "it crouches"},
+  {"wait": 250},
+  {"frame": "it flies"},
+  {"wait": 250},
+  {"frame": "flying on"},
+  {"wait": 450},
+  {"frame": "in the sack"},
+  {"wait": 600},
+  {"frame": "the toy is back"}
+]}''');
 
 /// The look changes from night to day and back: each time the old look melts off the screen.
 final lookWalk = SceneScript.parse('''{"steps": [

@@ -81,3 +81,26 @@ final class FeatureChosen extends ShopEvent {
 final class AddedToBag extends ShopEvent {
   const AddedToBag();
 }
+
+/// The gift sack was tapped, on the shop front or on a product page, to open the sack's page.
+final class SackOpened extends ShopEvent {
+  const SackOpened();
+}
+
+/// The sack's page was closed: its back button, "Find a toy", a swipe or the phone's back.
+final class SackClosed extends ShopEvent {
+  const SackClosed();
+}
+
+/// The stepper of the sack's line [key] was set to [quantity]; 0 takes the line out.
+final class QuantityChosen extends ShopEvent {
+  final String key;
+  final int quantity;
+  const QuantityChosen(this.key, this.quantity);
+}
+
+/// The sack's line [key] was taken out.
+final class LineRemoved extends ShopEvent {
+  final String key;
+  const LineRemoved(this.key);
+}

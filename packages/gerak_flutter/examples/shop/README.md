@@ -42,13 +42,88 @@ dart run gerak_flutter:check lib/src/motion/melt.dart tool/melt.json --name melt
 
 With reduced motion the old look only fades out.
 
+## Screen transitions and scroll
+
+Each card has a "Look closer" button that opens the toy's product page. The page is a route
+(`lib/src/ui/product_route.dart`) that draws no transition of its own: its animation sets one gerak
+value, `route`, from 0 to 1, and everything on the screen moves by it
+(`lib/src/motion/product_motion.dart`):
+
+- The toy hops from the shelf onto a turntable, the shelf sinks, the panel makes way and the sheet
+  rises.
+- The name and the price fly from the card to the page's header. They are gerak flyers: `place`
+  gives the card's and the header's boxes, and a spring takes each flyer from one to the other, so
+  a flight that is cut short turns round from where it is.
+- The colour dots fly as a Flutter `Hero` whose flight is wrapped in `Moved`, so they spin on
+  the way.
+
+The page's sheet is a `CustomScrollView`:
+
+- Its header is a pinned `SliverPersistentHeader`; it shrinks as the sheet scrolls.
+- A colour fades the toy's paint; a size rolls the price's digits.
+- Drag the toy to turn it. A tap on a feature turns it to show that part. Labels are pinned to the
+  toy's hotspots (`project3d` through the 3D camera's lens), so they follow the turn and the scroll.
+- Scrolling through "Inside" pulls the toy apart (`scrollValue`), and a 2D blueprint follows the
+  same poses.
+- "Take a turn" turns the toy on a looping `Timeline`; the shop's own bar plays, pauses and seeks
+  it (`play`, `pause`, `seek`, `onTime`) and shows how far round it is.
+
+Back plays it all in reverse: the page's back button, a back key, or Android's back gesture, which
+drags the page with the finger (predictive back, `android:enableOnBackInvokedCallback` in the
+manifest). Where the phone keeps no screen edge for a gesture of its own, as on iOS, a swipe from
+the left edge drags the page instead. With reduced motion the page only fades.
+
+The page's motion is checked like the rest:
+
+```
+dart run gerak_flutter:check lib/src/motion/product_parts.dart tool/product.json --name productChecked --text
+dart run gerak_flutter:check lib/src/motion/product_parts.dart tool/product_calm.json --name productCalmChecked --text
+```
+
+## The gift sack
+
+The cart is a gift sack: its button sits at the top right of the shop and beside "Add to sack" on
+the product page.
+
+- "Add to sack" wraps the toy as a present in the toy's colour (`assets/models/present.glb`,
+  painted when it is added). The box drops round the toy on the turntable as the toy shrinks into
+  it, the lid comes down tilted and squashes, the bow pops, and the present crouches and hops off.
+  As it leaves the 3D shelf, a twin in a small 3D view of its own takes over at the same screen
+  point (`project3d`) and flies on an arc into the sack, spinning, and the toy grows back on the
+  turntable. The sack counts the toy only when the present lands, and bumps (a `kick` on an add
+  lane). The moves are in `lib/src/motion/present_flight.dart`.
+- The sack button opens the sack's page (`lib/src/ui/sack_route.dart`). Like the product page, its
+  route sets one gerak value: the sack flies from the button to the page's header on an arc and
+  grows, the sheet rises, and the lines come in one after another.
+- A line's stepper rolls its price and the subtotal. The × (or − at one) throws the line out
+  (`throwOut` via `removeWith`), and the lines below glide up into its place (`relayout`). When
+  the last line goes, the page says "Your sack is empty" and the sack's mouth flops.
+- Checkout is greyed out: it comes in the next milestone.
+- Back closes the sack first, then the product page, by the same ways as the product page: its
+  back button, a back key, the back gesture or the edge swipe (`lib/src/ui/page_swipe.dart`).
+- With reduced motion no present flies, and the count, the page and the lines only fade.
+
+The checks:
+
+```
+dart run gerak_flutter:check lib/src/motion/present_flight.dart tool/present_flight.json --name presentWith --text
+dart run gerak_flutter:check lib/src/motion/sack_motion.dart tool/sack.json --name sackWith --text
+dart run gerak_flutter:check lib/src/motion/sack_motion.dart tool/sack_calm.json --name sackCalmChecked --text
+dart run gerak_flutter:check lib/src/motion/sack_motion.dart tool/sack_lines.json --name sackLinesChecked --text
+```
+
 ## Tests
 
 ```
-flutter test
-flutter test --enable-impeller --enable-flutter-gpu test/widget_test.dart
+flutter test -x gpu
+flutter test -t gpu -x preview --enable-impeller --enable-flutter-gpu -j 2
+flutter test -t preview --enable-impeller --enable-flutter-gpu
 ```
 
-The first runs everything without the 3D view; the second draws the shelf and writes contact
-sheets to `build/sheets/`. Each motion file has its own `tool/<file>.json` for
-`gerak_flutter:check`.
+The tags are in `dart_test.yaml`. The first command runs everything without the 3D view, in about
+a minute and a half. The second draws the 3D shelf (`gpu`): the shop, the taps, the melt, the product
+page, the present's flight and the sack, by night and by day and with reduced motion. Two files at a time (`-j 2`), as more at once
+can time out. Add `--dart-define=SHEETS=true` to write contact sheets to `build/sheets/`. The
+third writes pictures of each model and each toy's move to `build/previews/` (`preview`).
+
+Each motion file has its own `tool/<file>.json` for `gerak_flutter:check`.

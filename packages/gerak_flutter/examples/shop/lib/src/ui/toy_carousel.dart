@@ -159,6 +159,9 @@ class _ToyTileState extends State<ToyTile> {
               return ToyCard(
                 toy: widget.toy,
                 picked: widget.picked,
+                size: context.select<ShopController, int>(
+                  (shop) => shop.state.sizeOf(widget.toy.id),
+                ),
                 nameNode: centre ? _text.name : null,
                 priceNode: centre ? _text.price : null,
                 dotsFlight: centre ? _stage.product.dotsFlight : null,

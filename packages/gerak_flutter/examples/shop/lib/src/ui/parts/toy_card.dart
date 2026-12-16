@@ -11,6 +11,10 @@ class ToyCard extends StatelessWidget {
   final Toy toy;
   final bool picked;
 
+  /// The size chosen for the toy, whose price the card shows: the price that flies to the
+  /// product page's header and back.
+  final int size;
+
   /// The nodes of the name and price, which fly to the product page's header; none when null.
   final GerakNode? nameNode;
   final GerakNode? priceNode;
@@ -25,6 +29,7 @@ class ToyCard extends StatelessWidget {
     super.key,
     required this.toy,
     this.picked = false,
+    this.size = 0,
     this.nameNode,
     this.priceNode,
     this.dotsFlight,
@@ -81,7 +86,10 @@ class ToyCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                _moved(priceNode, Text(formatPrice(toy.price), style: style)),
+                _moved(
+                  priceNode,
+                  Text(formatPrice(toy.priceFor(size)), style: style),
+                ),
                 const SizedBox(width: 4),
               ],
             ),

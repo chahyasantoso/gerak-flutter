@@ -138,9 +138,13 @@ final _rollOut = Move<_Roll>((t, _, roll, _) {
   return {'y': -roll.height * e, 'opacity': 1 - e};
 }, name: 'roll out');
 
-/// The new character: below, unseen, until its turn, then up into place.
+/// The new character: below, unseen, until its turn, then up into place. It shows from its
+/// second frame on, so the frame it takes the place of the old one, below, shows nothing.
 final _rollIn = Move<_Roll>((t, _, roll, _) {
   if (t >= roll.delay + rollMs + 1) return null;
   final e = _rolled(t, roll);
-  return {'y': roll.height * (1 - e), 'opacity': e};
+  return {
+    'y': roll.height * (1 - e),
+    'opacity': ((e - 0.15) / 0.85).clamp(0.0, 1.0),
+  };
 }, name: 'roll in');

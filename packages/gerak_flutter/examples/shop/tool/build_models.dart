@@ -4,8 +4,16 @@
 //   dart run tool/build_models.dart          every toy
 //   dart run tool/build_models.dart top      one toy
 //
+// It skips tool/blender/thumbs.py, which makes no model: it renders the toys' pictures in
+// assets/thumbs from the models. Run it after a model or a colourway changes:
+//
+//   blender --background --factory-startup --python tool/blender/thumbs.py
+//
 // Blender comes from the BLENDER environment variable, or the usual install places.
 import 'dart:io';
+
+/// The scripts in tool/blender that make no model: the shared helpers and the toys' pictures.
+const _notModels = {'toybox', 'thumbs'};
 
 Future<void> main(List<String> args) async {
   final blender = _findBlender();
@@ -16,7 +24,8 @@ Future<void> main(List<String> args) async {
   final scripts = Directory('tool/blender')
       .listSync()
       .whereType<File>()
-      .where((f) => f.path.endsWith('.py') && !f.path.endsWith('toybox.py'))
+      .where((f) => f.path.endsWith('.py'))
+      .where((f) => !_notModels.contains(_nameOf(f)))
       .where((f) => args.isEmpty || args.any((name) => _nameOf(f) == name))
       .toList()
     ..sort((a, b) => a.path.compareTo(b.path));

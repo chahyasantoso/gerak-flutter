@@ -19,7 +19,9 @@ import '../models/shop_models.dart';
 import 'digger_dig.dart';
 import 'festive_lights.dart';
 import 'melt.dart';
+import 'present_stage.dart';
 import 'product_stage.dart';
+import 'sack_stage.dart';
 import 'rings_hop.dart';
 import 'robot_march.dart';
 import 'shelf_layout.dart';
@@ -136,6 +138,12 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
 
   /// The product page's side of the stage: the toy's hop to the turntable and the page's motion.
   late final ProductStage product;
+
+  /// The sack: its count, its buttons' bump and its page's motion.
+  late final SackStage sack;
+
+  /// A toy wrapped as a present and flown into the sack.
+  late final PresentStage present;
 
   /// The carousel's page in the middle, counted from [carouselBase], for the cards to show which
   /// one is there.
@@ -263,6 +271,10 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       view: () => _view,
     );
     product.sink.add(shelf);
+    sack = SackStage(engine: engine, reduced: reduced);
+    present = PresentStage(engine: engine, reduced: reduced, place: _place)
+      ..onLanded = sack.land;
+    product.wrapped = () => present.flying;
     final letters = sign.nodes;
     _front = shopFrontWith<Object>(
       motionScene(engine, (name, _) {
@@ -324,6 +336,17 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       }
       // The toys' parts get their wrappers for pulling apart before any motion writes them.
       product.attach(model, _toys);
+      final gift = models.present;
+      final twin = models.presentTwin;
+      if (gift != null && twin != null) {
+        present.attach(
+          anchor: product.anchor,
+          pack: product.pack,
+          model: gift,
+          twin: twin,
+          scene: _newScene(),
+        );
+      }
       _scene = _newScene()
         ..add(product.sink)
         ..add(product.anchor);
@@ -550,9 +573,21 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         product.resize(id, size);
       case FeatureShown(:final id, :final index):
         product.showFeature(id, index);
-      case Bagged():
-        // The bag's own count shows it; its flight is the next milestone's.
+      case Bagged(:final rgb, :final count):
+        // The sack buttons count it once its present has flown in; at once when none flies.
+        sack.count(count, shown: false);
+        if (!present.drop(rgb: rgb, to: sack.landing)) sack.land();
+      case SackOpen():
+        sack.open();
+      case SackClose():
+        // The page's route closes it.
         return;
+      case Recounted(:final count):
+        sack.count(count);
+      case Unbagged(:final key, :final index, :final count):
+        sack
+          ..count(count)
+          ..unbag(key, index);
     }
   }
 
@@ -574,6 +609,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// Shows the 3D shelf and the canvases in the look: brighter by day, its lights dimmer.
   void _applyLook() {
     _scene?.exposure = _night ? 1.0 : dayExposure;
+    present.twinScene?.exposure = _night ? 1.0 : dayExposure;
     for (final MapEntry(key: node, :value) in _glows.entries) {
       writeGlow(node, value * _glowShare);
     }
@@ -784,6 +820,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     _models.dispose();
     _blueprint.dispose();
     product.dispose();
+    sack.dispose();
+    present.dispose();
     centre.dispose();
     sign.dispose();
     for (final card in _cards.values) {

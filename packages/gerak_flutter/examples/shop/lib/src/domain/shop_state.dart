@@ -6,8 +6,8 @@ const Object _keep = Object();
 
 /// What the shop shows: the chosen filter, the toy picked last, the cart, whether the shop has
 /// opened, whether motion is reduced, whether it shows its night (dark mode) or its snowy day
-/// (light mode), and the toy whose product page is open, with the colourway and size chosen for
-/// each toy.
+/// (light mode), the toy whose product page is open, with the colourway and size chosen for each
+/// toy, and whether the sack's page is open.
 final class ShopState {
   /// The category the chips filter by; null for All.
   final ToyCategory? filter;
@@ -33,6 +33,9 @@ final class ShopState {
   /// The open toy's feature shown last, as an index into its features; null for none.
   final int? feature;
 
+  /// Whether the sack's page is open, over the shop front or over the open product page.
+  final bool sack;
+
   const ShopState({
     this.filter,
     this.picked,
@@ -44,6 +47,7 @@ final class ShopState {
     this.colourways = const {},
     this.sizes = const {},
     this.feature,
+    this.sack = false,
   });
 
   /// The toys the filter shows, in shelf order.
@@ -66,6 +70,7 @@ final class ShopState {
     Map<String, int>? colourways,
     Map<String, int>? sizes,
     Object? feature = _keep,
+    bool? sack,
   }) => ShopState(
     filter: identical(filter, _keep) ? this.filter : filter as ToyCategory?,
     picked: identical(picked, _keep) ? this.picked : picked as String?,
@@ -77,6 +82,7 @@ final class ShopState {
     colourways: colourways ?? this.colourways,
     sizes: sizes ?? this.sizes,
     feature: identical(feature, _keep) ? this.feature : feature as int?,
+    sack: sack ?? this.sack,
   );
 
   @override
@@ -91,7 +97,8 @@ final class ShopState {
       other.open == open &&
       _sameMap(other.colourways, colourways) &&
       _sameMap(other.sizes, sizes) &&
-      other.feature == feature;
+      other.feature == feature &&
+      other.sack == sack;
 
   @override
   int get hashCode => Object.hash(
@@ -105,13 +112,14 @@ final class ShopState {
     Object.hashAllUnordered(colourways.entries.map((e) => (e.key, e.value))),
     Object.hashAllUnordered(sizes.entries.map((e) => (e.key, e.value))),
     feature,
+    sack,
   );
 
   @override
   String toString() =>
       'ShopState(filter: ${filter?.name}, picked: $picked, cart: ${cart.count}, '
       'started: $started, reduced: $reduced, night: $night, open: $open, '
-      'colourways: $colourways, sizes: $sizes, feature: $feature)';
+      'colourways: $colourways, sizes: $sizes, feature: $feature, sack: $sack)';
 }
 
 bool _sameMap(Map<String, int> a, Map<String, int> b) {

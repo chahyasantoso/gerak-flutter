@@ -90,9 +90,51 @@ final class FeatureShown extends ShopEffect {
   const FeatureShown(this.id, this.index);
 }
 
-/// Toy [id] went into the bag, which now holds [count] toys.
+/// Toy [id] went into the sack in a present of its colour [rgb] (0xRRGGBB); the sack now holds
+/// [count] toys.
 final class Bagged extends ShopEffect {
   final String id;
+  final int rgb;
   final int count;
-  const Bagged(this.id, {required this.count});
+  const Bagged(this.id, {required this.rgb, required this.count});
+}
+
+/// The sack's page opens, over the shop front or, when [overProduct], over toy's product page.
+final class SackOpen extends ShopEffect {
+  final bool overProduct;
+  const SackOpen({required this.overProduct});
+}
+
+/// The sack's page closes.
+final class SackClose extends ShopEffect {
+  const SackClose();
+}
+
+/// The sack's line [key] now holds [quantity]; the sack holds [count] toys for [subtotal] cents.
+final class Recounted extends ShopEffect {
+  final String key;
+  final int quantity;
+  final int count;
+  final int subtotal;
+  const Recounted(
+    this.key, {
+    required this.quantity,
+    required this.count,
+    required this.subtotal,
+  });
+}
+
+/// The sack's line [key], which stood at [index], was taken out; the sack holds [count] toys for
+/// [subtotal] cents, and is empty when [count] is 0.
+final class Unbagged extends ShopEffect {
+  final String key;
+  final int index;
+  final int count;
+  final int subtotal;
+  const Unbagged(
+    this.key, {
+    required this.index,
+    required this.count,
+    required this.subtotal,
+  });
 }

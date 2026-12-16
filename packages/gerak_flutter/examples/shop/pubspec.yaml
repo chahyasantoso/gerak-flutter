@@ -31,3 +31,5 @@ flutter:
   assets:
     # The toys' 3D models, made with Blender by tool/build_models.dart.
     - assets/models/
+    # The toys' pictures, one per colourway, made from the models by tool/blender/thumbs.py.
+    - assets/thumbs/

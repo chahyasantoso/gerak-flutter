@@ -9,12 +9,15 @@ import 'src/domain/catalogue.dart' show toyById;
 import 'src/domain/shop_state.dart';
 import 'src/models/shop_models.dart';
 import 'src/motion/product_stage.dart' show productLayout;
+import 'src/motion/sack_stage.dart' show sackLayout;
 import 'src/motion/shop_stage.dart';
 import 'src/state/shop_controller.dart';
 import 'src/ui/look.dart';
 import 'src/ui/melt_painter.dart';
 import 'src/ui/product_route.dart';
+import 'src/ui/present_layer.dart';
 import 'src/ui/product_screen.dart' show FlightLayer;
+import 'src/ui/sack_route.dart';
 import 'src/ui/shop_page.dart';
 import 'src/ui/sky_painter.dart';
 import 'src/ui/sparkle_painter.dart';
@@ -95,9 +98,10 @@ class ShopApp extends StatelessWidget {
 /// of, so a change of look made while one melts starts from what the screen shows. With
 /// [followPhone] it tells the controller when the phone's own light or dark setting changes.
 ///
-/// The pages are the shop, with its 3D stage, and over it the open toy's product page, which is
-/// see-through: the one stage shows behind both. The name and price that fly from the card to the
-/// page's header fly over both, and the back button or gesture closes the page.
+/// The pages are the shop, with its 3D stage, over it the open toy's product page, which is
+/// see-through: the one stage shows behind both, and over either the sack's page. The name and
+/// price that fly from the card to the page's header fly over them all, and so does a present
+/// flying into the sack. The back button or gesture closes the page on top.
 class _Screen extends StatefulWidget {
   final bool followPhone;
 
@@ -130,25 +134,32 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
   /// Whether the screen's pages can go back by themselves, as their navigator last said.
   bool _pagesCanPop = false;
 
+  /// Whether a page is open or still closing.
+  bool get _pagesBusy => _stage.product.busy || _stage.sack.busy;
+
   /// Tells the phone whether back is the app's (the navigator's notice, passed on by
   /// [WidgetsApp] to `SystemNavigator.setFrameworkHandlesBack`): while a page is open, and also
   /// while one is still closing, so a back that comes then closes nothing rather than the app.
   /// Without it Android handles back itself and leaves the app.
   bool _pagesChanged(NavigationNotification notification) {
     _pagesCanPop = notification.canHandlePop;
-    NavigationNotification(canHandlePop: _pagesCanPop || _stage.product.busy)
+    NavigationNotification(canHandlePop: _pagesCanPop || _pagesBusy)
         .dispatch(context);
     return true;
   }
 
-  /// Back closes an open product page; with none open the system has it. Android's back gesture
-  /// over an open page is the page's own (`ProductBackGesture`); this is a back button, or a back
-  /// on a phone without predictive back.
+  /// Back closes the page on top: the sack's, or else an open product page; with none open the
+  /// system has it. Android's back gesture over an open page is the page's own (`BackGesture`);
+  /// this is a back button, or a back on a phone without predictive back.
   @override
   Future<bool> didPopRoute() async {
     final shop = context.read<ShopController>();
+    if (shop.state.sack) {
+      shop.closeSack();
+      return true;
+    }
     // A page still closing takes the back too, so a quick second back does not leave the app.
-    if (shop.state.open == null) return _stage.product.busy;
+    if (shop.state.open == null) return _pagesBusy;
     shop.closeProduct();
     return true;
   }
@@ -181,13 +192,16 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
     final open = context.select<ShopController, String?>(
       (shop) => shop.state.open,
     );
+    final sack = context.select<ShopController, bool>(
+      (shop) => shop.state.sack,
+    );
     final calm = context.select<ShopController, bool>(
       (shop) => shop.state.reduced,
     );
-    _stage.product.layout = productLayout(
-      MediaQuery.sizeOf(context),
-      MediaQuery.paddingOf(context),
-    );
+    final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    _stage.product.layout = productLayout(size, padding);
+    _stage.sack.layout = sackLayout(size, padding);
     return RepaintBoundary(
       key: _boundary,
       child: DefaultTextStyle.merge(
@@ -204,16 +218,18 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
                     const _ShopRoutePage(),
                     if (open != null)
                       ProductRoutePage(toy: toyById(open), calm: calm),
+                    if (sack) SackRoutePage(calm: calm),
                   ],
-                  // A page popped by the edge swipe is closed here too.
+                  // A page popped by a swipe is closed here too.
                   onDidRemovePage: (page) {
-                    if (page is ProductRoutePage) {
-                      context.read<ShopController>().closeProduct();
-                    }
+                    final shop = context.read<ShopController>();
+                    if (page is SackRoutePage) shop.closeSack();
+                    if (page is ProductRoutePage) shop.closeProduct();
                   },
                 ),
               ),
             ),
+            const PresentLayer(),
             const FlightLayer(),
             RepaintBoundary(child: GerakCanvas(writer: _stage.melt)),
           ],

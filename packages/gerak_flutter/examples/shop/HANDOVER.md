@@ -1,9 +1,9 @@
 # Toy shop example: handover
 
 Status on 2026-12-16: milestones 1 and 2 (the shop screen, night and day, and the product page)
-are committed and pushed up to `7c00eaa`. After that commit, Android's back gesture was fixed (see
-"Back on Android"); that fix is not committed yet. The README section for milestone 2 is not
-written yet. Pick up at "Next steps".
+are committed and pushed up to `7c00eaa`. The back gesture fix is committed as `3268d59` but not
+pushed. Milestone 3 (the gift sack and the present's flight, the README for milestones 2 and 3) is
+built and tested but not committed. Pick up at "Next steps".
 
 ## How the user works
 
@@ -49,19 +49,23 @@ One 3D stage stays behind every screen, so toys move between screens instead of 
    a light cheer); a tap on a side toy or card slides it to the centre. A tap on the tree shakes it
    (a `kick`), chases the bulbs, spins the star, hops the presents and drops snow off its hems. The
    centre toy idles with a small loop on an `idle` add lane; a shooting star crosses every 36 s.
-2. **Product (milestone 2, built, not committed):** each card has a "Look closer" button. Opening:
+2. **Product (milestone 2, done):** each card has a "Look closer" button. Opening:
    the toy hops onto a turntable, the shelf sinks, the panel makes way, the sheet rises; the name and
    price fly from the card to the page's header (gerak flyers), the colour dots fly as a Flutter
    `Hero` wrapped in `Moved` so they spin. The sheet is a `CustomScrollView`: a pinned header that
    shrinks, colours (a paint fade), size (the price digits roll), features (a tap turns the toy to
    that part), "Inside" (scrolling pulls the toy apart and a 2D blueprint follows), and a 360 tour on
-   a `Timeline` with a `Scrubber`. Labels are pinned to the toy's `hotspot <label>` nodes and
-   follow the turn and the scroll. Drag the toy to turn it. "Add to bag" counts up. The back button,
-   the back key or a swipe from the left edge closes the page and plays it all in reverse.
-3. **Add to cart (milestone 3):** the cart is a gift sack. The toy, wrapped as a present, leaves its
-   screen point (`project3d`) and flies on an `arc` into the sack, which bumps (`kick` on a lane).
-   Cart drawer: lines spring in, a removed line is thrown out (`throwOut` via `removeWith`), the
-   rest glide up (`relayout`), quantity steppers, subtotal digits roll, empty state.
+   a `Timeline` with the shop's own `TourBar`. Labels are pinned to the toy's `hotspot <label>`
+   nodes and follow the turn and the scroll. Drag the toy to turn it. The back button, the back
+   key, the back gesture or a swipe from the left edge closes the page and plays it all in reverse.
+3. **Gift sack (milestone 3, built, not committed):** the cart is a gift sack. "Add to sack" wraps
+   the toy as a present in its colour on the turntable; the present hops off, a 2D twin takes over
+   at its screen point (`project3d`) and flies on an arc into the sack, which counts it as it lands
+   and bumps (`kick` on an add lane). The sack's page is a full page (the user chose it over a
+   sheet): the sack flies from its button to the page's header, the lines come in one after
+   another, a removed line is thrown out (`throwOut` via `removeWith`) and the rest glide up
+   (`relayout`), quantity steppers, the subtotal's digits roll, an empty state, a greyed-out
+   Checkout. See "Gift sack (milestone 3)".
 4. **Checkout and order placed (milestone 4):** Delivery, Payment, Review steps; a field with an
    error shakes; the card preview flips in 3D for the CVV; Gift wrap switch. Order placed: snow and
    stars burst on the canvas and "Merry Christmas" comes in letter by letter with the order number.
@@ -84,7 +88,7 @@ calm version of its move (`calm: true`).
 ## Layout (portrait)
 
 - `ui/shop_page.dart`: a Stack. The 3D stage fills the top and runs 24 px under the panel; the
-  `TopBar` (72 px: sign, cart button) sits under the status bar; the bottom panel (rounded, cream)
+  `TopBar` (72 px: sign, look button, sack button) sits under the status bar; the bottom panel (rounded, cream)
   holds the chips and the carousel above the bottom inset. Edge to edge, transparent system bars,
   light status icons over the night sky. `main.dart` locks portrait; Android and iOS manifests too.
 - `ui/stage_view.dart`: `shelfCamera(size, topInset)` (fov 38, distance from the aspect clamped to
@@ -149,7 +153,8 @@ calm version of its move (`calm: true`).
 - `ui/product_route.dart`: `ProductRoutePage` sits in the nested `Navigator` in `app.dart`
   (its pages come from `ShopState.open`). `ProductRoute` is a see-through `PageRoute` that draws
   no transition of its own: its animation drives the gerak value `route` (`ProductStage.routeTo`).
-  A swipe on a 20 px strip at the left edge drags it back by hand (`swipeEnd`).
+  A swipe on a 20 px strip at the left edge drags it back by hand (`EdgeSwipe` and the
+  `HandSwipe` mixin in `ui/page_swipe.dart`, shared with the sack's page).
 - `motion/product_stage.dart` (`ProductStage`): the product part of the one engine. `routeTo(t)`,
   `inside(t)` (the explode follows `inside * route`, so the toy comes back together as the page
   closes), `aim(...)` for the flyers, `busy`, `onLeaving` (the page re-aims the flyers at the
@@ -169,8 +174,51 @@ calm version of its move (`calm: true`).
 - Motion checks: `dart run gerak_flutter:check lib/src/motion/product_parts.dart tool/product.json
   --name productChecked --text`, and `tool/product_calm.json` with `--name productCalmChecked`.
 - Reduced motion: the page only fades; the shelf does not sink; no flyers.
-- Known rough edges to show the user: the `Scrubber` is gerak's dark debug style with a monospace
-  time; the price flyer shows the card's price, not the chosen size's.
+- `ui/parts/tour_bar.dart` (`TourBar`): the tour's play button and track in the shop's look; it
+  shows how far round the toy is in degrees. The card shows the chosen size's price, so the price
+  flyer flies the right price.
+- `ProductStage.pack`: a node between the turntable and the toy that the present's moves shrink
+  and grow; `ProductStage.wrapped` hides the labels while the toy is wrapped.
+
+## Gift sack (milestone 3)
+
+- Domain: `SackOpened`, `SackClosed`, `QuantityChosen`, `LineRemoved`; effects `Bagged(id,
+  rgb:, count:)`, `SackOpen(overProduct:)`, `SackClose`, `Recounted`, `Unbagged(index:)`;
+  `ShopState.sack`. While the sack is open the product cannot open or close, and nothing is added.
+  `ShopController`: `openSack`, `closeSack`, `chooseQuantity`, `removeLine`.
+- The present: `assets/models/present.glb` from `tool/blender/present.py` (a box, a `lid` with
+  the `bow` on it; the `paint` materials take the toy's colour, the ribbon stays gold).
+  `models/present_model.dart` `loadPresent`; `loadShopModels` loads two, one for the turntable
+  and a twin for the flight.
+- `motion/present_flight.dart` (`presentWith`, input `drop(dx, dy, from, to)`): the present
+  falls round the toy, the lid hovers tilted and drops, the bow pops, the present crouches and hops
+  (`presentHopMs`); then the 2D `present flyer` arcs to the sack and the twin spins
+  (`present spin`); `pack` shrinks the toy and grows it back after the hand-over. The hand-over
+  is a 34 ms crossfade between the 3D present and the twin.
+- `motion/present_stage.dart` (`PresentStage`): projects the hop point to the screen, paints
+  both presents, starts `drop`, publishes `flight` (the flyer's place) while it flies, and calls
+  `onLanded` (`SackStage.land`) at `presentInSackMs`. `ui/present_layer.dart` draws the twin in a
+  180 px `SceneView` of its own scene (`twinCamera`), inside `Moved(present flyer)`. With
+  reduced motion no present flies and the count changes at once.
+- `motion/sack_stage.dart` (`SackStage`): `sackLayout` (sheet top, header and button places),
+  `open`, `routeTo`, `count` and `land` (the badge's number shows only when the present lands:
+  `shown`), `bumps`, `unbag`. `motion/sack_motion.dart`: `sackWith` (scrim, sheet, back, header
+  sack on an arc from the button, title; calm: all fade), `lineEnter`, `lineShow` (reduced
+  motion: a line that moved up fades in), `lineFade`, `lineThrow`.
+- `ui/parts/sack_button.dart`: `SackPainter` (a red sack with a gold drawstring; its mouth flops
+  when empty), `Sack` (the header's), `SackButton` (the bump on an add lane, the badge outside
+  the `Moved` with a `RollingPrice` count). `ui/parts/back_button.dart` (`PageBackButton`) is
+  shared by both pages.
+- `ui/sack_route.dart` (`SackRoutePage`, `SackRoute` with `HandSwipe` and `BackGesture`) and
+  `ui/sack_screen.dart`: the lines (`Image.asset('assets/thumbs/<id>-<colourway>.png')`, name,
+  colour and size, stepper, price, ×), `_throw` (a ghost node thrown out from the line's pose,
+  then `relayout` of the rest), `_Empty` ("Find a toy" closes the sack), `_Footer` (the
+  subtotal at the row's right end, Checkout greyed out).
+- `app.dart`: `didPopRoute` closes the sack first, then the product page; `_pagesBusy` covers
+  both pages; `PresentLayer` sits over the page.
+- Pictures: `tool/blender/thumbs.py` renders `assets/thumbs/<toy>-<0..2>.png` (15, one per
+  colourway); `tool/build_models.dart` skips it. The worker asked whether the train should fill
+  its picture more: it stands small on its track board.
 
 ## Back on Android
 
@@ -187,10 +235,10 @@ the phone keeps no edge for its own gesture (iOS, Android with 3-button navigati
   on predictive back. Without it Android ignores Flutter's `setFrameworkHandlesBack` (logcat:
   "OnBackInvokedCallback is not enabled for the application"). With it, Flutter takes back only
   while its pages can go back; with no page open Android plays its own back-to-home animation.
-- `ProductBackGesture` (`ui/product_route.dart`) is a `WidgetsBindingObserver` around the page.
-  `handleStartBackGesture` takes a gesture with a finger (`touchOffset` not null),
-  `handleUpdateBackGestureProgress` moves the route by the gesture's progress
-  (`ProductRoute.swipeTo`), `handleCommitBackGesture` closes it from there and
+- `BackGesture` (`ui/page_swipe.dart`) is a `WidgetsBindingObserver` around each page (the
+  product's and the sack's). `handleStartBackGesture` takes a gesture with a finger (`touchOffset`
+  not null), `handleUpdateBackGestureProgress` moves the route by the gesture's progress
+  (`HandSwipe.swipeTo`), `handleCommitBackGesture` closes it from there and
   `handleCancelBackGesture` springs it open (`swipeSettle`). A back key or button has no finger:
   it goes to `didPopRoute` in `app.dart`, which closes the page.
 - The strip is left out when `MediaQuery.systemGestureInsets.left > 0`, so one finger never does both.
@@ -289,33 +337,52 @@ the phone keeps no edge for its own gesture (iOS, Android with 3-button navigati
   removed (`flutter run` in their example folders puts them back); the Dicoding app was left alone.
 - A `print` does reach logcat (`I flutter`) in a release build.
 
-## Checks (2026-12-16, with the back fix uncommitted)
+- A `RollingPrice` whose text changes width moves its other characters when it is centred or
+  follows other text: stand it at a row's end (the subtotal follows a `Spacer`). A character that
+  rolls in is unseen in its first frame, as its box may still move in that frame.
+- With reduced motion a line taken out has no `relayout`, so the lines below would jump up: they
+  hide for two frames and fade in where they now are (`lineShow`).
+- `AnimatedOpacity` or `AnimatedSwitcher` inside a `Moved` shows up in `checkScene` as "drawn
+  differs"; use a gerak move on a node of its own (the sack badge's `_fadeIn`).
+- Dispose a `GerakNode` in its `onRemoved`, not in a widget's `dispose`, or its element may still
+  write to it ("A GerakNode was used after being disposed").
+- `SceneWriter` opacity fades only a node's own materials; at 0 it hides the node and everything
+  under it (`visible = false`). Poses are relative to the node's rest transform.
+- A second 3D view is a second `SceneView` with its own `Scene` and camera; set its exposure with
+  the shelf's (`_applyLook` in `shop_stage.dart`).
+- A spring that overshoots (an underdamped `smooth`) is still moving when the check ends; drive
+  such a part from the route value instead (the sack's header).
+- An element that rests where it can be seen before its first run jumps in opacity when that run
+  starts; make it when it starts (the sack's lines).
+- On the emulator `screencap` takes about a second and `screenrecord` manages about 8 frames a
+  second with half-second gaps: too coarse for the 600 ms flight. Look at the flight frame by frame
+  in the GPU contact sheets; use the emulator to see that it works.
+- `uiautomator dump` can return the tree from before a route change; take a screenshot instead.
+
+## Checks (2026-12-16, milestone 3, not committed)
 
 - `dart analyze`: no issues.
-- `flutter test -x gpu`: 62 pass (about 35 s). `dart_test.yaml` has the tags `gpu` and `preview`.
-  The new test "Android's back gesture drags the page" sends the gesture over the
-  `flutter/backgesture` channel and records `SystemNavigator.setFrameworkHandlesBack`.
-- `flutter test -t gpu -x preview --enable-impeller --enable-flutter-gpu -j 2`: 8 pass (about 2.5
-  min). With the default concurrency 5 GPU files once ended "did not complete"; `-j 2` passes.
-  `--dart-define=SHEETS=true` writes contact sheets to `build/sheets/` (`product-3d`,
-  `product-day-3d`, `product-calm-3d`, plus the shop ones). The previews: `-t preview`.
-- The product page widget tests: per phone "draws nothing out of place", reduced motion "only
-  fades", "choices, the bag, and back closes it, then the system", and the back gesture
-  (`test/widget_test.dart`). The walk is `productWalk` in `test/support/shop_tests.dart`.
-- Motion checks: the nine earlier files plus `productChecked` and `productCalmChecked`, all clean
-  (the back fix changed no motion file).
-- Emulator (release x64 APK): open, flight, colour, size, turn, labels, scroll and blueprint, tour,
-  bag, back button, back key, back gesture and reopen all work.
+- `flutter test -x gpu`: 71 pass (about 1.5 min). New: the group "the sack" in
+  `test/domain/shop_machine_test.dart`; in `test/widget_test.dart` "the sack draws nothing out of
+  place" on each phone (`sackWalk`, `sackOverlap` in `test/support/shop_tests.dart`), "with reduced
+  motion the sack only fades", and "the sack: it counts, steps, throws a line out, empties, and back
+  closes it first".
+- `flutter test -t gpu -x preview --enable-impeller --enable-flutter-gpu -j 2`: 13 pass (about 3.5
+  min). New: `present_3d_test.dart` and `present_day_3d_test.dart` (`presentWalk`),
+  `sack_3d_test.dart`, `present_flight_3d_test.dart` (the count waits for the landing; a second
+  tap while the present flies adds nothing) and `present_model_3d_test.dart`. With
+  `--dart-define=SHEETS=true`: `present-3d`, `present-day-3d` and `sack-3d` in `build/sheets/`.
+- Motion checks: all the earlier ones plus `presentWith`, `sackWith`, `sackCalmChecked` and
+  `sackLinesChecked`, all clean.
+- Emulator (release x64 APK): "Add to sack" wraps the toy and the present flies (the sack counts 1,
+  then 2), the labels hide while it is wrapped, the sack's page shows the pictures, one more makes
+  3 ($102.00), × empties it, and back closes the sack, then the product page.
 
 ## Next steps
 
-1. Commit the back fix when the user asks.
-2. Milestone 2 docs: the README section "Screen transitions and scroll", and the test commands and
-   tags in the README.
-3. Show the user the product contact sheets (`build/sheets/product-*.png`) and the emulator
-   screens. Leave the stickman_scene generated files out of every commit.
-4. Milestone 3: gift-sack cart and fly-to-cart as wrapped presents; a cart sheet that scrubs its
-   timeline.
-5. Milestone 4: checkout (steps that change on the route scrub) and the "Merry Christmas"
-   order-placed screen.
-6. Milestone 5: whole-trip checks, reel, README entries.
+1. Commit milestone 3 and push it with `3268d59` when the user asks. Leave the stickman_scene
+   generated files out of every commit.
+2. Ask the user about the train's pictures in `assets/thumbs/` (it stands small on its track board).
+3. Milestone 4: checkout (Delivery, Payment, Review; a field with an error shakes; the card flips in
+   3D for the CVV; a gift-wrap switch) and the "Merry Christmas" order-placed screen.
+4. Milestone 5: whole-trip checks, reel, README entries.

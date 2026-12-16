@@ -1,0 +1,15 @@
+{
+ "bursts": [
+  [
+   {
+    "call": "enter"
+   }
+  ],
+  [
+   {
+    "call": "remove"
+   }
+  ]
+ ],
+ "settle": 1500
+}

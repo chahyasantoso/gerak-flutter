@@ -87,6 +87,9 @@ final class ProductStage {
   final Node _carrier = Node(name: 'carrier');
   final Node _grow = Node(name: 'grow');
 
+  /// Holds the open toy on the turntable: it shrinks into a present as it goes into the sack.
+  final Node pack = Node(name: 'pack');
+
   /// The widgets' nodes, as `productWith` names them.
   final GerakNode panel = GerakNode(name: 'panel');
   final GerakNode topBar = GerakNode(name: 'top bar');
@@ -143,7 +146,7 @@ final class ProductStage {
       _turn..add(
         _tour
           ..add(_turntable)
-          ..add(_carrier..add(_grow)),
+          ..add(_carrier..add(_grow..add(pack))),
       ),
     );
     final nodes = <String, Object>{
@@ -280,7 +283,7 @@ final class ProductStage {
         turn: -math.atan2(across.z, across.x) * 180 / math.pi,
       );
       model.root.parent?.remove(model.root);
-      _grow.add(model.root);
+      pack.add(model.root);
       blueprint.watch(model);
     }
     final layout = this.layout;
@@ -342,8 +345,8 @@ final class ProductStage {
     final toy = _open;
     if (toy == null || !_closing) return;
     final model = _toyOf(toy.id);
-    if (model != null && identical(model.root.parent, _grow)) {
-      _grow.remove(model.root);
+    if (model != null && identical(model.root.parent, pack)) {
+      pack.remove(model.root);
       _slotOf(toy.id).add(model.root);
     }
     blueprint.watch(null);
@@ -388,6 +391,9 @@ final class ProductStage {
     final id = _open?.id;
     if (id != null) _explodes[id]?['inside']!(_inside * _route.clamp(0.0, 1.0));
   }
+
+  /// Whether the open toy is wrapped as a present now: its labels hide meanwhile.
+  bool Function()? wrapped;
 
   /// Called as the route starts to leave the open page, by a back button, the system's back or a
   /// swipe: the page aims the name and price at its header as it shows then.
@@ -522,7 +528,10 @@ final class ProductStage {
     final centre = model.root.globalTransform.transformed3(
       vm.Vector3(0, 0.5, 0),
     );
-    final shownByRoute = _smooth(((_route - 0.82) / 0.18).clamp(0.0, 1.0));
+    // While the toy is wrapped as a present and flown into the sack, its labels make way.
+    final shownByRoute = wrapped?.call() == true
+        ? 0.0
+        : _smooth(((_route - 0.82) / 0.18).clamp(0.0, 1.0));
     final placed = <({int i, Offset at, double shown, double width})>[];
     for (var i = 0; i < labelCount && i < toy.features.length; i++) {
       final label = toy.features[i].label;

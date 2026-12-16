@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shop/src/domain/cart.dart';
 import 'package:shop/src/domain/catalogue.dart';
 import 'package:shop/src/domain/shop_effect.dart';
 import 'package:shop/src/domain/shop_event.dart';
@@ -283,6 +284,106 @@ void main() {
       );
       final closed = transition(key.state, const ProductClosed()).state;
       expect(closed.feature, isNull);
+    });
+  });
+
+  group('the sack', () {
+    const shop = ShopState(started: true);
+
+    // A shop with a large digger and a robot in the sack, its page shut.
+    ShopState filled() {
+      var state = transition(shop, const ProductOpened('digger')).state;
+      state = transition(state, const SizeChosen(1)).state;
+      state = transition(state, const AddedToBag()).state;
+      state = transition(state, const ProductClosed()).state;
+      state = transition(state, const ProductOpened('robot')).state;
+      state = transition(state, const AddedToBag()).state;
+      return transition(state, const ProductClosed()).state;
+    }
+
+    test('opens over the shop front or a product page, once', () {
+      final front = transition(shop, const SackOpened());
+      expect(front.state.sack, isTrue);
+      expect((front.effect as SackOpen).overProduct, isFalse);
+      expect(
+        transition(front.state, const SackOpened()).effect,
+        isA<Unchanged>(),
+      );
+      final page = transition(shop, const ProductOpened('top')).state;
+      final over = transition(page, const SackOpened());
+      expect((over.effect as SackOpen).overProduct, isTrue);
+      expect(over.state.open, 'top');
+      expect(
+        transition(const ShopState(), const SackOpened()).effect,
+        isA<Unchanged>(),
+        reason: 'not before the shop has opened',
+      );
+    });
+
+    test('the page under it waits: no closing, bagging or opening', () {
+      final page = transition(shop, const ProductOpened('top')).state;
+      final over = transition(page, const SackOpened()).state;
+      expect(transition(over, const ProductClosed()).effect, isA<Unchanged>());
+      expect(transition(over, const AddedToBag()).effect, isA<Unchanged>());
+      final front = transition(shop, const SackOpened()).state;
+      expect(
+        transition(front, const ProductOpened('top')).effect,
+        isA<Unchanged>(),
+      );
+      final shut = transition(over, const SackClosed());
+      expect(shut.effect, isA<SackClose>());
+      expect(shut.state.sack, isFalse);
+      expect(shut.state.open, 'top');
+      expect(
+        transition(shut.state, const SackClosed()).effect,
+        isA<Unchanged>(),
+      );
+    });
+
+    test('a stepper recounts its line, up to the most', () {
+      final open = transition(filled(), const SackOpened()).state;
+      final digger = open.cart.lines.first;
+      final three = transition(open, QuantityChosen(digger.key, 3));
+      final recounted = three.effect as Recounted;
+      expect(recounted.quantity, 3);
+      expect(recounted.count, 4);
+      expect(
+        recounted.subtotal,
+        toyById('digger').priceFor(1) * 3 + toyById('robot').priceFor(0),
+      );
+      final most = transition(three.state, QuantityChosen(digger.key, 12));
+      expect((most.effect as Recounted).quantity, maxQuantity);
+      expect(
+        transition(most.state, QuantityChosen(digger.key, 10)).effect,
+        isA<Unchanged>(),
+      );
+      expect(
+        transition(filled(), QuantityChosen(digger.key, 3)).effect,
+        isA<Unchanged>(),
+        reason: 'only on the sack page',
+      );
+      expect(
+        transition(open, const QuantityChosen('kite/0/0', 2)).effect,
+        isA<Unchanged>(),
+      );
+    });
+
+    test('a line taken out says where it stood, down to an empty sack', () {
+      final open = transition(filled(), const SackOpened()).state;
+      final [digger, robot] = open.cart.lines;
+      final out = transition(open, LineRemoved(digger.key));
+      final unbagged = out.effect as Unbagged;
+      expect(unbagged.index, 0);
+      expect(unbagged.count, 1);
+      expect(unbagged.subtotal, toyById('robot').priceFor(0));
+      final zero = transition(out.state, QuantityChosen(robot.key, 0));
+      expect((zero.effect as Unbagged).index, 0);
+      expect((zero.effect as Unbagged).count, 0);
+      expect(zero.state.cart.isEmpty, isTrue);
+      expect(
+        transition(zero.state, LineRemoved(robot.key)).effect,
+        isA<Unchanged>(),
+      );
     });
   });
 }

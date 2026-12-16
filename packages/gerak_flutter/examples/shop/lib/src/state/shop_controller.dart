@@ -36,6 +36,11 @@ final class ShopController extends ChangeNotifier {
   void chooseSize(int index) => _dispatch(SizeChosen(index));
   void showFeature(int index) => _dispatch(FeatureChosen(index));
   void addToBag() => _dispatch(const AddedToBag());
+  void openSack() => _dispatch(const SackOpened());
+  void closeSack() => _dispatch(const SackClosed());
+  void chooseQuantity(String key, int quantity) =>
+      _dispatch(QuantityChosen(key, quantity));
+  void removeLine(String key) => _dispatch(LineRemoved(key));
 
   void _dispatch(ShopEvent event) {
     if (_disposed) return;
