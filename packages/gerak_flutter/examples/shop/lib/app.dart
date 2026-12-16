@@ -15,8 +15,8 @@ import 'src/ui/sparkle_painter.dart';
 /// Wires the shop: the stage with its one engine and its 3D shelf, the controller over it, and
 /// the page. The stage starts building the 3D shelf as soon as it is made.
 class ShopApp extends StatelessWidget {
-  /// The engine's clock; a [FrameClock] when null.
-  final Clock? clock;
+  /// The engine's clock; a new [FrameClock] when null. The stage stops it when it is disposed.
+  final FrameClock? clock;
 
   /// Forces reduced motion on or off; the platform's setting when null.
   final bool? reduced;
@@ -52,7 +52,7 @@ class ShopApp extends StatelessWidget {
         providers: [
           ChangeNotifierProvider(
             create: (_) => ShopStage(
-              clock: clock ?? FrameClock(),
+              clock: clock,
               drawSparkle: drawSparkle,
               drawSky: drawSky,
               reduced: calm,

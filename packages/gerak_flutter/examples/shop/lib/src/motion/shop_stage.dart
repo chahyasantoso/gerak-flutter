@@ -19,7 +19,6 @@ import 'shelf_layout.dart';
 import 'shop_front.dart';
 import 'shop_motion.dart';
 import 'sky.dart';
-import 'stoppable_clock.dart';
 
 /// Something in the night sky, drawn on the sky's canvas; each one is its own node.
 sealed class SkyThing {}
@@ -49,7 +48,7 @@ typedef ShelfView = ({Camera camera, Size size});
 /// The shelf's nodes exist from the start, so the motion runs even where the 3D view cannot
 /// start (as in a plain `flutter test`); [load] builds the meshes and the [scene] to draw them.
 final class ShopStage extends ChangeNotifier implements ShopMotion {
-  final StoppableClock _clock;
+  final FrameClock _clock;
   final bool reduced;
   final Future<void> Function() _initialize;
   final Scene Function() _newScene;
@@ -93,7 +92,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   Drag? _shelfDrag;
 
   ShopStage({
-    required Clock clock,
+    FrameClock? clock,
     required CanvasDraw<Sparkle> drawSparkle,
     required CanvasDraw<SkyThing> drawSky,
     this.reduced = false,
@@ -101,7 +100,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     Scene Function()? newScene,
     Future<ShopModels> Function()? models,
     double seed = 2026,
-  }) : _clock = StoppableClock(clock),
+  }) : _clock = clock ?? FrameClock(),
        _loadModels = models ?? loadShopModels,
        _initialize = initialize ?? Scene.initializeStaticResources,
        _newScene = newScene ?? Scene.new,
@@ -401,6 +400,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
 
   @override
   void dispose() {
+    // Stop the clock first, so an engine stopped mid-motion writes nothing to a disposed writer.
     _clock.stop();
     _shelfDrag?.cancel();
     for (final stop in _watches.values) {
