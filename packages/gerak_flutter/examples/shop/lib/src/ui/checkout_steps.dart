@@ -166,38 +166,46 @@ class CheckoutField extends StatelessWidget {
     final looks = theme.inputDecorationTheme;
     final wrong = problem != null;
     final red = TextStyle(color: theme.colorScheme.error);
-    return Moved(
-      node: node,
-      child: TextField(
-        key: ValueKey<String>('field ${field.name}'),
-        controller: controller,
-        focusNode: focus,
-        // The problem is the helper line, in red, which shows at once. As Material's error line
-        // it would fade and slide in by itself, apart from the field's shake.
-        decoration: InputDecoration(
-          labelText: spec.label,
-          hintText: spec.hint,
-          helperText: problem ?? (note ? null : ' '),
-          helperStyle: wrong ? looks.errorStyle : null,
-          helperMaxLines: 1,
-          labelStyle: wrong ? red : null,
-          floatingLabelStyle: wrong ? red : null,
-          enabledBorder: wrong ? looks.errorBorder : null,
-          focusedBorder: wrong ? looks.focusedErrorBorder : null,
+    // The label always sits on the box's top edge (the theme's floating label behaviour), so the
+    // gap keeps it clear of the helper line of the field above.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: _fieldGap),
+      child: Moved(
+        node: node,
+        child: TextField(
+          key: ValueKey<String>('field ${field.name}'),
+          controller: controller,
+          focusNode: focus,
+          // The problem is the helper line, in red, which shows at once. As Material's error line
+          // it would fade and slide in by itself, apart from the field's shake.
+          decoration: InputDecoration(
+            labelText: spec.label,
+            hintText: spec.hint,
+            helperText: problem ?? (note ? null : ' '),
+            helperStyle: wrong ? looks.errorStyle : null,
+            helperMaxLines: 1,
+            labelStyle: wrong ? red : null,
+            floatingLabelStyle: wrong ? red : null,
+            enabledBorder: wrong ? looks.errorBorder : null,
+            focusedBorder: wrong ? looks.focusedErrorBorder : null,
+          ),
+          keyboardType: spec.keyboard,
+          textInputAction: note ? TextInputAction.newline : action,
+          textCapitalization: spec.capitals,
+          inputFormatters: spec.formatters,
+          autofillHints: spec.autofill,
+          minLines: 1,
+          maxLines: note ? 2 : 1,
+          maxLength: note ? giftNoteLength : null,
+          onChanged: onChanged,
         ),
-        keyboardType: spec.keyboard,
-        textInputAction: note ? TextInputAction.newline : action,
-        textCapitalization: spec.capitals,
-        inputFormatters: spec.formatters,
-        autofillHints: spec.autofill,
-        minLines: 1,
-        maxLines: note ? 2 : 1,
-        maxLength: note ? giftNoteLength : null,
-        onChanged: onChanged,
       ),
     );
   }
 }
+
+/// The room below a field, between its helper line and the next field's label.
+const _fieldGap = 6.0;
 
 /// A heading in a step.
 class _Heading extends StatelessWidget {

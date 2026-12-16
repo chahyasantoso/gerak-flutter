@@ -67,6 +67,7 @@ ThemeData _themeOf(ShopLook look) {
     fontFamily: 'Roboto',
     scaffoldBackgroundColor: look.page,
     inputDecorationTheme: InputDecorationThemeData(
+      floatingLabelBehavior: FloatingLabelBehavior.always,
       filled: true,
       fillColor: look.card,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

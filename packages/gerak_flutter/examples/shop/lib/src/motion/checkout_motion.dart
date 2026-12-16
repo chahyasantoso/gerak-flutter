@@ -232,7 +232,9 @@ MotionInputs checkoutWith<N>(
       );
     },
     'flip': (double to) => side.set(to),
-    'show': (double _) => pick.run(lineShow, lineFadeMs, lane: 'show'),
+    'show': (double _) => pick
+      ..cut()
+      ..run(lineShow, lineFadeMs, lane: 'show'),
     'pick': (double offset, double jump) {
       if (jump == 1) {
         pick

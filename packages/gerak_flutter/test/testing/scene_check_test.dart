@@ -94,6 +94,25 @@ void main() {
   });
 
   testWidgets(
+    'a transform or opacity at rest that comes or goes draws nothing different',
+    (tester) async {
+      final report = await checkScene(
+        tester,
+        () => BoxScene(
+          onTap: (_) {},
+          wrapBox: (box) => _Dropping(child: box),
+        ),
+        _tapAndWait,
+      );
+      expect(
+        report.findings.where((f) => f.startsWith('drawn differs')),
+        isEmpty,
+        reason: '$report',
+      );
+    },
+  );
+
+  testWidgets(
     'a node that comes to rest over text is held over text, unless allowed',
     (tester) async {
       final over = await checkScene(
@@ -239,4 +258,34 @@ class _FadingState extends State<_Fading> {
     duration: const Duration(milliseconds: 300),
     child: widget.child,
   );
+}
+
+/// Holds a still opacity of 1 and a transform that moves nothing round its child, then drops
+/// both after 300 ms, as a page that leaves a `PageView` takes a plain switch with it.
+class _Dropping extends StatefulWidget {
+  final Widget child;
+  const _Dropping({required this.child});
+
+  @override
+  State<_Dropping> createState() => _DroppingState();
+}
+
+class _DroppingState extends State<_Dropping> {
+  var dropped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.delayed(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => dropped = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => dropped
+      ? widget.child
+      : Opacity(
+          opacity: 1,
+          child: Transform(transform: Matrix4.identity(), child: widget.child),
+        );
 }

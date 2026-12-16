@@ -167,13 +167,14 @@ String _ownersInside(Element moved) {
     final widget = element.widget;
     if (widget is Moved) return;
     switch (widget) {
-      case Transform(:final transform):
+      case Transform(:final transform) when !transform.isIdentity():
         parts.add('T${transform.storage.map(_number).join(',')}');
-      case Opacity(:final opacity):
+      case Opacity(:final opacity) when opacity != 1:
         parts.add('O${_number(opacity)}');
-      case FadeTransition(:final opacity):
+      case FadeTransition(:final opacity) when opacity.value != 1:
         parts.add('F${_number(opacity.value)}');
-      case FractionalTranslation(:final translation):
+      case FractionalTranslation(:final translation)
+          when translation != Offset.zero:
         parts.add('S${_number(translation.dx)},${_number(translation.dy)}');
     }
     element.visitChildElements(visit);
