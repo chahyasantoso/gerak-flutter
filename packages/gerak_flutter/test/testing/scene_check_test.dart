@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:gerak_flutter/testing.dart';
 
 import 'scenes.dart';
@@ -209,6 +210,51 @@ void main() {
     if (hasFfmpeg) {
       expect(File('${temp.path}/reel.mp4').lengthSync(), greaterThan(500));
     }
+  });
+
+  testWidgets('a reel plays a script: its tap moves the box, and verifies', (
+    tester,
+  ) async {
+    late GerakElement<GerakNode> box;
+    final report = await renderReel(
+      tester,
+      () => BoxScene(
+        onTap: (element) {
+          box = element;
+          springRight(element);
+        },
+      ),
+      script: SceneScript.parse(
+        '{"steps": [{"wait": 100}, {"tap": {"key": "go"}}, {"frame": "x"}], "settle": 1500}',
+      ),
+      fps: 30,
+      out: '${temp.path}/scripted',
+      verify: true,
+    );
+    expect(report.clean, isTrue, reason: '$report');
+    // 100 ms, the tap's frame and 1500 ms to settle at 30 frames a second, and the first frame.
+    expect(report.frames, 50);
+    expect(report.same, isTrue);
+    expect(box.node.pose['x'], closeTo(300, 1));
+  });
+
+  testWidgets('a reel names a scripted tap with nothing to tap', (
+    tester,
+  ) async {
+    final report = await renderReel(
+      tester,
+      () => BoxScene(onTap: springRight),
+      script: SceneScript.parse(
+        '{"steps": [{"tap": {"key": "nothing"}}], "settle": 100}',
+      ),
+      fps: 30,
+      out: '${temp.path}/missing',
+    );
+    expect(report.clean, isFalse);
+    expect(
+      report.errors.single,
+      'tap at 0 ms: no widget to tap with key "nothing"',
+    );
   });
 
   testWidgets('a reel that draws differently each render fails verify', (

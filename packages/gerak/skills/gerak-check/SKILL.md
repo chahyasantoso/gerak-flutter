@@ -17,6 +17,7 @@ golden test, frame probe or screenshot loop.
 | Once the motion is clean, to see the app's looks and wiring | `checkScene(tester, () => const MyApp(), script, sheet: 'build/sheet.png')` in a `flutter test`, with `frame` steps |
 | A layout that must work on a phone too | the same scene check with `size: const Size(390, 844)` as well |
 | A reel or video | `renderReel(tester, () => const MyReel(), ms: ..., out: 'build/reel', verify: true, sheet: ..., mp4: 'build/reel.mp4')` |
+| A video of an app being used | the same with `script:` (a `SceneScript`) in place of `ms:`, so its taps and drags play at their frames |
 
 `dart run gerak_flutter:check` is the same command for an app that depends only on gerak_flutter. The motion file
 must not import Flutter; the command says so if it does. `checkScene` and `renderReel` come from

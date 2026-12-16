@@ -27,6 +27,8 @@ Scrubber(timeline: timeline) // play and pause, a track to drag, the time in ms
 Render the scene frame by frame inside `flutter test` with `renderReel` from `package:gerak_flutter/testing.dart`:
 it pumps the app on the test's fake clock, writes `frame-00000.png` and on, joins them into an MP4 with ffmpeg when
 asked, and with `verify: true` renders twice and reports any frame that differs. A reel that differs between renders
-has motion that depends on something other than time. Open the sheet it writes before calling the reel done.
+has motion that depends on something other than time. To film an app being used, pass a `SceneScript` as
+`script` instead of `ms`: its taps and drags play at their frames. Open the sheet it writes before calling the
+reel done.
 
 Look up: `createTimeline`, `Timeline`, `Scrubber`, `stagger`, `keyframes`, `renderReel`.

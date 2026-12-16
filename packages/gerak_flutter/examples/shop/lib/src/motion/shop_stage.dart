@@ -616,15 +616,14 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         // On another step, they shake once its page has come.
         final delay = step == from ? 0.0 : (reduced ? stepCalmMs / 2 : stepMs);
         checkout.shake(fields, delay: delay.toDouble());
+      case OrderClose():
+        // The sack went with the sleigh: its buttons count none, and the pages follow the state.
+        sack.count(0);
       case Placed(:final number):
         // Its page comes over the checkout's sheet as the state shows it.
         final layout = checkout.layout;
         if (layout != null) order.placed(number, layout);
-      case CheckoutClose() ||
-          StepTo() ||
-          Retotalled() ||
-          Placing() ||
-          OrderClose():
+      case CheckoutClose() || StepTo() || Retotalled() || Placing():
         // The pages follow the state: the routes, the steps' pages and the totals.
         return;
     }

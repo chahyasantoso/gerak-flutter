@@ -487,6 +487,15 @@ testWidgets('render the bumper', (tester) async {
 renders twice and compares the two (`verified`, `same`, `differences`). `sheet` saves `sheetFrames` frames on one
 image, and `mp4` joins the frames with ffmpeg, which must be on the path. Both checks run inside `flutter test`.
 
+An interactive app can be filmed too: pass the same `SceneScript` that `checkScene` walks as `script`, and
+`renderReel` plays its taps and drags at their frames, for as long as the script takes plus its `settle`. A tap or
+drag with nothing to press is listed in `errors`.
+
+```dart
+final report = await renderReel(tester, () => const ShopApp(), script: trip, fps: 30,
+    out: 'build/reel/trip', verify: true, size: const Size(390, 844), mp4: 'build/reel/trip.mp4');
+```
+
 ## Command line
 
 | Command | Does |

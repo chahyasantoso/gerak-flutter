@@ -11,47 +11,79 @@ const rollMs = 320.0;
 const rollStaggerMs = 45.0;
 
 /// A price whose characters roll like an odometer's when it changes: each one that changes slides
-/// up and out as the new one slides up in, from the right-hand end first.
-class RollingPrice extends StatelessWidget {
+/// up and out as the new one slides up in, from the right-hand end first. A sign in front, like
+/// the dollar, stays put, and a digit the price grows rolls in from below.
+class RollingPrice extends StatefulWidget {
   final String text;
   final TextStyle style;
 
   const RollingPrice(this.text, {super.key, required this.style});
 
   @override
+  State<RollingPrice> createState() => _RollingPriceState();
+}
+
+class _RollingPriceState extends State<RollingPrice> {
+  // How many characters followed the sign when last built, so a new one knows it is new.
+  int? _shown;
+
+  @override
   Widget build(BuildContext context) {
-    final chars = text.characters.toList();
+    final chars = widget.text.characters.toList();
+    var lead = 0;
+    while (lead < chars.length && !_isDigit(chars[lead])) {
+      lead += 1;
+    }
+    final before = _shown;
+    _shown = chars.length - lead;
     final last = chars.length - 1;
     return Semantics(
-      label: text,
+      label: widget.text,
       excludeSemantics: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           for (final (i, char) in chars.indexed)
-            _RollingChar(
-              // Counted from the right, so the cents stay the cents when the price grows a digit.
-              key: ValueKey<int>(last - i),
-              char: char,
-              style: style,
-              delay: (last - i) * rollStaggerMs,
-            ),
+            if (i < lead)
+              _RollingChar(
+                // A new one when the price grows a digit, so the sign is drawn at its new place
+                // rather than sliding there in one frame.
+                key: ValueKey<String>('lead $i of ${chars.length}'),
+                char: char,
+                style: widget.style,
+                delay: 0,
+              )
+            else
+              _RollingChar(
+                // Counted from the right, so the cents stay the cents when the price grows a digit.
+                key: ValueKey<int>(last - i),
+                char: char,
+                style: widget.style,
+                delay: (last - i) * rollStaggerMs,
+                enter: before != null && last - i >= before,
+              ),
         ],
       ),
     );
   }
 }
 
+bool _isDigit(String char) => '0123456789'.contains(char);
+
 class _RollingChar extends StatefulWidget {
   final String char;
   final TextStyle style;
   final double delay;
+
+  /// Whether it is a digit the price just grew, to roll in from below as the others turn.
+  final bool enter;
 
   const _RollingChar({
     super.key,
     required this.char,
     required this.style,
     required this.delay,
+    this.enter = false,
   });
 
   @override
@@ -72,22 +104,35 @@ class _RollingCharState extends State<_RollingChar> {
     super.initState();
     _stage = context.read<ShopStage>();
     _outElement = _stage.engine.element(_out, const {'opacity': 0});
-    _inElement = _stage.engine.element(_in, const {});
+    final enter = widget.enter && !_stage.reduced;
+    _inElement = _stage.engine.element(
+      _in,
+      enter ? const {'opacity': 0} : const {},
+    );
+    if (enter) {
+      _inElement.run(_rollIn, _params);
+      // Written now, so the new digit is never drawn at rest before it rolls.
+      _stage.engine.draw();
+    }
   }
+
+  _Roll get _params =>
+      (height: (widget.style.fontSize ?? 14) * 1.2, delay: widget.delay);
 
   @override
   void didUpdateWidget(_RollingChar old) {
     super.didUpdateWidget(old);
     if (old.char == widget.char || _stage.reduced) return;
     _old = old.char;
-    final height = (widget.style.fontSize ?? 14) * 1.2;
-    final params = (height: height, delay: widget.delay);
     _outElement
       ..cut()
-      ..run(_rollOut, params);
+      ..run(_rollOut, _params);
     _inElement
       ..cut()
-      ..run(_rollIn, params);
+      ..run(_rollIn, _params);
+    // The new character is laid out in this very frame, but the engine's next tick is a frame
+    // away: write both rolls now, so the new one never shows at rest before the old one goes.
+    _stage.engine.draw();
   }
 
   @override

@@ -41,6 +41,10 @@ The full reference is [`packages/gerak/doc/guide.md`](packages/gerak/doc/guide.m
 - `packages/gerak_flutter/examples/reel`: the short title piece from the web reel, on a `Timeline`
   with a `Scrubber`, and `tool/render_reel_test.dart`, which renders it to PNG frames, a contact
   sheet and an MP4 and checks a second render matches.
+- `packages/gerak_flutter/examples/shop`: Toy Box, a Christmas toy shop for portrait phones, with
+  widgets, canvases and a 3D shelf moved by one engine: screen transitions, a gerak-own hero into the
+  product page, a gift sack, a three-step checkout and an order page with a sleigh. Its tests walk a
+  whole shopping trip on three phone sizes and render that trip as a reel.
 - `packages/gerak_scene`: `SceneWriter`, which moves [flutter_scene](https://pub.dev/packages/flutter_scene)
   nodes from gerak poses, so the same moves drive real 3D models.
 - `packages/gerak_scene/example`: six lit blocks that fall in, spin on a turntable and move between a
@@ -70,6 +74,7 @@ cd ../stickman_scene && flutter run -d windows
 cd ../bang_motion && flutter run -d windows
 cd ../landscape && flutter run -d windows
 cd ../reel && flutter run -d windows   # flutter test tool/render_reel_test.dart renders it
+cd ../shop && flutter run --enable-flutter-gpu   # a portrait phone or emulator
 cd ../../../gerak_scene && flutter pub get && flutter test --enable-impeller --enable-flutter-gpu
 cd example && flutter run -d windows --enable-flutter-gpu
 cd ../examples/arm && flutter run -d windows --enable-flutter-gpu

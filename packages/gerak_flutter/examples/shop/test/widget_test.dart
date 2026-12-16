@@ -221,6 +221,63 @@ void main() {
       });
     }
 
+    for (final phone in phones) {
+      testWidgets(
+        'a whole shopping trip draws nothing out of place, ${phone.name}',
+        (tester) async {
+          insets(tester, phone.top, phone.bottom);
+          final report = await checkScene(
+            tester,
+            () => ShopApp(
+              initialize: noGpu,
+              night: phone.name != 'large',
+              form: orderForm,
+            ),
+            tripWalk,
+            size: phone.size,
+            allowOverlap: tripOverlap,
+            sheet: sheetPath('trip-${phone.name}'),
+          );
+          expect(report.errors, isEmpty, reason: '$report');
+          expect(report.clean, isTrue, reason: '$report');
+          expect(report.moved, greaterThan(40));
+        },
+      );
+    }
+
+    testWidgets('with reduced motion a whole shopping trip only fades', (
+      tester,
+    ) async {
+      insets(tester, 47, 34);
+      final report = await checkScene(
+        tester,
+        () => ShopApp(
+          initialize: noGpu,
+          night: true,
+          reduced: true,
+          form: orderForm,
+        ),
+        tripWalk,
+        size: const Size(390, 844),
+        allowOverlap: tripOverlap,
+        sheet: sheetPath('trip-calm'),
+      );
+      expect(report.errors, isEmpty, reason: '$report');
+      expect(report.clean, isTrue, reason: '$report');
+    });
+
+    testWidgets('a whole shopping trip renders the same frames twice', (
+      tester,
+    ) async {
+      await expectTripReel(
+        tester,
+        () => ShopApp(initialize: noGpu, night: true, form: orderForm),
+        name: 'trip',
+        phone: phones[1],
+        fps: reelAsked ? 30 : 10,
+      );
+    });
+
     testWidgets('with reduced motion the order page only fades', (
       tester,
     ) async {
@@ -403,6 +460,9 @@ void main() {
         expect(find.text('Back to the shop'), findsNothing);
         expect(stage.order.number, isNull);
         expect(stage.orderThings.painted, isEmpty);
+        // The top bar's sack button counts none again.
+        expect(stage.sack.shown.value, 0);
+        expect(find.bySemanticsLabel('Sack, empty'), findsWidgets);
       },
     );
 
@@ -443,7 +503,11 @@ void main() {
           if (!stage.checkout.busy || stage.checkout.route <= 0) break;
           final total = stage.checkout.total.pose;
           final sheet = stage.checkout.sheet.pose;
-          expect(total['y'] ?? 0.0, closeTo(0, 0.01), reason: 'at ${stage.checkout.route}');
+          expect(
+            total['y'] ?? 0.0,
+            closeTo(0, 0.01),
+            reason: 'at ${stage.checkout.route}',
+          );
           expect(
             total['x'] ?? 0.0,
             closeTo(sheet['x'] ?? 0.0, 0.5),
@@ -656,9 +720,19 @@ void main() {
           findsOneWidget,
         );
 
-        // One more small one: its line, the subtotal and the badge count it.
+        // One more small one: its line, the subtotal and the badge count it. The subtotal grows a
+        // digit as it rolls, and its dollar sign stays one sign throughout.
         await tester.tap(key('more digger/0/0'));
-        await frames(tester, 700);
+        await tester.pump();
+        expect(shownPrice(tester, key('subtotal')), formatPrice(small + large));
+        await frames(tester, 120);
+        final sign = find.descendant(
+          of: key('subtotal'),
+          matching: find.text(r'$'),
+        );
+        expect(sign, findsOneWidget);
+        await frames(tester, 580);
+        expect(sign, findsOneWidget);
         expect(shop.state.cart.lineOf('digger/0/0')!.quantity, 2);
         expect(
           find.bySemanticsLabel(formatPrice(small * 2 + large)),

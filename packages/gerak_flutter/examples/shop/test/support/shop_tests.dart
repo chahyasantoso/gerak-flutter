@@ -1,8 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gerak_flutter/gerak_flutter.dart' show FrameClock;
+import 'package:gerak_flutter/gerak_flutter.dart' show FrameClock, Moved;
 import 'package:gerak_flutter/testing.dart';
 import 'package:shop/app.dart';
 import 'package:shop/src/domain/checkout.dart';
@@ -421,6 +423,73 @@ const checkoutOverlap = {
   'field 8',
 };
 
+/// A whole shopping trip, as one person would make it: the shop opens, the carousel is swiped on
+/// and the train plays; "Look closer" opens the digger, a colour and a size are picked and it goes
+/// in the sack, then a small one too; back to the shop, where the sack opens from the top bar and
+/// one more is added; Checkout, Next twice over a form filled in, Place order, and the order page
+/// plays out; "Back to the shop" closes every page with the sack empty, and the rings play.
+final tripWalk = SceneScript.parse('''{"steps": [
+  {"wait": 1800},
+  {"frame": "the shop"},
+  {"drag": {"key": "toy carousel"}, "by": [-260, 0], "ms": 400},
+  {"wait": 700},
+  {"tap": {"key": "card train/1"}},
+  {"wait": 1600},
+  {"frame": "the train plays"},
+  {"drag": {"key": "toy carousel"}, "by": [260, 0], "ms": 400},
+  {"wait": 900},
+  {"tap": {"key": "look closer digger"}},
+  {"wait": 1000},
+  {"frame": "a closer look"},
+  {"tap": {"key": "colour 1"}},
+  {"wait": 600},
+  {"tap": {"key": "size 1"}},
+  {"wait": 700},
+  {"tap": {"key": "add to sack"}},
+  {"wait": 2000},
+  {"frame": "into the sack"},
+  {"tap": {"key": "size 0"}},
+  {"wait": 600},
+  {"tap": {"key": "add to sack"}},
+  {"wait": 2000},
+  {"tap": {"key": "product back"}},
+  {"wait": 1000},
+  {"frame": "back at the shelf"},
+  {"tap": {"key": "sack button"}},
+  {"wait": 1000},
+  {"frame": "the sack"},
+  {"tap": {"key": "more digger/1/0"}},
+  {"wait": 800},
+  {"tap": {"key": "checkout"}},
+  {"wait": 900},
+  {"frame": "checkout"},
+  {"tap": {"key": "next"}},
+  {"wait": 900},
+  {"tap": {"key": "next"}},
+  {"wait": 900},
+  {"frame": "the review"},
+  {"tap": {"key": "place order"}},
+  {"wait": 1500},
+  {"frame": "order placed"},
+  {"wait": 1400},
+  {"frame": "the sleigh comes"},
+  {"wait": 2600},
+  {"frame": "away they fly"},
+  {"tap": {"key": "back to the shop"}},
+  {"wait": 1400},
+  {"frame": "home again"},
+  {"tap": {"key": "chip classics"}},
+  {"wait": 1100},
+  {"drag": {"key": "toy carousel"}, "by": [-260, 0], "ms": 400},
+  {"wait": 700},
+  {"tap": {"key": "card rings/1"}},
+  {"wait": 1600},
+  {"frame": "the rings play"}
+]}''');
+
+/// What a whole trip may rest over: everything each of its pages may.
+final tripOverlap = {'hat', ...productOverlap, ...orderOverlap};
+
 /// Contact sheets are written only when asked for, with `--dart-define=SHEETS=true`: on the 3D
 /// view each picture waits on the GPU, which is most of a walk's time.
 const sheetsAsked = bool.fromEnvironment('SHEETS');
@@ -534,4 +603,60 @@ void testShelfWalk(
       reason: 'the 3D shelf and its motion load',
     );
   });
+}
+
+/// The reel is written to build/reel, as an MP4 too, only when asked for, with
+/// `--dart-define=REEL=true`; otherwise it renders to a folder that is thrown away, and is only
+/// checked to draw the same frames twice.
+const reelAsked = bool.fromEnvironment('REEL');
+
+/// Renders [tripWalk] as a reel at [fps] on [phone], twice, and expects both renders to draw the
+/// same frames. With `REEL=true` it writes its frames to build/reel/[name], an MP4 and a contact
+/// sheet beside them.
+Future<void> expectTripReel(
+  WidgetTester tester,
+  Widget Function() app, {
+  required String name,
+  required ({String name, Size size, double top, double bottom}) phone,
+  double fps = 10,
+}) async {
+  insets(tester, phone.top, phone.bottom);
+  final temp = reelAsked ? null : Directory.systemTemp.createTempSync('reel');
+  final out = temp?.path ?? 'build/reel/$name';
+  try {
+    final report = await renderReel(
+      tester,
+      app,
+      script: tripWalk,
+      fps: fps,
+      out: out,
+      verify: true,
+      size: phone.size,
+      mp4: reelAsked ? 'build/reel/$name.mp4' : null,
+      sheet: reelAsked ? 'build/reel/$name.png' : null,
+      sheetFrames: 16,
+    );
+    expect(report.errors, isEmpty, reason: '$report');
+    expect(report.same, isTrue, reason: '$report');
+    expect(report.clean, isTrue, reason: '$report');
+  } finally {
+    temp?.deleteSync(recursive: true);
+  }
+}
+
+/// The price a [RollingPrice] under [price] shows this frame: in each place the character that can
+/// be seen, the old one while it is still there, the new one once it has risen in.
+String shownPrice(WidgetTester tester, Finder price) {
+  final shown = StringBuffer();
+  for (final moved in tester.widgetList<Moved>(
+    find.descendant(of: price, matching: find.byType(Moved)),
+  )) {
+    final pose = moved.node.pose;
+    if ((pose['opacity'] ?? 1) <= 0.01 || (pose['y'] ?? 0).abs() > 2) continue;
+    final text = tester.widget<Text>(
+      find.descendant(of: find.byWidget(moved), matching: find.byType(Text)),
+    );
+    shown.write(text.data);
+  }
+  return '$shown';
 }

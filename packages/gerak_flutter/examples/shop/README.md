@@ -160,3 +160,24 @@ can time out. Add `--dart-define=SHEETS=true` to write contact sheets to `build/
 third writes pictures of each model and each toy's move to `build/previews/` (`preview`).
 
 Each motion file has its own `tool/<file>.json` for `gerak_flutter:check`.
+
+## A whole trip, and a reel of it
+
+`tripWalk` in `test/support/shop_tests.dart` is one shopping trip from start to finish: open the
+train, look closer at the digger, add two to the sack, open the sack, add one more, check out, place
+the order, watch the sleigh, go back to the shop and open the stacking rings. Three checks use it:
+
+- **On three phones:** `checkScene` walks it on the small, standard and large phone, and with reduced
+  motion, and finds nothing out of place. Its contact sheets are `trip-small.png`, `trip-phone.png`,
+  `trip-large.png` and `trip-calm.png`.
+- **As a reel:** `renderReel` plays the same steps (its `script`) frame by frame, twice, and checks
+  both renders draw the same frames. Add `--dart-define=REEL=true` to keep it: 30 frames a second in
+  `build/reel/trip/`, joined into `build/reel/trip.mp4` (ffmpeg must be on the path), with a contact
+  sheet at `build/reel/trip.png`.
+- **Over the 3D shelf:** `test/gpu/trip_3d_test.dart` walks it by night through Flutter GPU.
+
+```
+flutter test -x gpu test/widget_test.dart --plain-name "whole shopping trip" --dart-define=SHEETS=true
+flutter test -x gpu test/widget_test.dart --plain-name "renders the same frames twice" --dart-define=REEL=true
+flutter test -t gpu --enable-impeller --enable-flutter-gpu test/gpu/trip_3d_test.dart
+```

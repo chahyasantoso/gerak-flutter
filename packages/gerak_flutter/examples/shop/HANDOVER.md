@@ -4,8 +4,9 @@ Status on 2026-12-16: milestones 1 to 3 are committed and pushed (up to `2da9250
 (checkout and order placed) is half built: the app is on Material, the domain, the checkout page
 with its three steps and Place order work and are tested, and they are committed with this handover
 as work in progress. Since then (2026-12-16) the payment walks are fixed and the order-placed page
-is built, tested and pushed (up to `592dc3e`), and the two small fixes below are made but not
-committed yet. Pick up at "Next steps", item 4.
+is built, tested and pushed (up to `592dc3e`), and the two small fixes below are pushed
+(`79bb4c1`). Milestone 5 (a whole-trip walk on three phones, a reel of it, README entries) is built
+and tested but not committed yet; see "Milestone 5". Pick up at "Next steps", item 4.
 
 ## How the user works
 
@@ -80,8 +81,9 @@ One 3D stage stays behind every screen, so toys move between screens instead of 
    glide down; the delivery highlight springs to the choice. The card preview turns over in 3D for
    the CVV. Review lists it all; Place order shows "Wrapping your toys…" for 1.2 s and makes the
    order number. Still to build: the order-placed page. See "Checkout (milestone 4)".
-5. **Checks and docs (milestone 5):** `checkScene` over a whole shopping trip on the three phones,
-   GPU tests and `renderReel` with `verify`, the example README, an entry in the root README.
+5. **Checks and docs (milestone 5, built):** `checkScene` over a whole shopping trip on the three
+   phones, GPU tests and `renderReel` with `verify`, the example README, an entry in the root
+   README. See "Milestone 5".
 
 **Night and day (dark and light mode).** The shop opens in the phone's own setting and follows it;
 the sun/moon button in the top bar switches it too. Night: the deep blue sky with the moon, white
@@ -516,6 +518,37 @@ the scene check flags the jump; that is why the delivery step is a `SingleChildS
 Making `relayout` start shifts for unpainted nodes turned the jump into a one-frame blink, so that
 was not kept.
 
+## Milestone 5 (2026-12-16; the user said "commit and push, do milestone 5")
+
+- `tripWalk` and `tripOverlap` in `test/support/shop_tests.dart`: one whole trip (train, digger
+  closer look, two into the sack, the sack, one more, checkout, Place order, the sleigh, back to the
+  shop, the stacking rings under Classics). Only the centre carousel card takes a tap, so the rings
+  are reached by a drag of -260 and a tap on `card rings/1`.
+- Tests in `widget_test.dart`: "a whole shopping trip draws nothing out of place" on each phone
+  (sheets `trip-small`, `trip-phone`, `trip-large`), "with reduced motion a whole shopping trip only
+  fades" (`trip-calm`), and "a whole shopping trip renders the same frames twice" (`expectTripReel`:
+  10 fps into a temporary folder, or with `--dart-define=REEL=true` 30 fps into `build/reel/trip/`
+  with `trip.mp4` and the sheet `trip.png`). `test/gpu/trip_3d_test.dart` walks it over the 3D
+  shelf by night (not run here: no GPU).
+- `renderReel` (gerak_flutter `reel.dart`) takes a `SceneScript` as `script` in place of `ms`: its
+  taps and drags play at their frames, the length is the script plus its `settle`, and a missing
+  target goes in `errors`. Tests in `test/testing/scene_check_test.dart`. Documented in the guide,
+  the gerak-check skill and the timeline-reel reference.
+- What the trip found, all fixed with tests that fail without the fix:
+  1. After an order the sack button still counted the old toys. `ShopStage` now counts none on
+     `OrderClose` (`sack.count(0)`); the order-page test checks the count and the "Sack, empty" label.
+  2. `RollingPrice` showed two dollar signs while a price grew a digit ($76.00 to $110.00): the old
+     "$" rolled out in a digit's place. The sign in front now has its own key (a new one when the
+     length changes), digits are counted from the right after it, and a digit the price grows rolls
+     in from below. `RollingPrice` is a `StatefulWidget` now, to know which digits are new.
+  3. A changed price showed its new value at rest for one frame before rolling (seen in the reel).
+     `_RollingChar` calls `engine.draw()` after starting the rolls, as the lists example does for its
+     slide-ups. Test: `shownPrice` in the sack test reads "$76.00" on the frame of the tap.
+- Checks: `flutter test -x gpu --dart-define=SHEETS=true` 104 pass; gerak_flutter 73 pass; analyze
+  clean in both; the checkout motion checks clean. The 32 s reel at 30 fps rendered the same twice.
+- README: the shop's "A whole trip, and a reel of it"; the root README lists the shop and its run
+  line.
+
 ## Next steps
 
 1. Done (2026-12-16): the payment walks are clean and the calm check passes; see Checks.
@@ -526,4 +559,5 @@ was not kept.
 5. Done (2026-12-16): README "Checkout" section, this handover, pushed. Leave the stickman_scene
    generated files out of every commit.
 6. Ask the user about the train's pictures in `assets/thumbs/` (it stands small on its track board).
-7. Milestone 5: whole-trip checks, reel, README entries.
+7. Done (2026-12-16, not committed until the user asks): milestone 5; see "Milestone 5". On the
+   PC: `flutter test -t gpu` including `test/gpu/trip_3d_test.dart`.
