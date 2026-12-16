@@ -202,8 +202,8 @@ class _ProductScreenState extends State<ProductScreen> {
           ),
         ),
         // The left edge: a swipe from it drags the page back. Where the phone keeps that edge for
-        // its own back gesture, as Android's gesture navigation does, the phone's back closes the
-        // page instead, and the edge is left to it.
+        // its own back gesture, as Android's gesture navigation does, the edge is left to it, and
+        // that gesture drags the page (ProductBackGesture): one finger must not do both.
         if (media.systemGestureInsets.left == 0)
           Positioned(
             left: 0,

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/testing.dart';
@@ -147,6 +148,98 @@ void main() {
         expect(await tester.binding.handlePopRoute(), isTrue);
         await frames(tester, 900);
         expect(await tester.binding.handlePopRoute(), isFalse);
+        clock.stop();
+      },
+    );
+
+    testWidgets(
+      "Android's back gesture drags the page: let go short it stays, committed it closes",
+      (tester) async {
+        insets(tester, 47, 34);
+        tester.view
+          ..physicalSize = const Size(390, 844)
+          ..devicePixelRatio = 1
+          // Gesture navigation keeps the screen's edges for the phone's own gestures.
+          ..systemGestureInsets = const FakeViewPadding(left: 30, right: 30);
+        // Whether back is the app's, as the app last told the phone.
+        final appHasBack = <bool>[];
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+            appHasBack.add(call.arguments as bool);
+          }
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        // The phone's back gesture, as Android sends it with predictive back on.
+        Future<void> gesture(String method, [double? progress]) =>
+            messenger.handlePlatformMessage(
+              'flutter/backgesture',
+              const StandardMethodCodec().encodeMethodCall(
+                MethodCall(
+                  method,
+                  progress == null
+                      ? null
+                      : <String, Object>{
+                          'touchOffset': <double>[12, 500],
+                          'progress': progress,
+                          'swipeEdge': 0,
+                        },
+                ),
+              ),
+              (_) {},
+            );
+
+        final clock = testClock(tester);
+        await tester.pumpWidget(
+          ShopApp(initialize: noGpu, night: true, clock: clock),
+        );
+        await frames(tester, 1800);
+        final page = tester.element(find.byType(ShopPage));
+        final shop = page.read<ShopController>();
+        final product = page.read<ShopStage>().product;
+        expect(appHasBack, isNot(contains(true)));
+        await tester.tap(
+          find.byKey(const ValueKey<String>('look closer digger')),
+        );
+        await frames(tester, 900);
+        expect(shop.state.open, 'digger');
+        expect(appHasBack.last, isTrue);
+        // The edge is the phone's: the page lays no strip of its own over it.
+        expect(find.byKey(const ValueKey<String>('back edge')), findsNothing);
+
+        // The page follows the finger; let go short and it springs open again.
+        await gesture('startBackGesture', 0);
+        await gesture('updateBackGestureProgress', 0.3);
+        await frames(tester, 50);
+        expect(product.route, closeTo(0.7, 0.01));
+        await gesture('cancelBackGesture');
+        await frames(tester, 900);
+        expect(shop.state.open, 'digger');
+        expect(product.route, 1);
+
+        // Committed, it closes from where the finger left it. Back stays the app's until the
+        // page has gone, so a quick second back does not leave the app.
+        await gesture('startBackGesture', 0);
+        await gesture('updateBackGestureProgress', 0.4);
+        await frames(tester, 50);
+        await gesture('commitBackGesture');
+        await frames(tester, 100);
+        expect(shop.state.open, isNull);
+        expect(product.route, inExclusiveRange(0, 0.6));
+        expect(appHasBack.last, isTrue);
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await frames(tester, 900);
+        expect(product.route, 0);
+        expect(appHasBack.last, isFalse);
         clock.stop();
       },
     );

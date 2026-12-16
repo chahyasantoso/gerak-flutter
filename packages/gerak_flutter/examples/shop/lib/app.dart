@@ -127,12 +127,27 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// Back closes an open product page; with none open the system has it.
+  /// Whether the screen's pages can go back by themselves, as their navigator last said.
+  bool _pagesCanPop = false;
+
+  /// Tells the phone whether back is the app's (the navigator's notice, passed on by
+  /// [WidgetsApp] to `SystemNavigator.setFrameworkHandlesBack`): while a page is open, and also
+  /// while one is still closing, so a back that comes then closes nothing rather than the app.
+  /// Without it Android handles back itself and leaves the app.
+  bool _pagesChanged(NavigationNotification notification) {
+    _pagesCanPop = notification.canHandlePop;
+    NavigationNotification(canHandlePop: _pagesCanPop || _stage.product.busy)
+        .dispatch(context);
+    return true;
+  }
+
+  /// Back closes an open product page; with none open the system has it. Android's back gesture
+  /// over an open page is the page's own (`ProductBackGesture`); this is a back button, or a back
+  /// on a phone without predictive back.
   @override
   Future<bool> didPopRoute() async {
     final shop = context.read<ShopController>();
-    // A page still closing takes the back too: a swipe on the page's edge may have closed it
-    // just before the phone's own back gesture, from the same finger, arrives.
+    // A page still closing takes the back too, so a quick second back does not leave the app.
     if (shop.state.open == null) return _stage.product.busy;
     shop.closeProduct();
     return true;
@@ -182,18 +197,21 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
           children: [
             HeroControllerScope(
               controller: _heroes,
-              child: Navigator(
-                pages: [
-                  const _ShopRoutePage(),
-                  if (open != null)
-                    ProductRoutePage(toy: toyById(open), calm: calm),
-                ],
-                // A page popped by the edge swipe is closed here too.
-                onDidRemovePage: (page) {
-                  if (page is ProductRoutePage) {
-                    context.read<ShopController>().closeProduct();
-                  }
-                },
+              child: NotificationListener<NavigationNotification>(
+                onNotification: _pagesChanged,
+                child: Navigator(
+                  pages: [
+                    const _ShopRoutePage(),
+                    if (open != null)
+                      ProductRoutePage(toy: toyById(open), calm: calm),
+                  ],
+                  // A page popped by the edge swipe is closed here too.
+                  onDidRemovePage: (page) {
+                    if (page is ProductRoutePage) {
+                      context.read<ShopController>().closeProduct();
+                    }
+                  },
+                ),
               ),
             ),
             const FlightLayer(),

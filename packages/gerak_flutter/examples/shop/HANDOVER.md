@@ -1,10 +1,9 @@
 # Toy shop example: handover
 
-Status on 2026-12-16: milestone 1 (the shop screen, the feedback round, night and day) is committed
-and pushed up to `b6a9fe2`. Milestone 2 (the product page) is built and passes its tests and motion
-checks, but it is **not committed**. One bug is open: on the Android emulator a back swipe from the
-left edge often sends the whole app to the home screen (see "Open bug"). The README section for
-milestone 2 is not written yet. Pick up at "Next steps".
+Status on 2026-12-16: milestones 1 and 2 (the shop screen, night and day, and the product page)
+are committed and pushed up to `7c00eaa`. After that commit, Android's back gesture was fixed (see
+"Back on Android"); that fix is not committed yet. The README section for milestone 2 is not
+written yet. Pick up at "Next steps".
 
 ## How the user works
 
@@ -16,6 +15,9 @@ milestone 2 is not written yet. Pick up at "Next steps".
 - Workers (subagents) may make models. Blender is installed and may be used, with the Blender skills.
 - Commit and push only when asked.
 - At the end of each milestone, show the contact sheet.
+- The user installed the "Dart and Flutter" plugin and the "Very Good AI Flutter Plugin"
+  (2026-12-16). Their skills did not load in the session that installed them; use them from a new
+  session (for example the navigation, testing and animations skills).
 
 ## What it is
 
@@ -170,33 +172,39 @@ calm version of its move (`calm: true`).
 - Known rough edges to show the user: the `Scrubber` is gerak's dark debug style with a monospace
   time; the price flyer shows the card's price, not the chosen size's.
 
-## Open bug: a back swipe can close the whole app (Android)
+## Back on Android
 
-Seen on the Pixel 9 emulator (API 35, gesture navigation). Steps: open a product page ("Look closer"
-at (826, 2245) on the 1080x2424 screen), then `adb shell input swipe 2 1500 800 1500 350`.
+The page closes with its back button, a back key or button, the phone's back gesture, and, where
+the phone keeps no edge for its own gesture (iOS, Android with 3-button navigation), a swipe on a
+20 px strip at the page's left edge.
 
-- The back key (`adb shell input keyevent KEYCODE_BACK`) closes the page and keeps the app open,
-  3 times out of 3. The back button on the page works too.
-- The edge swipe sometimes closes the page (the first one after launch, about 2 s after opening),
-  but often the app goes to the home screen: always on the second open, and on the first when the
-  page had been open about 3 s. Logcat: `ShellBackPreview ... TYPE_CALLBACK ... triggerBack=true`,
-  then a CLOSE transition of the task.
-- Logcat shows `OnBackInvokedCallback is not enabled for the application` each time the page opens:
-  Flutter calls `setFrameworkHandlesBack(true)` and Android ignores it, because the manifest has no
-  `android:enableOnBackInvokedCallback="true"`.
-- A temporary `print` in `_ScreenState.didPopRoute` (`app.dart`) never showed in logcat, not even
-  for the back key, which does close the page. So either `print` does not reach logcat in this
-  release build (not checked), or something before our observer takes the back. Find out which first.
-- Tried, still in the code, none fixed it: the edge strip's `onHorizontalDragCancel` calls
-  `swipeEnd(0)`; `didPopRoute` returns `_stage.product.busy` while the page is still closing
-  (`app.dart`); the in-app edge strip is left out when `MediaQuery.systemGestureInsets.left > 0`,
-  so the phone's own back gesture has the edge (`product_screen.dart`). Not checked yet that the
-  emulator reports a left gesture inset, so the strip may still be there.
-- Next to try: (1) see whether `didPopRoute` runs for the swipe (a profile build, or a log line that
-  surely reaches logcat); (2) add `android:enableOnBackInvokedCallback="true"` to the
-  `<application>` in `android/app/src/main/AndroidManifest.xml`, so Flutter's
-  `setFrameworkHandlesBack` counts and Android finishes the app only when no page is open; (3) log
-  `systemGestureInsets` on the emulator.
+- **The bug it fixes:** on Android with gesture navigation one swipe from the left edge did two
+  things. The page's own strip dragged the page closed while the finger moved, and Android sent its
+  back when the finger lifted. If the page had finished closing by then, `didPopRoute` saw no page
+  and nothing closing, so Flutter closed the app (`SystemNavigator.pop` ends in
+  `activity.finish()`). It depended on timing, so it happened only some of the time.
+- `android:enableOnBackInvokedCallback="true"` in `android/app/src/main/AndroidManifest.xml` turns
+  on predictive back. Without it Android ignores Flutter's `setFrameworkHandlesBack` (logcat:
+  "OnBackInvokedCallback is not enabled for the application"). With it, Flutter takes back only
+  while its pages can go back; with no page open Android plays its own back-to-home animation.
+- `ProductBackGesture` (`ui/product_route.dart`) is a `WidgetsBindingObserver` around the page.
+  `handleStartBackGesture` takes a gesture with a finger (`touchOffset` not null),
+  `handleUpdateBackGestureProgress` moves the route by the gesture's progress
+  (`ProductRoute.swipeTo`), `handleCommitBackGesture` closes it from there and
+  `handleCancelBackGesture` springs it open (`swipeSettle`). A back key or button has no finger:
+  it goes to `didPopRoute` in `app.dart`, which closes the page.
+- The strip is left out when `MediaQuery.systemGestureInsets.left > 0`, so one finger never does both.
+- `_ScreenState._pagesChanged` (`app.dart`) listens to the inner `Navigator`'s
+  `NavigationNotification` and reports `canHandlePop || product.busy`, so a quick second back
+  while the page is still closing stays the app's and `didPopRoute` swallows it.
+- Flutter 3.50 targets SDK 36. On Android 16 such apps get predictive back by default and no
+  `onBackPressed` or `KEYCODE_BACK`, so this is the path Android 16 phones take anyway.
+- On the emulator (API 35, gesture navigation): a full swipe closes the page and stays in the app
+  (3 of 3); a slow swipe shows the page following the finger; a gesture taken out and brought back
+  to the edge (`adb shell input motionevent DOWN/MOVE/UP`) springs the page open again; two quick
+  back keys close the page and stay in the app; a back on the shop front leaves the app. Two swipes
+  0.1 s apart leave the app: the first nearly closes the page by hand, so it has gone before the
+  second comes, and that one is a back on the shop front.
 
 ## Blender pipeline
 
@@ -271,31 +279,41 @@ at (826, 2245) on the 1080x2424 screen), then `adb shell input swipe 2 1500 800 
 - A Flutter `Hero` whose source has scrolled out of sight flies from the screen top; turn it off
   with `HeroMode(enabled: false)` while it is out of sight.
 - On Android with gesture navigation, a swipe from the left edge is also the phone's back gesture:
-  an in-app edge strip and the system back can both fire from one swipe (see "Open bug").
+  an in-app edge strip and the system back both fire from one swipe (see "Back on Android").
+- The emulator's `/data` has 5.8 GB and Android refuses installs near 5% free
+  (`INSTALL_FAILED_INSUFFICIENT_STORAGE` with about 310 MB left). Two installs failed this way
+  without our noticing: the device kept running an older build, and a debug `print` that "never
+  showed" was simply not in it. Check that `adb install` prints `Success`, and
+  `adb shell dumpsys package dev.gerak.shop | grep lastUpdateTime`. To make room on 2026-12-16 the
+  old screenshots in `/sdcard` and the example builds `dev.gerak.arm` and `dev.gerak.lists` were
+  removed (`flutter run` in their example folders puts them back); the Dicoding app was left alone.
+- A `print` does reach logcat (`I flutter`) in a release build.
 
-## Checks (2026-12-16, with milestone 2 uncommitted)
+## Checks (2026-12-16, with the back fix uncommitted)
 
 - `dart analyze`: no issues.
-- `flutter test -x gpu`: 61 pass (about 25 s). `dart_test.yaml` has the tags `gpu` and `preview`.
+- `flutter test -x gpu`: 62 pass (about 35 s). `dart_test.yaml` has the tags `gpu` and `preview`.
+  The new test "Android's back gesture drags the page" sends the gesture over the
+  `flutter/backgesture` channel and records `SystemNavigator.setFrameworkHandlesBack`.
 - `flutter test -t gpu -x preview --enable-impeller --enable-flutter-gpu -j 2`: 8 pass (about 2.5
   min). With the default concurrency 5 GPU files once ended "did not complete"; `-j 2` passes.
   `--dart-define=SHEETS=true` writes contact sheets to `build/sheets/` (`product-3d`,
   `product-day-3d`, `product-calm-3d`, plus the shop ones). The previews: `-t preview`.
 - The product page widget tests: per phone "draws nothing out of place", reduced motion "only
-  fades", and "choices, the bag, and back closes it, then the system" (`test/widget_test.dart`).
-  The walk is `productWalk` in `test/support/shop_tests.dart`.
-- Motion checks: the nine earlier files plus `productChecked` and `productCalmChecked`, all clean.
+  fades", "choices, the bag, and back closes it, then the system", and the back gesture
+  (`test/widget_test.dart`). The walk is `productWalk` in `test/support/shop_tests.dart`.
+- Motion checks: the nine earlier files plus `productChecked` and `productCalmChecked`, all clean
+  (the back fix changed no motion file).
 - Emulator (release x64 APK): open, flight, colour, size, turn, labels, scroll and blueprint, tour,
-  bag, back button, back key and reopen all work. The edge swipe is the open bug above.
+  bag, back button, back key, back gesture and reopen all work.
 
 ## Next steps
 
-1. Fix the open bug (back swipe closes the app), then rerun the fast suite, the GPU suite with
-   `-j 2`, and the emulator steps above.
+1. Commit the back fix when the user asks.
 2. Milestone 2 docs: the README section "Screen transitions and scroll", and the test commands and
    tags in the README.
 3. Show the user the product contact sheets (`build/sheets/product-*.png`) and the emulator
-   screens; commit milestone 2 only when the user asks. Leave the stickman_scene generated files out.
+   screens. Leave the stickman_scene generated files out of every commit.
 4. Milestone 3: gift-sack cart and fly-to-cart as wrapped presents; a cart sheet that scrubs its
    timeline.
 5. Milestone 4: checkout (steps that change on the route scrub) and the "Merry Christmas"
