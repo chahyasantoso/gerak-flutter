@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:shop/app.dart';
 import 'package:shop/src/domain/catalogue.dart';
 import 'package:shop/src/domain/checkout.dart';
+import 'package:shop/src/motion/order_motion.dart';
 import 'package:shop/src/motion/melt.dart';
 import 'package:shop/src/motion/shop_stage.dart';
 import 'package:shop/src/state/shop_controller.dart';
@@ -193,6 +194,112 @@ void main() {
       expect(report.errors, isEmpty, reason: '$report');
       expect(report.clean, isTrue, reason: '$report');
     });
+
+    for (final phone in phones) {
+      testWidgets('the order page draws nothing out of place, ${phone.name}', (
+        tester,
+      ) async {
+        insets(tester, phone.top, phone.bottom);
+        final report = await checkScene(
+          tester,
+          () => ShopApp(
+            initialize: noGpu,
+            night: phone.name != 'large',
+            form: orderForm,
+          ),
+          orderWalk,
+          size: phone.size,
+          allowOverlap: {'hat', ...orderOverlap},
+          sheet: sheetPath('order-${phone.name}'),
+        );
+        expect(report.errors, isEmpty, reason: '$report');
+        expect(report.clean, isTrue, reason: '$report');
+      });
+    }
+
+    testWidgets('with reduced motion the order page only fades', (
+      tester,
+    ) async {
+      insets(tester, 47, 34);
+      final report = await checkScene(
+        tester,
+        () => ShopApp(
+          initialize: noGpu,
+          night: true,
+          reduced: true,
+          form: orderForm,
+        ),
+        orderWalk,
+        size: const Size(390, 844),
+        allowOverlap: {'hat', ...orderOverlap},
+        sheet: sheetPath('order-calm'),
+      );
+      expect(report.errors, isEmpty, reason: '$report');
+      expect(report.clean, isTrue, reason: '$report');
+    });
+
+    testWidgets(
+      'the order page: the letters, number and sleigh come in, and Back to the shop empties the sack',
+      (tester) async {
+        insets(tester, 47, 34);
+        tester.view
+          ..physicalSize = const Size(390, 844)
+          ..devicePixelRatio = 1;
+        final clock = testClock(tester);
+        await tester.pumpWidget(
+          ShopApp(
+            initialize: noGpu,
+            night: true,
+            clock: clock,
+            form: orderForm,
+          ),
+        );
+        await frames(tester, 1800);
+        final page = tester.element(find.byType(ShopPage));
+        final shop = page.read<ShopController>();
+        final stage = page.read<ShopStage>();
+        Finder key(String name) => find.byKey(ValueKey<String>(name));
+
+        await tester.tap(key('look closer digger'));
+        await frames(tester, 1000);
+        await tester.tap(key('add to sack'));
+        await frames(tester, 600);
+        await tester.tap(key('product sack'));
+        await frames(tester, 900);
+        await tester.tap(key('checkout'));
+        await frames(tester, 800);
+        await tester.tap(key('next'));
+        await frames(tester, 800);
+        await tester.tap(key('next'));
+        await frames(tester, 800);
+        expect(shop.state.checkout?.step, CheckoutStep.review);
+        await tester.tap(key('place order'));
+        await frames(tester, placingMs + 100);
+        final number = shop.state.checkout?.order;
+        expect(number, matches(RegExp(r'^TB-')));
+        expect(find.text('Back to the shop'), findsWidgets);
+
+        // Each letter drops from above and lands, then the number rolls in.
+        final first = stage.order.title.pieces.first.node;
+        expect(first.pose['y'], lessThan(0));
+        await frames(tester, 2000);
+        expect(stage.orderThings.painted, contains(stage.order.sleigh));
+        await frames(tester, 1500);
+        expect(first.pose['y'], closeTo(0, 0.5));
+        final digits = stage.order.number!.pieces;
+        expect(digits, hasLength(orderNumberLength));
+        expect(digits.last.node.pose['y'], closeTo(0, 0.5));
+
+        await tester.tap(key('back to the shop'));
+        await frames(tester, 1400);
+        expect(shop.state.checkout, isNull);
+        expect(shop.state.sack, isFalse);
+        expect(shop.state.cart.isEmpty, isTrue);
+        expect(find.text('Back to the shop'), findsNothing);
+        expect(stage.order.number, isNull);
+        expect(stage.orderThings.painted, isEmpty);
+      },
+    );
 
     testWidgets(
       'the checkout: a step with problems stops it, the card turns for its CVV, and the order goes through',

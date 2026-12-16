@@ -14,6 +14,7 @@ import 'src/motion/product_stage.dart' show productLayout;
 import 'src/motion/sack_stage.dart' show sackLayout;
 import 'src/motion/shop_stage.dart';
 import 'src/state/shop_controller.dart';
+import 'src/ui/order_painter.dart';
 import 'src/ui/checkout_route.dart';
 import 'src/ui/look.dart';
 import 'src/ui/melt_painter.dart';
@@ -85,6 +86,7 @@ class ShopApp extends StatelessWidget {
               clock: clock,
               drawSparkle: drawSparkle,
               drawSky: drawSky,
+              drawOrder: drawOrder,
               drawMelt: drawMelt,
               reduced: calm,
               night: dark,

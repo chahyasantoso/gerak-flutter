@@ -81,6 +81,11 @@ void _drawShootingStar(Canvas canvas, double tail) {
     ..drawCircle(Offset.zero, 2.2, Paint()..color = const Color(0xFFFFF8E1));
 }
 
+/// Draws the sleigh, with Santa, his sack and two reindeer, as a silhouette facing +x about the
+/// origin: pale gold at [night], dark by day. The sleigh's seat is at about x -30.
+void drawSleigh(Canvas canvas, {required bool night}) =>
+    _drawSleigh(canvas, night ? _night : _day);
+
 void _drawSleigh(Canvas canvas, _SkyPaints paints) {
   final _SkyPaints(sleighFill: fill, sleighLine: line) = paints;
   // The sleigh, with Santa and his sack.

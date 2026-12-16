@@ -98,7 +98,6 @@ the product page.
 - A line's stepper rolls its price and the subtotal. The × (or − at one) throws the line out
   (`throwOut` via `removeWith`), and the lines below glide up into its place (`relayout`). When
   the last line goes, the page says "Your sack is empty" and the sack's mouth flops.
-- Checkout is greyed out: it comes in the next milestone.
 - Back closes the sack first, then the product page, by the same ways as the product page: its
   back button, a back key, the back gesture or the edge swipe (`lib/src/ui/page_swipe.dart`).
 - With reduced motion no present flies, and the count, the page and the lines only fade.
@@ -112,6 +111,38 @@ dart run gerak_flutter:check lib/src/motion/sack_motion.dart tool/sack_calm.json
 dart run gerak_flutter:check lib/src/motion/sack_motion.dart tool/sack_lines.json --name sackLinesChecked --text
 ```
 
+## Checkout
+
+The sack's Checkout opens the checkout over the sack (`lib/src/ui/checkout_route.dart`). The total
+flies up from the sack's subtotal into the checkout's header.
+
+- Three steps, Delivery, Payment and Review, are pages you can swipe. The step bar follows the
+  swipe (`scrollValue` on the `PageController`): its pill slides and stretches, and finished steps
+  get ticks. Next checks the step, and a field with a problem shakes.
+- Delivery: name, address, town and postcode; Sleigh express or Reindeer post, with a highlight
+  that springs to the pick (`place`); gift wrap opens a note, and what is below glides down
+  (`relayout`).
+- Payment: a card that shows the number, name and expiry as you type, and turns over in 3D for the
+  CVV. The card number has a real Luhn check; 4242 4242 4242 4242 works.
+- Review: the toys, delivery, wrap, card and totals, with Change links. Place order shows
+  "Wrapping your toys…" for a moment.
+- The order page then opens in the same sheet. Snow and stars burst from the button,
+  "Merry Christmas!" drops in letter by letter and swings (`splitText`), the order number rolls in,
+  and the sky's sleigh swoops down along a path (`pathOf`), the sack hops in, and they fly away.
+  "Back to the shop", the back button or the back key empty the sack and close every page.
+- Back goes back a step at a time, then to the sack.
+- With reduced motion the steps fade, nothing shakes or flies, and the order page's letters,
+  number and sack only fade in.
+
+The checks:
+
+```
+dart run gerak_flutter:check lib/src/motion/checkout_motion.dart tool/checkout.json --name checkoutWith --text
+dart run gerak_flutter:check lib/src/motion/checkout_motion.dart tool/checkout_calm.json --name checkoutCalmChecked --text
+dart run gerak_flutter:check lib/src/motion/order_motion.dart tool/order.json --name orderWith --text
+dart run gerak_flutter:check lib/src/motion/order_motion.dart tool/order_calm.json --name orderCalmChecked --text
+```
+
 ## Tests
 
 ```
@@ -122,7 +153,7 @@ flutter test -t preview --enable-impeller --enable-flutter-gpu
 
 The tags are in `dart_test.yaml`. The first command runs everything without the 3D view, in about
 a minute and a half. The second draws the 3D shelf (`gpu`): the shop, the taps, the melt, the product
-page, the present's flight and the sack, by night and by day and with reduced motion. Two files at a time (`-j 2`), as more at once
+page, the present's flight, the sack and the order page, by night and by day and with reduced motion. Two files at a time (`-j 2`), as more at once
 can time out. Add `--dart-define=SHEETS=true` to write contact sheets to `build/sheets/`. The
 third writes pictures of each model and each toy's move to `build/previews/` (`preview`).
 

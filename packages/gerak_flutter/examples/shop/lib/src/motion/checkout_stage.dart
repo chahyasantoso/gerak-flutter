@@ -8,13 +8,18 @@ import 'checkout_motion.dart';
 import 'sack_motion.dart' show lineFadeMs, lineShow;
 
 /// Where the checkout puts things on a screen: its sheet's top, and the right end of its total's
-/// line, which the total flies to; and the screen's size. All in global px.
+/// line, which the total flies to; the screen's size, and the room for the system's bar at its
+/// bottom. All in global px.
 typedef CheckoutLayout = ({
   double sheetTop,
   Offset total,
   double width,
   double height,
+  double bottom,
 });
+
+/// The height of the sheet's header: its title and its total.
+const checkoutHeaderHeight = 70.0;
 
 /// The checkout's layout on a portrait screen of [size] with [padding] for the system's bars.
 CheckoutLayout checkoutLayout(Size size, EdgeInsets padding) {
@@ -24,6 +29,7 @@ CheckoutLayout checkoutLayout(Size size, EdgeInsets padding) {
     total: Offset(size.width - 20, sheetTop + 49),
     width: size.width,
     height: size.height,
+    bottom: padding.bottom,
   );
 }
 
@@ -148,8 +154,12 @@ final class CheckoutStage {
     _motion['open']!(layout.width, away.dx, away.dy);
   }
 
+  /// Called once the route is gone, after the card is turned back.
+  VoidCallback? onGone;
+
   /// The route is gone: the card shows its front again for next time.
   void gone() {
+    onGone?.call();
     _open = false;
     _route = 0;
     _motion['flip']!(0.0);

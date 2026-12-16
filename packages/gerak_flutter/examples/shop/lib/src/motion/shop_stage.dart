@@ -21,6 +21,7 @@ import 'checkout_stage.dart';
 import 'digger_dig.dart';
 import 'festive_lights.dart';
 import 'melt.dart';
+import 'order_stage.dart';
 import 'present_stage.dart';
 import 'product_stage.dart';
 import 'sack_stage.dart';
@@ -150,6 +151,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// The checkout: its page's motion, its steps, fields, card and choices.
   late final CheckoutStage checkout;
 
+  /// The order page over the checkout once the order goes through.
+  late final OrderStage order;
+
   /// The carousel's page in the middle, counted from [carouselBase], for the cards to show which
   /// one is there.
   final ValueNotifier<int> centre = ValueNotifier(0);
@@ -159,6 +163,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
 
   /// The snow and the sleigh, for the sky's canvas, in the sky's own space (see `sky.dart`).
   late final CanvasWriter<SkyThing> sky;
+
+  /// The order page's sparks, sack and sleigh, for its own canvas.
+  late final CanvasWriter<OrderThing> orderThings;
 
   /// The old look melting off the screen, for a canvas over the whole screen.
   final CanvasWriter<MeltSheet> melt;
@@ -219,6 +226,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     FrameClock? clock,
     required LookDraw<Sparkle> drawSparkle,
     required LookDraw<SkyThing> drawSky,
+    required LookDraw<OrderThing> drawOrder,
     required CanvasDraw<MeltSheet> drawMelt,
     this.reduced = false,
     this._night = true,
@@ -239,6 +247,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     sky = CanvasWriter<SkyThing>(
       draw: (canvas, thing, pose) => drawSky(canvas, thing, pose, _night),
     );
+    orderThings = CanvasWriter<OrderThing>(
+      draw: (canvas, thing, pose) => drawOrder(canvas, thing, pose, _night),
+    );
     engine = createEngine(
       clock: _clock,
       writer: routeWriters<GerakNode, Object>(
@@ -247,10 +258,13 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           _sheets,
           routeWriters<Sparkle, Object>(
             sparkles,
-            // The blueprint of a product page's toy draws the very poses the 3D toy shows.
-            routeWriters<SkyThing, Node>(
-              sky,
-              composeWriters<Node>([_models, _blueprint]),
+            routeWriters<OrderThing, Object>(
+              orderThings,
+              // The blueprint of a product page's toy draws the very poses the 3D toy shows.
+              routeWriters<SkyThing, Node>(
+                sky,
+                composeWriters<Node>([_models, _blueprint]),
+              ),
             ),
           ),
         ),
@@ -277,7 +291,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     );
     product.sink.add(shelf);
     sack = SackStage(engine: engine, reduced: reduced);
-    checkout = CheckoutStage(engine: engine, reduced: reduced);
+    order = OrderStage(engine: engine, reduced: reduced);
+    checkout = CheckoutStage(engine: engine, reduced: reduced)
+      ..onGone = order.gone;
     present = PresentStage(engine: engine, reduced: reduced, place: _place)
       ..onLanded = sack.land;
     product.wrapped = () => present.flying;
@@ -600,11 +616,14 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         // On another step, they shake once its page has come.
         final delay = step == from ? 0.0 : (reduced ? stepCalmMs / 2 : stepMs);
         checkout.shake(fields, delay: delay.toDouble());
+      case Placed(:final number):
+        // Its page comes over the checkout's sheet as the state shows it.
+        final layout = checkout.layout;
+        if (layout != null) order.placed(number, layout);
       case CheckoutClose() ||
           StepTo() ||
           Retotalled() ||
           Placing() ||
-          Placed() ||
           OrderClose():
         // The pages follow the state: the routes, the steps' pages and the totals.
         return;
@@ -842,6 +861,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     product.dispose();
     sack.dispose();
     checkout.dispose();
+    order.dispose();
+    orderThings.dispose();
     present.dispose();
     centre.dispose();
     sign.dispose();

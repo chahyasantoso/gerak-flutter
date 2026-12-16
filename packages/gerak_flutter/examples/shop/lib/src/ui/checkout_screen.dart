@@ -14,6 +14,7 @@ import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'checkout_steps.dart';
 import 'look.dart';
+import 'order_panel.dart';
 import 'page_swipe.dart';
 import 'parts/back_button.dart';
 import 'parts/rolling_price.dart';
@@ -40,8 +41,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   late final Map<Field, TextEditingController> _text;
   final FocusNode _cvv = FocusNode();
 
-  /// The checkout as it was last open, which a closing page still draws.
+  /// The checkout as it was last open, and its sack, which a closing page still draws: after an
+  /// order the sack is emptied as the page closes.
   Checkout? _last;
+  Cart _lastCart = const Cart();
 
   /// The step the pages were last sent to.
   CheckoutStep? _shown;
@@ -127,12 +130,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final shop = context.read<ShopController>();
-    final checkout =
-        context.select<ShopController, Checkout?>((s) => s.state.checkout) ??
-        _last;
-    final cart = context.select<ShopController, Cart>((s) => s.state.cart);
+    final live = context.select<ShopController, Checkout?>(
+      (s) => s.state.checkout,
+    );
+    final liveCart = context.select<ShopController, Cart>((s) => s.state.cart);
+    if (live != null) _lastCart = liveCart;
+    final checkout = live ?? _last;
+    final cart = live != null ? liveCart : _lastCart;
     if (checkout == null) return const SizedBox.shrink();
     _last = checkout;
+    final placed = checkout.order != null;
     _follow(checkout.step);
     final look = ShopLook.of(context);
     final media = MediaQuery.of(context);
@@ -169,71 +176,93 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               shape: const RoundedRectangleBorder(
                 borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
               ),
-              child: Padding(
-                padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _header(look, cart, checkout),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                      child: Moved(
-                        node: _stage.bar,
-                        child: StepBar(
-                          stage: _stage,
-                          step: checkout.step,
-                          look: look,
-                          calm: _stage.reduced,
-                          onTap: shop.chooseStep,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Moved(
-                        node: _stage.pagesNode,
-                        child: NotificationListener<ScrollEndNotification>(
-                          onNotification: _settled,
-                          child: PageView(
-                            key: const ValueKey<String>('checkout pages'),
-                            controller: _stage.pages,
-                            children: [
-                              DeliveryStep(
-                                stage: _stage,
-                                checkout: checkout,
-                                text: _text,
-                                shop: shop,
-                                look: look,
-                              ),
-                              PaymentStep(
-                                stage: _stage,
-                                checkout: checkout,
-                                text: _text,
-                                cvv: _cvv,
-                                shop: shop,
-                                look: look,
-                              ),
-                              ReviewStep(
-                                checkout: checkout,
-                                cart: cart,
-                                shop: shop,
-                                look: look,
-                              ),
-                            ],
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _header(look, cart, checkout),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                          child: Moved(
+                            node: _stage.bar,
+                            child: StepBar(
+                              stage: _stage,
+                              step: checkout.step,
+                              look: look,
+                              calm: _stage.reduced,
+                              onTap: shop.chooseStep,
+                            ),
                           ),
                         ),
+                        Expanded(
+                          child: Moved(
+                            node: _stage.pagesNode,
+                            child: NotificationListener<ScrollEndNotification>(
+                              onNotification: _settled,
+                              child: PageView(
+                                key: const ValueKey<String>('checkout pages'),
+                                controller: _stage.pages,
+                                children: [
+                                  DeliveryStep(
+                                    stage: _stage,
+                                    checkout: checkout,
+                                    text: _text,
+                                    shop: shop,
+                                    look: look,
+                                  ),
+                                  PaymentStep(
+                                    stage: _stage,
+                                    checkout: checkout,
+                                    text: _text,
+                                    cvv: _cvv,
+                                    shop: shop,
+                                    look: look,
+                                  ),
+                                  ReviewStep(
+                                    checkout: checkout,
+                                    cart: cart,
+                                    shop: shop,
+                                    look: look,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Out of the way while the keyboard is up: its own buttons move on.
+                        if (!keyboard)
+                          _footer(
+                            look,
+                            shop,
+                            checkout,
+                            total,
+                            media.padding.bottom,
+                          ),
+                      ],
+                    ),
+                  ),
+                  // Once the order goes through, its page covers the steps.
+                  if (placed)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: checkoutHeaderHeight,
+                      bottom: 0,
+                      child: OrderPanel(
+                        stage: _shop.order,
+                        things: _shop.orderThings,
+                        checkout: checkout,
+                        count: cart.count,
+                        bottom: media.padding.bottom,
+                        look: look,
+                        onHome: shop.finishOrder,
                       ),
                     ),
-                    // Out of the way while the keyboard is up: its own buttons move on.
-                    if (!keyboard)
-                      _footer(
-                        look,
-                        shop,
-                        checkout,
-                        total,
-                        media.padding.bottom,
-                      ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
@@ -267,13 +296,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           child: Moved(
             node: _stage.back,
             child: PageBackButton(
-              label: first ? 'Back to the sack' : 'Back a step',
+              label: placed
+                  ? 'Back to the shop'
+                  : (first ? 'Back to the sack' : 'Back a step'),
               buttonKey: const ValueKey<String>('checkout back'),
-              onTap: shop.checkoutBack,
+              onTap: placed ? shop.finishOrder : shop.checkoutBack,
             ),
           ),
         ),
-        if (first)
+        if (first && !placed)
           EdgeSwipe(
             route: widget.route,
             stripKey: const ValueKey<String>('checkout edge'),

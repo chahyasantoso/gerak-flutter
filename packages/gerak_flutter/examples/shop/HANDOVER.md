@@ -3,7 +3,8 @@
 Status on 2026-12-16: milestones 1 to 3 are committed and pushed (up to `2da9250`). Milestone 4
 (checkout and order placed) is half built: the app is on Material, the domain, the checkout page
 with its three steps and Place order work and are tested, and they are committed with this handover
-as work in progress. The order-placed page is not built yet. Pick up at "Next steps".
+as work in progress. Since then (2026-12-16, not committed yet) the payment walks are fixed and the
+order-placed page is built and tested. Pick up at "Next steps", item 4.
 
 ## How the user works
 
@@ -245,13 +246,13 @@ The approved plan (the user said "start milestone 4 with your recommendation", t
 5. Errors shake (a `kick` on an add lane `shake`, 45 ms stagger).
 6. Review: lines, delivery, wrap, card, totals, "Change" links; "Place order · $X" shows
    "Wrapping your toys…" for about 1.2 s (`placingMs`).
-7. **Not built yet:** the order-placed page: snow and stars burst, "Merry Christmas!" comes in letter
-   by letter (`splitText`) and swings, the order number rolls, the sky's sleigh swoops down and takes
-   the sack, "Back to the shop" empties the sack and closes every page (`OrderFinished`, already in
-   the machine and wired to back).
+7. The order-placed page (built 2026-12-16, see "Order page" below): snow and stars burst,
+   "Merry Christmas!" comes in letter by letter (`splitText`) and swings, the order number rolls,
+   the sky's sleigh swoops down and takes the sack, "Back to the shop" empties the sack and closes
+   every page (`OrderFinished`).
 8. Reduced motion: steps fade (`pagesTurn`), no shake (red edge and message only), the card
    crossfades, what moves under the gift note hides for two frames and fades in (`lineShow` on a
-   `show` add lane); the order page will have no burst or sleigh and the letters fade.
+   `show` add lane); the order page has no burst or sleigh, and the letters, number and sack fade.
 9. Tests, emulator run with the real keyboard, contact sheets, README "Checkout" section.
 
 What is where:
@@ -275,6 +276,34 @@ What is where:
 - `app.dart`: `MaterialApp`, pages add `CheckoutRoutePage`, `didPopRoute` steps back (or finishes
   the order), `onDidRemovePage` closes the checkout, `_pagesBusy` includes `checkout.busy`.
   `ShopApp(form:)` pre-fills the form for walks that cannot type.
+
+### Order page
+
+The plan the user approved ("Build it", 2026-12-16): the checkout sheet's last state, not a new
+route, so Back, the back key and "Back to the shop" all end the order the same way.
+
+- Motion: `lib/src/motion/order_motion.dart` (`orderWith`, `orderCalmChecked`, `orderLayout`,
+  `OrderFlight` with the sleigh's two `pathOf` paths; moves `letterDrop`, `digitRoll`, `riseIn`,
+  `fadeIn`, `sackRide`, `sleighSwoop`). Inputs `start(width, height, bottom)` and `clear`. The 18
+  sparks throw themselves out (`removeWith(throwOut)`) and are not kept. The sleigh and the sack
+  fade in and out over 150 ms off the screen, so the motion check sees no opacity jump. Checked
+  with `tool/order.json` and `tool/order_calm.json` (two orders, the second on a 320 x 470 page).
+- Stage: `lib/src/motion/order_stage.dart` (`OrderStage`, `OrderThing` = `OrderSpark`,
+  `OrderSack`, `OrderSleigh`). `ShopStage.play` starts it on `Placed`; `CheckoutStage.onGone`
+  clears it once the route is dismissed. The old order number's nodes are disposed only at the
+  next order or with the stage, because the engine lets go of them on its next frame (disposing at
+  once threw "A GerakNode was used after being disposed").
+- UI: `ui/order_panel.dart` (`OrderPanel`: title, label, number, note, the canvas, the button,
+  keyed `back to the shop`), `ui/order_painter.dart` (`drawOrder`: sparks, the sack, and the sky's
+  sleigh through the new public `drawSleigh` in `sky_painter.dart`). `checkout_screen.dart` lays
+  the panel over the sheet below the header (`checkoutHeaderHeight`), switches the back button to
+  "Back to the shop", hides the edge swipe, and keeps the last cart while the page closes.
+  `CheckoutLayout` gained `bottom` (the system bar).
+- Tests: `orderWalk` and `orderOverlap` in `test/support/shop_tests.dart`; in `widget_test.dart`
+  the walk on three phones, the calm walk, and a test that the letters land, the number rolls in,
+  the sleigh is drawn and "Back to the shop" empties the sack with nothing left on the canvas.
+  `test/gpu/order_night_3d_test.dart` (phone 0) and `order_day_3d_test.dart` (phone 2) run on the
+  user's PC only. `testShelfWalk` and `shopWithShelf` take a `form`.
 
 ## Back on Android
 
@@ -429,34 +458,50 @@ the phone keeps no edge for its own gesture (iOS, Android with 3-button navigati
   tests swipe the pages from the card.
 - Material fades of a field's error line take about 167 ms; a test that looks sooner still finds it.
 
-## Checks (2026-12-16, milestone 4 work in progress)
+## Checks (2026-12-16, after the payment-walk fixes and the order page)
 
-- `dart analyze`: no issues.
-- `flutter test -x gpu`: 86 pass, 4 fail: the payment walks ("the payment draws nothing out of place" on each phone and "with reduced motion the payment only fades"). Their remaining finding: "drawn differs: checkout pages has a transform or opacity inside its Moved that changed at about 7083 ms" (as the slide to Payment ends; find which widget inside the pages, not inside a nested `Moved`, has a `Transform`, `Opacity`, `FadeTransition` or `FractionalTranslation` that changes then). The "card rests over text" findings were fixed by adding `card` to `checkoutOverlap` after this run (not rerun). New: `test/domain/checkout_test.dart`, the group "the checkout" in
-  `shop_machine_test.dart`; in `widget_test.dart` "the checkout draws nothing out of place" and "the
-  payment draws nothing out of place" on each phone (`checkoutWalk`, `checkoutPayWalk`,
-  `filledForm`, `checkoutOverlap` in `test/support/shop_tests.dart`), "with reduced motion the
-  checkout only fades", "with reduced motion the payment only fades", and "the checkout: a step with
-  problems stops it, the card turns for its CVV, and the order goes through" (types into the real
-  Material fields).
-- Motion checks: `checkoutWith` (`tool/checkout.json`) clean. `checkoutCalmChecked`
-  (`tool/checkout_calm.json`) reports one item: "delivery pick opacity jumps" (the `show` input
-  hides the highlight at once before it fades in). Open: fade it out over a frame or two, or make the
-  check's input start hidden.
-- GPU suite: not rerun since milestone 3 (13 passed then). Contact sheets `checkout-phone` and
-  `payment-phone` looked right (night, 390x844); the payment walk's sheet was last seen before the
-  fixes, so look at it again.
+- `flutter analyze`: no issues.
+- `flutter test -x gpu`: 95 pass (with `--dart-define=SHEETS=true`), 5 of them the order page.
+  gerak_flutter: 71 pass, `flutter analyze lib test` no issues.
+- Motion checks: `checkoutWith` (`tool/checkout.json`), `checkoutCalmChecked`
+  (`tool/checkout_calm.json`), `orderWith` (`tool/order.json`) and `orderCalmChecked`
+  (`tool/order_calm.json`) all clean.
+- Order sheets `order-small`, `order-phone`, `order-large`, `order-calm` looked right. On its way
+  down the sleigh passes over the order note for a moment; the closing frame shows the total flyer
+  over the note (the same known flyer issue).
+- GPU suite: not run. In the cloud machine every GPU test skips (no Impeller), so run
+  `flutter test -t gpu` on the Windows PC.
+- Contact sheets `checkout-phone`, `checkout-small`, `payment-phone`, `payment-calm` looked right.
+  Seen but not fixed (the user did not pick these, 2026-12-16): on the small phone the postcode error reads "Enter your postco…"; the
+  total flyer passes over the fields as the checkout closes.
+
+What fixed the 4 failing payment walks:
+
+1. `scene_check.dart` (gerak_flutter): `_ownersInside` leaves out values at rest (an identity
+   `Transform`, `Opacity`/`FadeTransition` at 1, `FractionalTranslation` at zero). The phone
+   walks failed because the Delivery page left the `PageView` and took the gift-wrap `Switch`'s
+   constant `Opacity(1)` with it. Test: "a transform or opacity at rest that comes or goes draws
+   nothing different" in `test/testing/scene_check_test.dart`.
+2. `shop_theme.dart`: `floatingLabelBehavior: FloatingLabelBehavior.always`. The calm walk failed
+   on the CVV: Material fades a field's hint in on focus (an `AnimatedOpacity` in its decorator;
+   `hintFadeDuration: Duration.zero` alone still flagged it). With the label always above the box
+   the hint shows from the start. The user chose this over floating labels with a still node per
+   field.
+3. `checkout_motion.dart`: the `show` input `cut()`s the delivery pick before its fade, so the calm
+   check reads the instant hide as deliberate.
+
+Because the label now sits on the box's top edge, `CheckoutField` has a 6 px gap below it
+(`_fieldGap` in `checkout_steps.dart`), so an error line no longer touches the next label. Keep it
+small: at 10 px the gift note pushes the delivery block below the list's visible part, `relayout`
+cannot measure a node that does not paint, and the block jumps 94 px (the small and phone walks
+fail). Making `relayout` start shifts for unpainted nodes turned the jump into a one-frame blink,
+so that was not kept.
 
 ## Next steps
 
-1. Make the payment walks clean (see Checks), then look at the contact sheets again (`--dart-define=SHEETS=true`, `build/sheets/checkout-*.png`,
-   `payment-*.png`, the calm ones) and fix the calm check's "delivery pick opacity jumps".
-2. Build the order-placed page (plan item 7 above): an `OrderRoutePage` over the checkout, or the
-   checkout's own last state; `splitText` for "Merry Christmas!", a canvas burst, `RollingPrice`-style
-   order number, the sky's sleigh swoop taking the sack; "Back to the shop" calls `finishOrder`.
-   `Placed` and `OrderClose` effects are still ignored in `ShopStage.play`.
-3. Tests for it: a walk on three phones with and without reduced motion, GPU tests of the order page
-   by night and by day (`test/gpu`), motion checks.
+1. Done (2026-12-16): the payment walks are clean and the calm check passes; see Checks.
+2. Done (2026-12-16): the order-placed page; see "Order page".
+3. Done (2026-12-16): its tests and motion checks. Its GPU tests need a run on the user's PC.
 4. Emulator run with the real keyboard (the footer hides while the keyboard is up; the CVV turns the
    card), then contact sheets for the user.
 5. README "Checkout" section, this handover, commit and push when asked. Leave the stickman_scene

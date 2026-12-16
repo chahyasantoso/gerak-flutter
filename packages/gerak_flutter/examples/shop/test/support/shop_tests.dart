@@ -6,6 +6,7 @@ import 'package:gerak_flutter/gerak_flutter.dart' show FrameClock;
 import 'package:gerak_flutter/testing.dart';
 import 'package:shop/app.dart';
 import 'package:shop/src/domain/checkout.dart';
+import 'package:shop/src/motion/order_motion.dart';
 import 'package:shop/src/models/shop_models.dart';
 
 import 'toys.dart';
@@ -311,6 +312,76 @@ final checkoutPayWalk = SceneScript.parse('''{"steps": [
   {"frame": "the card turned back"}
 ]}''');
 
+/// A form filled in all the way, for [orderWalk].
+const orderForm = CheckoutForm(
+  values: {
+    Field.name: 'Ada Snow',
+    Field.address: '1 Snowdrift Lane',
+    Field.town: 'Frostbury',
+    Field.postcode: 'FB1 2XM',
+    Field.cardNumber: '4242 4242 4242 4242',
+    Field.cardName: 'ADA SNOW',
+    Field.expiry: '12/40',
+    Field.cvv: '123',
+  },
+  giftWrap: true,
+);
+
+/// The checkout filled in all the way: Next twice to the review, Place order shows it wrapping the
+/// toys; then the order page: sparks fly up, "Merry Christmas!" drops in letter by letter and
+/// swings, the number rolls in, the sleigh swoops down, the sack hops in and they fly away;
+/// "Back to the shop" closes every page with the sack empty.
+final orderWalk = SceneScript.parse('''{"steps": [
+  {"wait": 1800},
+  {"tap": {"key": "look closer digger"}},
+  {"wait": 1000},
+  {"tap": {"key": "add to sack"}},
+  {"wait": 2000},
+  {"tap": {"key": "product sack"}},
+  {"wait": 900},
+  {"tap": {"key": "checkout"}},
+  {"wait": 900},
+  {"tap": {"key": "next"}},
+  {"wait": 900},
+  {"tap": {"key": "next"}},
+  {"wait": 900},
+  {"frame": "the review"},
+  {"tap": {"key": "place order"}},
+  {"wait": 400},
+  {"frame": "wrapping the toys"},
+  {"wait": 1100},
+  {"frame": "sparks fly"},
+  {"wait": 500},
+  {"frame": "merry christmas"},
+  {"wait": 900},
+  {"frame": "the number rolls in"},
+  {"wait": 700},
+  {"frame": "the sleigh swoops down"},
+  {"wait": 500},
+  {"frame": "the sack hops in"},
+  {"wait": 700},
+  {"frame": "away they fly"},
+  {"wait": 1500},
+  {"frame": "order placed"},
+  {"tap": {"key": "back to the shop"}},
+  {"wait": 200},
+  {"frame": "closing"},
+  {"wait": 1200},
+  {"frame": "back at the shop"}
+]}''');
+
+/// What the order page may rest over: it covers the checkout's steps, its letters and number sit
+/// in their lines, and its sack and sleigh are drawn on a canvas over it.
+final orderOverlap = {
+  ...checkoutOverlap,
+  'order panel',
+  'order label',
+  'order note',
+  'order home',
+  for (var i = 0; i < orderTitleLetters; i++) 'order letter $i',
+  for (var i = 0; i < orderNumberLength; i++) 'order digit $i',
+};
+
 /// What the checkout may rest over: its sheet covers the sack's page, which dims under its scrim,
 /// so each of its parts rests over the sack's text below; the step bar's names are drawn under and
 /// over its highlight, the delivery's highlight rests on its choice, and the card's faces lie on
@@ -415,6 +486,7 @@ ShopApp shopWithShelf(
   bool? night,
   bool reduced = false,
   FrameClock? clock,
+  CheckoutForm? form,
 }) => ShopApp(
   initialize: () async {},
   newScene: unpacedScene,
@@ -422,6 +494,7 @@ ShopApp shopWithShelf(
   night: night,
   reduced: reduced,
   clock: clock,
+  form: form,
 );
 
 /// One walk of [script] round the shop with its 3D shelf, on [phone], checked like the walks
@@ -435,6 +508,7 @@ void testShelfWalk(
   required SceneScript script,
   required String sheet,
   Set<String> allowOverlap = const {},
+  CheckoutForm? form,
 }) {
   final noGpu = setUpGpu();
   testWidgets('$name, ${phone.name}', (tester) async {
@@ -445,7 +519,7 @@ void testShelfWalk(
     final models = await diskModels(tester);
     final report = await checkScene(
       tester,
-      () => shopWithShelf(models, night: night, reduced: reduced),
+      () => shopWithShelf(models, night: night, reduced: reduced, form: form),
       script,
       size: phone.size,
       // The Santa hat is meant to sit on the sign's "T".
