@@ -52,8 +52,6 @@ class ProductScreen extends StatefulWidget {
 class _ProductScreenState extends State<ProductScreen> {
   final ScrollController _scroll = ScrollController();
   final GlobalKey _insideKey = GlobalKey();
-  final GlobalKey _nameKey = GlobalKey();
-  final GlobalKey _priceKey = GlobalKey();
   final GlobalKey _dotsKey = GlobalKey();
 
   // Whether the colour dots show below the header, so they can fly back to the card.
@@ -130,25 +128,24 @@ class _ProductScreenState extends State<ProductScreen> {
   /// shrunk header's name sits left in its box and its price right, as they scale about there.
   void _aimBack() {
     final layout = _product.layout;
-    final name = place(_product.headerName, origin: _product.sheet);
-    final price = place(_product.headerPrice, origin: _product.sheet);
-    final nameWidth = _nameKey.currentContext?.size?.width;
-    final priceWidth = _priceKey.currentContext?.size?.width;
-    if (layout == null ||
-        name == null ||
-        price == null ||
-        nameWidth == null ||
-        priceWidth == null) {
-      return;
-    }
-    final nameScale = _product.headerName.pose['scale'] ?? 1;
-    final priceScale = _product.headerPrice.pose['scale'] ?? 1;
+    // Where they are drawn, scaled about their own sides.
+    final name = place(
+      _product.headerName,
+      origin: _product.sheet,
+      drawn: true,
+    );
+    final price = place(
+      _product.headerPrice,
+      origin: _product.sheet,
+      drawn: true,
+    );
+    if (layout == null || name == null || price == null) return;
     final top = Offset(0, layout.sheetTop - (_product.sheet.pose['y'] ?? 0));
     _product.aim(
-      name: top + name.translate(-nameWidth * (1 - nameScale) / 2, 0),
-      price: top + price.translate(priceWidth * (1 - priceScale) / 2, 0),
-      nameScale: nameScale,
-      priceScale: priceScale,
+      name: top + name,
+      price: top + price,
+      nameScale: _product.headerName.pose['scale'] ?? 1,
+      priceScale: _product.headerPrice.pose['scale'] ?? 1,
     );
   }
 
@@ -272,8 +269,6 @@ class _ProductScreenState extends State<ProductScreen> {
                         price: price,
                         look: look,
                         product: _product,
-                        nameKey: _nameKey,
-                        priceKey: _priceKey,
                       ),
                     ),
                     _section(
@@ -445,16 +440,12 @@ class _Header extends SliverPersistentHeaderDelegate {
   final ProductStage product;
 
   /// Keys on the name and price, which measure them as the page starts to close.
-  final GlobalKey nameKey;
-  final GlobalKey priceKey;
 
   const _Header({
     required this.toy,
     required this.price,
     required this.look,
     required this.product,
-    required this.nameKey,
-    required this.priceKey,
   });
 
   @override
@@ -487,7 +478,6 @@ class _Header extends SliverPersistentHeaderDelegate {
                             alignment: Alignment.centerLeft,
                             child: Text(
                               toy.name,
-                              key: nameKey,
                               maxLines: 1,
                               style: productNameStyle(look),
                             ),
@@ -500,7 +490,6 @@ class _Header extends SliverPersistentHeaderDelegate {
                         alignment: Alignment.centerRight,
                         child: RollingPrice(
                           price,
-                          key: priceKey,
                           style: productPriceStyle(look),
                         ),
                       ),

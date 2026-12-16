@@ -3,7 +3,6 @@ import 'dart:ui' show Color, Offset, Rect, Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show EdgeInsets;
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:gerak/moves.dart';
 import 'package:gerak/tools.dart' show MotionInputs, motionScene;
@@ -365,12 +364,8 @@ final class ProductStage {
     _route = t;
     _product['route']!(t);
     _explode();
-    // The route's ticker may run after the engine's tick in a frame: drawn now, this frame shows
-    // it. A change from a finger, or from a build, comes before the engine's next tick anyway.
-    if (SchedulerBinding.instance.schedulerPhase ==
-        SchedulerPhase.transientCallbacks) {
-      engine.draw();
-    }
+    // The route's ticker may run after the engine's tick in a frame; the engine draws a change
+    // made part way through a frame at once, so this frame shows it.
   }
 
   /// How far the sheet's header has shrunk, 0 to 1.

@@ -157,6 +157,7 @@ animations off. The lists example's cover flow fills a progress bar from a scrol
 relayout([for (final tile in tiles) tile.element], () => setState(() => items.shuffle()));
 final centre = place(node); // the node's layout centre in the view, without its own pose
 final inCard = place(node, origin: cardNode); // the same, from the top left of another node's box
+final seen = place(node, drawn: true); // where it is drawn now, its own pose counted
 ```
 
 `relayout` measures each element's `Moved` box, runs the change, and after the next layout runs

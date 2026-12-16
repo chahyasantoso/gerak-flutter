@@ -95,16 +95,11 @@ MotionInputs skyWith<N>(
     'rotate': 0,
   });
   if (!calm) {
-    // One run of the loop is the flight and then the wait off the right edge till the next.
-    const flight = sleighFlightMs / sleighEveryMs;
+    // One round of the loop is the flight, then the wait off the right edge till the next: the
+    // loop holds where the flight ended.
     sleigh.run(
       loop(along, ms: sleighEveryMs),
-      AlongParams(
-        path: sleighPath,
-        ms: sleighEveryMs,
-        rotate: true,
-        ease: (u) => u < flight ? u / flight : 1.0,
-      ),
+      AlongParams(path: sleighPath, ms: sleighFlightMs, rotate: true),
       at: now + 3500,
     );
   }
@@ -148,12 +143,7 @@ MotionInputs skyWith<N>(
         ),
       ]);
     }
-    stops.add(
-      Keyframe(
-        at: shootingEveryMs,
-        to: {'x': _streaks.last.to.x, 'y': _streaks.last.to.y},
-      ),
-    );
+    // After the last streak the loop holds it, hidden, till the next round.
     star.run(
       loop(keyframes, ms: shootingEveryMs),
       KeyframesParams(stops: stops),

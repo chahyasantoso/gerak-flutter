@@ -99,9 +99,6 @@ final class MeltSheet {
   /// The screen's size in logical px, when the picture was taken.
   final Size size;
 
-  /// Whether a newer sheet covers it: that sheet's picture already shows it, so it draws nothing.
-  bool covered = false;
-
   MeltSheet(this.picture, this.size);
 }
 
@@ -172,7 +169,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   late final _SheetWriter _sheets = _SheetWriter(melt);
   late final MotionInputs _melt;
   // The sheet the melt's next node is, and the one melting last.
-  MeltSheet? _nextSheet, _lastSheet;
+  MeltSheet? _nextSheet;
   bool _night;
 
   /// Takes a picture of the whole screen as it is now, or null when it cannot; the app sets it.
@@ -638,8 +635,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     _night = night;
     _applyLook();
     if (shot == null) return;
-    _lastSheet?.covered = true;
-    _lastSheet = _nextSheet = MeltSheet(shot.picture, shot.size);
+    _nextSheet = MeltSheet(shot.picture, shot.size);
     _melt['melt']!();
     _nextSheet = null;
   }

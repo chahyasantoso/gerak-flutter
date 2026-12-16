@@ -584,13 +584,13 @@ void testShelfWalk(
     if (noGpu() case final missing?) {
       return markTestSkipped('needs Flutter GPU: $missing');
     }
-    insets(tester, phone.top, phone.bottom);
     final models = await diskModels(tester);
     final report = await checkScene(
       tester,
       () => shopWithShelf(models, night: night, reduced: reduced, form: form),
       script,
       size: phone.size,
+      padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
       // The Santa hat is meant to sit on the sign's "T".
       allowOverlap: {'hat', ...allowOverlap},
       sheet: sheetPath(sheet),
@@ -620,7 +620,6 @@ Future<void> expectTripReel(
   required ({String name, Size size, double top, double bottom}) phone,
   double fps = 10,
 }) async {
-  insets(tester, phone.top, phone.bottom);
   final temp = reelAsked ? null : Directory.systemTemp.createTempSync('reel');
   final out = temp?.path ?? 'build/reel/$name';
   try {
@@ -632,6 +631,7 @@ Future<void> expectTripReel(
       out: out,
       verify: true,
       size: phone.size,
+      padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
       mp4: reelAsked ? 'build/reel/$name.mp4' : null,
       sheet: reelAsked ? 'build/reel/$name.png' : null,
       sheetFrames: 16,

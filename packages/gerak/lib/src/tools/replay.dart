@@ -94,10 +94,10 @@ void replay<N>(
         _known(runs, run, 'run').stop();
       case CutCall<N>(:final element):
         _known(elements, element, 'element').cut();
-      case RemoveCall<N>(:final element, :final exit, :final at):
+      case RemoveCall<N>(:final element, :final exit, :final at, :final now):
         final el = _known(elements, element, 'element');
         if (exit == null) {
-          el.remove(at: at);
+          el.remove(at: at, now: now);
         } else {
           exit<void>(
             <P>(Move<P> move, P params) =>

@@ -5,16 +5,37 @@ const relayoutLane = 'layout';
 
 /// The centre of [node]'s layout box in logical px from the top left of the view, without its own
 /// pose: where its [Moved] widget was laid out, before the pose's transform. Ancestors' transforms
-/// count. With [origin], from the top left of [origin]'s layout box instead, again without
-/// [origin]'s own pose. Null when [node] or [origin] is not on screen in a laid-out [Moved].
-Offset? place(GerakNode node, {GerakNode? origin}) {
+/// count. With [drawn], its own pose counts too: where the node is drawn now, as a scale about its
+/// [Moved]'s alignment shifts its centre. With [origin], from the top left of [origin]'s layout
+/// box instead, again without [origin]'s own pose. Null when [node] or [origin] is not on screen
+/// in a laid-out [Moved].
+Offset? place(GerakNode node, {GerakNode? origin, bool drawn = false}) {
   final probe = node._probe;
   if (probe == null || !probe.attached || !probe.hasSize) return null;
-  final centre = probe.localToGlobal(probe.size.center(Offset.zero));
+  final box = drawn ? _drawnInside(probe) : probe;
+  final centre = box.localToGlobal(box.size.center(Offset.zero));
   if (origin == null) return centre;
   final from = origin._probe;
   if (from == null || !from.attached || !from.hasSize) return null;
   return from.globalToLocal(centre);
+}
+
+/// The box inside [probe] below its node's own transform, opacity and offstage: the one drawn.
+RenderBox _drawnInside(_RenderLayoutProbe probe) {
+  RenderBox box = probe;
+  while (box is RenderProxyBox &&
+      (identical(box, probe) ||
+          box is RenderTransform ||
+          box is RenderOpacity ||
+          box is RenderOffstage)) {
+    final child = box.child;
+    if (child == null || !child.hasSize) break;
+    final last = box is RenderOffstage;
+    box = child;
+    // The Moved's Offstage is its innermost: below it is the app's own child.
+    if (last) break;
+  }
+  return box;
 }
 
 /// Measures [elements]' layout places, runs [change] (a `setState` that moves them in the layout),
@@ -103,15 +124,18 @@ final class _RelayoutBatch {
       }
     }
     if (within.dx.abs() < 0.01 && within.dy.abs() < 0.01) return null;
-    listed[node]!.element.run(
-      shift,
-      ShiftParams(
-        x: -within.dx,
-        y: -within.dy,
-        stiffness: stiffness,
-        damping: damping,
+    // Started while painting, so drawn from the next tick, after this probe paints the glide.
+    holdMidFrameDraws(
+      () => listed[node]!.element.run(
+        shift,
+        ShiftParams(
+          x: -within.dx,
+          y: -within.dy,
+          stiffness: stiffness,
+          damping: damping,
+        ),
+        lane: lane,
       ),
-      lane: lane,
     );
     return -within;
   }

@@ -90,10 +90,8 @@ class _RollingChar extends StatefulWidget {
   State<_RollingChar> createState() => _RollingCharState();
 }
 
-class _RollingCharState extends State<_RollingChar> {
-  // Each goes once the engine has let go of it.
-  final GerakNode _out = GerakNode(name: 'roll out', onRemoved: _dispose);
-  final GerakNode _in = GerakNode(name: 'roll in', onRemoved: _dispose);
+class _RollingCharState extends State<_RollingChar>
+    with GerakOwner<_RollingChar> {
   late final ShopStage _stage;
   late final GerakElement<Object> _outElement;
   late final GerakElement<Object> _inElement;
@@ -103,16 +101,16 @@ class _RollingCharState extends State<_RollingChar> {
   void initState() {
     super.initState();
     _stage = context.read<ShopStage>();
-    _outElement = _stage.engine.element(_out, const {'opacity': 0});
+    _outElement = own(_stage.engine, const {'opacity': 0}, name: 'roll out');
     final enter = widget.enter && !_stage.reduced;
-    _inElement = _stage.engine.element(
-      _in,
+    _inElement = own(
+      _stage.engine,
       enter ? const {'opacity': 0} : const {},
+      name: 'roll in',
     );
     if (enter) {
+      // Started while the frame builds, so drawn at once: the new digit never shows at rest.
       _inElement.run(_rollIn, _params);
-      // Written now, so the new digit is never drawn at rest before it rolls.
-      _stage.engine.draw();
     }
   }
 
@@ -130,16 +128,8 @@ class _RollingCharState extends State<_RollingChar> {
     _inElement
       ..cut()
       ..run(_rollIn, _params);
-    // The new character is laid out in this very frame, but the engine's next tick is a frame
-    // away: write both rolls now, so the new one never shows at rest before the old one goes.
-    _stage.engine.draw();
-  }
-
-  @override
-  void dispose() {
-    _outElement.remove();
-    _inElement.remove();
-    super.dispose();
+    // Started while the frame builds, so both rolls are drawn in this frame: the new character
+    // never shows at rest before the old one goes.
   }
 
   @override
@@ -151,13 +141,13 @@ class _RollingCharState extends State<_RollingChar> {
         alignment: Alignment.center,
         children: [
           Moved(
-            node: _in,
+            node: _inElement.gerakNode,
             child: Text(widget.char, style: widget.style),
           ),
           if (old != null)
             Positioned.fill(
               child: Moved(
-                node: _out,
+                node: _outElement.gerakNode,
                 child: Center(child: Text(old, style: widget.style)),
               ),
             ),
@@ -166,8 +156,6 @@ class _RollingCharState extends State<_RollingChar> {
     );
   }
 }
-
-void _dispose(GerakNode node) => node.dispose();
 
 typedef _Roll = ({double height, double delay});
 

@@ -38,6 +38,11 @@ final class SceneReport {
   /// Nodes still moving when the final wait reached `settle`: reported, but not a fault.
   final List<String> stillMoving;
 
+  /// "no element" (a `Moved` whose node the engine never wrote, so gerak doesn't move it) and
+  /// "never shown" (a `Moved` kept offstage the whole check, which finders skip): reported, but
+  /// not a fault, since a node can be meant to wait.
+  final List<String> warnings;
+
   /// How many frames the check looked at.
   final int frames;
 
@@ -52,6 +57,7 @@ final class SceneReport {
     required this.jumps,
     required this.findings,
     required this.stillMoving,
+    this.warnings = const [],
     required this.frames,
     this.sheet,
   });
@@ -64,6 +70,7 @@ final class SceneReport {
     'jumps': jumps,
     'findings': findings,
     'stillMoving': stillMoving,
+    'warnings': warnings,
     'frames': frames,
     'sheet': ?sheet,
   };
@@ -83,6 +90,7 @@ final class SceneReport {
     section('jumps', jumps);
     section('findings', findings);
     section('still moving', stillMoving);
+    section('warnings', warnings);
     if (sheet != null) lines.add('sheet: $sheet');
     return lines.join('\n');
   }
@@ -100,7 +108,7 @@ final class _Track {
   final String base;
   final List<_Sample> samples = [];
   Pose? lastPose;
-  String? lastOwners;
+  List<(String, String)>? lastOwners;
   bool reportedDrawn = false;
   final Set<String> reportedOver = {};
   _Track(this.name, this.base);
@@ -147,9 +155,9 @@ bool _samePose(Pose? a, Pose b) {
 
 String _number(double value) => value.toStringAsFixed(3);
 
-/// The values of the transforms and opacities inside a `Moved`, below its own, stopping at a
-/// nested `Moved`.
-String _ownersInside(Element moved) {
+/// The transforms and opacities inside a `Moved`, below its own, stopping at a nested `Moved`:
+/// each named by its widget and the widget that built it, with its value.
+List<(String, String)> _ownersInside(Element moved) {
   Element? offstage;
   void findOffstage(Element element) {
     if (offstage != null) return;
@@ -161,27 +169,81 @@ String _ownersInside(Element moved) {
   }
 
   moved.visitChildElements(findOffstage);
-  if (offstage == null) return '';
-  final parts = <String>[];
+  if (offstage == null) return const [];
+  final parts = <(String, String)>[];
+  final counts = <String, int>{};
+  void add(Element element, String value) {
+    final base = '${element.widget.runtimeType}${_builtBy(element, moved)}';
+    final count = (counts[base] ?? 0) + 1;
+    counts[base] = count;
+    parts.add((count == 1 ? base : '$base#$count', value));
+  }
+
   void visit(Element element) {
     final widget = element.widget;
     if (widget is Moved) return;
     switch (widget) {
       case Transform(:final transform) when !transform.isIdentity():
-        parts.add('T${transform.storage.map(_number).join(',')}');
+        add(element, transform.storage.map(_number).join(','));
       case Opacity(:final opacity) when opacity != 1:
-        parts.add('O${_number(opacity)}');
+        add(element, _number(opacity));
       case FadeTransition(:final opacity) when opacity.value != 1:
-        parts.add('F${_number(opacity.value)}');
+        add(element, _number(opacity.value));
       case FractionalTranslation(:final translation)
           when translation != Offset.zero:
-        parts.add('S${_number(translation.dx)},${_number(translation.dy)}');
+        add(element, '${_number(translation.dx)},${_number(translation.dy)}');
     }
     element.visitChildElements(visit);
   }
 
   offstage!.visitChildElements(visit);
-  return parts.join(';');
+  return parts;
+}
+
+/// Builders that only pass a value through, skipped when naming who built a widget.
+const _passThrough = {
+  'Builder',
+  'StatefulBuilder',
+  'AnimatedBuilder',
+  'ListenableBuilder',
+  'ValueListenableBuilder',
+};
+
+/// " in Owner": the nearest public widget above [element] that builds others, below [moved].
+String _builtBy(Element element, Element moved) {
+  String? owner;
+  element.visitAncestorElements((ancestor) {
+    if (identical(ancestor, moved)) return false;
+    if (ancestor is! ComponentElement) return true;
+    final type = '${ancestor.widget.runtimeType}';
+    if (type.startsWith('_') || _passThrough.contains(type)) return true;
+    owner = type;
+    return false;
+  });
+  return owner == null ? '' : ' in $owner';
+}
+
+/// The owners in [now] that are new, gone or changed since [before].
+List<String> _changedOwners(
+  List<(String, String)> before,
+  List<(String, String)> now,
+) {
+  final old = {for (final (label, value) in before) label: value};
+  final fresh = {for (final (label, value) in now) label: value};
+  return [
+    for (final MapEntry(:key, :value) in fresh.entries)
+      if (old[key] != value) key,
+    for (final key in old.keys)
+      if (!fresh.containsKey(key)) key,
+  ];
+}
+
+bool _sameOwners(List<(String, String)>? a, List<(String, String)> b) {
+  if (a == null || a.length != b.length) return false;
+  for (var i = 0; i < a.length; i += 1) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 /// The box a `Moved` draws its child in: below its own transform, opacity and offstage.
@@ -216,19 +278,23 @@ bool _isInside(RenderObject inner, RenderObject outer) {
 /// Call it inside `testWidgets`. Every `FrameClock` reads the test's frame time while it runs, so
 /// the app needs no clock of its own. Name nodes (`GerakNode(name: ...)`) so findings can name
 /// them; a repeated name is numbered `name#2` and on. [allowOverlap] names nodes meant to rest
-/// over text.
+/// over text. [padding] gives the view a notch and home bar (`MediaQuery.padding`), as a phone
+/// has.
 Future<SceneReport> checkScene(
   WidgetTester tester,
   Widget Function() app,
   SceneScript script, {
   String? sheet,
   Size size = const Size(800, 600),
+  EdgeInsets padding = EdgeInsets.zero,
   double fps = 60,
   Set<String> allowOverlap = const {},
   bool loadFonts = true,
 }) async {
   final errors = <String>[];
   final findings = <String>[];
+  final seen =
+      LinkedHashMap<GerakNode, ({bool written, bool shown})>.identity();
   final tracks = LinkedHashMap<GerakNode, _Track>.identity();
   final nameCounts = <String, int>{};
   final captured = <CapturedFrame>[];
@@ -262,6 +328,11 @@ Future<SceneReport> checkScene(
   void record() {
     for (final element in find.byType(Moved, skipOffstage: false).evaluate()) {
       final node = (element.widget as Moved).node;
+      final was = seen[node];
+      seen[node] = (
+        written: (was?.written ?? false) || node.writes > 0,
+        shown: (was?.shown ?? false) || node.state == NodeState.placed,
+      );
       if (node.state != NodeState.placed) continue;
       final box = _drawnBox(element);
       if (box == null) continue;
@@ -287,12 +358,14 @@ Future<SceneReport> checkScene(
       final pose = node.pose;
       if (!track.reportedDrawn &&
           track.lastOwners != null &&
-          owners != track.lastOwners &&
+          !_sameOwners(track.lastOwners, owners) &&
           _samePose(track.lastPose, pose)) {
         track.reportedDrawn = true;
+        final changed = _changedOwners(track.lastOwners!, owners);
         findings.add(
           'drawn differs: ${track.name} has a transform or opacity inside its Moved that changed '
-          'at ${at()} while its pose did not; let the pose carry it',
+          'at ${at()} while its pose did not (${changed.join(', ')}); let the pose carry it, or '
+          'give that widget a still node of its own',
         );
       }
       track.lastOwners = owners;
@@ -389,6 +462,7 @@ Future<SceneReport> checkScene(
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
+  setViewPadding(tester, padding);
   final binding = tester.binding;
   FrameClock.debugNowOverride = () =>
       binding.currentSystemFrameTimeStamp.inMicroseconds / 1000;
@@ -475,6 +549,22 @@ Future<SceneReport> checkScene(
     if (tracks.isEmpty) {
       errors.add('followed no Moved node: the app showed nothing gerak moves');
     }
+    final warnings = <String>[];
+    final warned = <String>{};
+    for (final MapEntry(key: node, value: (:written, :shown)) in seen.entries) {
+      final name = node.name.isEmpty ? 'node' : node.name;
+      if (!written && warned.add('no element $name')) {
+        warnings.add(
+          'no element: the engine never wrote $name, so gerak does not move it; give it an '
+          'element, even one that holds still',
+        );
+      } else if (!shown && warned.add('never shown $name')) {
+        warnings.add(
+          'never shown: $name was kept or removed the whole check, so its Moved stayed offstage '
+          'and finders skip it',
+        );
+      }
+    }
     return SceneReport(
       clean: errors.isEmpty && jumps.isEmpty && findings.isEmpty,
       errors: errors,
@@ -483,6 +573,7 @@ Future<SceneReport> checkScene(
       jumps: jumps,
       findings: findings,
       stillMoving: stillMoving,
+      warnings: warnings,
       frames: frame + 1,
       sheet: sheet,
     );

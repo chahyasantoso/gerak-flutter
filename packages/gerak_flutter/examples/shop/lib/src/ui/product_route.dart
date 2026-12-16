@@ -68,7 +68,11 @@ class ProductRoute extends PageRoute<void> with HandSwipe<void> {
       ..addStatusListener(_status);
   }
 
-  void _moved() => stage.routeTo(animation!.value);
+  // While offstage, Hero measures the new page with the animation at 1 for a frame: not where the
+  // page is, so the stage keeps the last real value.
+  void _moved() {
+    if (!offstage) stage.routeTo(animation!.value);
+  }
 
   void _status(AnimationStatus status) {
     if (status == AnimationStatus.dismissed) stage.gone();

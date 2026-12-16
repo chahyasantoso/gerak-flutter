@@ -132,9 +132,8 @@ final class ListStage implements ListsMotion {
         lane: 'slide',
       );
     }
-    // The list lays these items out in their new places in this very frame, but the engine's next
-    // tick is a frame away. Write the offsets now, so they are never drawn in the new place first.
-    _engine.draw();
+    // The list lays these items out in their new places in this very frame. Started while it
+    // builds, the engine writes the offsets at once, so they are never drawn in the new place first.
   }
 
   /// The engine took [node] out: after a throw, or when its widget was disposed.

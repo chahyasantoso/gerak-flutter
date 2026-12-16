@@ -371,11 +371,12 @@ the phone keeps no edge for its own gesture (iOS, Android with 3-button navigati
   Importing a GLB also needs real async: load the models with `tester.runAsync` and hand the stage a
   loader returning a `SynchronousFuture` (see `test/widget_test.dart`, `test/support/toys.dart`
   `DiskBundle`).
-- `checkScene` sets the size and dpr 1 but not the view padding; `_insets` in the widget test fakes
-  the notch and home bar.
-- `loop(move, ms:)` throws if the move ends before `ms`; a move that should wait between runs must
-  last the whole `ms` (the sleigh uses an ease that finishes early).
-- An `oscillate` started with a phase jumps; start each one from rest at a staggered time instead.
+- `checkScene` and `renderReel` take `padding:` for the notch and home bar (the shop's walks pass
+  each phone's); `insets` in `test/support/shop_tests.dart` is only for plain widget tests now.
+- `loop(move, ms:)` holds where a shorter move ended until the next round (the sleigh flies for
+  `sleighFlightMs` of each `sleighEveryMs`; the shooting star holds its last streak).
+- `oscillate` with a `phase` starts from rest and reaches its phase in a quarter period
+  (`fromRest: false` for the old jump to the phase).
 - The Pixel 9 emulator has little free storage: the multi-ABI debug APK (184 MB) does not install.
   Use `flutter build apk --release --target-platform android-x64` (20 MB) and `adb install`.
 - The working tree had unrelated changes in `examples/stickman_scene/{linux,windows}/flutter/generated_*`
@@ -391,22 +392,27 @@ the phone keeps no edge for its own gesture (iOS, Android with 3-button navigati
 - `FrameClock()` reads a real stopwatch, so in a plain `testWidgets` the engine sees only the real
   ms the pumps take. Pass `ShopApp(clock: FrameClock(now: <the test's fake time>))` (see
   `_testClock` in `test/widget_test.dart`); `checkScene` sets fake time itself.
-- An element that is already leaving (`removeWith` or `remove` called) ignores a later
-  `remove()`, so a melt cannot be cut short; the stage hides the older sheet instead.
+- An element that is already leaving ignores a later `remove()`; `remove(now: true)` cuts its exit
+  short. A second melt does that to the first (`meltWith` in `melt.dart`).
 - `RenderRepaintBoundary.toImageSync` captures the 3D `SceneView` too. In a debug build it asserts
   if the boundary still needs paint; `_picture` returns null then and the look changes at once.
 - Add lanes multiply `scale`, `scaleX/Y/Z` and `opacity`, and add every other property
   (`_multiplied` in gerak's `compose.dart`). Replace lanes take over per property.
-- `element.cut()` only marks the next change as a jump; it does not stop a run. To stop one, run
-  something else on the same lane (`run(_hold, {'rotateY': 0.0})` in `product_motion.dart`).
+- `element.cut()` only marks the next change as a jump; it does not stop a run. `element.stop(lane:)`
+  stops runs where they are. `run(_hold, {'rotateY': 0.0})` in `product_motion.dart` stays: it sets a
+  pose, not only a stop.
 - `place(node, origin:)` gives the layout box centre without the node's own pose; the ancestors'
-  transforms count, the origin's own pose too. A flyer aimed at a scaled node must add the scale
-  offset itself (`_aimBack` in `product_screen.dart`).
+  transforms count, the origin's own pose too. `drawn: true` counts the node's own pose, which
+  `_aimBack` in `product_screen.dart` uses for the shrunk header's name and price.
 - A `Timeline` seek back rebuilds its engine, which writes nothing at time 0, so the timeline
   detaches the nodes the old build wrote (`writer.detach(node, keep: true)`). `_KeepWriter.detach`
   also writes `rotateY: 0`, so a tour stopped part way leaves no turn.
-- An `engine.draw()` from the route animation's listener outside the `transientCallbacks` phase
-  made the sheet jump 397 px at open; `ProductStage.routeTo` draws only in that phase.
+- gerak_flutter now draws a run started while a frame builds in that frame, so the stages' and
+  `_RollingChar`'s own `engine.draw()` calls are gone. Hero builds the new page offstage for one
+  frame with its route animation at 1; the routes ignore the value while `offstage` (`_moved` in
+  `product_route.dart`, `checkout_route.dart`, `sack_route.dart`), or the sheet jumps 397 px.
+- `GerakOwner` (gerak_flutter) gives a widget its own node and disposes it after the engine lets it
+  go: `_RollingChar` and `SackButton` use it.
 - A `ModalRoute` ignores pointers while a user gesture runs and while it reverses: a script needs
   about 700 ms after a let-go before the next swipe, or it fails with "no widget to drag".
 - `checkScene`'s "held over text" uses node boxes: a label's box must be the chip only (its stem is
@@ -542,12 +548,30 @@ was not kept.
      length changes), digits are counted from the right after it, and a digit the price grows rolls
      in from below. `RollingPrice` is a `StatefulWidget` now, to know which digits are new.
   3. A changed price showed its new value at rest for one frame before rolling (seen in the reel).
-     `_RollingChar` calls `engine.draw()` after starting the rolls, as the lists example does for its
-     slide-ups. Test: `shownPrice` in the sack test reads "$76.00" on the frame of the tap.
+     The roll now shows in the frame it starts (gerak_flutter draws runs started mid-frame). Test: `shownPrice` in the sack test reads "$76.00" on the frame of the tap.
 - Checks: `flutter test -x gpu --dart-define=SHEETS=true` 104 pass; gerak_flutter 73 pass; analyze
   clean in both; the checkout motion checks clean. The 32 s reel at 30 fps rendered the same twice.
 - README: the shop's "A whole trip, and a reel of it"; the root README lists the shop and its run
   line.
+
+## Gerak improvements (2026-12-16; the user said "All six")
+
+Six changes to gerak and gerak_flutter from what the shop work ran into, each with tests (see
+Findings for where the shop now uses them in place of hand fixes):
+
+1. A run started while Flutter builds a frame is drawn in that frame (`FrameAwareClock.midFrame`),
+   so no hand `engine.draw()` calls are left.
+2. `GerakOwner` mixin makes and disposes a widget's node (`own(engine, rest)`).
+3. `element.stop(lane:)` and `remove(now: true)`.
+4. Scene check: `padding:` gives the view a notch and home bar, a "drawn differs" finding names
+   the Flutter widget behind it, and a Moved whose node is never written or shown is a warning.
+5. `loop` holds where its move ended; `oscillate` with a phase starts from rest (`fromRest`).
+6. `place(node, drawn: true)` counts the node's own pose.
+
+Checks: gerak 360 pass, gerak_flutter 80, shop 104 (`-x gpu`), lists 50, helix 49, bang_motion 29,
+reel 21, stickman_scroll 23, landscape 18, stickman_scene 30, arm 20; analyze clean. gerak_scene's
+three scene writer tests fail here without Impeller (also before these changes), so they need a GPU run on the PC with the
+GPU tests. Not committed until the user asks.
 
 ## Next steps
 

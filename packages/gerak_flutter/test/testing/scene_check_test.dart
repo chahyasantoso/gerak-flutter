@@ -92,6 +92,46 @@ void main() {
       _tapAndWait,
     );
     expect(report.findings.single, startsWith('drawn differs: box'));
+    expect(
+      report.findings.single,
+      contains('(FadeTransition in AnimatedOpacity)'),
+      reason: 'names the widget that changed it',
+    );
+  });
+
+  testWidgets('a Moved whose node no element moves is a warning, not a fault', (
+    tester,
+  ) async {
+    final report = await checkScene(
+      tester,
+      () => const BoxScene(onTap: springRight, loose: true),
+      _tapAndWait,
+    );
+    expect(report.clean, isTrue, reason: '$report');
+    expect(
+      report.warnings.single,
+      startsWith('no element: the engine never wrote loose'),
+    );
+    expect('$report', contains('warnings:'));
+  });
+
+  testWidgets('padding gives the view a notch and home bar for the check', (
+    tester,
+  ) async {
+    EdgeInsets? seen;
+    final report = await checkScene(
+      tester,
+      () => Builder(
+        builder: (context) {
+          seen = MediaQueryData.fromView(View.of(context)).padding;
+          return const BoxScene(onTap: springRight);
+        },
+      ),
+      _tapAndWait,
+      padding: const EdgeInsets.only(top: 47, bottom: 34),
+    );
+    expect(report.clean, isTrue, reason: '$report');
+    expect(seen, const EdgeInsets.only(top: 47, bottom: 34));
   });
 
   testWidgets(

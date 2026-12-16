@@ -1,4 +1,3 @@
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gerak/tools.dart' show MotionInputs, motionScene;
 import 'package:gerak_flutter/gerak_flutter.dart';
@@ -171,11 +170,8 @@ final class CheckoutStage {
     // agree at 1, so the switch doesn't jump.
     if (_route >= 0.999 && t < _route) _motion['leave']!(0.0);
     _route = t;
+    // Set during a frame, as by the route's ticker, it is drawn in that frame.
     _motion['route']!(t);
-    if (SchedulerBinding.instance.schedulerPhase ==
-        SchedulerPhase.transientCallbacks) {
-      engine.draw();
-    }
   }
 
   /// The width of a step in the step bar.

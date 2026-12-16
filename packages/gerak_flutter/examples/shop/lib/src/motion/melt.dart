@@ -96,15 +96,20 @@ MotionInputs melting<N>(MotionScene<N> scene) => meltWith(scene);
 /// picture is a 'melt sheet' node that this motion melts away, and the node goes when it is gone.
 ///
 /// The input:
-/// - `melt()`: a new sheet melts. One that is still melting goes on under it, unseen, as the new
-///   picture already shows it.
+/// - `melt()`: a new sheet melts. One that is still melting goes at once, its melt cut short, as
+///   the new picture already shows it.
 ///
 /// With [calm] (reduced motion) the sheet only fades out, quickly.
 MotionInputs meltWith<N>(MotionScene<N> scene, {bool calm = false}) {
   final engine = scene.engine;
+  Element<N>? melting;
   return {
     'melt': () {
-      final sheet = engine.element(scene.node('melt sheet'), meltRest);
+      melting?.remove(now: true);
+      final sheet = melting = engine.element(
+        scene.node('melt sheet'),
+        meltRest,
+      );
       if (calm) {
         sheet.removeWith(
           easeTo,

@@ -164,3 +164,24 @@ Future<void> writeSheet(
   await writePng(tester, sheet!, path);
   sheet.dispose();
 }
+
+/// Gives the test's view a notch and home bar: [padding] is set as both its padding and its view
+/// padding, in logical pixels at the view's pixel ratio, until the test ends. Zero sets nothing.
+void setViewPadding(WidgetTester tester, EdgeInsets padding) {
+  if (padding == EdgeInsets.zero) return;
+  final ratio = tester.view.devicePixelRatio;
+  final fake = FakeViewPadding(
+    left: padding.left * ratio,
+    top: padding.top * ratio,
+    right: padding.right * ratio,
+    bottom: padding.bottom * ratio,
+  );
+  tester.view
+    ..padding = fake
+    ..viewPadding = fake;
+  addTearDown(() {
+    tester.view
+      ..resetPadding()
+      ..resetViewPadding();
+  });
+}

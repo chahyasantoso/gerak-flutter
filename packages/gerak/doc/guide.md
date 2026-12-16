@@ -88,6 +88,10 @@ Moved(node: box, builder: (context, pose, child) => Text('${pose['x']?.round()}'
 
 - `GerakNode({name, onRemoved})` holds the latest pose (`pose`, `transform`, `opacity`) and tells its `Moved` widgets
   to repaint. `onRemoved` runs once the engine lets the node go, which is where a list drops the item from its state.
+  A `Moved` whose node no element moves still shows, at its layout spot; one whose element was removed is offstage.
+- A widget that owns its own node mixes in `GerakOwner` and makes it with `own(engine, rest, name:, leave:)`: the node
+  is disposed after the engine lets it go, and the widget's `dispose` removes the element (or runs `leave`, such as a
+  `removeWith` exit), so the node is never used after it is disposed. `element.gerakNode` is its node for `Moved`.
 - `Moved(node:, child:, alignment:)` paints `child` with the node's pose; `alignment` (default center) is the point
   rotation and scale turn around. With `builder: (context, pose, child)` it rebuilds on every pose, for a widget that
   reads a custom key, and passes `child` through unbuilt; prefer `child:` alone when nothing reads the pose.
@@ -130,6 +134,8 @@ card.removeWith(throwOut, const ThrowOutParams(vx: 200, vy: -500, ms: 600)); // 
   element's frames there instead of reporting a jump. Elements derived from it are cut too.
 - `remove({at})` takes the element out at the next frame, or at `at`. `removeWith(exit, params, {at})` plays an exit
   move first. After either, calls on the element do nothing, and the node's `onRemoved` runs when it is let go.
+  `remove(now: true)` on an element already leaving cuts its exit short, so it goes at the next frame.
+- `element.stop(lane:)` stops every run in that lane, or in all lanes, where they are, as `run.stop()` does for one.
 - A move that throws loses its run. From `run`, `change` or `removeWith` the call is undone and throws; inside a frame
   that run is dropped, every other element still draws, and the frame throws the error once after it finishes.
 
@@ -181,7 +187,7 @@ same poses at 30 and 60 fps.
 | `shift` | `ShiftParams(x:, y:, stiffness:, damping:)` | Adds `x` and `y` at the start and springs each back to 0. |
 | `throwOut` | `ThrowOutParams(vx:, vy:, ms:, gravity:, spin:, fade:)` | Flies off under gravity (default 1200), turning and fading: an exit for `removeWith`. |
 | `follow` | `FollowParams(target:, offset:, ms:, props:)` | Joins another element's pose plus `offset` over `ms`, then stays on it. Never ends. |
-| `oscillate` | `OscillateParams(by:, ms:, phase:)` | Swings around its start on a sine wave of period `ms`. Never ends. |
+| `oscillate` | `OscillateParams(by:, ms:, phase:, fromRest:)` | Swings around its start on a sine wave of period `ms`. With a `phase` it starts from rest and is in phase after a quarter period; `fromRest: false` starts at the phase. Never ends. |
 | `keyframes` | `KeyframesParams(stops: [Keyframe(at:, to:, ease:)], smooth:)` | Eases through ordered stops. `smooth: SmoothEnd.rest` or `.moving` carries speed through them. |
 | `along` | `AlongParams(path:, ms:, ease:, rotate:)` | Travels a `path(...)` at even speed; `rotate: true` turns with the curve. |
 
@@ -191,7 +197,8 @@ in about half a second.
 
 Wrappers and helpers:
 
-- `loop(move, ms:)` repeats a move every `ms`. `stepped(move, fps:)` snaps it to a global grid of `fps` frames a second,
+- `loop(move, ms:)` repeats a move every `ms`. A move shorter than `ms` holds where it ended until the next round, so a
+  flight and the wait before the next one are one loop. `stepped(move, fps:)` snaps it to a global grid of `fps` frames a second,
   for a deliberately choppy look. `scrub(move, ms:)` clamps `t` to `[0, ms]` so a value-driven run plays backwards
   when the value falls and never ends.
 - `Eases.linear`, `sineIn`/`Out`/`InOut`, `quad*`, `cubic*`, `quart*`, `expo*`, `back*`, `elasticOut`, `bounceIn`,
@@ -239,8 +246,9 @@ drag.set(details.localPosition.dx / width - 0.5);
   same tick. It is how a shadow follows a card, or a rig joint follows its parent. Remove it before its inputs.
 - `engine.time()` is the clock's time in ms as a `Signal`, the same object every call, for `watch` and `cross`. It
   cannot drive a run or weight a lane.
-- `engine.draw()` composes and writes every element now, without waiting for a frame. Call it after the runs that go
-  with a state change, so the new pose shows in the same frame as the new layout.
+- A run started while Flutter builds a frame (in `build`, `didUpdateWidget`, a listener the build calls) is drawn in
+  that same frame, so its first pose shows with the new layout. A run started between frames, as from a tap, is drawn
+  at the next frame. `engine.draw()` composes and writes every element now; it is rarely needed by hand.
 
 ## Rigs
 
@@ -349,8 +357,10 @@ relayout([for (final tile in tiles) tile.element], () => setState(() => items.sh
 - `relayout(elements, change, lane:, stiffness:, damping:)` measures each element's widget, runs `change`, and after the
   next layout measures them again. Each one that moved gets a `shift` on its own lane (`relayoutLane`, an add lane) from
   the old spot back to 0, so it glides from where it was to where layout put it, on top of any other motion.
-- `place(node, origin:)` is the centre of the node's widget in global px, or relative to another node's widget, or
-  null before it is laid out. Use it to aim a `follow` or an `arc` at another widget.
+- `place(node, origin:, drawn:)` is the centre of the node's widget in global px, or relative to another node's widget, or
+  null before it is laid out. Use it to aim a `follow` or an `arc` at another widget. It is the layout spot, without
+  the node's own pose; `drawn: true` counts the pose too, as a card scaled about its left edge, for a flyer aimed at
+  where the target is drawn now.
 
 ## Depth and 2.5D
 
@@ -467,10 +477,13 @@ testWidgets('jar scene is clean', (tester) async {
   long it plays after the last step.
 - The report holds `errors`, the `nodes` followed and how many `moved` (0 means nothing was checked), `jumps` (including a node
   drawn somewhere else for a single frame, the usual sign of a layout change drawn a frame before its offset), and
-  `findings`: drawing that differs from the pose (a second owner of the transform) and a moving node left resting over
-  text (`allowOverlap` names the nodes where that is meant).
-- `size` sets the window (check a phone size too), `fps` the frame rate, and `sheet` saves a PNG contact sheet of the
-  `frame` steps to look at once.
+  `findings`: drawing that differs from the pose (a second owner of the transform, named with the widget that built it,
+  such as `FadeTransition in AnimatedOpacity`) and a moving node left resting over text (`allowOverlap` names the nodes
+  where that is meant). `warnings` names a `Moved` whose node no element writes and one kept offstage the whole check;
+  they do not make the report unclean.
+- `size` sets the window (check a phone size too), `padding` its notch and home bar (`MediaQuery.padding`), `fps` the
+  frame rate, and `sheet` saves a PNG contact sheet of the `frame` steps to look at once. `renderReel` takes `padding`
+  too.
 
 ## Rendering a reel
 

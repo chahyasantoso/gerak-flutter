@@ -84,7 +84,8 @@ final class ReelReport {
 /// `settle`. With [mp4], joins them into an H.264
 /// video with ffmpeg. With [verify], renders a second time from a fresh app and reports each frame
 /// that differs: a reel that differs has motion that depends on something other than its time.
-/// With [sheet], writes a contact sheet of up to [sheetFrames] frames spread over the reel.
+/// [padding] gives the view a notch and home bar, as `checkScene`'s does. With [sheet], writes a
+/// contact sheet of up to [sheetFrames] frames spread over the reel.
 ///
 /// Call it inside `testWidgets`. Every `FrameClock` reads the test's frame time while it runs.
 Future<ReelReport> renderReel(
@@ -99,6 +100,7 @@ Future<ReelReport> renderReel(
   String? sheet,
   int sheetFrames = 12,
   Size size = const Size(800, 600),
+  EdgeInsets padding = EdgeInsets.zero,
   bool loadFonts = true,
 }) async {
   final errors = <String>[];
@@ -225,6 +227,7 @@ Future<ReelReport> renderReel(
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
+  setViewPadding(tester, padding);
   final binding = tester.binding;
   FrameClock.debugNowOverride = () =>
       binding.currentSystemFrameTimeStamp.inMicroseconds / 1000;

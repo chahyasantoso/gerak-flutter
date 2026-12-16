@@ -189,29 +189,22 @@ class SackButton extends StatefulWidget {
   State<SackButton> createState() => _SackButtonState();
 }
 
-class _SackButtonState extends State<SackButton> {
-  // It goes once the engine has let go of it.
-  final GerakNode _node = GerakNode(
-    name: 'sack button',
-    onRemoved: (node) => node.dispose(),
-  );
+class _SackButtonState extends State<SackButton> with GerakOwner<SackButton> {
   late final ShopStage _stage;
   late final GerakElement<Object> _element;
+  GerakNode get _node => _element.gerakNode;
 
   // The badge's count, which fades in anew when it changes with reduced motion.
-  final GerakNode _badge = GerakNode(
-    name: 'sack count',
-    onRemoved: (node) => node.dispose(),
-  );
   late final GerakElement<Object> _badgeElement;
+  GerakNode get _badge => _badgeElement.gerakNode;
 
   @override
   void initState() {
     super.initState();
     _stage = context.read<ShopStage>();
-    _element = _stage.engine.element(_node, const {})
+    _element = own(_stage.engine, const {}, name: 'sack button')
       ..lane('bump', mode: LaneMode.add);
-    _badgeElement = _stage.engine.element(_badge, const {});
+    _badgeElement = own(_stage.engine, const {}, name: 'sack count');
     _stage.sack.bumps.addListener(_bump);
     _stage.sack.shown.addListener(_counted);
     if (widget.landing) _stage.sack.landing = _node;
@@ -222,8 +215,6 @@ class _SackButtonState extends State<SackButton> {
     _stage.sack.bumps.removeListener(_bump);
     _stage.sack.shown.removeListener(_counted);
     if (identical(_stage.sack.landing, _node)) _stage.sack.landing = null;
-    _element.remove();
-    _badgeElement.remove();
     super.dispose();
   }
 

@@ -5,13 +5,28 @@ import 'package:lists/src/domain/lists_event.dart';
 import 'package:lists/src/domain/lists_state.dart';
 import 'package:lists/src/motion/list_stage.dart';
 
+/// A [ManualClock] that can say a frame is being drawn, as Flutter's clock does while it builds.
+final class FrameManualClock implements FrameAwareClock {
+  final ManualClock _clock = ManualClock();
+  @override
+  bool midFrame = false;
+
+  @override
+  double now() => _clock.now();
+
+  @override
+  void schedule(void Function() tick) => _clock.schedule(tick);
+
+  void step(double ms) => _clock.step(ms);
+}
+
 void main() {
-  late ManualClock clock;
+  late FrameManualClock clock;
   late ListStage stage;
   late List<ListsEvent> sent;
 
   setUp(() {
-    clock = ManualClock();
+    clock = FrameManualClock();
     stage = ListStage(clock: clock, extent: 80);
     sent = [];
   });
@@ -103,8 +118,10 @@ void main() {
   test('when an item leaves, the ones below start where they were and rise into place', () async {
     final below = stage.attach(2);
     await run(1500);
+    // Played while a frame builds, as the list moves the item in that frame: written at once.
+    clock.midFrame = true;
     stage.play(const ItemRemoved(1, 0, below: [2]), sent.add);
-    // Written at once, not on the next tick, since the list moves the item in this frame.
+    clock.midFrame = false;
     expect(below.pose['y'], 80);
     clock.step(16);
     expect(below.pose['y'], greaterThan(60));

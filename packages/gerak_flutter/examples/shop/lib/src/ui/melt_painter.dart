@@ -48,7 +48,6 @@ final List<({double x, double y, double r})> _beads = () {
 /// the drips running down it cleared, a wet rim of slush along the edge, and a few drops of water
 /// left on the glass where the edge has passed.
 void drawMelt(Canvas canvas, MeltSheet sheet, Pose pose) {
-  if (sheet.covered) return;
   final size = sheet.size;
   final picture = sheet.picture;
   final source = Rect.fromLTWH(

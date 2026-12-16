@@ -17,6 +17,7 @@ export 'src/scroll.dart'
         reducedMotion,
         scrollShare,
         scrollValue;
+export 'src/owner.dart' show GerakElementNode, GerakOwner;
 export 'src/scrubber.dart' show Scrubber;
 export 'src/text.dart'
     show SplitText, SplitTextBy, TextPiece, TextSplit, splitText;

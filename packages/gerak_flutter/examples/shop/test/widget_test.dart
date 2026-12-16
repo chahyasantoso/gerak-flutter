@@ -29,12 +29,12 @@ void main() {
       testWidgets('the shop front draws nothing out of place, ${phone.name}', (
         tester,
       ) async {
-        insets(tester, phone.top, phone.bottom);
         final report = await checkScene(
           tester,
           () => ShopApp(initialize: noGpu, night: true),
           browseWalk,
           size: phone.size,
+          padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
           // The Santa hat is meant to sit on the sign's "T".
           allowOverlap: const {'hat'},
           sheet: sheetPath('shop-${phone.name}'),
@@ -48,12 +48,12 @@ void main() {
       testWidgets('the snowy day draws nothing out of place, ${phone.name}', (
         tester,
       ) async {
-        insets(tester, phone.top, phone.bottom);
         final report = await checkScene(
           tester,
           () => ShopApp(initialize: noGpu, night: false),
           browseWalk,
           size: phone.size,
+          padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
           allowOverlap: const {'hat'},
           sheet: sheetPath('shop-${phone.name}-day'),
         );
@@ -65,12 +65,12 @@ void main() {
       testWidgets(
         'the product page draws nothing out of place, ${phone.name}',
         (tester) async {
-          insets(tester, phone.top, phone.bottom);
           final report = await checkScene(
             tester,
             () => ShopApp(initialize: noGpu, night: phone.name != 'large'),
             productWalk,
             size: phone.size,
+            padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
             allowOverlap: const {'hat', ...productOverlap},
             sheet: sheetPath('product-${phone.name}'),
           );
@@ -83,12 +83,12 @@ void main() {
     testWidgets('with reduced motion the product page only fades', (
       tester,
     ) async {
-      insets(tester, 47, 34);
       final report = await checkScene(
         tester,
         () => ShopApp(initialize: noGpu, night: true, reduced: true),
         productWalk,
         size: const Size(390, 844),
+        padding: const EdgeInsets.only(top: 47, bottom: 34),
         allowOverlap: const {'hat', ...productOverlap},
         sheet: sheetPath('product-calm'),
       );
@@ -100,12 +100,12 @@ void main() {
       testWidgets('the sack draws nothing out of place, ${phone.name}', (
         tester,
       ) async {
-        insets(tester, phone.top, phone.bottom);
         final report = await checkScene(
           tester,
           () => ShopApp(initialize: noGpu, night: phone.name != 'large'),
           sackWalk,
           size: phone.size,
+          padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
           allowOverlap: const {'hat', ...sackOverlap},
           sheet: sheetPath('sack-${phone.name}'),
         );
@@ -115,12 +115,12 @@ void main() {
     }
 
     testWidgets('with reduced motion the sack only fades', (tester) async {
-      insets(tester, 47, 34);
       final report = await checkScene(
         tester,
         () => ShopApp(initialize: noGpu, night: true, reduced: true),
         sackWalk,
         size: const Size(390, 844),
+        padding: const EdgeInsets.only(top: 47, bottom: 34),
         allowOverlap: const {'hat', ...sackOverlap},
         sheet: sheetPath('sack-calm'),
       );
@@ -132,12 +132,12 @@ void main() {
       testWidgets('the checkout draws nothing out of place, ${phone.name}', (
         tester,
       ) async {
-        insets(tester, phone.top, phone.bottom);
         final report = await checkScene(
           tester,
           () => ShopApp(initialize: noGpu, night: phone.name != 'large'),
           checkoutWalk,
           size: phone.size,
+          padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
           allowOverlap: const {'hat', ...checkoutOverlap},
           sheet: sheetPath('checkout-${phone.name}'),
         );
@@ -148,7 +148,6 @@ void main() {
       testWidgets('the payment draws nothing out of place, ${phone.name}', (
         tester,
       ) async {
-        insets(tester, phone.top, phone.bottom);
         final report = await checkScene(
           tester,
           () => ShopApp(
@@ -158,6 +157,7 @@ void main() {
           ),
           checkoutPayWalk,
           size: phone.size,
+          padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
           allowOverlap: const {'hat', ...checkoutOverlap},
           sheet: sheetPath('payment-${phone.name}'),
         );
@@ -167,12 +167,12 @@ void main() {
     }
 
     testWidgets('with reduced motion the checkout only fades', (tester) async {
-      insets(tester, 47, 34);
       final report = await checkScene(
         tester,
         () => ShopApp(initialize: noGpu, night: true, reduced: true),
         checkoutWalk,
         size: const Size(390, 844),
+        padding: const EdgeInsets.only(top: 47, bottom: 34),
         allowOverlap: const {'hat', ...checkoutOverlap},
         sheet: sheetPath('checkout-calm'),
       );
@@ -181,7 +181,6 @@ void main() {
     });
 
     testWidgets('with reduced motion the payment only fades', (tester) async {
-      insets(tester, 47, 34);
       final report = await checkScene(
         tester,
         () => ShopApp(
@@ -192,6 +191,7 @@ void main() {
         ),
         checkoutPayWalk,
         size: const Size(390, 844),
+        padding: const EdgeInsets.only(top: 47, bottom: 34),
         allowOverlap: const {'hat', ...checkoutOverlap},
         sheet: sheetPath('payment-calm'),
       );
@@ -203,7 +203,6 @@ void main() {
       testWidgets('the order page draws nothing out of place, ${phone.name}', (
         tester,
       ) async {
-        insets(tester, phone.top, phone.bottom);
         final report = await checkScene(
           tester,
           () => ShopApp(
@@ -213,6 +212,7 @@ void main() {
           ),
           orderWalk,
           size: phone.size,
+          padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
           allowOverlap: {'hat', ...orderOverlap},
           sheet: sheetPath('order-${phone.name}'),
         );
@@ -225,7 +225,6 @@ void main() {
       testWidgets(
         'a whole shopping trip draws nothing out of place, ${phone.name}',
         (tester) async {
-          insets(tester, phone.top, phone.bottom);
           final report = await checkScene(
             tester,
             () => ShopApp(
@@ -235,6 +234,7 @@ void main() {
             ),
             tripWalk,
             size: phone.size,
+            padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
             allowOverlap: tripOverlap,
             sheet: sheetPath('trip-${phone.name}'),
           );
@@ -248,7 +248,6 @@ void main() {
     testWidgets('with reduced motion a whole shopping trip only fades', (
       tester,
     ) async {
-      insets(tester, 47, 34);
       final report = await checkScene(
         tester,
         () => ShopApp(
@@ -259,6 +258,7 @@ void main() {
         ),
         tripWalk,
         size: const Size(390, 844),
+        padding: const EdgeInsets.only(top: 47, bottom: 34),
         allowOverlap: tripOverlap,
         sheet: sheetPath('trip-calm'),
       );
@@ -281,7 +281,6 @@ void main() {
     testWidgets('with reduced motion the order page only fades', (
       tester,
     ) async {
-      insets(tester, 47, 34);
       final report = await checkScene(
         tester,
         () => ShopApp(
@@ -292,6 +291,7 @@ void main() {
         ),
         orderWalk,
         size: const Size(390, 844),
+        padding: const EdgeInsets.only(top: 47, bottom: 34),
         allowOverlap: {'hat', ...orderOverlap},
         sheet: sheetPath('order-calm'),
       );
@@ -925,12 +925,12 @@ void main() {
     );
 
     testWidgets('the look melts from night to day and back', (tester) async {
-      insets(tester, 47, 34);
       final report = await checkScene(
         tester,
         () => ShopApp(initialize: noGpu, night: true),
         lookWalk,
         size: const Size(390, 844),
+        padding: const EdgeInsets.only(top: 47, bottom: 34),
         allowOverlap: const {'hat'},
         sheet: sheetPath('shop-melt'),
       );
@@ -962,23 +962,21 @@ void main() {
         expect(find.bySemanticsLabel('Switch to night'), findsOneWidget);
         final first = stage.melt.painted.single;
         expect(first.size, const Size(390, 844));
-        expect(first.covered, isFalse);
 
         // Tapped again as it melts: a new picture, with the first melt in it, melts back.
         await frames(tester, 500);
         await tester.tap(find.byKey(const ValueKey('look button')));
         await frames(tester, 100);
         expect(stage.night, isTrue);
-        expect(stage.melt.painted, hasLength(2));
         expect(
-          first.covered,
-          isTrue,
-          reason: 'the new picture already shows it',
+          stage.melt.painted.single,
+          isNot(same(first)),
+          reason: 'the new picture already shows the first, so its melt is cut short',
         );
+        expect(first.picture.debugDisposed, isTrue);
 
         await frames(tester, meltMs + 100);
-        expect(stage.melt.painted, isEmpty, reason: 'both have melted away');
-        expect(first.picture.debugDisposed, isTrue);
+        expect(stage.melt.painted, isEmpty, reason: 'it has melted away');
       },
     );
 
@@ -1075,12 +1073,12 @@ void main() {
     testWidgets('with reduced motion everything is in place at once', (
       tester,
     ) async {
-      insets(tester, 47, 34);
       final report = await checkScene(
         tester,
         () => ShopApp(initialize: noGpu, reduced: true),
         SceneScript.parse('{"steps": [{"wait": 100}, {"frame": "still"}]}'),
         size: const Size(390, 844),
+        padding: const EdgeInsets.only(top: 47, bottom: 34),
       );
       expect(report.clean, isTrue, reason: '$report');
       expect(report.moved, 0);

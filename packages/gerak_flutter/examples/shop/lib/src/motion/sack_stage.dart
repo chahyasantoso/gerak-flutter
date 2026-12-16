@@ -1,4 +1,3 @@
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gerak/tools.dart' show MotionInputs, motionScene;
 import 'package:gerak_flutter/gerak_flutter.dart';
@@ -115,12 +114,8 @@ final class SackStage {
   /// The route's number, as the page route's animation plays or a finger swipes it.
   void routeTo(double t) {
     _route = t;
+    // As on the product page: the frame the route's ticker runs in shows it.
     _sack['route']!(t);
-    // As on the product page: drawn now, the frame the route's ticker runs in shows it.
-    if (SchedulerBinding.instance.schedulerPhase ==
-        SchedulerPhase.transientCallbacks) {
-      engine.draw();
-    }
   }
 
   /// The sack now holds [count] toys. With [shown] false the buttons keep their count until
