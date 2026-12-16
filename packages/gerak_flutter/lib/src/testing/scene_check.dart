@@ -17,10 +17,14 @@ import 'scene_script.dart';
 final class SceneReport {
   /// True when there are no errors, jumps or findings, and at least one node was followed.
   final bool clean;
+
+  /// Errors thrown while the script played.
   final List<String> errors;
 
   /// How many [Moved] nodes the check followed, and how many of them moved.
   final int nodes;
+
+  /// How many of the nodes moved at all.
   final int moved;
 
   /// A node drawn much further from one frame to the next than in the frames around it, or drawn
@@ -34,6 +38,7 @@ final class SceneReport {
   /// Nodes still moving when the final wait reached `settle`: reported, but not a fault.
   final List<String> stillMoving;
 
+  /// How many frames the check looked at.
   final int frames;
 
   /// The contact sheet's path, when one was written.
@@ -51,6 +56,7 @@ final class SceneReport {
     this.sheet,
   });
 
+  /// The report as JSON-friendly data, for a test or an agent to print.
   Map<String, Object?> toJson() => {
     'clean': clean,
     'errors': errors,

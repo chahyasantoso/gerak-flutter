@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'args.dart';
 
+/// The usage text `dart run gerak:skills` prints with a usage error.
 const skillsUsage =
     '''usage: dart run gerak:skills [--dir .claude/skills] [--check]
   Installs the gerak agent skills into --dir (default .claude/skills), replacing the shipped
@@ -39,6 +40,8 @@ bool _sameBytes(File a, File b) {
   return true;
 }
 
+/// Copies the gerak and gerak-check skills shipped with the package into a skills folder, or with
+/// `--check` reports whether the installed copies still match. Returns the exit code.
 Future<int> skillsCommand(
   List<String> args, {
   required StringSink out,

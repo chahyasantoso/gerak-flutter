@@ -1,6 +1,8 @@
 import '../../gerak.dart';
 
+/// The calls [record] kept, and a function that stops recording.
 final class Recording<N> {
+  /// Every call since recording began, in order.
   final List<Call<N>> calls;
   final void Function() stop;
   const Recording(this.calls, this.stop);
@@ -15,6 +17,7 @@ Recording<N> record<N>(Engine<N> engine) {
 
 /// A recording that names an element, run or value no earlier call made.
 final class ReplayError extends Error {
+  /// What the recording named that no earlier call made.
   final String message;
   ReplayError(this.message);
 

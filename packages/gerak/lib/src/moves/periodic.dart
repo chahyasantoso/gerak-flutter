@@ -4,6 +4,7 @@ import '../../gerak.dart';
 import 'check.dart';
 import 'math/numbers.dart';
 
+/// Parameters for [oscillate].
 final class OscillateParams {
   /// Peak offset added to each named property's start value.
   final Pose by;

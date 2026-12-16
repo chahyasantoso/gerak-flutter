@@ -7,9 +7,16 @@ const double _radToDeg = 180 / math.pi;
 
 /// One joint in a 2D chain: its name, optional parent joint name, length and rest angle in degrees.
 final class Joint {
+  /// The joint's name: its element's node name and the key of its own angle in the driver's pose.
   final String name;
+
+  /// The joint this one hangs from, or null to start at the driver.
   final String? parent;
+
+  /// The bone's length, in px.
   final double length;
+
+  /// The bone's angle at rest relative to its parent, in degrees.
   final double rest;
   const Joint({
     required this.name,
@@ -33,22 +40,35 @@ sealed class IkTarget<N> {
   const factory IkTarget.element(Element<N> element) = IkFollow<N>;
 }
 
+/// An IK target at a fixed point.
 final class IkPoint<N> extends IkTarget<N> {
+  /// The x the chain reaches, in px.
   final double x;
+
+  /// The y the chain reaches, in px.
   final double y;
   const IkPoint(this.x, this.y);
 }
 
+/// An IK target that follows an element's pose.
 final class IkFollow<N> extends IkTarget<N> {
+  /// The element whose x and y the chain reaches for each frame.
   final Element<N> element;
   const IkFollow(this.element);
 }
 
 /// Two-bone inverse kinematics solving [upper] and [lower] toward [target].
 final class TwoBoneIk<N> {
+  /// The joint nearer the root, such as the upper arm.
   final String upper;
+
+  /// Its child, whose end reaches the target.
   final String lower;
+
+  /// Where the lower joint's end reaches.
   final IkTarget<N> target;
+
+  /// Which way the middle joint bends.
   final Bend bend;
   const TwoBoneIk({
     required this.upper,
@@ -60,7 +80,10 @@ final class TwoBoneIk<N> {
 
 /// Joint chain definition and optional two-bone IK solver for [rig].
 final class RigSpec<N> {
+  /// The joints, each after its parent.
   final List<Joint> joints;
+
+  /// Two-bone IK over two of the joints, or null for none.
   final TwoBoneIk<N>? ik;
   const RigSpec({required this.joints, this.ik});
 }

@@ -48,6 +48,7 @@ final class CommandArgs {
 
 /// A command line this command can't read; the command prints it with its usage and exits 2.
 final class UsageError implements Exception {
+  /// What was wrong with the command line, such as `unknown flag --x`.
   final String message;
   const UsageError(this.message);
 

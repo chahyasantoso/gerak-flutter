@@ -4,6 +4,7 @@ import 'check.dart';
 import 'math/ease.dart';
 import 'math/numbers.dart';
 
+/// Parameters for [easeTo].
 final class EaseToParams {
   /// Where each named property goes.
   final Pose to;
@@ -18,6 +19,7 @@ final class EaseToParams {
   const EaseToParams({required this.to, required this.ms, this.ease});
 }
 
+/// Parameters for [arc].
 final class ArcParams {
   /// Where each named property goes; a `y` left out stays where it is, but the path still lifts.
   final Pose to;
@@ -31,6 +33,7 @@ final class ArcParams {
   const ArcParams({required this.to, required this.ms, required this.height});
 }
 
+/// Parameters for [throwOut].
 final class ThrowOutParams {
   /// Speed added to the element's own in x, in px per second.
   final double vx;

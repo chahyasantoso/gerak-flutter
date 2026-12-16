@@ -28,6 +28,7 @@ const List<String> _scaleKeys = ['scale', 'scaleX', 'scaleY', 'scaleZ'];
 /// What a motion function receives: the engine and a factory for named nodes. It reads the time
 /// with `engine.time().current`, never a wall clock, a frame count or a random number.
 abstract interface class MotionScene<N> {
+  /// The engine the motion builds its elements on.
   Engine<N> get engine;
 
   /// A node named [name]. The same name may be asked for more than once.
@@ -61,7 +62,10 @@ final class _Scene<N> implements MotionScene<N> {
 
 /// The node [checkMotion] hands a motion: a name, numbered `name#2` and on when a name repeats.
 final class MotionToken {
+  /// The node's name, with `#n` when the name repeats.
   final String name;
+
+  /// The props the motion asked for the node with, if any.
   final Map<String, Object?>? props;
   const MotionToken(this.name, [this.props]);
 
@@ -74,13 +78,17 @@ final class MotionToken {
 
 /// One script step, [after] ms after the step before.
 sealed class MotionStep {
+  /// Ms after the step before.
   final double after;
   const MotionStep(this.after);
 }
 
 /// An input called once.
 final class CallStep extends MotionStep {
+  /// The name of the input to call.
   final String call;
+
+  /// The arguments it gets.
   final List<Object?> args;
   const CallStep(this.call, {this.args = const [], double after = 0})
     : super(after);
@@ -88,10 +96,19 @@ final class CallStep extends MotionStep {
 
 /// An input called every 1/60 s over [ms], with a first argument going from [from] to [to].
 final class SweepStep extends MotionStep {
+  /// The name of the input to call.
   final String sweep;
+
+  /// The first argument at the start of the sweep.
   final double from;
+
+  /// The first argument at its end.
   final double to;
+
+  /// How long the sweep lasts.
   final double ms;
+
+  /// The arguments after the first.
   final List<Object?> args;
   const SweepStep(
     this.sweep, {
@@ -105,6 +122,7 @@ final class SweepStep extends MotionStep {
 
 /// Every pose and every element's runs, kept under [probe].
 final class ProbeStep extends MotionStep {
+  /// The name the probe is kept under in [MotionReport.probes].
   final String probe;
   const ProbeStep(this.probe, {double after = 0}) : super(after);
 }
@@ -112,12 +130,18 @@ final class ProbeStep extends MotionStep {
 /// What one element may do: the largest step of a key group (`position`, `turn`, `scale`, or any
 /// other key alone) before it can be a jump, and the keys that step on purpose.
 final class ElementLimits {
+  /// The largest step per key group before it counts as a jump.
   final Map<String, double> groups;
+
+  /// Keys that step on purpose, so their steps are never jumps.
   final List<String> steps;
   const ElementLimits({this.groups = const {}, this.steps = const []});
 }
 
+/// The inputs [checkMotion] plays: bursts of steps, how long to wait for rest, and limits per
+/// element. [parseMotionScript] reads one from JSON.
 final class MotionScript {
+  /// Bursts of steps; each burst is played in full, then the motion is let settle.
   final List<List<MotionStep>> bursts;
 
   /// The longest wait, in ms, for the motion to come to rest after a burst or a step of the slow pass.
@@ -285,6 +309,8 @@ MotionScript parseMotionScript(String text) {
 // ---------------------------------------------------------------------------------------------------
 // The report.
 
+/// What [checkMotion] found: jumps, elements that settle somewhere else when inputs overlap, frame-
+/// rate differences, errors and probes.
 final class MotionReport {
   /// True when there are no errors, jumps, settled-off elements or half-rate differences.
   final bool clean;
@@ -298,6 +324,7 @@ final class MotionReport {
   /// An element whose pose at 30 fps differs from its pose at 60 fps at the same time.
   final List<String> frameRate;
 
+  /// Errors thrown while the motion ran.
   final List<String> errors;
 
   /// Elements still moving when a wait reached `settle`: reported, but not a fault.

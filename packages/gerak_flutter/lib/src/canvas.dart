@@ -21,6 +21,8 @@ double _finiteOr(double? value, double fallback) =>
 /// scaled and faded, then drawn by [draw].
 final class CanvasWriter<N extends Object> extends Writer<N>
     with ChangeNotifier {
+  /// Paints one node with its pose on the canvas; called for each node in the order it was first
+  /// written.
   final CanvasDraw<N> draw;
   final Map<N, _Entry<N>> _entries = {};
   final Map<N, int> _kept = {};
@@ -135,8 +137,14 @@ final class CanvasWriter<N extends Object> extends Writer<N>
 
 /// Paints a [CanvasWriter]'s nodes, with the canvas origin at [origin] of its box.
 class GerakCanvas<N extends Object> extends StatelessWidget {
+  /// The writer whose nodes this canvas paints.
   final CanvasWriter<N> writer;
+
+  /// Where pose `x: 0, y: 0` sits in the canvas: the centre by default.
   final Alignment origin;
+
+  /// The canvas's size when its parent lets it choose, as in [CustomPaint]; under tight
+  /// constraints it takes the parent's size.
   final Size size;
 
   const GerakCanvas({

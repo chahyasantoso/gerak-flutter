@@ -9,8 +9,13 @@ enum SplitTextBy { letters, words }
 /// One letter or word of a [TextSplit]: its text, where it sits in [TextSplit.text], and the node
 /// the engine moves it with.
 final class TextPiece {
+  /// The piece's text: one letter (a grapheme) or one word.
   final String text;
+
+  /// Where the piece sits in [TextSplit.text].
   final TextRange range;
+
+  /// The node that moves the piece.
   final GerakNode node;
 
   const TextPiece({
@@ -34,6 +39,7 @@ final class TextSplit {
   /// Every piece's node, in reading order: handy for `stagger`.
   List<GerakNode> get nodes => [for (final piece in pieces) piece.node];
 
+  /// Disposes every piece's node. Remove their elements from the engine first.
   void dispose() {
     for (final piece in pieces) {
       piece.node.dispose();
@@ -81,9 +87,16 @@ TextSplit splitText(
 /// at the box that layout gave it, so kerning and line breaks stay those of the full text.
 /// Screen readers get the whole text as one label; the pieces are hidden from them.
 class SplitText extends StatelessWidget {
+  /// The pieces to lay out and move.
   final TextSplit split;
+
+  /// The text style, as in [Text].
   final TextStyle? style;
+
+  /// How lines are aligned, as in [Text].
   final TextAlign textAlign;
+
+  /// The most lines to lay out, or null for no limit.
   final int? maxLines;
 
   /// Where each piece turns and scales about, within its own box.

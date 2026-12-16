@@ -2,13 +2,28 @@ import 'dart:math' as math;
 
 /// One cubic Bézier segment from (x0, y0) to (x3, y3) with controls (x1, y1) and (x2, y2).
 final class Cubic {
+  /// The start point's x.
   final double x0;
+
+  /// The start point's y.
   final double y0;
+
+  /// The first control point's x.
   final double x1;
+
+  /// The first control point's y.
   final double y1;
+
+  /// The second control point's x.
   final double x2;
+
+  /// The second control point's y.
   final double y2;
+
+  /// The end point's x.
   final double x3;
+
+  /// The end point's y.
   final double y3;
 
   const Cubic(

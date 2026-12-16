@@ -12,18 +12,29 @@ import 'capture.dart';
 final class ReelReport {
   /// True when there were no errors and, with `verify`, both renders drew the same frames.
   final bool clean;
+
+  /// Errors thrown while rendering, with the frame they happened in.
   final List<String> errors;
+
+  /// How many frames were rendered.
   final int frames;
 
   /// The folder the PNG frames are in, named `frame-00000.png` and on.
   final String out;
 
-  /// With `verify`: whether the second render drew every frame the same, and the frames that
-  /// differed.
+  /// Whether the app was rendered a second time to compare the frames.
   final bool verified;
+
+  /// With `verify`: whether the second render drew every frame the same; null without it.
   final bool? same;
+
+  /// With `verify`: the frames the second render drew differently.
   final List<String> differences;
+
+  /// The MP4's path, when one was asked for and ffmpeg made it.
   final String? mp4;
+
+  /// The contact sheet's path, when one was asked for.
   final String? sheet;
 
   const ReelReport({
@@ -38,6 +49,7 @@ final class ReelReport {
     this.sheet,
   });
 
+  /// The report as JSON-friendly data, for a test or an agent to print.
   Map<String, Object?> toJson() => {
     'clean': clean,
     'errors': errors,

@@ -6,10 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 /// How a step finds its widget: by a `ValueKey<String>`, by its text, by its tooltip or by a
 /// semantics label.
 final class SceneTarget {
+  /// How to find the widget: `key`, `text`, `tooltip` or `semantics`.
   final String by;
+
+  /// The key, text, tooltip or label to look for.
   final String value;
   const SceneTarget(this.by, this.value);
 
+  /// A finder for the target.
   Finder get finder => switch (by) {
     'key' => find.byKey(ValueKey<String>(value)),
     'text' => find.text(value),
@@ -28,26 +32,34 @@ sealed class SceneStep {
 
 /// Taps the centre of the target.
 final class TapStep extends SceneStep {
+  /// The widget to tap.
   final SceneTarget target;
   const TapStep(this.target);
 }
 
 /// Drags from the target's centre by [by] over [ms], a frame at a time.
 final class DragStep extends SceneStep {
+  /// The widget to drag from.
   final SceneTarget target;
+
+  /// How far to drag, in logical px.
   final Offset by;
+
+  /// How long the drag lasts.
   final double ms;
   const DragStep(this.target, this.by, this.ms);
 }
 
 /// Lets [ms] pass, a frame at a time.
 final class WaitStep extends SceneStep {
+  /// How long to wait.
   final double ms;
   const WaitStep(this.ms);
 }
 
 /// Keeps the current frame for the contact sheet, under [label].
 final class FrameStep extends SceneStep {
+  /// The frame's label on the contact sheet.
   final String label;
   const FrameStep(this.label);
 }
@@ -58,6 +70,7 @@ final class FrameStep extends SceneStep {
 /// `semantics`.
 @immutable
 final class SceneScript {
+  /// The steps, played in order.
   final List<SceneStep> steps;
 
   /// The longest wait, in ms, for the scene to come to rest after the last step.

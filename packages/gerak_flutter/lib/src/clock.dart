@@ -27,15 +27,36 @@ final class FrameClock implements Clock {
 
   @override
   void schedule(void Function() tick) {
-    if (!_waiting.add(tick)) return;
+    if (_stopped || !_waiting.add(tick)) return;
     final scheduler = binding ?? SchedulerBinding.instance;
     late final int id;
     id = scheduler.scheduleFrameCallback((_) {
       _debugPending.remove(id);
+      _frames.remove(id);
       _waiting.remove(tick);
-      tick();
+      if (!_stopped) tick();
     });
+    _frames[id] = scheduler;
     if (debugNowOverride != null) _debugPending[id] = scheduler;
+  }
+
+  final Map<int, SchedulerBinding> _frames = {};
+  bool _stopped = false;
+
+  /// Whether [stop] was called.
+  bool get stopped => _stopped;
+
+  /// Cancels the frames this clock asked for and never asks for another, so the engine on it is
+  /// never woken again. Call it in `dispose`, before disposing the writer, so an engine stopped
+  /// mid-motion writes nothing to a disposed writer.
+  void stop() {
+    _stopped = true;
+    for (final MapEntry(key: id, value: scheduler) in _frames.entries) {
+      scheduler.cancelFrameCallbackWithId(id);
+      _debugPending.remove(id);
+    }
+    _frames.clear();
+    _waiting.clear();
   }
 
   static final Map<int, SchedulerBinding> _debugPending = {};

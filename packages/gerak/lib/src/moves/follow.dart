@@ -1,6 +1,7 @@
 import '../../gerak.dart';
 import 'check.dart';
 
+/// Parameters for [follow].
 final class FollowParams {
   /// The element to follow.
   final Identified target;

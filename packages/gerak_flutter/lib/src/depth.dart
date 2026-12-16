@@ -7,8 +7,13 @@ import 'widget.dart';
 /// in their nodes' poses, lowest first, so a card behind draws under a card in front. Children
 /// with the same depth keep their order. Give each child a key, so its state moves with it.
 class DepthStack extends StatelessWidget {
+  /// The moved children, painted by the `depth` in each one's pose, furthest first.
   final List<Moved> children;
+
+  /// How children are aligned, as in [Stack].
   final AlignmentGeometry alignment;
+
+  /// Whether children that leave the stack are clipped, as in [Stack].
   final Clip clipBehavior;
 
   const DepthStack({
@@ -52,8 +57,13 @@ class DepthStack extends StatelessWidget {
 /// [alignment], so every [Moved] inside with `depth` or 3D turns shares one vanishing point.
 /// Leave `perspective` out of those poses, since each would add its own.
 class Perspective extends StatelessWidget {
+  /// How far the eye is from the screen, in logical px: smaller looks deeper. Above 0.
   final double distance;
+
+  /// The vanishing point within the child: the centre by default.
   final AlignmentGeometry alignment;
+
+  /// The scene the perspective applies to, usually a [DepthStack].
   final Widget child;
 
   const Perspective({

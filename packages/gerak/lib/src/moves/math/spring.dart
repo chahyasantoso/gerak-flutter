@@ -9,7 +9,10 @@ const double _rest = 1e-4;
 
 /// A unit-mass spring: pull towards its goal per second squared, and drag on its speed per second.
 final class SpringOptions {
+  /// Pull towards the goal per second squared, per unit away; above 0.
   final double stiffness;
+
+  /// Drag on the speed per second; 0 or above.
   final double damping;
   const SpringOptions({
     this.stiffness = springStiffness,
@@ -19,7 +22,10 @@ final class SpringOptions {
 
 /// Where a spring is from its goal, and how fast it moves, in units and units a second.
 final class SpringState {
+  /// How far the spring is from its goal, in units.
   final double offset;
+
+  /// How fast it moves, in units per second.
   final double speed;
   const SpringState(this.offset, this.speed);
 }

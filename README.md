@@ -3,6 +3,9 @@
 A port of [gerak](https://github.com/chahyasantoso/gerak): the app adds, changes and removes
 movements on its elements, and gerak keeps the motion continuous, combined, timed and repeatable.
 
+The full reference is [`packages/gerak/doc/guide.md`](packages/gerak/doc/guide.md), and
+`dart run gerak:docs <name>` prints the doc comment of any export.
+
 ## Packages
 
 - `packages/gerak`: the pure Dart core (engine, lanes, values, smooth, watch, cross, derive, and the

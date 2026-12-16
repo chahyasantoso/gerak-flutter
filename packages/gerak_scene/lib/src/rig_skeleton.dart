@@ -9,7 +9,10 @@ import 'package:gerak/rig.dart';
 /// sit on stand-in nodes outside the scene. [joints] holds the elements on the model's joint nodes,
 /// which turn each joint by its angle less its parent's, so the skin bends to match the chain.
 final class RigSkeleton {
+  /// The rig's own elements by joint name: the 2D chain, on stand-in nodes.
   final Map<String, Element<Node>> rig;
+
+  /// The elements on the model's joint nodes by joint name, which bend the skin.
   final Map<String, Element<Node>> joints;
 
   const RigSkeleton._(this.rig, this.joints);
