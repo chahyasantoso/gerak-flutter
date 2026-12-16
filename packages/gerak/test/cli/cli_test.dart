@@ -146,6 +146,30 @@ void main() {
       expect(result.out, contains('  springTo  Springs each property'));
       expect(result.out, isNot(contains('  main')));
     });
+
+    test('lists only what the public libraries export', () async {
+      final result = await _run(docsCommand, []);
+      expect(
+        result.out,
+        isNot(contains('package:gerak/src/core/element.dart')),
+      );
+      expect(result.out, isNot(contains('package:gerak/src/core/value.dart')));
+      expect(result.out, contains('  createEngine  '));
+      expect(result.out, isNot(contains('  CommandArgs')));
+      expect(result.out, isNot(contains('.toString')));
+    });
+
+    test('every listed name and member has a doc comment', () async {
+      final entries = await packageDocs(const ['gerak']);
+      final bare = [
+        for (final entry in entries) ...[
+          if (entry.doc.isEmpty) entry.name,
+          for (final member in entry.members)
+            if (member.doc.isEmpty) member.name,
+        ],
+      ];
+      expect(bare, isEmpty);
+    });
   });
 
   group('docEntriesOf', () {
@@ -187,6 +211,54 @@ void _hidden() {}
         ['Moved.builder', 'Moved.onCall'],
       );
       expect(entries.last.members.first.doc, 'Builds from the pose.');
+    });
+
+    test(
+      'publicExports follows show, hide and exports inside exported files',
+      () {
+        final exported = publicExports({
+          'lib.dart':
+              "export 'src/a.dart' show A, b;\nexport 'src/c.dart' hide C;",
+          'more.dart': "export 'src/a.dart' show D;",
+          'src/a.dart': '',
+          'src/c.dart': "export 'inner.dart' show I;",
+          'src/inner.dart': '',
+          'src/hidden.dart': '',
+        });
+        expect(exported.keys.toSet(), {
+          'src/a.dart',
+          'src/c.dart',
+          'src/inner.dart',
+        });
+        expect(exported['src/a.dart']!.allows('A'), isTrue);
+        expect(exported['src/a.dart']!.allows('D'), isTrue);
+        expect(exported['src/a.dart']!.allows('E'), isFalse);
+        expect(exported['src/c.dart']!.allows('C'), isFalse);
+        expect(exported['src/c.dart']!.allows('Z'), isTrue);
+        expect(exported['src/inner.dart']!.allows('I'), isTrue);
+      },
+    );
+
+    test('skips overrides, constructor tails and expression tails', () {
+      const source = '''
+class Lens {
+  final double distance;
+
+  const Lens(this.distance) : assert(distance > 0);
+
+  @override
+  String toString() => 'Lens';
+
+  List<String> lines() => [
+    'a',
+  ].join(',');
+}
+''';
+      final lens = docEntriesOf(source).single;
+      expect(
+        [for (final m in lens.members) m.name],
+        ['Lens.distance', 'Lens.lines'],
+      );
     });
 
     test(

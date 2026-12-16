@@ -11,11 +11,13 @@ abstract interface class Timeline {
   /// Scene time now shown, from 0 to [ms].
   double get time;
 
+  /// Whether the timeline is playing.
   bool get playing;
 
   /// Plays from [time] on the page clock; from 0 again when a timeline without loop is at its end.
   void play();
 
+  /// Stops playing and holds the scene time now shown.
   void pause();
 
   /// Shows scene time [time], clamped to 0..[ms]. Seeking back builds the scene again from 0.

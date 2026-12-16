@@ -8,6 +8,7 @@ const eulerOrder3d = 'ZXY';
 
 /// A point in world units.
 final class Point3d {
+  /// World coordinates.
   final double x, y, z;
   const Point3d(this.x, this.y, this.z);
 
@@ -24,6 +25,7 @@ final class Point3d {
 
 /// The size of the view a lens draws into, in logical px.
 final class Stage3d {
+  /// Width and height in logical px.
   final double width, height;
   const Stage3d(this.width, this.height);
 }
@@ -35,7 +37,10 @@ final class Stage3d {
 /// of the view. A [leftHanded] lens looks along its own +z with +x to the right, as flutter_scene's
 /// camera does; `lensOf` in gerak_scene makes one from a flutter_scene camera.
 final class Lens3d {
+  /// Where the lens is, in world units.
   final double x, y, z;
+
+  /// How the lens is turned, in degrees, in [eulerOrder3d].
   final double rotate, rotateX, rotateY;
 
   /// Vertical field of view in degrees, above 0 and below 180.
@@ -44,6 +49,8 @@ final class Lens3d {
   /// Width over height of the image; null to take the stage's.
   final double? aspect;
 
+  /// Whether the lens looks along its own +z with +x to the right, as flutter_scene's camera does;
+  /// false looks along -z, as Three.js does.
   final bool leftHanded;
 
   const Lens3d({
@@ -58,6 +65,7 @@ final class Lens3d {
     this.leftHanded = false,
   });
 
+  /// This lens with a new [fov] or [aspect].
   Lens3d copyWith({double? fov, double? aspect}) => Lens3d(
     x: x,
     y: y,

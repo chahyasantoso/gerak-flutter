@@ -65,6 +65,8 @@ Perspective, SplitText, Scrubber, scrollValue, place, relayout), which also expo
 | --- | --- |
 | Items in a `ListView` that animate in, out or with the scroll; a cover flow; a carousel | [references/lists.md](references/lists.md) |
 | Cards or layers that turn in 3D: a helix, a flip, a depth stack | [references/depth.md](references/depth.md) |
+| 3D models with flutter_scene: glTF, lights, a skinned limb, a tap on a 3D floor | [references/3d.md](references/3d.md) |
+| Anything that follows the scroll: progress, a pinned scene, parallax, sections that reveal | [references/scroll.md](references/scroll.md) |
 | Many small things on one canvas: particles, crumbs, confetti | [references/particles.md](references/particles.md) |
 | A scene to play, loop, pause, seek or scrub, or a video reel | [references/timeline-reel.md](references/timeline-reel.md) |
 | Items that move to new places when the layout changes: a reorder, a shuffle, a filter, a grid that reflows | [references/lists.md](references/lists.md), Layout moves |
@@ -74,6 +76,7 @@ Perspective, SplitText, Scrubber, scrollValue, place, relayout), which also expo
 | Checking motion or reading a check report | the `gerak-check` skill |
 | One export, by name | `dart run gerak:docs <name>` |
 
-The repository README has a section per feature (Split text, 3D, Timeline and scrubber, Rig, Motion check) and the
-three example apps (`example`, `examples/helix`, `examples/lists`) show each wired into a real app with a state
-machine, a `ChangeNotifier` and provider.
+The full guide is `doc/guide.md` in `package:gerak`, with a section per feature. The example apps under
+`packages/gerak_flutter/example` and `examples/` (helix, lists, stickman_scroll, bang_motion, landscape, reel,
+stickman_scene), and `packages/gerak_scene/examples/arm`, show each one wired into a real app with a state machine, a
+`ChangeNotifier` and provider.

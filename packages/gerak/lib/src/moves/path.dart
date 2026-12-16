@@ -126,6 +126,7 @@ MotionPath pathOf(List<Cubic> cubics) {
   return MotionPath._(segments, arc, turns);
 }
 
+/// Parameters for [along].
 final class AlongParams {
   /// The path to travel, built with [path] or [pathOf].
   final MotionPath path;

@@ -1,6 +1,7 @@
 import '../tools/docs.dart';
 import 'args.dart';
 
+/// The usage text `dart run gerak:docs` prints with a usage error.
 const docsUsage = '''usage: dart run gerak:docs [name]
   name   an export (springTo), a class (Engine), or a member (Element.run or run)
   With no name, lists every documented name by file.''';

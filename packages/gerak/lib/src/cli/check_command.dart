@@ -6,6 +6,7 @@ import 'dart:isolate';
 import '../tools/motion.dart';
 import 'args.dart';
 
+/// The usage text `dart run gerak:check` prints with a usage error.
 const checkUsage = '''usage: dart run gerak:check <motion.dart> <script.json> [--name motion] [--text]
   Plays the motion function on numbers, slow, overlapping and at half rate, and prints a JSON
   report of jumps, settled-off elements, frame-rate differences and errors.

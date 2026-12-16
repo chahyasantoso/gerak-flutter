@@ -1,8 +1,14 @@
 /// Origin for [stagger]: a named edge or center, or an item index.
 sealed class StaggerFrom {
   const StaggerFrom();
+
+  /// The first item starts first.
   static const start = _Edge.start;
+
+  /// The last item starts first.
   static const end = _Edge.end;
+
+  /// The middle item starts first, and the delay grows outwards.
   static const center = _Edge.center;
 
   /// From item [i].

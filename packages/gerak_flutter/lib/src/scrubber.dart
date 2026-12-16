@@ -6,6 +6,7 @@ import 'package:gerak/gerak.dart' show Timeline;
 /// listens to the timeline while it is shown and stops when it is removed. Place it yourself, for
 /// example at the bottom of a [Stack]. It is drawn by hand, with no Material.
 class Scrubber extends StatefulWidget {
+  /// The timeline this scrubber plays, pauses and seeks.
   final Timeline timeline;
 
   /// How far one step of a screen reader's increase or decrease moves, in ms. Default: a

@@ -38,6 +38,7 @@ class GerakNode extends ChangeNotifier {
   /// The written opacity clamped to 0..1, or 1 when none was written.
   double get opacity => (_pose['opacity'] ?? 1).clamp(0, 1).toDouble();
 
+  /// Whether the node is placed, kept after its element was removed, or removed.
   NodeState get state => _state;
 
   /// How many writes were cuts: jumps on purpose rather than steps of the motion.
@@ -106,10 +107,17 @@ final class WidgetWriter extends Writer<GerakNode> {
 /// the node is out. A tap reaches it where it is drawn as long as its ancestors' boxes hold that
 /// point. [builder] gets the whole pose, for keys of the app's own such as a colour.
 class Moved extends StatelessWidget {
+  /// The node whose pose this widget shows.
   final GerakNode node;
+
+  /// The origin of turns and scales, as in [Transform]: the centre by default.
   final AlignmentGeometry alignment;
+
+  /// The widget that moves.
   final Widget? child;
   final Widget Function(BuildContext context, Pose pose, Widget? child)?
+  /// Builds from the pose each frame, for a look the transform and opacity can't give, such as a
+  /// colour.
   builder;
 
   const Moved({

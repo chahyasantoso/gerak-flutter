@@ -85,6 +85,7 @@ final class _NodeState {
 /// [custom] writes other pose keys. Detach takes the node out of its parent; with `keep` a
 /// placeholder holds its place until the next write puts it back.
 final class SceneWriter extends Writer<Node> with ChangeNotifier {
+  /// Writers for pose keys other than the transform and opacity, by key.
   final Map<String, ScenePropertyWriter> custom;
   final Map<Node, _NodeState> _states = {};
   final Map<Node, Node> _places = {};

@@ -22,6 +22,7 @@ final class SpringToParams {
   const SpringToParams({required this.to, this.stiffness, this.damping});
 }
 
+/// Parameters for [kick].
 final class KickParams {
   /// Units per second added to each property's speed; the spring brings it back to its rest.
   final Pose speed;
@@ -29,7 +30,11 @@ final class KickParams {
   /// Where a kicked property settles. Default: its identity in an `add` lane, where it began in a
   /// `replace` lane. Keys not in [speed] are ignored.
   final Pose? rest;
+
+  /// Pull towards the rest per second squared, per unit away; above 0. Default 170.
   final double? stiffness;
+
+  /// Drag on the speed per second; above 0. Default 26.
   final double? damping;
 
   const KickParams({
@@ -40,13 +45,18 @@ final class KickParams {
   });
 }
 
+/// Parameters for [shift].
 final class ShiftParams {
   /// Offset in px added to `x` at the start, then sprung back to 0.
   final double? x;
 
   /// Offset in px added to `y` at the start, then sprung back to 0.
   final double? y;
+
+  /// Pull back to 0 per second squared, per unit away; above 0. Default 170.
   final double? stiffness;
+
+  /// Drag on the speed per second; above 0. Default 26.
   final double? damping;
 
   const ShiftParams({this.x, this.y, this.stiffness, this.damping});

@@ -4,11 +4,16 @@ import 'dart:math' as math;
 
 /// One documented declaration: `name` or `Owner.member`, where it is, its signature and its doc.
 final class DocEntry {
+  /// The name: `springTo`, `Engine`, or `Element.run` for a member.
   final String name;
 
   /// The package and the file, such as `package:gerak/src/moves/springs.dart`.
   final String library;
+
+  /// The declaration, with any body left out.
   final String signature;
+
+  /// The doc comment's text, without the slashes.
   final String doc;
 
   /// For a class, enum or extension: its documented members, in source order.
@@ -152,6 +157,15 @@ int _balance(String text) {
   return depth;
 }
 
+// Members that override Object's, or a constructor's `super` parameter: their docs live there.
+const _inherited = {
+  'operator',
+  'hashCode',
+  'toString',
+  'super',
+  'noSuchMethod',
+};
+
 /// The documented declarations of one Dart source file: top-level ones, and the members of each
 /// class, enum or extension. Private names are left out.
 List<DocEntry> docEntriesOf(String source, {String library = ''}) {
@@ -161,6 +175,7 @@ List<DocEntry> docEntriesOf(String source, {String library = ''}) {
   List<DocEntry>? ownerMembers;
   var ownerIndex = -1;
   var doc = <String>[];
+  var overrides = false;
 
   void closeOwner() {
     if (owner != null && ownerIndex >= 0) {
@@ -190,19 +205,31 @@ List<DocEntry> docEntriesOf(String source, {String library = ''}) {
       );
       continue;
     }
-    if (trimmed.startsWith('@')) continue;
+    if (trimmed.startsWith('@')) {
+      if (trimmed.startsWith('@override')) overrides = true;
+      continue;
+    }
     if (indent == 0 && line.startsWith('}')) {
       closeOwner();
       doc = [];
+      overrides = false;
       continue;
     }
     if (trimmed.isEmpty || trimmed.startsWith('//')) {
       if (trimmed.isEmpty) doc = [];
       continue;
     }
+    // The tail of an expression or a constructor, such as `].join('\n');` or
+    // `}) : assert(n > 0);`, declares nothing.
+    if (RegExp(r'^[\]).}]').hasMatch(trimmed)) {
+      doc = [];
+      overrides = false;
+      continue;
+    }
     final topLevel = indent == 0;
     if (!topLevel && (owner == null || indent != 2)) {
       doc = [];
+      overrides = false;
       continue;
     }
     // A long type can push the name onto the next line: `final Widget Function(…)?` then `builder;`.
@@ -240,20 +267,139 @@ List<DocEntry> docEntriesOf(String source, {String library = ''}) {
           ownerMembers = [];
           ownerIndex = entries.length - 1;
         }
-      } else if (!isOwnConstructor && (entry.doc.isNotEmpty || owner != null)) {
+      } else if (!isOwnConstructor &&
+          !_inherited.contains(name) &&
+          !(overrides && entry.doc.isEmpty) &&
+          (entry.doc.isNotEmpty || owner != null)) {
         if (!(ownerMembers ?? []).any((m) => m.name == entry.name)) {
           ownerMembers?.add(entry);
         }
       }
     }
     doc = [];
+    overrides = false;
   }
   closeOwner();
   return entries;
 }
 
-/// Every documented declaration in the `lib` folder of each of [packages] that this program can
-/// resolve, in file order.
+/// Which names of one file a package exports: all of them but [hidden], or only [shown].
+class ExportFilter {
+  /// Exports every public name of the file but [hidden].
+  ExportFilter.all({Set<String> hidden = const {}})
+    : everything = true,
+      names = hidden;
+
+  /// Exports only [shown].
+  ExportFilter.only(Set<String> shown) : everything = false, names = shown;
+
+  /// Whether every name but [names] is exported; otherwise only [names] are.
+  final bool everything;
+
+  /// The hidden names when [everything], else the shown ones.
+  final Set<String> names;
+
+  /// Whether [name] is exported.
+  bool allows(String name) =>
+      everything ? !names.contains(name) : names.contains(name);
+
+  /// This filter or [other]: a name either exports is exported.
+  ExportFilter or(ExportFilter other) {
+    if (everything && other.everything) {
+      return ExportFilter.all(hidden: names.intersection(other.names));
+    }
+    if (everything) {
+      return ExportFilter.all(hidden: names.difference(other.names));
+    }
+    if (other.everything) {
+      return ExportFilter.all(hidden: other.names.difference(names));
+    }
+    return ExportFilter.only({...names, ...other.names});
+  }
+}
+
+final _exportStatement = RegExp(
+  r"""^export\s+'([^']+)'\s*(?:(show|hide)\s+([^;]*))?;""",
+  multiLine: true,
+);
+
+/// The files [source] exports by a relative path, resolved against [from] (a path inside `lib`,
+/// such as `gerak.dart` or `src/moves/path.dart`), each with the names it lets through.
+Map<String, ExportFilter> exportsOf(String source, {String from = ''}) {
+  final dir = from.contains('/')
+      ? from.substring(0, from.lastIndexOf('/') + 1)
+      : '';
+  final found = <String, ExportFilter>{};
+  for (final match in _exportStatement.allMatches(source)) {
+    final uri = match.group(1)!;
+    if (uri.startsWith('package:') || uri.startsWith('dart:')) continue;
+    final path = _normalise('$dir$uri');
+    final names = {
+      for (final name in (match.group(3) ?? '').split(','))
+        if (name.trim().isNotEmpty) name.trim(),
+    };
+    final filter = match.group(2) == 'show'
+        ? ExportFilter.only(names)
+        : ExportFilter.all(hidden: names);
+    found[path] = found[path]?.or(filter) ?? filter;
+  }
+  return found;
+}
+
+final _partStatement = RegExp(r"""^part\s+'([^']+)'\s*;""", multiLine: true);
+
+/// The files [source] names as its parts, resolved against [from] as in [exportsOf].
+List<String> partsOf(String source, {String from = ''}) {
+  final dir = from.contains('/')
+      ? from.substring(0, from.lastIndexOf('/') + 1)
+      : '';
+  return [
+    for (final match in _partStatement.allMatches(source))
+      _normalise('$dir${match.group(1)!}'),
+  ];
+}
+
+String _normalise(String path) {
+  final parts = <String>[];
+  for (final part in path.split('/')) {
+    if (part == '..') {
+      if (parts.isNotEmpty) parts.removeLast();
+    } else if (part.isNotEmpty && part != '.') {
+      parts.add(part);
+    }
+  }
+  return parts.join('/');
+}
+
+/// What a package's public libraries (the files directly in `lib`) export, file by file, following
+/// exports inside exported files too. The libraries themselves hold no declarations to list.
+Map<String, ExportFilter> publicExports(Map<String, String> sources) {
+  final result = <String, ExportFilter>{};
+  final queue = <String>[
+    for (final path in sources.keys)
+      if (!path.contains('/')) path,
+  ];
+  while (queue.isNotEmpty) {
+    final path = queue.removeLast();
+    final source = sources[path];
+    if (source == null) continue;
+    exportsOf(source, from: path).forEach((target, filter) {
+      final before = result[target];
+      final merged = before?.or(filter) ?? filter;
+      if (before == null ||
+          before.everything != merged.everything ||
+          before.names.length != merged.names.length) {
+        result[target] = merged;
+        queue.add(target);
+      }
+    });
+  }
+  return result;
+}
+
+/// Every documented declaration that each of [packages] exports from its public libraries, in
+/// file order. Files that no public library exports, and names a `show` or `hide` keeps out, are
+/// left out, so the list is the package's API and not its insides.
 Future<List<DocEntry>> packageDocs(List<String> packages) async {
   final entries = <DocEntry>[];
   for (final package in packages) {
@@ -263,21 +409,27 @@ Future<List<DocEntry>> packageDocs(List<String> packages) async {
     if (libUri == null) continue;
     final dir = Directory.fromUri(libUri);
     if (!dir.existsSync()) continue;
-    final files =
-        dir
-            .listSync(recursive: true)
-            .whereType<File>()
-            .where((file) => file.path.endsWith('.dart'))
-            .toList()
-          ..sort((a, b) => a.path.compareTo(b.path));
-    for (final file in files) {
-      final relative = file.uri.path.substring(dir.uri.path.length);
-      entries.addAll(
-        docEntriesOf(
-          file.readAsStringSync(),
-          library: 'package:$package/$relative',
-        ),
-      );
+    final sources = <String, String>{
+      for (final file in dir.listSync(recursive: true).whereType<File>())
+        if (file.path.endsWith('.dart'))
+          file.uri.path.substring(dir.uri.path.length): file.readAsStringSync(),
+    };
+    final exported = publicExports(sources);
+    for (final relative in exported.keys.toList()..sort()) {
+      final filter = exported[relative]!;
+      final source = sources[relative];
+      if (source == null) continue;
+      // A library's `part` files declare its names too.
+      for (final file in [relative, ...partsOf(source, from: relative)]) {
+        final text = sources[file];
+        if (text == null) continue;
+        entries.addAll(
+          docEntriesOf(
+            text,
+            library: 'package:$package/$file',
+          ).where((entry) => filter.allows(entry.name)),
+        );
+      }
     }
   }
   return entries;

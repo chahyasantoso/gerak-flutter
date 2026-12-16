@@ -124,35 +124,78 @@ Ease cubicBezier(double x1, double y1, double x2, double y2) {
 /// `linear`, `sine*`, `quad*`, `cubic*`, `quart*`, `expo*`, `back*` (`In`/`Out`/`InOut`),
 /// `elasticOut`, `bounceIn`, `bounceOut`. `In` starts slow, `Out` ends slow, `InOut` does both.
 abstract final class Eases {
+  /// Even speed from start to end.
   static const Ease linear = _linear;
+
+  /// Starts slow on a sine.
   static const Ease sineIn = _sineIn;
+
+  /// Ends slow on a sine.
   static final Ease sineOut = _out(_sineIn);
+
+  /// Slow at both ends on a sine.
   static final Ease sineInOut = _inOut(_sineIn);
+
+  /// Starts slow, t squared.
   static const Ease quadIn = _quadIn;
+
+  /// Ends slow, t squared.
   static final Ease quadOut = _out(_quadIn);
+
+  /// Slow at both ends, t squared.
   static final Ease quadInOut = _inOut(_quadIn);
+
+  /// Starts slow, t cubed.
   static const Ease cubicIn = _cubicIn;
+
+  /// Ends slow, t cubed.
   static final Ease cubicOut = _out(_cubicIn);
+
+  /// Slow at both ends, t cubed.
   static final Ease cubicInOut = _inOut(_cubicIn);
+
+  /// Starts slow, t to the fourth.
   static const Ease quartIn = _quartIn;
+
+  /// Ends slow, t to the fourth.
   static final Ease quartOut = _out(_quartIn);
+
+  /// Slow at both ends, t to the fourth.
   static final Ease quartInOut = _inOut(_quartIn);
+
+  /// Starts very slow, exponential.
   static const Ease expoIn = _expoIn;
+
+  /// Ends very slow, exponential.
   static final Ease expoOut = _out(_expoIn);
+
+  /// Very slow at both ends, exponential.
   static final Ease expoInOut = _inOut(_expoIn);
+
+  /// Pulls back a little before it goes.
   static final Ease backIn = backEase(
     amount: _back,
     direction: EaseDirection.inward,
   );
+
+  /// Overshoots a little as it ends.
   static final Ease backOut = backEase(
     amount: _back,
     direction: EaseDirection.outward,
   );
+
+  /// Pulls back at the start and overshoots at the end.
   static final Ease backInOut = backEase(
     amount: _back,
     direction: EaseDirection.inOut,
   );
+
+  /// Rings past the end and settles, like a plucked string.
   static const Ease elasticOut = _elasticOut;
+
+  /// Bounces to rest at the end.
   static const Ease bounceOut = _bounceOut;
+
+  /// Bounces away from the start.
   static final Ease bounceIn = _out(_bounceOut);
 }

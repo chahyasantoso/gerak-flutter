@@ -1,0 +1,516 @@
+# gerak for Dart and Flutter
+
+gerak moves the things on a Flutter screen, or in a 3D scene or a reel. The app decides when things move; gerak keeps
+each motion continuous when it starts, changes or stops, combines motions on one element, and draws the same frames
+for the same calls. This page is the complete reference. The agent skills (`dart run gerak:skills`) say which part of
+it a task needs, and `dart run gerak:docs <name>` prints the doc comment of any export.
+
+There are three packages:
+
+- **`gerak`** is pure Dart: the engine, the moves, rigs, timelines and the motion check. It never imports Flutter, so a
+  motion file built on it runs in `dart test` and under `dart run gerak:check`.
+- **`gerak_flutter`** puts poses on widgets and canvases, and adds widgets for text, timelines, scroll, layout and
+  depth, plus `package:gerak_flutter/testing.dart` for scene checks and reels. It exports `gerak`, with gerak's
+  `Element` hidden behind its other name `GerakElement` so Flutter's own `Element` keeps its name.
+- **`gerak_scene`** writes poses to [flutter_scene](https://pub.dev/packages/flutter_scene) nodes for real 3D.
+
+```dart
+import 'package:gerak/moves.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
+
+final clock = FrameClock(); // ticks once per Flutter frame
+final writer = WidgetWriter(); // puts each pose on its GerakNode
+final engine = createEngine<GerakNode>(clock: clock, writer: writer); // one per screen or scene
+```
+
+Libraries:
+
+| Import | Holds |
+| --- | --- |
+| `package:gerak/gerak.dart` | `createEngine`, `createTimeline`, the types, `ManualClock`, `CollectingWriter`, `identity` |
+| `package:gerak/moves.dart` | every move and its params, eases, springs, `path`, `stagger`, `seeded`, the 3D math |
+| `package:gerak/rig.dart` | `rig` and its spec types |
+| `package:gerak/tools.dart` | `checkMotion`, `record`, `replay`, `jumpsIn`, the docs reader |
+| `package:gerak_flutter/gerak_flutter.dart` | everything above but tools and rig, plus the Flutter clock, writers and widgets |
+| `package:gerak_flutter/testing.dart` | `checkScene`, `SceneScript`, `renderReel` |
+| `package:gerak_scene/gerak_scene.dart` | `SceneWriter`, `rigSkeleton`, `lensOf`, `pointOnPlane` |
+
+## Setup and teardown
+
+- `FrameClock()` keeps its own millisecond count and asks for a frame only while something moves, so an idle screen
+  draws nothing. Inside `checkScene` and `renderReel` every `FrameClock` reads the test's fake clock instead. In a
+  plain widget test, which doesn't move real time, give it the time yourself: `FrameClock(now: () => elapsed)`, adding
+  to `elapsed` with each `tester.pump`.
+- `WidgetWriter()` writes each pose to its `GerakNode`, which repaints only the `Moved` widgets that show it.
+- `createEngine<N>(clock: ..., writer: ...)` makes the engine. Make it once per screen, in a `State`, a controller or
+  a `ChangeNotifier` provided above the screen; the examples keep it in a "stage" object next to the state machine.
+- Dispose in this order: `clock.stop()` (no more frames), then `writer.dispose()`, then each `GerakNode`'s
+  `dispose()`. A clock left running calls the engine after its nodes are gone.
+
+```dart
+@override
+void dispose() {
+  clock.stop();
+  writer.dispose();
+  box.dispose();
+  super.dispose();
+}
+```
+
+## Pose
+
+A pose (`Pose`, a `Map<String, double>`) is numbers by name, as an offset from where Flutter's layout puts the widget:
+
+- `x` and `y` in logical px, `depth` in px toward the viewer, `perspective` in px (used only when finite and above 0);
+- `rotate` in degrees clockwise, `rotateX` and `rotateY` in degrees;
+- `scale`, `scaleX`, `scaleY`, and `opacity`;
+- any other name, which the widget writer keeps on the node for the app to read (`node.pose['glow']`).
+
+`Moved` builds one `Matrix4` from the pose (`poseTransform(pose)`): perspective, translate, `rotate`, `rotateX`,
+`rotateY` in that order, then the scales, each only when carried, and wraps its child in a transform and, when
+`opacity` is below 1, an opacity. It only paints: layout and hit testing see the child where layout put it, moved by
+the same transform, so a moved button stays tappable where it is drawn.
+
+- Never wrap a moved child in your own `Transform`, `Opacity` or implicit animation that changes the same thing. A
+  layout transform goes on a widget outside the `Moved`.
+- `identity(name)` is the neutral value of a property: 1 for `scale`, `scaleX`, `scaleY`, `scaleZ` and `opacity`, 0 for
+  any other name.
+
+## Nodes and the widgets that show them
+
+```dart
+final box = GerakNode(name: 'box'); // name it: the checks report by name
+late final element = engine.element(box, const {'x': 0, 'opacity': 1});
+
+Moved(node: box, child: const FlutterLogo(size: 64));
+Moved(node: box, builder: (context, pose, child) => Text('${pose['x']?.round()}'));
+```
+
+- `GerakNode({name, onRemoved})` holds the latest pose (`pose`, `transform`, `opacity`) and tells its `Moved` widgets
+  to repaint. `onRemoved` runs once the engine lets the node go, which is where a list drops the item from its state.
+- `Moved(node:, child:, alignment:)` paints `child` with the node's pose; `alignment` (default center) is the point
+  rotation and scale turn around. With `builder: (context, pose, child)` it rebuilds on every pose, for a widget that
+  reads a custom key, and passes `child` through unbuilt; prefer `child:` alone when nothing reads the pose.
+- `CanvasWriter<N>(draw: (canvas, node, pose) {...})` keeps the poses of many light nodes, such as particles, and
+  `GerakCanvas(writer:, origin:, size:)` paints them all in one `CustomPaint`, in the order they were made. Use it when
+  there are hundreds of things, not for widgets.
+- `composeWriters([a, b])` sends every pose to each writer. `routeWriters<A, B>(a, b)` sends a node of type `A` to `a`
+  and one of type `B` to `b`, which is how one engine moves widgets and canvas particles, or widgets and 3D nodes:
+
+```dart
+final crumbs = CanvasWriter<Crumb>(draw: drawCrumb);
+final engine = createEngine<Object>(clock: clock, writer: routeWriters(WidgetWriter(), crumbs));
+```
+
+## Elements and runs
+
+```dart
+final card = engine.element(node, const {'x': 0, 'y': 0, 'opacity': 1}); // writes this rest pose at once
+final run = card.run(springTo, const SpringToParams(to: {'x': 120})); // starts now
+run.change(const SpringToParams(to: {'x': 60})); // starts again from where it is
+run.stop(); // freezes where it is
+card.removeWith(throwOut, const ThrowOutParams(vx: 200, vy: -500, ms: 600)); // exit, then let go
+```
+
+- `engine.element(node, rest)` makes the element that writes `node` and writes `rest` at once. Hand each node to the
+  engine once.
+- Every run starts from where the element is and how fast it moves. Starting a new run on a property mid-motion is how
+  to re-aim it: three taps 80 ms apart that each start a `springTo` give one continuous path.
+- A run takes over only the properties it returns, for good. A cookie still dropping in `y` keeps dropping while a new
+  spring moves its `x`, and once a newer run has taken `x`, older runs never show it again.
+- `run.change(params)` starts the same run again from its pose and speed. `run.stop()` freezes it; a run that has not
+  reached its `at` is cancelled.
+- `run(move, params, lane:, at:, time:)`: `at` is a clock time in ms (`engine.time().current + i * 80`); one in the
+  past starts now. There are no end callbacks: time things against each other with times the app works out, or with
+  `engine.cross` on `engine.time()`. An element made now for a run `at` later shows its rest pose until then.
+- `element.runs()` lists the runs it holds at the clock's now, oldest first, as `RunInfo(lane, move, at, state)` with
+  `state` one of `RunStatus.waiting`, `running`, `ended` and `stopped`. Reading it changes nothing.
+- When a move returns null, its last pose stays. The built-in moves land exactly on their end pose.
+- `element.cut()` marks the next written pose as a deliberate jump: the writer is told, and the checks split the
+  element's frames there instead of reporting a jump. Elements derived from it are cut too.
+- `remove({at})` takes the element out at the next frame, or at `at`. `removeWith(exit, params, {at})` plays an exit
+  move first. After either, calls on the element do nothing, and the node's `onRemoved` runs when it is let go.
+- A move that throws loses its run. From `run`, `change` or `removeWith` the call is undone and throws; inside a frame
+  that run is dropped, every other element still draws, and the frame throws the error once after it finishes.
+
+## Lanes
+
+A run goes in lane `main` unless it names another. Runs in one lane re-aim each other; runs in different lanes
+combine.
+
+```dart
+card.lane('hover', mode: LaneMode.replace, order: 2);
+card.run(springTo, const SpringToParams(to: {'scale': 1.1}), lane: 'hover'); // pointer enters
+card.release('hover', ms: 200); // pointer leaves
+card.run(oscillate, const OscillateParams(by: {'rotate': 4}, ms: 1200), lane: 'wobble'); // adds
+```
+
+- `element.lane(name, mode:, order:, weight:, weightBy:)` declares a lane. `LaneMode.replace` blends over what is below
+  (`below + (lane - below) * weight`); `LaneMode.add` combines into it, multiplying the scales and `opacity` and adding
+  everything else. A run naming an undeclared lane makes an add lane.
+- Lanes compose from the lowest `order` up over the rest pose. `main` is replace at order 0; a lane declared without an
+  order goes above those before it.
+- `weight` is a number from 0 to 1 (default 1); `weightBy` takes a `Signal` instead, such as a smoothed value.
+- A run starts from its own lane's pose and speed. A property the lane has not written starts from what is below in a
+  replace lane, and from its identity in an add lane.
+- `release(name, ms:, at:)` fades the lane out and then empties it, with no jump. A run started in it during the fade
+  brings it back.
+
+## Moves
+
+A move is a `Move<P>`: a pure function of the run's own time `t` in ms, `Start start` (the clock time `at`, the `pose`
+and `speed` it began from, and the lane's `mode`), the params `P`, and a `World` that can read another element's
+pose. It returns a `Pose`, or null once finished and for every later `t`. The keys it returns at `t = 0` are the
+properties it moves, and it returns the same keys at every `t`.
+
+```dart
+final sway = Move<double>((t, start, amp, world) => {'rotate': amp * math.sin(t / 200)}, name: 'sway');
+card.run(sway, 4.0, lane: 'sway');
+```
+
+Keep a move pure: no `DateTime.now()`, no `Random()`, no frame counting and no state kept between calls. Draw random
+numbers in the app with `seeded(seed)` and pass them in as params. That is what lets a run seek, replay, and draw the
+same poses at 30 and 60 fps.
+
+| Move | Params | What it does |
+| --- | --- | --- |
+| `springTo` | `SpringToParams(to:, stiffness:, damping:)` | Springs each property of `to` there, from where it is and as fast as it moves. Defaults 170 and 26. |
+| `easeTo` | `EaseToParams(to:, ms:, ease:)` | Eases there over `ms`, from where it is; sets its own speed. Default `Eases.cubicInOut`. |
+| `arc` | `ArcParams(to:, ms:, height:)` | Travels to `to` along a path lifted by `height` toward negative `y` (up on screen), arriving at rest. |
+| `kick` | `KickParams(speed:, rest:, stiffness:, damping:)` | Adds `speed` to each property's speed and springs it back: a knock that rings and settles. |
+| `shift` | `ShiftParams(x:, y:, stiffness:, damping:)` | Adds `x` and `y` at the start and springs each back to 0. |
+| `throwOut` | `ThrowOutParams(vx:, vy:, ms:, gravity:, spin:, fade:)` | Flies off under gravity (default 1200), turning and fading: an exit for `removeWith`. |
+| `follow` | `FollowParams(target:, offset:, ms:, props:)` | Joins another element's pose plus `offset` over `ms`, then stays on it. Never ends. |
+| `oscillate` | `OscillateParams(by:, ms:, phase:)` | Swings around its start on a sine wave of period `ms`. Never ends. |
+| `keyframes` | `KeyframesParams(stops: [Keyframe(at:, to:, ease:)], smooth:)` | Eases through ordered stops. `smooth: SmoothEnd.rest` or `.moving` carries speed through them. |
+| `along` | `AlongParams(path:, ms:, ease:, rotate:)` | Travels a `path(...)` at even speed; `rotate: true` turns with the curve. |
+
+`springTo`, `kick`, `shift`, `arc`, `throwOut` and `follow` carry the speed the element already had; `easeTo` sets its
+own. A spring rings when damping is below `2 * sqrt(stiffness)`; the defaults sit just under that, settled to the eye
+in about half a second.
+
+Wrappers and helpers:
+
+- `loop(move, ms:)` repeats a move every `ms`. `stepped(move, fps:)` snaps it to a global grid of `fps` frames a second,
+  for a deliberately choppy look. `scrub(move, ms:)` clamps `t` to `[0, ms]` so a value-driven run plays backwards
+  when the value falls and never ends.
+- `Eases.linear`, `sineIn`/`Out`/`InOut`, `quad*`, `cubic*`, `quart*`, `expo*`, `back*`, `elasticOut`, `bounceIn`,
+  `bounceOut`. `backEase(amount:, direction: EaseDirection.outward)`, `springEase(SpringOptions(...))` and
+  `cubicBezier(x1, y1, x2, y2)` make more; any `double Function(double)` is an `Ease`.
+- `path(svgData)` reads SVG path data (one subpath, every command) and builds its arc-length table once; `pathOf(cubics)`
+  does the same from `Cubic` segments.
+- `stagger(i, count, each:, from:)` is item `i`'s delay: `from` is `StaggerFrom.start`, `.end`, `.center` or
+  `StaggerFrom.index(i)`. Pass it as `at: now + stagger(...)`.
+- `seeded(seed)` returns a function of repeatable numbers in `[0, 1)`. `mix`, `clamp` and `wrap` are the small number
+  helpers the moves use.
+- `spring`, `springMemory` and `springLanding` give a spring's position, how long it remembers a push, and when it
+  lands, for moves of your own.
+
+In `keyframes`, each stop's ease starts from rest, so speed drops to 0 at an inner stop unless `smooth` is set. Physics
+between elements (collisions, stacking) is not covered, since a step that carries state from frame to frame breaks
+seek, replay and same-frames; work a collision out ahead of time into `keyframes` or a `path`.
+
+## Values
+
+```dart
+final drag = engine.value(0);
+final smooth = engine.smooth(drag, stiffness: 90, damping: 18);
+card.run(Move<void>((t, _, _, _) => {'rotateY': t * 20}), null, lane: 'tilt', time: smooth);
+
+// in onPanUpdate:
+drag.set(details.localPosition.dx / width - 0.5);
+```
+
+- `engine.value(initial)` is a number the app provides: a drag, a slider, a scroll. `value.set(n, jump:)` changes it,
+  `current` reads it, and `speed` is its rate of change per second from the last 100 ms of sets. With `jump: true`,
+  every smoothed follower lands on `n` at once and every element using it is cut for that tick.
+- `run(move, params, time: value)` drives a move by the number instead of the clock: `t` is the number. Every `ms` and
+  `at` of such a run is in the number's units. Wrap a timed move in `scrub` so it plays backwards and never ends.
+- `engine.smooth(value, stiffness:, damping:)` is a read-only `Signal` that springs after `value`, the same spring as
+  `springTo`. It is worked out from the sets and the time, so it reads the same at any frame rate and in a replay.
+  Many elements can share one.
+- `engine.watch(signal, fn)` calls `fn(value)` once per tick in which the signal changed, after the poses are written.
+  It is the place for side effects that follow motion, such as `setState` on a label or a sound. It returns a
+  function that stops it.
+- `engine.cross(signal, at, (direction) {...})` calls back with `Direction.forward` when the signal goes from below
+  `at` to `at` or above, and `Direction.back` the other way. Use it on `engine.time()` for "when this lands", or on a
+  scroll value for a section boundary. It returns a function that stops it.
+- `engine.derive(node, inputs, fn)` makes an element whose pose each tick is `fn(poses)` of its inputs' poses in that
+  same tick. It is how a shadow follows a card, or a rig joint follows its parent. Remove it before its inputs.
+- `engine.time()` is the clock's time in ms as a `Signal`, the same object every call, for `watch` and `cross`. It
+  cannot drive a run or weight a lane.
+- `engine.draw()` composes and writes every element now, without waiting for a frame. Call it after the runs that go
+  with a state change, so the new pose shows in the same frame as the new layout.
+
+## Rigs
+
+`package:gerak/rig.dart` builds 2D joint chains as derived elements, so every joint seeks, replays and is checked.
+
+```dart
+final joints = rig<GerakNode>(engine, body, RigSpec(
+  joints: const [
+    Joint(name: 'thigh', length: 40, rest: 90),
+    Joint(name: 'shin', parent: 'thigh', length: 40, rest: 90),
+  ],
+  ik: TwoBoneIk(upper: 'thigh', lower: 'shin', target: const IkPoint(30, 70), bend: Bend.ccw),
+), (joint) => GerakNode(name: joint));
+```
+
+- Give `rig` its node type, as above: a `const RigSpec` with none is a `RigSpec<dynamic>`, which fails when the joints
+  are made.
+- `driver` carries `x`, `y` (where the chain starts), `rotate` (its base angle) and one key per joint name, added to
+  that joint's `rest`. Angles are degrees from +x toward +y, clockwise on screen.
+- Each joint's pose is `{x, y, rotate}` at its end point and absolute angle; put a `Moved` bone on each node.
+- `TwoBoneIk` solves two chained joints toward `IkPoint(x, y)` or `IkFollow(element)` every frame, ignoring their
+  driver keys; `bend` picks the elbow side. An unreachable target leaves both joints straight toward it.
+- For a glTF model's skeleton, use `rigSkeleton` from gerak_scene (see 3D).
+
+## Text
+
+```dart
+final split = splitText('Cookie jar', by: SplitTextBy.letters, name: 'letter');
+for (final (i, piece) in split.pieces.indexed) {
+  final letter = engine.element(piece.node, const {'y': -40, 'opacity': 0});
+  letter.run(springTo, const SpringToParams(to: {'y': 0, 'opacity': 1}),
+      at: engine.time().current + stagger(i, split.pieces.length, each: 40));
+}
+
+SplitText(split, style: const TextStyle(fontSize: 34));
+```
+
+- `splitText(text, by:, name:)` cuts text into letters (by grapheme, so emoji and accents stay whole) or words, each
+  with its own `GerakNode`. `split.nodes` lists them.
+- `SplitText(split, style:, textAlign:, maxLines:, pieceAlignment:)` lays the whole text out once with a
+  `TextPainter`, so kerning and line breaks match plain text, and places each piece as a `Moved` at its measured box
+  on the baseline. Screen readers get the whole text as one label and skip the pieces.
+
+## Timeline
+
+```dart
+final timeline = createTimeline<GerakNode>(
+  clock: FrameClock(),
+  writer: writer,
+  ms: 4800,
+  loop: true,
+  build: (engine) {
+    final title = engine.element(titleNode, const {'scale': 0});
+    title.run(springTo, const SpringToParams(to: {'scale': 1}), at: 300);
+  },
+);
+timeline.play();
+
+Scrubber(timeline: timeline);
+```
+
+- `createTimeline(clock:, writer:, ms:, loop:, build:, label:)` plays a scene that `build` makes on a fresh engine of its
+  own, at scene time 0. Everything in `build` is timed with `at` in scene ms.
+- `play()`, `pause()` and `seek(time)` move it; `time`, `ms` and `playing` read it; `onTime(fn)` calls back as it moves
+  and returns a function that stops it. A seek back rebuilds the scene and plays it to that time on virtual time, so any
+  frame is reachable and the same each time. `dispose()` stops it.
+- `poses()` returns every node's pose at the current scene time, keyed `label#1`, `label#2` and on (`label` names a
+  node, by default its `toString()`), and `cuts()` the nodes cut there, for
+  tests.
+- `Scrubber(timeline:, step:)` is a hand-drawn bar with play and pause, a track to drag and the time in ms; place it
+  yourself, such as at the bottom of a `Stack`. `step` is how far a screen reader's increase moves it (default 1% of
+  the timeline). It stops listening when it is removed.
+
+## Scroll
+
+```dart
+final controller = ScrollController();
+late final progress = scrollValue(engine, controller); // 0 at the top, 1 at the end
+late final section = scrollValue(engine, controller, section: sectionKey, span: ScrollSpan.pass);
+
+hero.run(scrub(easeTo, ms: 1), const EaseToParams(to: {'y': -120}, ms: 1), time: progress.value);
+
+ScrollValueRefresh(scroll: [progress, section], child: ListView(controller: controller, children: [...]));
+```
+
+- `scrollValue(engine, controller, section:, span:)` turns a `ScrollController` into a 0 to 1 `ScrollValue`. Without a
+  section it follows the whole list; with a `GlobalKey` it follows that widget, either as it passes through the
+  viewport (`ScrollSpan.pass`) or while it is pinned at the top (`ScrollSpan.pin`). It works out the axis by itself.
+- `ScrollValue` has `value` (an engine `Value` to drive runs, weight lanes or smooth), `cross(at, fn)`, `refresh()`
+  and `stop()`. Wrap the scroll view in `ScrollValueRefresh(scroll: [...], child:)` so its values are measured again
+  when the view's size or content changes.
+- Drive scroll-linked runs by `time: value` and wrap timed moves in `scrub`, so scrolling back plays them backwards.
+  Smooth the value with `engine.smooth` for a softer follow.
+- `reducedMotion(context)` is true when the platform asks for less motion; jump to the end pose instead of moving.
+  `scrollShare(position)` is the 0 to 1 share of a `ScrollPosition`, for custom wiring.
+
+## Layout moves
+
+Flutter's layout decides where a widget is; `relayout` lets it glide there from where it was.
+
+```dart
+relayout([for (final tile in tiles) tile.element], () => setState(() => items.shuffle()),
+    stiffness: 240, damping: 26);
+```
+
+- `relayout(elements, change, lane:, stiffness:, damping:)` measures each element's widget, runs `change`, and after the
+  next layout measures them again. Each one that moved gets a `shift` on its own lane (`relayoutLane`, an add lane) from
+  the old spot back to 0, so it glides from where it was to where layout put it, on top of any other motion.
+- `place(node, origin:)` is the centre of the node's widget in global px, or relative to another node's widget, or
+  null before it is laid out. Use it to aim a `follow` or an `arc` at another widget.
+
+## Depth and 2.5D
+
+- `Perspective(distance:, alignment:, child:)` gives its subtree one vanishing point, so `rotateX`, `rotateY` and
+  `depth` read as 3D. A pose can also carry its own `perspective`.
+- `DepthStack(children: [Moved(...), ...])` paints its children by their pose's `depth`, back to front, every frame. A plain `Stack` paints in list order, so a card behind another can draw over it. When order should follow the
+  items' own order instead (a newer card always on top), use a plain `Stack` in that order.
+
+## 3D with flutter_scene
+
+`gerak_scene` moves [flutter_scene](https://pub.dev/packages/flutter_scene) nodes. flutter_scene is pre-1.0 and pinned
+at 0.24.6; it needs Flutter 3.47 or newer, and apps run with `--enable-flutter-gpu`
+(`flutter run -d windows --enable-flutter-gpu`).
+
+```dart
+final sceneWriter = SceneWriter();
+final engine = createEngine<Object>(
+  clock: clock,
+  writer: routeWriters<Node, GerakNode>(sceneWriter, WidgetWriter()),
+);
+final block = engine.element(blockNode, const {'y': 0});
+block.run(springTo, const SpringToParams(to: {'y': 2, 'rotateY': 90}));
+```
+
+- `SceneWriter(custom:)` sets each node's local transform from the pose: `x`, `y` and `depth` (as z) in world units,
+  `y` up as flutter_scene has it, the turns in gerak's order (`eulerOrder3d`, `Rz * Rx * Ry`), and the scales. It reads
+  each node's rest transform once and writes the pose on top of it. `custom` takes keys of your own, such as a
+  material's colour. `poseOf`, `opacityOf` and `labelOf` read back what it wrote, for tests.
+- `rigSkeleton(engine, driver, spec, jointOf, turnKey:, rest:)` lays a `RigSpec` chain onto a glTF model's joint
+  nodes (`jointNamed(root, name)` finds one), so `rig` and `TwoBoneIk` bend a real skinned model; `rest` gives a bone's
+  rest angle in the model when it doesn't point along its parent's x axis. The arm example keeps a fingertip on a ball
+  you move.
+- The 3D math in `package:gerak/moves.dart` works in world units: `project3d(point, lens, stage)` says where a world
+  point lands on screen, `unproject3d` goes back from a screen point at some depth, and `viewSize3d` gives the world
+  size the view spans at a depth. `Lens3d(x:, y:, z:, rotate:, rotateX:, rotateY:, fov:)` is the camera, `Stage3d` the
+  view's size in px.
+- `lensOf(camera)` turns a flutter_scene `PerspectiveCamera` into a `Lens3d`, and `pointOnPlane(camera, screen,
+  viewSize, origin:, normal:)` finds where a tap lands on a plane in the scene.
+- Widget tests that draw the scene need `flutter test --enable-impeller --enable-flutter-gpu`; pure pose tests read
+  `sceneWriter.poseOf(node)` and need no GPU.
+
+## Same calls, same frames
+
+Every frame is a function of the calls made and their times, never of how fast the device draws. That is what makes
+seeking, replays and the checks possible.
+
+- `ManualClock()` is a clock you move, for tests: `step(ms)` and `to(time)` move it and run the frames that were asked
+  for, and `set(time)` moves it without a frame, as when a tap lands between two frames. `CollectingWriter(clock)` keeps every
+  pose written with its time (`writes`), and every cut (`cuts`) and detach (`detached`).
+- `engine.onCall(fn)` reports every call made on the engine, its elements, runs and values. `record(engine)` keeps
+  them (`Recording.calls`, `stop()`), and `replay(calls, clock:, writer:, times:)` makes them again on a fresh engine,
+  drawing a frame at each of `times`. A replay of a recording draws the same poses.
+- `seeded(seed)` for anything scattered; never `Random()` in a move.
+
+## Checking the motion
+
+A motion file is a Dart function that builds elements on a scene's engine and returns its inputs. It imports only
+`package:gerak`, so the same function runs in the app with real nodes and in the check with stand-ins.
+
+```dart
+// motion.dart
+MotionInputs jar<N>(MotionScene<N> scene) {
+  final engine = scene.engine;
+  var count = 0;
+  return {
+    'add': () {
+      final cookie = engine.element(scene.node('cookie'), const {'y': -200});
+      cookie.run(springTo, SpringToParams(to: {'y': 0, 'x': (count++ % 5) * 40.0}));
+    },
+  };
+}
+```
+
+```json
+{"bursts": [[{"call": "add"}, {"call": "add", "after": 80}], [{"probe": "after add"}]], "settle": 3000}
+```
+
+`dart run gerak:check motion.dart script.json --name jar` (add `--text` for a short summary instead of JSON) plays the script three ways on a manual clock: waiting for
+rest between bursts, overlapping them, and at 30 and 60 fps. It reports:
+
+- `errors`: an input that throws or a script that doesn't parse;
+- `jumps`: an element moved too far in one frame, by key group (`position`, `turn`, `scale`, or a key alone);
+- `settledOff`: hurried input ends somewhere else than patient input, so the end pose depends on timing;
+- `frameRate`: a pose differs between frame rates, which means time or randomness inside a move;
+- `stillMoving`: elements not at rest when the script ends, a sign that `settle` is too short or a move never ends;
+- `probes` and `runs`: poses and runs at each `probe` step.
+
+`clean` is true when `errors`, `jumps`, `settledOff` and `frameRate` are all empty.
+
+A step is `{"call": "name", "args": [...]}`, `{"sweep": "name", "from": 0, "to": 1, "ms": 800}` (called every
+1/60 s, for a drag or a scroll), or `{"probe": "label"}`; `"after": ms` waits before it. `"limits"` sets per-element
+jump limits. In a test, `checkMotion(jar, parseMotionScript(json))` returns the same `MotionReport`.
+
+## Checking a scene
+
+`checkScene` drives the real app in a widget test on the fake clock and follows every `GerakNode` on screen.
+
+```dart
+testWidgets('jar scene is clean', (tester) async {
+  final report = await checkScene(
+    tester,
+    () => const JarApp(),
+    SceneScript.parse('{"steps": [{"tap": {"key": "add"}}, {"wait": 400}, {"frame": "after add"}]}'),
+    sheet: 'build/sheet.png',
+  );
+  expect(report.errors, isEmpty);
+  expect(report.jumps, isEmpty);
+  expect(report.findings, isEmpty);
+});
+```
+
+- Steps: `tap` and `drag` (with `by` and `ms`) on a target found by `key` (a `ValueKey<String>`), `text`, `tooltip`
+  or `semantics`; `wait` in ms; and `frame` to put that moment on the contact sheet. `settle` (default 3000) is how
+  long it plays after the last step.
+- The report holds `errors`, the `nodes` followed and how many `moved` (0 means nothing was checked), `jumps` (including a node
+  drawn somewhere else for a single frame, the usual sign of a layout change drawn a frame before its offset), and
+  `findings`: drawing that differs from the pose (a second owner of the transform) and a moving node left resting over
+  text (`allowOverlap` names the nodes where that is meant).
+- `size` sets the window (check a phone size too), `fps` the frame rate, and `sheet` saves a PNG contact sheet of the
+  `frame` steps to look at once.
+
+## Rendering a reel
+
+```dart
+testWidgets('render the bumper', (tester) async {
+  final report = await renderReel(tester, () => const BangMotionApp(),
+      ms: 4800, out: 'build/reel', verify: true, sheet: 'build/reel/sheet.png', mp4: 'build/reel.mp4');
+  expect(report.errors, isEmpty);
+  expect(report.same, isTrue);
+});
+```
+
+`renderReel` steps a timed app frame by frame on the fake clock and saves a PNG per frame to `out`. `verify: true`
+renders twice and compares the two (`verified`, `same`, `differences`). `sheet` saves `sheetFrames` frames on one
+image, and `mp4` joins the frames with ffmpeg, which must be on the path. Both checks run inside `flutter test`.
+
+## Command line
+
+| Command | Does |
+| --- | --- |
+| `dart run gerak:check motion.dart script.json --name <function>` | The motion check as JSON on stdout (`--text` for a summary); exit 1 when it finds something, 2 when it can't run. |
+| `dart run gerak:docs <name>` | Prints the doc comment and signature of an export, such as `springTo` or `Engine.watch`; with no name, lists them all. |
+| `dart run gerak:skills` | Installs the gerak and gerak-check agent skills into `.claude/skills` (`--dir` for another folder); `--check` lists files that are missing or differ. |
+
+An app that depends only on gerak_flutter runs the same commands as `dart run gerak_flutter:<command>`.
+
+## Examples
+
+Each example has its own README and tests, and the bigger ones split into a state machine in a `ChangeNotifier`
+(provided with `provider`), a motion "stage", and the widgets.
+
+| Example | Shows |
+| --- | --- |
+| `gerak_flutter/example` | The cookie jar: springs, a throw-out, canvas crumbs, split title text, a path swoop. |
+| `gerak_flutter/examples/helix` | Cards on a 3D helix with `Perspective`, a timeline tour and `Scrubber`, flat or bent cards. |
+| `gerak_flutter/examples/lists` | `ListView` with items that animate in and out, cover flow on scroll, a helix on a real `Scrollable`, and `relayout` on shuffle. |
+| `gerak_flutter/examples/stickman_scroll` | A rigged stickman that walks and leaps as you scroll, and reverses when you scroll up. |
+| `gerak_flutter/examples/stickman_scene` | The stickman in a timed scene. |
+| `gerak_flutter/examples/bang_motion` | A looping title bumper on a timeline with a scrubber. |
+| `gerak_flutter/examples/landscape` | The pelican loop over a layered landscape. |
+| `gerak_flutter/examples/reel` | A reel rendered to frames and MP4 in a test. |
+| `gerak_scene/example` | Blocks in flutter_scene moved by gerak springs. |
+| `gerak_scene/examples/arm` | A skinned glTF arm whose fingertip reaches a ball you move. |

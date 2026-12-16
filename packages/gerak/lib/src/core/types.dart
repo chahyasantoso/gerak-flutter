@@ -6,10 +6,13 @@ enum LaneMode { replace, add }
 
 /// When a run began (clock ms), the pose it began from, and the speed there in units per second.
 final class Start {
+  /// Clock ms the run began at.
   final double at;
 
   /// Every key the move returns; one nothing has written is its identity (1 for scales and opacity, else 0).
   final Pose pose;
+
+  /// Speed of each key in [pose] at [at], in units per second.
   final Pose speed;
 
   /// The mode of the run's lane: an `add` lane's pose is an offset whose neutral is each key's identity.
@@ -25,6 +28,7 @@ final class Start {
 
 /// Anything with an engine id, such as an [Element].
 abstract interface class Identified {
+  /// The engine's id for this element, unique within its engine.
   int get id;
 }
 
@@ -51,17 +55,24 @@ base class Move<P> {
 
   const Move(this._fn, {this.name = 'anonymous'});
 
+  /// Runs the move at its own time [t] in ms; null once it is finished.
   Pose? call(double t, Start start, P params, World world) =>
       _fn(t, start, params, world);
 }
 
+/// Where the engine reads time and asks for frames: [FrameClock] in Flutter, [ManualClock] in
+/// tests.
 abstract interface class Clock {
+  /// Time now, in ms.
   double now();
+
+  /// Calls [tick] once, at the next frame.
   void schedule(void Function() tick);
 }
 
 /// How a pose reaches the screen. [cut], [flush] and [dispose] do nothing unless a writer needs them.
 abstract class Writer<N> {
+  /// Shows [pose] on [node]: the engine calls it for each element that changed this frame.
   void write(N node, Pose pose);
 
   /// The next write of [node] is a cut: a jump on purpose, not a step of the motion.
@@ -70,6 +81,7 @@ abstract class Writer<N> {
   /// With [keep], the writer takes the node out but keeps its place, so a later [write] puts it back there.
   void detach(N node, {bool keep = false});
 
+  /// Called once after a frame's writes, for writers that draw in one go.
   void flush() {}
 
   /// Frees every kept place and forgets every node; a write after it throws.
@@ -78,6 +90,7 @@ abstract class Writer<N> {
 
 /// A number that changes over time, read at the clock's now.
 abstract interface class Signal {
+  /// The number now.
   double get current;
 
   /// Rate of change in units per second at now.
@@ -86,11 +99,17 @@ abstract interface class Signal {
 
 /// A number the app sets.
 abstract interface class Value implements Signal {
+  /// Sets the number to [n]. A smoothed value springs after it; with [jump] it and every follower
+  /// land at once and elements that use it are cut.
   void set(double n, {bool jump = false});
 }
 
+/// A move running on an element: change its params, or stop it.
 abstract interface class Run<P> {
+  /// Changes the run's params from now on; the move picks up from where and how fast it is.
   void change(P params);
+
+  /// Stops the run where it is; its lane keeps the pose it reached.
   void stop();
 }
 
@@ -99,6 +118,7 @@ enum RunStatus { waiting, running, ended, stopped }
 
 /// A run as [Element.runs] lists it.
 final class RunInfo {
+  /// The lane the run is in.
   final String lane;
 
   /// The move's name, or "anonymous".
@@ -106,6 +126,8 @@ final class RunInfo {
 
   /// The clock time the run starts at.
   final double at;
+
+  /// Where the run is now.
   final RunStatus state;
 
   const RunInfo({
@@ -119,7 +141,9 @@ final class RunInfo {
   String toString() => 'RunInfo($lane, $move, $at, ${state.name})';
 }
 
+/// A node the engine moves: its lanes, runs and removal. [Engine.element] makes one.
 abstract interface class Element<N> implements Identified {
+  /// The node this element moves, as the app gave it.
   N get node;
 
   /// Declares or changes a lane. Its weight is a fixed [weight] or follows [weightBy], from 0 to 1.
@@ -143,6 +167,8 @@ abstract interface class Element<N> implements Identified {
     Signal? time,
   });
 
+  /// Marks the element's next pose as a deliberate jump: the writer is told to cut before it, the
+  /// checks split its frames there, and elements derived from it are cut too.
   void cut();
 
   /// Takes the element out at [at] or now, with no exit.
@@ -158,7 +184,11 @@ abstract interface class Element<N> implements Identified {
 /// Which way a signal went over a [Engine.cross] point.
 enum Direction { forward, back }
 
+/// Keeps every element's motion continuous, combined and timed, and writes the poses on the clock's
+/// frames. [createEngine] makes one.
 abstract interface class Engine<N> {
+  /// Makes an element for [node] that rests at [rest] until a run moves it. Hand each node to the
+  /// engine once.
   Element<N> element(N node, Pose rest);
 
   /// Makes an element whose pose in each tick is [fn] of [inputs]' poses in that same tick.
@@ -169,10 +199,15 @@ abstract interface class Engine<N> {
     Pose Function(List<Pose> poses) fn,
   );
 
+  /// A number the app sets, starting at [initial], for moves, lane weights and run time to read.
   Value value(double initial);
 
+  /// A number that springs after [source] each time it is set, with the given spring (defaults 170
+  /// and 26).
   Signal smooth(Value source, {double? stiffness, double? damping});
 
+  /// Composes and writes every element at the clock's now, without waiting for a frame and without
+  /// a [Call].
   void draw();
 
   /// Calls [fn] with the signal's value after the writes and before the flush of each tick it changed in, and on
@@ -190,6 +225,8 @@ abstract interface class Engine<N> {
   /// The clock's time in ms as a signal; the same object on every call. Not a run's `time` or a lane's weight.
   Signal time();
 
+  /// Calls [listener] with every call made on the engine, its elements, runs and values; returns a
+  /// function that stops it. [record] uses it.
   void Function() onCall(void Function(Call<N> call) listener);
 }
 
@@ -201,34 +238,55 @@ sealed class Weight {
   const Weight();
 }
 
+/// A lane weight given as a number from 0 to 1.
 final class FixedWeight extends Weight {
+  /// The weight.
   final double n;
   const FixedWeight(this.n);
 }
 
+/// A lane weight read from a [Value], by its id.
 final class ValueWeight extends Weight {
+  /// The id of the value.
   final int value;
   const ValueWeight(this.value);
 }
 
 /// One engine call, stamped with the clock time it was made at. Elements, runs and values are ids.
 sealed class Call<N> {
+  /// Clock ms the call was made at.
   final double time;
   const Call(this.time);
 }
 
+/// [Engine.element] made an element.
 final class ElementCall<N> extends Call<N> {
+  /// The new element's id.
   final int element;
+
+  /// Its node.
   final N node;
+
+  /// Its rest pose.
   final Pose rest;
   const ElementCall(super.time, this.element, this.node, this.rest);
 }
 
+/// [Element.lane] declared a lane.
 final class LaneCall<N> extends Call<N> {
+  /// The element's id.
   final int element;
+
+  /// The lane's name.
   final String name;
+
+  /// How the lane combines with what is below it.
   final LaneMode mode;
+
+  /// Its order, or null for declaration order.
   final double? order;
+
+  /// Its weight, or null for 1.
   final Weight? weight;
   const LaneCall(
     super.time,
@@ -240,20 +298,40 @@ final class LaneCall<N> extends Call<N> {
   );
 }
 
+/// [Element.release] faded a lane out.
 final class ReleaseCall<N> extends Call<N> {
+  /// The element's id.
   final int element;
+
+  /// The lane's name.
   final String name;
+
+  /// How long the fade lasts, in ms.
   final double ms;
+
+  /// Clock ms the fade starts at, or null for now.
   final double? at;
   const ReleaseCall(super.time, this.element, this.name, this.ms, this.at);
 }
 
+/// [Element.run] started a run.
 final class RunCall<N> extends Call<N> {
+  /// The element's id.
   final int element;
+
+  /// The new run's id.
   final int run;
+
+  /// The lane it runs in.
   final String lane;
+
+  /// Clock ms it starts at, or null for now.
   final double? at;
+
+  /// The id of the value that drives its time, or null for the clock.
   final int? value;
+
+  /// The move and its params, for a replay to call again.
   final Bound bound;
   const RunCall(
     super.time,
@@ -266,39 +344,65 @@ final class RunCall<N> extends Call<N> {
   );
 }
 
+/// [Run.change] gave a run new params.
 final class ChangeCall<N> extends Call<N> {
+  /// The run's id.
   final int run;
+
+  /// The new params.
   final Object? params;
   const ChangeCall(super.time, this.run, this.params);
 }
 
+/// [Run.stop] stopped a run.
 final class StopCall<N> extends Call<N> {
+  /// The run's id.
   final int run;
   const StopCall(super.time, this.run);
 }
 
+/// [Element.cut] marked a jump.
 final class CutCall<N> extends Call<N> {
+  /// The element's id.
   final int element;
   const CutCall(super.time, this.element);
 }
 
+/// [Element.remove] or [Element.removeWith] took an element out.
 final class RemoveCall<N> extends Call<N> {
+  /// The element's id.
   final int element;
+
+  /// The exit move and its params, or null for none.
   final Bound? exit;
+
+  /// Clock ms it goes, or null for now.
   final double? at;
   const RemoveCall(super.time, this.element, this.exit, this.at);
 }
 
+/// [Engine.value] made a value.
 final class ValueCall<N> extends Call<N> {
+  /// The new value's id.
   final int value;
+
+  /// Its first number.
   final double initial;
   const ValueCall(super.time, this.value, this.initial);
 }
 
+/// [Engine.smooth] made a smoothed value.
 final class SmoothCall<N> extends Call<N> {
+  /// The new value's id.
   final int value;
+
+  /// The id of the value it follows.
   final int source;
+
+  /// Its spring's stiffness.
   final double stiffness;
+
+  /// Its spring's damping.
   final double damping;
   const SmoothCall(
     super.time,
@@ -309,9 +413,15 @@ final class SmoothCall<N> extends Call<N> {
   );
 }
 
+/// [Value.set] set a value.
 final class SetCall<N> extends Call<N> {
+  /// The value's id.
   final int value;
+
+  /// The number set.
   final double n;
+
+  /// Whether it jumped rather than letting followers spring.
   final bool jump;
   const SetCall(super.time, this.value, this.n, this.jump);
 }

@@ -170,7 +170,10 @@ double? _read(
 /// Calls [ScrollValue.refresh] on each of [scroll] when the scroll view below first lays out and
 /// whenever its size or content changes, which scrolling alone does not report.
 class ScrollValueRefresh extends StatelessWidget {
+  /// The scroll values to refresh when a scroll inside [child] ends or its layout changes.
   final List<ScrollValue> scroll;
+
+  /// The scrollable part of the app.
   final Widget child;
 
   const ScrollValueRefresh({
