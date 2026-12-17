@@ -469,7 +469,7 @@ void main() {
     tester,
   ) async {
     final out = '${temp.path}/reel';
-    final hasFfmpeg = Process.runSync('which', ['ffmpeg']).exitCode == 0;
+    final hasFfmpeg = _hasFfmpeg();
     final report = await renderReel(
       tester,
       () => const ReelScene(),
@@ -555,6 +555,111 @@ void main() {
       'frame 0 (0 ms) differed on the second render',
     );
   });
+
+  testWidgets('a cut on a parent Moved splits runs for nested children too', (
+    tester,
+  ) async {
+    final report = await checkScene(
+      tester,
+      () => const _ParentCutScene(),
+      _tapAndWait,
+    );
+    expect(report.jumps, isEmpty, reason: '$report');
+  });
+
+  testWidgets(
+    'a child Moved hidden under an opaque ancestor opacity is ignored',
+    (tester) async {
+      final report = await checkScene(
+        tester,
+        () => const _ParentHiddenScene(),
+        _tapAndWait,
+      );
+      expect(report.jumps, isEmpty, reason: '$report');
+      expect(report.findings, isEmpty, reason: '$report');
+    },
+  );
+
+  testWidgets(
+    'a Moved node hidden underneath an opaque layer is not held over text',
+    (tester) async {
+      final report = await checkScene(
+        tester,
+        () => const _CoveredMovedScene(),
+        _tapAndWait,
+      );
+      expect(report.findings, isEmpty, reason: '$report');
+    },
+  );
+
+  testWidgets('semantics targets work for tap and drag steps', (tester) async {
+    var tapped = 0;
+    var dragged = 0.0;
+    final report = await checkScene(
+      tester,
+      () => _SemanticsScene(
+        onTap: () => tapped += 1,
+        onDrag: (dy) => dragged += dy,
+      ),
+      SceneScript.parse('''
+        {"steps": [
+          {"tap": {"semantics": "Where it goes"}},
+          {"drag": {"semantics": "Where it goes"}, "by": [0, -100], "ms": 200}
+        ]}
+      '''),
+    );
+    expect(report.errors, isEmpty, reason: '$report');
+    expect(report.clean, isTrue, reason: '$report');
+    expect(tapped, 1);
+    expect(dragged, closeTo(-100, 30));
+  });
+
+  testWidgets(
+    'steady motion crossing the fade-in threshold before stopping is not a jump',
+    (tester) async {
+      void runMove(GerakElement<GerakNode> box, {required bool jump}) {
+        box
+          ..set(const {'x': 0, 'opacity': 0})
+          ..run(
+            keyframes,
+            KeyframesParams(
+              stops: [
+                const Keyframe(at: 0, to: {'x': 0, 'opacity': 0}),
+                const Keyframe(at: 16.67, to: {'x': 12, 'opacity': 0.02}),
+                const Keyframe(at: 33.34, to: {'x': 24, 'opacity': 0.08}),
+                const Keyframe(at: 50, to: {'x': 24, 'opacity': 1}),
+                if (jump) ...const [
+                  Keyframe(at: 120, to: {'x': 24, 'opacity': 1}),
+                  Keyframe(at: 121, to: {'x': 90, 'opacity': 1}),
+                ],
+              ],
+            ),
+          );
+      }
+
+      final clean = await checkScene(
+        tester,
+        () => BoxScene(onTap: (box) => runMove(box, jump: false)),
+        _tapAndWait,
+      );
+      expect(clean.jumps, isEmpty, reason: '$clean');
+
+      final jumped = await checkScene(
+        tester,
+        () => BoxScene(onTap: (box) => runMove(box, jump: true)),
+        _tapAndWait,
+      );
+      expect(jumped.jumps, isNotEmpty, reason: '$jumped');
+    },
+  );
+}
+
+bool _hasFfmpeg() {
+  try {
+    return Process.runSync('ffmpeg', const ['-version']).exitCode == 0;
+  } on ProcessException {
+    return false;
+  }
 }
 
 /// Fades its child out when tapped anywhere above it, with its own animation: a second owner.
@@ -674,6 +779,242 @@ class _FieldState extends State<_Field> {
           ),
         ),
       ),
+    ),
+  );
+}
+
+class _ParentCutScene extends StatefulWidget {
+  const _ParentCutScene();
+
+  @override
+  State<_ParentCutScene> createState() => _ParentCutSceneState();
+}
+
+class _ParentCutSceneState extends State<_ParentCutScene> {
+  final writer = WidgetWriter();
+  late final engine = createEngine<GerakNode>(
+    clock: FrameClock(),
+    writer: writer,
+  );
+  final parentNode = GerakNode(name: 'parent');
+  final childNode = GerakNode(name: 'child');
+  late final parent = engine.element(parentNode, const {'x': 0, 'y': 0});
+  late final child = engine.element(childNode, const {'x': 0});
+
+  @override
+  void dispose() {
+    engine.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: Stack(
+      children: [
+        Positioned(
+          left: 0,
+          top: 0,
+          child: Moved(
+            node: parentNode,
+            child: Moved(
+              node: childNode,
+              child: const SizedBox(width: 40, height: 40),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          bottom: 0,
+          child: GestureDetector(
+            key: const ValueKey('go'),
+            onTap: () {
+              parent.set(const {'x': 300, 'y': 200});
+              child.run(easeTo, const EaseToParams(to: {'x': 50}, ms: 200));
+            },
+            child: const SizedBox(width: 80, height: 40),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ParentHiddenScene extends StatefulWidget {
+  const _ParentHiddenScene();
+
+  @override
+  State<_ParentHiddenScene> createState() => _ParentHiddenSceneState();
+}
+
+class _ParentHiddenSceneState extends State<_ParentHiddenScene> {
+  final writer = WidgetWriter();
+  late final engine = createEngine<GerakNode>(
+    clock: FrameClock(),
+    writer: writer,
+  );
+  final parentNode = GerakNode(name: 'parent');
+  final childNode = GerakNode(name: 'child');
+  late final parent = engine.element(parentNode, const {'opacity': 0});
+  late final child = engine.element(childNode, const {'x': 0});
+
+  @override
+  void dispose() {
+    engine.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: Stack(
+      children: [
+        const Positioned(
+          left: 280,
+          top: 0,
+          child: Text('Covered background text'),
+        ),
+        Positioned(
+          left: 0,
+          top: 0,
+          child: Moved(
+            node: parentNode,
+            child: Moved(
+              node: childNode,
+              child: Container(
+                width: 40,
+                height: 40,
+                color: const Color(0xFF3366CC),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          bottom: 0,
+          child: GestureDetector(
+            key: const ValueKey('go'),
+            onTap: () {
+              parent.set(const {'opacity': 0});
+              easeThenJump(child);
+            },
+            child: const SizedBox(width: 80, height: 40),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _CoveredMovedScene extends StatefulWidget {
+  const _CoveredMovedScene();
+
+  @override
+  State<_CoveredMovedScene> createState() => _CoveredMovedSceneState();
+}
+
+class _CoveredMovedSceneState extends State<_CoveredMovedScene> {
+  final writer = WidgetWriter();
+  late final engine = createEngine<GerakNode>(
+    clock: FrameClock(),
+    writer: writer,
+  );
+  final node = GerakNode(name: 'under');
+  late final box = engine.element(node, const {'x': 0, 'y': 0});
+
+  @override
+  void dispose() {
+    engine.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: Stack(
+      children: [
+        Positioned(
+          left: 0,
+          top: 0,
+          child: Moved(
+            node: node,
+            alignment: Alignment.topLeft,
+            child: Container(
+              width: 40,
+              height: 40,
+              color: const Color(0xFF3366CC),
+            ),
+          ),
+        ),
+        const Positioned.fill(child: ColoredBox(color: Color(0xFFFFFFFF))),
+        const Positioned(left: 280, top: 0, child: Text('Top overlay label')),
+        Positioned(
+          left: 0,
+          bottom: 0,
+          child: GestureDetector(
+            key: const ValueKey('go'),
+            onTap: () => springRight(box),
+            child: const SizedBox(width: 80, height: 40),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _SemanticsScene extends StatefulWidget {
+  final VoidCallback onTap;
+  final void Function(double dy) onDrag;
+  const _SemanticsScene({required this.onTap, required this.onDrag});
+
+  @override
+  State<_SemanticsScene> createState() => _SemanticsSceneState();
+}
+
+class _SemanticsSceneState extends State<_SemanticsScene> {
+  final writer = WidgetWriter();
+  late final engine = createEngine<GerakNode>(
+    clock: FrameClock(),
+    writer: writer,
+  );
+  final node = GerakNode(name: 'card');
+  late final el = engine.element(node, const {'x': 0});
+
+  @override
+  void dispose() {
+    engine.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: Stack(
+      children: [
+        Positioned(
+          left: 40,
+          top: 40,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              widget.onTap();
+              el.run(springTo, const SpringToParams(to: {'x': 80}));
+            },
+            onVerticalDragUpdate: (d) => widget.onDrag(d.delta.dy),
+            child: Moved(
+              node: node,
+              child: Semantics(
+                label: 'Where it goes',
+                excludeSemantics: true,
+                child: const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('WHERE IT GOES'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     ),
   );
 }

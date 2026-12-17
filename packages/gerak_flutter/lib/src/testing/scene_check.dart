@@ -5,8 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak/gerak.dart' show Pose;
-import 'package:gerak/tools.dart'
-    show buildMotionJumpSteps, formatNumber, jumpsIn;
+import 'package:gerak/tools.dart' show JumpStep, formatNumber, jumpsIn;
 
 import '../clock.dart';
 import '../widget.dart';
@@ -104,7 +103,8 @@ final class _Sample {
   final int frame;
   final double time;
   final Pose drawn;
-  const _Sample(this.frame, this.time, this.drawn);
+  final int cuts;
+  const _Sample(this.frame, this.time, this.drawn, this.cuts);
 }
 
 final class _Track {
@@ -381,6 +381,34 @@ bool _isInside(RenderObject inner, RenderObject outer) {
   return false;
 }
 
+/// Opacity inherited by [box] from every `RenderOpacity`, `RenderAnimatedOpacity` and
+/// `RenderSliverOpacity` wrapping it, including its `Moved`'s own opacity.
+double _effectiveOpacity(RenderObject box) {
+  var opacity = 1.0;
+  for (RenderObject? at = box.parent; at != null; at = at.parent) {
+    if (at is RenderOpacity) {
+      opacity *= at.opacity;
+    } else if (at is RenderAnimatedOpacity) {
+      opacity *= at.opacity.value;
+    } else if (at is RenderSliverOpacity) {
+      opacity *= at.opacity;
+    }
+  }
+  return opacity.clamp(0.0, 1.0).toDouble();
+}
+
+/// Total cut count for a [Moved] element and all enclosing `Moved` ancestors.
+int _cutsWithAncestors(Element element, GerakNode node) {
+  var cuts = node.cuts;
+  element.visitAncestorElements((ancestor) {
+    if (ancestor.widget is Moved) {
+      cuts += (ancestor.widget as Moved).node.cuts;
+    }
+    return true;
+  });
+  return cuts;
+}
+
 /// Plays [script] on the app that [app] builds, a frame at a time on the test's fake clock, and
 /// reports what would look wrong on screen: jumps of any `Moved` as it is drawn (layout and
 /// transform together), a transform or opacity inside a `Moved` changed by something other than
@@ -468,12 +496,17 @@ Future<SceneReport> checkScene(
         Offset.zero & box.size,
       );
       track.samples.add(
-        _Sample(frame, timeMs(), {
-          'x': centre.dx,
-          'y': centre.dy,
-          'opacity': node.opacity,
-          'inView': bounds.overlaps(view) ? 1 : 0,
-        }),
+        _Sample(
+          frame,
+          timeMs(),
+          {
+            'x': centre.dx,
+            'y': centre.dy,
+            'opacity': _effectiveOpacity(box),
+            'inView': bounds.overlaps(view) ? 1 : 0,
+          },
+          _cutsWithAncestors(element, node),
+        ),
       );
       final owners = _ownersInside(element);
       final pose = node.pose;
@@ -541,11 +574,7 @@ Future<SceneReport> checkScene(
     for (final element in find.byType(Moved, skipOffstage: false).evaluate()) {
       final node = (element.widget as Moved).node;
       final track = tracks[node];
-      if (track == null ||
-          node.state != NodeState.placed ||
-          node.opacity < 0.1) {
-        continue;
-      }
+      if (track == null || node.state != NodeState.placed) continue;
       if (!track.moved || !track.restingAt(frame)) continue;
       if (allowOverlap.contains(track.name) ||
           allowOverlap.contains(track.base)) {
@@ -554,9 +583,46 @@ Future<SceneReport> checkScene(
       final box = _drawnBox(element);
       final boxOrder = box == null ? null : order[box];
       if (box == null || boxOrder == null) continue;
+      final boxOpacity = _effectiveOpacity(box);
+      if (boxOpacity < 0.1) continue;
       // The part of the node that shows, cut by its own clips (a list's edge, a card it sits in).
       final drawn = _visibleRect(box);
       if (drawn == null) continue;
+      // A node completely hidden beneath an opaque solid painted after it cannot be seen at all.
+      final occluded = solids.entries.any((entry) {
+        final solid = entry.key;
+        final solidOrder = order[solid] ?? 0;
+        if (solidOrder <= boxOrder) return false;
+        if (identical(solid, box) || _isInside(solid, box)) return false;
+        if (_effectiveOpacity(solid) < 0.99) return false;
+        final rect = solidRect(solid);
+        return rect != null &&
+            _covers(
+              rect,
+              entry.value,
+              solid.getTransformTo(null).getMaxScaleOnAxis(),
+              drawn,
+            );
+      });
+      if (occluded) continue;
+      // An opaque full-viewport curtain (such as a launch/loading cover) intentionally hides the
+      // screen behind it rather than accidentally resting over a background label.
+      final fullScreenCover =
+          boxOpacity >= 0.99 &&
+          solids.entries.any((entry) {
+            final solid = entry.key;
+            if (!identical(solid, box) && !_isInside(solid, box)) return false;
+            if (_effectiveOpacity(solid) < 0.99) return false;
+            final rect = solidRect(solid);
+            return rect != null &&
+                _covers(
+                  rect,
+                  entry.value,
+                  solid.getTransformTo(null).getMaxScaleOnAxis(),
+                  view,
+                );
+          });
+      if (fullScreenCover) continue;
       for (final paragraph in paragraphs) {
         final text = paragraph.text.toPlainText().trim();
         if (text.isEmpty || _isInside(paragraph, box)) continue;
@@ -574,6 +640,7 @@ Future<SceneReport> checkScene(
           final solidOrder = order[solid] ?? 0;
           if (solidOrder <= paragraphOrder) return false;
           if (identical(solid, box) || _isInside(solid, box)) return false;
+          if (_effectiveOpacity(solid) < 0.99) return false;
           final rect = solidRect(solid);
           return rect != null &&
               _covers(
@@ -787,7 +854,9 @@ Future<SceneReport> checkScene(
 List<List<_Sample>> _runsOf(_Track track) {
   final runs = <List<_Sample>>[];
   for (final sample in track.samples) {
-    if (runs.isEmpty || runs.last.last.frame != sample.frame - 1) {
+    if (runs.isEmpty ||
+        runs.last.last.frame != sample.frame - 1 ||
+        runs.last.last.cuts != sample.cuts) {
       runs.add([sample]);
     } else {
       runs.last.add(sample);
@@ -810,20 +879,25 @@ List<String> _jumpsOf(_Track track) {
       span = math.max(span, _distance(poses.first, pose));
     }
     final allowed = math.max(0.05 * span, 2.0);
-    final steps = buildMotionJumpSteps(
-      poses,
-      'position',
-      limit: allowed,
-      // A step that no one sees is no jump: one end faded out, or both ends out of view, as a
-      // looping part wrapping round off screen.
-      distance: (a, b) =>
-          (a['opacity'] ?? 1) < 0.05 ||
-              (b['opacity'] ?? 1) < 0.05 ||
-              (a['inView'] == 0 && b['inView'] == 0)
-          ? 0
-          : _distance(a, b),
-    );
+    final steps = [
+      for (var i = 1; i < poses.length; i += 1)
+        JumpStep(
+          size: _distance(poses[i - 1], poses[i]),
+          frameLength: 1,
+          allowed: allowed,
+        ),
+    ];
     for (final index in jumpsIn(steps)) {
+      final a = poses[index];
+      final b = poses[index + 1];
+      // A step that no one sees is no jump: one end faded out, or both ends out of view, as a
+      // looping part wrapping round off screen. Keeping real step sizes in `steps` avoids faking
+      // zero velocity on the frame a moving node fades in.
+      if ((a['opacity'] ?? 1) < 0.05 ||
+          (b['opacity'] ?? 1) < 0.05 ||
+          (a['inView'] == 0 && b['inView'] == 0)) {
+        continue;
+      }
       count += 1;
       largest = math.max(largest, steps[index].size);
       first ??= run[index + 1].time;
@@ -831,6 +905,7 @@ List<String> _jumpsOf(_Track track) {
     // Drawn somewhere else for one frame and back: both steps are large, so neither stands out
     // from its neighbour, and only the round trip shows it.
     for (var i = 1; i + 1 < poses.length; i += 1) {
+      if ((poses[i]['opacity'] ?? 1) < 0.05) continue;
       final out = _distance(poses[i - 1], poses[i]);
       final back = _distance(poses[i], poses[i + 1]);
       final across = _distance(poses[i - 1], poses[i + 1]);

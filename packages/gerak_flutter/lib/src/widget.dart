@@ -50,10 +50,19 @@ class GerakNode extends ChangeNotifier {
   int get writes => _writes;
 
   void _write(Pose given) {
-    _pose = {
-      for (final MapEntry(:key, :value) in given.entries)
-        if (value.isFinite) key: value,
-    };
+    var allFinite = true;
+    for (final value in given.values) {
+      if (!value.isFinite) {
+        allFinite = false;
+        break;
+      }
+    }
+    _pose = allFinite
+        ? Map.of(given)
+        : {
+            for (final MapEntry(:key, :value) in given.entries)
+              if (value.isFinite) key: value,
+          };
     _transform = poseTransform(_pose);
     _writes += 1;
     _state = NodeState.placed;

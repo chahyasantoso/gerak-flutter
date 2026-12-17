@@ -62,6 +62,35 @@ void main() {
       expect(drawn, {'a': const Offset(30, 4)});
     });
 
+    test('selfFade skips saveLayer and forwards pose opacity to draw', () {
+      final seen = <String, double?>{};
+      final writer = CanvasWriter<Dot>(
+        selfFade: true,
+        draw: (canvas, dot, pose) {
+          seen[dot.name] = pose['opacity'];
+          expect(canvas.getSaveCount(), 2);
+        },
+      );
+      writer.write(Dot('faded'), const {'opacity': 0.35});
+      final recorder = PictureRecorder();
+      writer.paint(Canvas(recorder));
+      recorder.endRecording().dispose();
+      expect(seen['faded'], 0.35);
+    });
+
+    test('updates paint order when z changes and preserves cached order', () {
+      final writer = CanvasWriter<Dot>(draw: (_, _, _) {});
+      final a = Dot('a'), b = Dot('b'), c = Dot('c');
+      writer.write(a, const {'z': 1});
+      writer.write(b, const {'z': 2});
+      writer.write(c, const {'z': 3});
+      expect([for (final d in writer.painted) d.name], ['a', 'b', 'c']);
+      writer.write(c, const {'z': 0, 'x': 5});
+      expect([for (final d in writer.painted) d.name], ['c', 'a', 'b']);
+      writer.detach(a);
+      expect([for (final d in writer.painted) d.name], ['c', 'b']);
+    });
+
     test('a write after dispose throws', () {
       final writer = CanvasWriter<Dot>(draw: (_, _, _) {})..dispose();
       expect(
