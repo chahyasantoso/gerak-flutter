@@ -22,7 +22,172 @@ final class MidFrameClock implements FrameAwareClock {
   }
 }
 
+/// On a value: the pose `at` the value's number.
+final onValue = Move<Pose Function(double t)>((t, _, at, _) => at(t));
+
+/// A [MidFrameClock] that holds mid-frame draws, as Flutter's does while the frame's tickers run,
+/// until [release] calls them.
+final class HoldingClock extends MidFrameClock implements HoldingFrameClock {
+  bool holding = true;
+  final List<void Function()> held = [];
+
+  @override
+  bool holdDraw(void Function() draw) {
+    if (!holding) return false;
+    held.add(draw);
+    return true;
+  }
+
+  /// Calls the held draws, as Flutter does once the tickers are done.
+  void release() {
+    final draws = [...held];
+    held.clear();
+    for (final draw in draws) {
+      draw();
+    }
+  }
+}
+
 void main() {
+  group('changes part way through a frame on a clock that holds the draw', () {
+    test('are drawn once, together, when the clock lets the draw go', () {
+      final clock = HoldingClock();
+      final writer = CollectingWriter<Node>(clock);
+      final engine = createEngine(clock: clock, writer: writer);
+      final route = engine.value(0);
+      final sheet = engine.element(Node('sheet'), {'y': 0});
+      final dim = engine.element(Node('dim'), {'opacity': 0});
+      sheet.run(onValue, (double t) => {'y': 100 * t}, time: route);
+      dim.run(onValue, (double t) => {'opacity': t}, time: route);
+      clock.inner.to(100);
+      writer.writes.clear();
+      writer.flushes.clear();
+
+      // As a route's ticker, after the engine's tick, sets the route and then another value.
+      clock.midFrame = true;
+      route.set(0.5);
+      final other = engine.value(0);
+      other.set(1);
+      expect(writer.writes, isEmpty);
+
+      clock.release();
+
+      expect(writer.flushes, hasLength(1));
+      expect(writer.poseAt(sheet.node, 100), {'y': 50});
+      expect(writer.poseAt(dim.node, 100), {'opacity': 0.5});
+    });
+
+    test('are drawn by a draw before the held one, which then draws nothing', () {
+      final clock = HoldingClock();
+      final writer = CollectingWriter<Node>(clock);
+      final engine = createEngine(clock: clock, writer: writer);
+      final route = engine.value(0);
+      final sheet = engine.element(Node('sheet'), {'y': 0});
+      sheet.run(onValue, (double t) => {'y': 100 * t}, time: route);
+      clock.inner.to(100);
+      writer.writes.clear();
+
+      // As a route's ticker that runs before the engine's tick in the frame.
+      clock.midFrame = true;
+      route.set(0.5);
+      engine.draw();
+      expect(writer.poseAt(sheet.node, 100), {'y': 50});
+      writer.writes.clear();
+
+      clock.release();
+
+      expect(writer.writes, isEmpty);
+    });
+
+    test('are drawn at once when the clock is past holding, as while widgets build', () {
+      final clock = HoldingClock()..holding = false;
+      final writer = CollectingWriter<Node>(clock);
+      final engine = createEngine(clock: clock, writer: writer);
+      final el = engine.element(Node('price'), {'y': 0});
+      clock.inner.to(100);
+      writer.writes.clear();
+
+      clock.midFrame = true;
+      el.run(
+        Move<Object?>((t, _, _, _) => t > 300 ? null : {'y': 40 - t / 10}),
+        null,
+      );
+
+      expect(writer.writes.map((w) => w.pose), [
+        {'y': 40},
+      ]);
+    });
+
+    test('between frames wait for the next tick, as before', () {
+      final clock = HoldingClock();
+      final writer = CollectingWriter<Node>(clock);
+      final engine = createEngine(clock: clock, writer: writer);
+      final el = engine.element(Node('price'), {'y': 0});
+      clock.inner.to(100);
+      writer.writes.clear();
+
+      el.run(easeTo, const EaseToParams(to: {'y': 40}, ms: 200));
+
+      expect(clock.held, isEmpty);
+      expect(writer.writes, isEmpty);
+      expect(clock.inner.pending(), isTrue);
+    });
+  });
+
+  group('an element made part way through a frame', () {
+    test('shows its rest at once, without a draw of the others', () {
+      final clock = MidFrameClock();
+      final writer = CollectingWriter<Node>(clock);
+      final engine = createEngine(clock: clock, writer: writer);
+      var composed = 0;
+      final other = engine.element(Node('other'), {'x': 0});
+      other.run(
+        Move<Object?>((t, _, _, _) {
+          composed += 1;
+          return {'x': t};
+        }),
+        null,
+      );
+      clock.inner.to(100);
+      writer.writes.clear();
+      writer.flushes.clear();
+      final before = composed;
+
+      // As a page's widgets, while they build, each make elements of their own.
+      clock.midFrame = true;
+      final a = engine.element(Node('roll out'), {'opacity': 0});
+      final b = engine.element(Node('roll in'), const {});
+
+      expect(writer.writes.map((w) => w.node), [a.node, b.node]);
+      expect(writer.writes.map((w) => w.pose), [
+        {'opacity': 0},
+        <String, double>{},
+      ]);
+      expect(writer.flushes, hasLength(2));
+      expect(composed, before);
+      expect(clock.inner.pending(), isTrue);
+    });
+
+    test('runs a move started on it at once, from its first frame', () {
+      final clock = MidFrameClock();
+      final writer = CollectingWriter<Node>(clock);
+      final engine = createEngine(clock: clock, writer: writer);
+      clock.inner.to(100);
+
+      clock.midFrame = true;
+      final el = engine.element(Node('roll in'), {'opacity': 0});
+      el.run(
+        Move<Object?>((t, _, _, _) => t > 300 ? null : {'y': 40 - t / 10}),
+        null,
+      );
+
+      expect(writer.poseAt(el.node, 100), {'opacity': 0, 'y': 40});
+      clock.midFrame = false;
+      clock.inner.step(100);
+      expect(writer.poseAt(el.node, 200), {'opacity': 0, 'y': 30});
+    });
+  });
+
   group('a run started part way through a frame', () {
     test('is drawn at once, so its first pose shows in that frame', () {
       final clock = MidFrameClock();

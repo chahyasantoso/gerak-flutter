@@ -154,7 +154,7 @@ final along = Move<AlongParams>((t, start, params, _) {
   checkMs('along', params.ms);
   if (t >= params.ms + 1) return null;
   final u = (params.ease ?? Eases.linear)(clamp(t / params.ms, 0, 1));
-  checkFinite('along', {'u': u});
+  checkNumber('along', 'u', u);
   final first = params.path.sample(0);
   final here = params.path.sample(u);
   final Pose pose = {

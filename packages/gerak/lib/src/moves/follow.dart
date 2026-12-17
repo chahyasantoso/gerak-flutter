@@ -28,7 +28,8 @@ final class FollowParams {
 final follow = Move<FollowParams>((t, start, params, world) {
   final ms = params.ms;
   final offset = params.offset;
-  checkFinite('follow', {'ms': ms, ...offset});
+  checkNumber('follow', 'ms', ms);
+  checkFinite('follow', offset);
   if (ms < 0) throw RangeError('follow: ms must be 0 or more.');
   final lead = world.poseOf(params.target, start.at + t);
   final u = ms == 0 ? 1.0 : (t / ms < 1 ? t / ms : 1.0);

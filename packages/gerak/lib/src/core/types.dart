@@ -80,6 +80,17 @@ abstract interface class FrameAwareClock implements Clock {
   bool get midFrame;
 }
 
+/// A [FrameAwareClock] that can put a mid-frame draw off to later in the same frame, so changes
+/// made one after another (a route's ticker setting several values, say) are drawn once, together,
+/// instead of once each. [FrameClock] in Flutter is one: it holds the changes the frame's tickers
+/// make and draws them after the tickers, before the frame builds.
+abstract interface class HoldingFrameClock implements FrameAwareClock {
+  /// Calls [draw] once later in this frame, before anything shows the nodes it writes, and
+  /// returns true. Returns false when the frame is past that point (while it builds, say), so the
+  /// change is drawn at once instead.
+  bool holdDraw(void Function() draw);
+}
+
 /// How a pose reaches the screen. [cut], [flush] and [dispose] do nothing unless a writer needs them.
 abstract class Writer<N> {
   /// Shows [pose] on [node]: the engine calls it for each element that changed this frame.

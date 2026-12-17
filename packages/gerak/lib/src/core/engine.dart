@@ -299,6 +299,12 @@ final class _Engine<N> implements Engine<N> {
     final clock = _clock;
     final midFrame = drawNow && clock is FrameAwareClock && clock.midFrame;
     if (midFrame && _drawing == 0) {
+      // A clock that can hold the draw to later in the frame gets every change made before then
+      // drawn once, together; any draw before then, as the engine's own tick, draws them too.
+      if (clock is HoldingFrameClock && clock.holdDraw(_drawHeldChanges)) {
+        _drawHeld = true;
+        return;
+      }
       try {
         draw();
         return;
@@ -650,9 +656,24 @@ final class _Engine<N> implements Engine<N> {
     }
   }
 
+  // Whether a change made part way through a frame waits for the draw its clock holds.
+  bool _drawHeld = false;
+
+  // The draw a [HoldingFrameClock] holds: nothing if a draw since has written the changes.
+  void _drawHeldChanges() {
+    if (!_drawHeld || disposed) return;
+    try {
+      draw();
+    } on Object {
+      // The tick draws again and reports it.
+      _schedule(drawNow: false);
+    }
+  }
+
   @override
   void draw() {
     if (disposed) return;
+    _drawHeld = false;
     _drawing += 1;
     try {
       _draw();
@@ -855,11 +876,21 @@ final class _Engine<N> implements Engine<N> {
     state.written = written;
     _writer.write(node, written);
     _dirty = true;
-    _creating = state;
-    try {
-      _schedule();
-    } finally {
-      _creating = null;
+    final clock = _clock;
+    if (_drawing == 0 && clock is FrameAwareClock && clock.midFrame) {
+      // Part way through a frame its rest, written above, is all this frame needs from a new
+      // element: flushed now, it shows this frame, and the next tick draws it with the rest. A
+      // draw of every element instead cost a page that makes many as it builds one draw each.
+      _dirty = false;
+      _writer.flush();
+      _schedule(drawNow: false);
+    } else {
+      _creating = state;
+      try {
+        _schedule();
+      } finally {
+        _creating = null;
+      }
     }
     final handle = _ElementHandle<N>(this, state, _OwnWorld<N>(this, state));
     _ownHandles[handle] = true;

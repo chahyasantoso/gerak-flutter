@@ -34,7 +34,8 @@ final class OscillateParams {
 final oscillate = Move<OscillateParams>((t, start, params, _) {
   checkMs('oscillate', params.ms);
   final phase = params.phase;
-  checkFinite('oscillate', {...params.by, 'phase': phase});
+  checkFinite('oscillate', params.by);
+  checkNumber('oscillate', 'phase', phase);
   final wrapped = wrap(t + phase * params.ms, params.ms);
   var factor = math.sin((2 * math.pi * wrapped) / params.ms);
   if (params.fromRest && phase != 0) {

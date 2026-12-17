@@ -8,8 +8,14 @@ void checkMs(String name, double ms) {
 /// Throws unless every number given is finite, so a bad param fails loudly instead of drawing NaN.
 void checkFinite(String name, Map<String, double> numbers) {
   for (final MapEntry(:key, :value) in numbers.entries) {
-    if (!value.isFinite) {
-      throw RangeError('$name: $key must be a finite number.');
-    }
+    checkNumber(name, key, value);
+  }
+}
+
+/// Throws unless [value], the param [key], is finite: [checkFinite] for one number, with no map
+/// to build on each frame.
+void checkNumber(String name, String key, double value) {
+  if (!value.isFinite) {
+    throw RangeError('$name: $key must be a finite number.');
   }
 }

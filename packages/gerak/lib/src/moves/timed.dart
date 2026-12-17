@@ -85,7 +85,8 @@ final easeTo = Move<EaseToParams>((t, start, params, _) {
 /// at rest. It always moves `y`, so it takes `y` over even when `to` has none.
 final arc = Move<ArcParams>((t, start, params, _) {
   checkMs('arc', params.ms);
-  checkFinite('arc', {...params.to, 'height': params.height});
+  checkFinite('arc', params.to);
+  checkNumber('arc', 'height', params.height);
   final u = _shareAt(t, params.ms);
   if (u == null) return null;
   if (u == 1) {
@@ -115,12 +116,10 @@ final throwOut = Move<ThrowOutParams>((t, start, params, _) {
   checkMs('throwOut', params.ms);
   final gravity = params.gravity ?? 1200;
   final spin = params.spin ?? 0;
-  checkFinite('throwOut', {
-    'vx': params.vx,
-    'vy': params.vy,
-    'gravity': gravity,
-    'spin': spin,
-  });
+  checkNumber('throwOut', 'vx', params.vx);
+  checkNumber('throwOut', 'vy', params.vy);
+  checkNumber('throwOut', 'gravity', gravity);
+  checkNumber('throwOut', 'spin', spin);
   final u = _shareAt(t, params.ms);
   if (u == null) return null;
   final s = (u * params.ms) / 1000;

@@ -160,9 +160,12 @@ double _weightAt<N>(LaneState<N> lane, double time) {
 
 /// The element's pose at [time]: every lane below [stop] composed over the rest pose.
 Pose compose<N>(ElementState<N> element, double time, [LaneState<N>? stop]) {
-  var pose = Pose.of(element.rest);
+  // Each lane applied makes a new pose, so the rest is copied only if none applies.
+  var pose = element.rest;
   for (final lane in lanesInOrder(element)) {
     if (identical(lane, stop)) break;
+    // A lane with no runs has no pose of its own.
+    if (lane.runs.isEmpty) continue;
     final envelope = envelopeAt(lane.events, time, lane.epoch);
     final own = lanePose(element, lane, time, null, envelope.epoch);
     if (own.isNotEmpty) {
@@ -174,7 +177,7 @@ Pose compose<N>(ElementState<N> element, double time, [LaneState<N>? stop]) {
       );
     }
   }
-  return pose;
+  return identical(pose, element.rest) ? Pose.of(pose) : pose;
 }
 
 final class LaneCut<N> {
@@ -193,6 +196,22 @@ Pose lanePose<N>(
   double? epochGiven,
 ]) {
   final epoch = epochGiven ?? envelopeAt(lane.events, time, lane.epoch).epoch;
+  // Most lanes have one run going: its own pose is the lane's, and nothing below needs its claims.
+  // That case is found without building a list, since lanes are posed many times a frame.
+  RunState<N>? only;
+  var onlyLimit = 0;
+  var count = 0;
+  for (final run in lane.runs) {
+    final cutBefore = cut != null && identical(run, cut.run) ? cut.before : null;
+    if (run.startAt <= time && run.startAt >= epoch) {
+      only = run;
+      onlyLimit = cutBefore ?? run.segments.length;
+      count += 1;
+    }
+    if (cutBefore != null || count > 1) break;
+  }
+  if (count == 1) return runPose(element, only!, time, onlyLimit) ?? {};
+  if (count == 0) return {};
   final counted = <(RunState<N>, int)>[];
   for (final run in lane.runs) {
     if (cut != null && identical(run, cut.run)) {
@@ -214,7 +233,8 @@ Pose lanePose<N>(
         if (!claimed.contains(name)) pose[name] = value;
       }
     }
-    claimed.addAll(claims(element, run, time, limit));
+    // The earliest run's claims would only hide what is under it, and there is nothing.
+    if (i > 0) claimed.addAll(claims(element, run, time, limit));
   }
   return pose;
 }
@@ -277,7 +297,9 @@ Pose? runPose<N>(
         run.lastEvalSegment = i;
         run.lastEvalMoving = isMoving;
       }
-      return {...learned.held, ...pose};
+      // Poses are read, never changed, so one with nothing held over is passed on as it is.
+      final held = learned.held;
+      return held.isEmpty ? pose : {...held, ...pose};
   }
 }
 
