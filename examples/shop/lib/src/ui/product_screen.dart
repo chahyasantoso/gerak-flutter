@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
@@ -359,11 +360,13 @@ class _ProductScreenState extends State<ProductScreen> {
                               SizedBox(
                                 height: 220,
                                 width: double.infinity,
-                                child: CustomPaint(
-                                  painter: BlueprintPainter(
-                                    _product.blueprint,
-                                    night: look.night,
-                                    text: DefaultTextStyle.of(context).style,
+                                child: RepaintBoundary(
+                                  child: CustomPaint(
+                                    painter: BlueprintPainter(
+                                      _product.blueprint,
+                                      night: look.night,
+                                      text: DefaultTextStyle.of(context).style,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -516,7 +519,7 @@ class _Header extends SliverPersistentHeaderDelegate {
 /// to a pin on the spot. The stem and pin are painted outside the chip's box, so the box, which
 /// the motion checks see, is the chip alone; a [lift] lengthens the stem, so the chip stands clear
 /// of another.
-class _Label extends StatelessWidget {
+class _Label extends StatefulWidget {
   /// The most room a chip takes.
   static const room = Size(220, 26);
 
@@ -530,39 +533,83 @@ class _Label extends StatelessWidget {
   const _Label(this.text, {required this.look, required this.node});
 
   @override
+  State<_Label> createState() => _LabelState();
+}
+
+class _LabelState extends State<_Label> {
+  late final ValueNotifier<double> _lift = ValueNotifier(
+    _liftOf(widget.node),
+  );
+
+  static double _liftOf(GerakNode node) =>
+      math.max(node.pose['lift'] ?? 0, 0.0);
+
+  void _syncLift() {
+    final next = _liftOf(widget.node);
+    if ((next - _lift.value).abs() >= 0.05) {
+      _lift.value = next;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.node.addListener(_syncLift);
+  }
+
+  @override
+  void didUpdateWidget(_Label oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.node, widget.node)) {
+      oldWidget.node.removeListener(_syncLift);
+      widget.node.addListener(_syncLift);
+      _lift.value = _liftOf(widget.node);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.node.removeListener(_syncLift);
+    _lift.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => CustomPaint(
     foregroundPainter: _Stem(
-      node: node,
-      baseLength: below - 5,
-      stem: look.card,
-      pin: look.accent,
+      lift: _lift,
+      baseLength: _Label.below - 5,
+      stem: widget.look.card,
+      pin: widget.look.accent,
     ),
-    child: SizedBox(
-      height: room.height,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: look.card,
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: look.line),
-          boxShadow: [
-            BoxShadow(
-              color: look.shadow,
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Center(
-            widthFactor: 1,
-            child: Text(
-              text,
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: look.ink,
+    child: RepaintBoundary(
+      child: SizedBox(
+        height: _Label.room.height,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: widget.look.card,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: widget.look.line),
+            boxShadow: [
+              BoxShadow(
+                color: widget.look.shadow,
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                widget.text,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: widget.look.ink,
+                ),
               ),
             ),
           ),
@@ -572,10 +619,10 @@ class _Label extends StatelessWidget {
   );
 }
 
-/// A label's stem, [baseLength] px plus any lift down from the middle of the bottom of its chip,
+/// A label's stem, [baseLength] px plus any [lift] down from the middle of the bottom of its chip,
 /// and its pin.
 class _Stem extends CustomPainter {
-  final GerakNode node;
+  final ValueListenable<double> lift;
   final double baseLength;
   final Color stem;
   final Color pin;
@@ -584,7 +631,7 @@ class _Stem extends CustomPainter {
   final Paint _pinPaint;
 
   _Stem({
-    required this.node,
+    required this.lift,
     required this.baseLength,
     required this.stem,
     required this.pin,
@@ -593,13 +640,12 @@ class _Stem extends CustomPainter {
          ..strokeWidth = 1.5,
        _stemPaint = Paint()..color = stem,
        _pinPaint = Paint()..color = pin,
-       super(repaint: node);
+       super(repaint: lift);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final lift = math.max(node.pose['lift'] ?? 0, 0.0);
     final top = Offset(size.width / 2, size.height);
-    final end = top.translate(0, baseLength + lift);
+    final end = top.translate(0, baseLength + lift.value);
     canvas
       ..drawLine(top, end, _linePaint)
       ..drawCircle(end.translate(0, 5), 5, _stemPaint)
@@ -608,7 +654,7 @@ class _Stem extends CustomPainter {
 
   @override
   bool shouldRepaint(_Stem old) =>
-      !identical(old.node, node) ||
+      !identical(old.lift, lift) ||
       old.baseLength != baseLength ||
       old.stem != stem ||
       old.pin != pin;

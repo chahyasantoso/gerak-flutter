@@ -128,7 +128,7 @@ class StageView extends StatelessWidget {
     final look = ShopLook.of(context);
     final scene = stage.scene;
     final error = stage.loadError;
-    final dpr = math.min(MediaQuery.devicePixelRatioOf(context), 2.0);
+    final dpr = math.min(MediaQuery.devicePixelRatioOf(context), 1.75);
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
@@ -167,35 +167,33 @@ class StageView extends StatelessWidget {
           child: Stack(
             children: [
               Positioned.fill(
-                child: RepaintBoundary(
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [look.skyTop, look.skyBottom],
-                            ),
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [look.skyTop, look.skyBottom],
                           ),
                         ),
                       ),
-                      // The moon or sun, clear of the masthead's letters when there is one.
-                      Positioned(
-                        right: 18,
-                        top: mastheadTop == null
-                            ? topInset - 6
-                            : mastheadTop! + Masthead.height + 14,
-                        child: SizedBox.square(
-                          dimension: 64,
-                          child: CustomPaint(
-                            painter: SkyLightPainter(night: look.night),
-                          ),
+                    ),
+                    // The moon or sun, clear of the masthead's letters when there is one.
+                    Positioned(
+                      right: 18,
+                      top: mastheadTop == null
+                          ? topInset - 6
+                          : mastheadTop! + Masthead.height + 14,
+                      child: SizedBox.square(
+                        dimension: 64,
+                        child: CustomPaint(
+                          painter: SkyLightPainter(night: look.night),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
               // Behind the shelf, so the toy at the front stands over its letters.
@@ -218,6 +216,9 @@ class StageView extends StatelessWidget {
                     ),
                   ),
                 ),
+              // Each 3D view sits in a layer of its own. A SceneView renders its scene again
+              // whenever it paints, so without the boundary a paused shelf would render on every
+              // frame that anything beside it, such as the turntable, repaints.
               if (scene != null)
                 Positioned.fill(
                   child: RepaintBoundary(
@@ -243,7 +244,16 @@ class StageView extends StatelessWidget {
                 child: IgnorePointer(
                   child: Moved(
                     node: stage.product.dim,
-                    child: ColoredBox(color: look.backdrop),
+                    selfFade: true,
+                    builder: (context, _, _) {
+                      final a = stage.product.dim.opacity;
+                      if (a <= 0) return const SizedBox.shrink();
+                      return ColoredBox(
+                        color: look.backdrop.withValues(
+                          alpha: look.backdrop.a * a,
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -276,25 +286,20 @@ class StageView extends StatelessWidget {
               Positioned.fill(
                 child: Moved(
                   node: stage.product.snow,
-                  child: RepaintBoundary(
-                    child: ClipRect(
-                      child: FittedBox(
-                        fit: BoxFit.cover,
-                        child: SizedBox(
-                          width: skyWidth,
-                          height: skyHeight,
-                          child: GerakCanvas(writer: stage.sky),
-                        ),
+                  selfFade: true,
+                  child: ClipRect(
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      child: SizedBox(
+                        width: skyWidth,
+                        height: skyHeight,
+                        child: GerakCanvas(writer: stage.sky),
                       ),
                     ),
                   ),
                 ),
               ),
-              Positioned.fill(
-                child: RepaintBoundary(
-                  child: GerakCanvas(writer: stage.sparkles),
-                ),
-              ),
+              Positioned.fill(child: GerakCanvas(writer: stage.sparkles)),
               if (error != null)
                 Positioned(
                   left: 20,

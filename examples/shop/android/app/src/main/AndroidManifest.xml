@@ -7,6 +7,13 @@
         <meta-data
             android:name="io.flutter.embedding.android.EnableFlutterGPU"
             android:value="true" />
+        <!-- Shows frames through SurfaceControl (Android 14 and later; older phones keep the
+             usual swapchain). The usual one holds Impeller's Vulkan queue while a frame waits
+             for the display, and the 3D views' work, sent on the UI thread, waited behind it:
+             3 to 4 ms of each frame on a Poco X6. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableHcpp"
+            android:value="true" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

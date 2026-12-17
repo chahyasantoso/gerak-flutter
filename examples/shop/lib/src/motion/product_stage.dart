@@ -139,6 +139,10 @@ final class ProductStage {
   double _route = 0;
   double _dragFrom = 0, _dragPx = 0;
   void Function()? _stopSpots;
+  Toy? _spotsToy;
+  ToyModel? _spotsModel;
+  List<({int i, Hotspot spot, Node part, double width})> _resolvedSpots =
+      const [];
   final List<({double dx, double dy, double shown, double lift})?> _lastSpots =
       List.filled(labelCount, null);
   final Map<String, Node> _paint = {};
@@ -321,6 +325,9 @@ final class ProductStage {
     _product['others']!(catalogue.indexWhere((t) => t.id == toy.id).toDouble());
     if (flight.value != null) _product['fly']!();
     _labels['pick']!(-1.0);
+    _spotsToy = null;
+    _spotsModel = null;
+    _resolvedSpots = const [];
     _lastSpots.fillRange(0, _lastSpots.length, null);
     _stopSpots ??= engine.watch(engine.time(), (_) => _placeSpots());
     onSceneState?.call();
@@ -372,6 +379,9 @@ final class ProductStage {
     if (toy == null || !_closing) return;
     _stopSpots?.call();
     _stopSpots = null;
+    _spotsToy = null;
+    _spotsModel = null;
+    _resolvedSpots = const [];
     _lastSpots.fillRange(0, _lastSpots.length, null);
     final model = _toyOf(toy.id);
     if (model != null && identical(model.root.parent, pack)) {
@@ -547,6 +557,22 @@ final class ProductStage {
     );
   }
 
+  void _ensureSpots(Toy toy, ToyModel model) {
+    if (identical(_spotsToy, toy) && identical(_spotsModel, model)) return;
+    _spotsToy = toy;
+    _spotsModel = model;
+    final resolved = <({int i, Hotspot spot, Node part, double width})>[];
+    for (var i = 0; i < labelCount && i < toy.features.length; i++) {
+      final label = toy.features[i].label;
+      final spot = _spotOf(model, label);
+      if (spot == null) continue;
+      final part = model.parts[spot.part];
+      if (part == null) continue;
+      resolved.add((i: i, spot: spot, part: part, width: chipWidth(label)));
+    }
+    _resolvedSpots = resolved;
+  }
+
   /// Moves each label's spot to where its feature shows, and how much it faces the camera. A label
   /// whose chip would cover one lower down stands on a longer stem.
   void _placeSpots() {
@@ -555,6 +581,7 @@ final class ProductStage {
     if (toy == null || view == null) return;
     final model = _toyOf(toy.id);
     if (model == null) return;
+    _ensureSpots(toy, model);
     final eye = view.camera.position;
     final centre = model.root.globalTransform.transformed3(
       vm.Vector3(0, 0.5, 0),
@@ -564,11 +591,8 @@ final class ProductStage {
         ? 0.0
         : _smooth(((_route - 0.82) / 0.18).clamp(0.0, 1.0));
     final placed = <({int i, Offset at, double shown, double width})>[];
-    for (var i = 0; i < labelCount && i < toy.features.length; i++) {
-      final label = toy.features[i].label;
-      final spot = _spotOf(model, label);
-      if (spot == null) continue;
-      final world = _worldOf(model, spot);
+    for (final entry in _resolvedSpots) {
+      final world = entry.part.globalTransform.transformed3(entry.spot.at);
       final at = _project(world);
       if (at == null) continue;
       final out = (world - centre)..y = 0;
@@ -577,7 +601,7 @@ final class ProductStage {
           ? 1.0
           : out.normalized().dot(toEye.normalized());
       final shown = ((facing + 0.3) / 0.5).clamp(0.0, 1.0) * shownByRoute;
-      placed.add((i: i, at: at, shown: shown, width: chipWidth(label)));
+      placed.add((i: entry.i, at: at, shown: shown, width: entry.width));
     }
     // From the lowest up, each chip clears the chips below it that show.
     placed.sort((a, b) => b.at.dy.compareTo(a.at.dy));

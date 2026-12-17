@@ -37,7 +37,7 @@ class PresentLayer extends StatelessWidget {
       builder: (context, at, _) {
         final scene = present.twinScene;
         if (at == null || scene == null) return const SizedBox.shrink();
-        final dpr = math.min(MediaQuery.devicePixelRatioOf(context), 2.0);
+        final dpr = math.min(MediaQuery.devicePixelRatioOf(context), 1.75);
         return IgnorePointer(
           child: Stack(
             children: [

@@ -266,7 +266,14 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   ShopStage({
     FrameClock? clock,
     required LookDraw<Sparkle> drawSparkle,
-    required LookDraw<SkyThing> drawSky,
+    required void Function(
+      Canvas canvas,
+      SkyThing thing,
+      Pose pose,
+      bool night, {
+      double opacity,
+    })
+    drawSky,
     required LookDraw<OrderThing> drawOrder,
     required CanvasDraw<MeltSheet> drawMelt,
     this.reduced = false,
@@ -293,7 +300,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     );
     sky = CanvasWriter<SkyThing>(
       selfFade: true,
-      draw: (canvas, thing, pose) => drawSky(canvas, thing, pose, _night),
+      draw: (canvas, thing, pose) =>
+          drawSky(canvas, thing, pose, _night, opacity: product.snow.opacity),
     );
     orderThings = CanvasWriter<OrderThing>(
       selfFade: true,
@@ -340,6 +348,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       project: _projectPoint,
       view: () => _view,
     )..onSceneState = _updateScenePacing;
+    product.snow.addListener(sky.redraw);
     product.sink.add(shelf);
     sack = SackStage(engine: engine, reduced: reduced)
       ..onSceneState = _updateScenePacing;
@@ -539,12 +548,15 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
 
   void _configureScene(Scene s) {
     s.antiAliasingMode = AntiAliasingMode.fxaa;
+    // A second frame may still be on the GPU when the next one is encoded. With one, a 3D frame
+    // the GPU had not quite finished made the view show its last picture again, every other frame
+    // at full size on a Poco X6, while the 2D around it moved on. Two kept every frame there.
+    s.maxGpuFramesInFlight = 2;
+    // A fixed size: the adaptive one stepped down on every busy moment, such as a page opening,
+    // and each step back up reallocated the view's targets and skipped frames of its own.
     s.renderQuality
       ..tier = RenderQualityTier.medium
-      ..adaptive = _pauseHiddenScenes
-      ..targetFrameRate = 60.0
-      ..minRenderScale = 0.7
-      ..maxRenderScale = 1.0
+      ..adaptive = false
       ..adaptiveTiers = false;
   }
 
@@ -572,15 +584,21 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       return;
     }
     if (product.route >= 0.99) {
-      shelfTicking.value = true;
-      shelfMaxFps.value = 24.0;
+      shelfTicking.value = false;
+      shelfMaxFps.value = null;
       standTicking.value = true;
       return;
     }
     shelfTicking.value = true;
-    shelfMaxFps.value = null;
+    // While a product page opens or closes, the shelf, dimming behind it, renders every other
+    // frame. Both 3D views at full rate were more than a Poco X6's GPU draws in a frame: the
+    // turntable's toy, in front, then showed its last picture again for some frames.
+    shelfMaxFps.value = product.busy ? _shelfFpsUnderPage : null;
     standTicking.value = product.busy;
   }
+
+  /// The shelf's frame rate while a product page opens or closes over it.
+  static const double _shelfFpsUnderPage = 30;
 
   SpeckPlace? _place(vm.Vector3 world) {
     final lens = _cachedLens;
@@ -1117,6 +1135,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     _carousel?.removeListener(_followCarousel);
     _widgets.dispose();
     _sheets.dispose();
+    product.snow.removeListener(sky.redraw);
     sparkles.dispose();
     sky.dispose();
     hat.dispose();
@@ -1227,19 +1246,40 @@ final class _Card {
 /// How strongly each material shone as it was made, before [writeGlow] first changed it.
 final Expando<double> _madeGlow = Expando('glow as made');
 
+/// Cached PBR materials per node subtree walked by [writeGlow].
+final Expando<List<PhysicallyBasedMaterial>> _glowMaterials = Expando(
+  'glow materials',
+);
+
 /// The scene writer's `glow` key: makes every material of [node] and below shine [value] times as
 /// strongly as it was made to (1 = as made, 0 = dark).
 void writeGlow(Node node, double value) {
-  final stack = [node];
-  while (stack.isNotEmpty) {
-    final next = stack.removeLast();
-    for (final primitive in next.mesh?.primitives ?? const <MeshPrimitive>[]) {
-      final material = primitive.material;
-      if (material is PhysicallyBasedMaterial) {
-        final made = _madeGlow[material] ??= material.emissiveStrength;
-        material.emissiveStrength = made * math.max(0, value);
+  var materials = _glowMaterials[node];
+  if (materials == null) {
+    final seen = <PhysicallyBasedMaterial>{};
+    final collected = <PhysicallyBasedMaterial>[];
+    final stack = [node];
+    while (stack.isNotEmpty) {
+      final next = stack.removeLast();
+      for (final primitive
+          in next.mesh?.primitives ?? const <MeshPrimitive>[]) {
+        final material = primitive.material;
+        if (material is PhysicallyBasedMaterial && seen.add(material)) {
+          _madeGlow[material] ??= material.emissiveStrength;
+          collected.add(material);
+        }
       }
+      stack.addAll(next.children);
     }
-    stack.addAll(next.children);
+    materials = collected;
+    _glowMaterials[node] = materials;
+  }
+  final factor = math.max(0.0, value);
+  for (final material in materials) {
+    final made = _madeGlow[material] ??= material.emissiveStrength;
+    final next = made * factor;
+    if ((next - material.emissiveStrength).abs() >= 1e-4) {
+      material.emissiveStrength = next;
+    }
   }
 }

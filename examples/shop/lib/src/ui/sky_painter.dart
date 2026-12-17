@@ -72,11 +72,17 @@ Paint _fade(Paint base, Paint scratch, double opacity) {
 }
 
 /// Draws a snowflake as a soft dot, the sleigh as a silhouette facing +x, or, at night, a shooting
-/// star heading along +x with its tail behind it, as long as its pose's `tail` says. By day the
-/// flakes are blue-grey and the sleigh dark, and no shooting star shows.
-void drawSky(Canvas canvas, SkyThing thing, Pose pose, bool night) {
-  final opacity = (pose['opacity'] ?? 1.0).clamp(0.0, 1.0);
-  if (opacity <= 0) return;
+/// star heading along +x with its tail behind it, as long as its pose's `tail` says, faded by
+/// [opacity]. By day the flakes are blue-grey and the sleigh dark, and no shooting star shows.
+void drawSky(
+  Canvas canvas,
+  SkyThing thing,
+  Pose pose,
+  bool night, {
+  double opacity = 1.0,
+}) {
+  final alpha = ((pose['opacity'] ?? 1.0) * opacity).clamp(0.0, 1.0);
+  if (alpha <= 0) return;
   final paints = night ? _night : _day;
   switch (thing) {
     case Flake():
@@ -84,17 +90,17 @@ void drawSky(Canvas canvas, SkyThing thing, Pose pose, bool night) {
         ..drawCircle(
           Offset.zero,
           3.4,
-          _fade(paints.flakeHalo, _scratchFill1, opacity),
+          _fade(paints.flakeHalo, _scratchFill1, alpha),
         )
         ..drawCircle(
           Offset.zero,
           2.0,
-          _fade(paints.flake, _scratchFill2, opacity),
+          _fade(paints.flake, _scratchFill2, alpha),
         );
     case Sleigh():
-      _drawSleigh(canvas, paints, opacity);
+      _drawSleigh(canvas, paints, alpha);
     case ShootingStar():
-      if (night) _drawShootingStar(canvas, pose['tail'] ?? 0, opacity);
+      if (night) _drawShootingStar(canvas, pose['tail'] ?? 0, alpha);
   }
 }
 

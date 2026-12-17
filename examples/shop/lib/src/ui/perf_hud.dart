@@ -81,15 +81,21 @@ class _PerfHudState extends State<PerfHud> {
   @override
   Widget build(BuildContext context) {
     final stage = context.watch<ShopStage>();
+    final displayHz = View.of(context).display.refreshRate;
     final shelf = stage.scene;
-    final shelfCounters = shelf?.renderStats.latest?.counters;
+    final shelfStats = shelf?.renderStats.latest;
+    final shelfCounters = shelfStats?.counters;
     final shelfTris = shelfCounters == null ? 0 : shelfCounters.vertices ~/ 3;
     final stand = stage.standScene;
-    final standCounters = stage.standTicking.value
-        ? stand?.renderStats.latest?.counters
+    final standStats = stage.standTicking.value
+        ? stand?.renderStats.latest
         : null;
+    final standCounters = standStats?.counters;
 
     final fpsLabel = _fps > 0 ? _fps.toStringAsFixed(0) : '--';
+    final rateLabel = displayHz > 0
+        ? '$fpsLabel/${displayHz.round()}Hz'
+        : '$fpsLabel FPS';
     final maxFps = stage.shelfMaxFps.value;
     final pacing = !stage.shelfTicking.value
         ? 'paused'
@@ -99,19 +105,28 @@ class _PerfHudState extends State<PerfHud> {
 
     final buffer = StringBuffer()
       ..write(
-        '$fpsLabel FPS  ui ${_avgBuildMs.toStringAsFixed(1)}/${_p95BuildMs.toStringAsFixed(1)}ms'
+        '$rateLabel  ui ${_avgBuildMs.toStringAsFixed(1)}/${_p95BuildMs.toStringAsFixed(1)}ms'
         '  gpu ${_avgRasterMs.toStringAsFixed(1)}/${_p95RasterMs.toStringAsFixed(1)}ms',
       );
     if (shelf != null) {
+      final shelfCpuMs = (shelfStats?.cpuMicros ?? 0) / 1000.0;
       buffer.write(
         '\n3D:${shelfCounters?.draws ?? 0}d ${(shelfTris / 1000).toStringAsFixed(1)}k'
+        '  cpu:${shelfCpuMs.toStringAsFixed(1)}ms'
         '  x${shelf.adaptiveRenderScale.toStringAsFixed(2)}'
         '  ${shelf.effectiveAntiAliasingMode.name}'
         '  pace:${shelf.pacedFrameCount} ($pacing)',
       );
     }
-    if (standCounters != null) {
-      buffer.write('\nStand:${standCounters.draws}d');
+    if (stage.standTicking.value && stand != null) {
+      final standCpuMs = (standStats?.cpuMicros ?? 0) / 1000.0;
+      buffer.write(
+        '\nStand:${standCounters?.draws ?? 0}d'
+        '  cpu:${standCpuMs.toStringAsFixed(1)}ms'
+        '  x${stand.adaptiveRenderScale.toStringAsFixed(2)}'
+        '  ${stand.effectiveAntiAliasingMode.name}'
+        '  pace:${stand.pacedFrameCount}',
+      );
     }
 
     return Positioned(
