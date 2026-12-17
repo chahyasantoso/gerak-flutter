@@ -73,7 +73,8 @@ abstract interface class Clock {
 /// A [Clock] that can tell when a frame is part way drawn: its tick time has come, but the frame
 /// is not yet on screen. A change made then (a run started while widgets build, a value a route's
 /// ticker sets after the engine's tick) is drawn at once, so this frame shows it rather than the
-/// next one. [FrameClock] in Flutter is one; a clock that wraps another should pass it on.
+/// next one; one made during a draw, as by a watcher the tick calls, is drawn before that draw
+/// returns. [FrameClock] in Flutter is one; a clock that wraps another should pass it on.
 abstract interface class FrameAwareClock implements Clock {
   /// Whether a frame is being drawn now, so a change should be written at once.
   bool get midFrame;

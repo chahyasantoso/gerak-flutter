@@ -15,6 +15,9 @@ class BoxScene extends StatefulWidget {
   /// Paints a solid panel over the text, below the box, as a page pushed over it.
   final bool coverText;
 
+  /// Paints this over the text in the solid panel's place, below the box.
+  final Widget? cover;
+
   /// Shows a second `Moved` whose node no element moves.
   final bool loose;
   const BoxScene({
@@ -24,6 +27,7 @@ class BoxScene extends StatefulWidget {
     this.textUnder = false,
     this.wrapText,
     this.coverText = false,
+    this.cover,
     this.loose = false,
   });
 
@@ -75,13 +79,13 @@ class _BoxSceneState extends State<BoxScene> {
                   widget.wrapText?.call(const Text('Hello there, reader')) ??
                   const Text('Hello there, reader'),
             ),
-          if (widget.coverText)
-            const Positioned(
+          if (widget.coverText || widget.cover != null)
+            Positioned(
               left: 260,
               top: 0,
               width: 300,
               height: 60,
-              child: ColoredBox(color: Color(0xFFFFFFFF)),
+              child: widget.cover ?? const ColoredBox(color: Color(0xFFFFFFFF)),
             ),
           Positioned(
             left: 0,

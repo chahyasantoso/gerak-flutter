@@ -87,6 +87,63 @@ void main() {
     expect(reads, [0, 0]);
     expect(clock.now(), 5);
   });
+
+  testWidgets(
+    'a run a watcher starts in the tick is drawn there, not by a build later in the frame',
+    (tester) async {
+      // As in the shop when a present lands in the sack: a watcher the tick calls raises the count
+      // a RollingCount shows and bumps the button beside it. The count's roll, started while it
+      // builds, must not write the button, which Flutter only lets it mark below itself.
+      var now = 0.0;
+      final clock = FrameClock(now: () => now);
+      final engine = createEngine(clock: clock, writer: WidgetWriter());
+      final button = GerakNode(name: 'button');
+      final bump = engine.element(button, const {});
+      final count = ValueNotifier(1);
+      addTearDown(count.dispose);
+      var landed = false;
+      engine.watch(engine.time(), (t) {
+        if (landed || t < 100) return;
+        landed = true;
+        count.value += 1;
+        bump.run(
+          kick,
+          const KickParams(speed: {'scale': 7}, stiffness: 420, damping: 13),
+        );
+      });
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: ValueListenableBuilder<int>(
+            valueListenable: count,
+            builder: (context, n, _) => Stack(
+              children: [
+                Moved(
+                  node: button,
+                  child: const SizedBox.square(dimension: 48),
+                ),
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: RollingCount('$n', engine: engine),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 20 && !landed; i++) {
+        now += 16;
+        await tester.pump();
+      }
+
+      expect(landed, isTrue);
+      expect(tester.takeException(), isNull);
+      expect(button.pose, contains('scale'));
+      engine.dispose();
+      clock.stop();
+    },
+  );
 }
 
 /// Rolls its node up from 30 px below whenever [value] changes, as a counter's new digit does.

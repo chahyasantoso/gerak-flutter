@@ -34,6 +34,23 @@ void main() {
     expect(report.toJson()['followed'], {'nodes': 1, 'moved': 1});
   });
 
+  testWidgets('atFrame runs at each frame step, with no sheet too', (
+    tester,
+  ) async {
+    final labels = <String>[];
+    final report = await checkScene(
+      tester,
+      () => const BoxScene(onTap: springRight),
+      _tapAndWait,
+      atFrame: (label) async {
+        labels.add(label);
+        await tester.pump();
+      },
+    );
+    expect(report.clean, isTrue, reason: '$report');
+    expect(labels, ['start', 'end']);
+  });
+
   testWidgets('a move that leaps mid-run is a jump', (tester) async {
     final report = await checkScene(
       tester,
@@ -208,6 +225,19 @@ void main() {
         const BoxScene(onTap: springRight, textUnder: true, coverText: true),
       ),
       (
+        'under a solid panel whose rounded corners are clear of it',
+        BoxScene(
+          onTap: springRight,
+          textUnder: true,
+          cover: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFFFF),
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+        ),
+      ),
+      (
         'at an opacity of 0',
         BoxScene(
           onTap: springRight,
@@ -246,6 +276,30 @@ void main() {
         reason: 'text $what: $report',
       );
     }
+  });
+
+  testWidgets('text at the rounded corner of a panel over it is held over', (
+    tester,
+  ) async {
+    final report = await checkScene(
+      tester,
+      () => const BoxScene(
+        onTap: springRight,
+        textUnder: true,
+        cover: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color(0xFFFFFFFF),
+            borderRadius: BorderRadius.only(topLeft: Radius.circular(48)),
+          ),
+        ),
+      ),
+      _tapAndWait,
+    );
+    expect(
+      report.findings.where((f) => f.startsWith('held over text')),
+      isNotEmpty,
+      reason: '$report',
+    );
   });
 
   testWidgets('an idle loop is not waited for or listed as still moving', (

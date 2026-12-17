@@ -6,11 +6,12 @@ import 'package:gerak/gerak.dart';
 ///
 /// Within a frame, `now` holds still: every read from the frame's start to its end gives the same
 /// time, so engines that draw in one frame agree. While a frame is drawn ([midFrame]), a run
-/// started then (in `initState`, `didUpdateWidget`, a build, or a route's ticker after the engine's
-/// tick) is drawn at once, so that frame shows it instead of the old pose for a frame. Start such
-/// runs on nodes the building widget shows (its own or its children's): a write marks their
-/// [Moved] to build, and Flutter only allows that below the widget being built. A run started
-/// while a frame paints waits for the next tick, as between frames.
+/// started then (in `initState`, `didUpdateWidget`, a build, a route's ticker after the engine's
+/// tick, or a watcher the tick calls) is drawn at once, so that frame shows it instead of the old
+/// pose for a frame. Start runs in a build on nodes the building widget shows (its own or its
+/// children's): a write marks their [Moved] to build, and Flutter only allows that below the
+/// widget being built. A run started while a frame paints waits for the next tick, as between
+/// frames.
 final class FrameClock implements FrameAwareClock {
   final double Function() _now;
   final Set<void Function()> _waiting = {};
