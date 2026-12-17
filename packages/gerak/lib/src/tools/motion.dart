@@ -506,6 +506,10 @@ final class _KeepingEngine<N> implements Engine<N> {
   Signal time() => _engine.time();
 
   @override
+  void Function() after(double ms, void Function() fn) =>
+      _engine.after(ms, fn);
+
+  @override
   void Function() onCall(void Function(Call<N> call) listener) =>
       _engine.onCall(listener);
 

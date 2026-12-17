@@ -188,6 +188,41 @@ void main() {
         expect(curve(1), closeTo(1, 5e-10), reason: name);
       }
     });
+
+    test('every built-in ease is a compile-time constant', () {
+      const curves = <Ease>[
+        Eases.linear,
+        Eases.sineIn,
+        Eases.sineOut,
+        Eases.sineInOut,
+        Eases.quadIn,
+        Eases.quadOut,
+        Eases.quadInOut,
+        Eases.cubicIn,
+        Eases.cubicOut,
+        Eases.cubicInOut,
+        Eases.quartIn,
+        Eases.quartOut,
+        Eases.quartInOut,
+        Eases.expoIn,
+        Eases.expoOut,
+        Eases.expoInOut,
+        Eases.backIn,
+        Eases.backOut,
+        Eases.backInOut,
+        Eases.elasticOut,
+        Eases.bounceOut,
+        Eases.bounceIn,
+      ];
+      const stops = [
+        Keyframe(at: 100, to: {'x': 1}, ease: Eases.cubicOut),
+        Keyframe(at: 200, to: {'x': 0}, ease: Eases.quadInOut),
+      ];
+      const params = EaseToParams(to: {'x': 1}, ms: 100, ease: Eases.sineOut);
+      expect(curves, hasLength(22));
+      expect(stops, hasLength(2));
+      expect(params.ease, same(Eases.sineOut));
+    });
   });
 
   group('mix', () {

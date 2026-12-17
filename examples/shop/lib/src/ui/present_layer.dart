@@ -37,6 +37,7 @@ class PresentLayer extends StatelessWidget {
       builder: (context, at, _) {
         final scene = present.twinScene;
         if (at == null || scene == null) return const SizedBox.shrink();
+        final dpr = math.min(MediaQuery.devicePixelRatioOf(context), 2.0);
         return IgnorePointer(
           child: Stack(
             children: [
@@ -47,7 +48,13 @@ class PresentLayer extends StatelessWidget {
                 height: twinView,
                 child: Moved(
                   node: present.flyer,
-                  child: SceneView(scene, camera: twinCamera()),
+                  child: RepaintBoundary(
+                    child: SceneView(
+                      scene,
+                      camera: twinCamera(),
+                      pixelRatio: dpr,
+                    ),
+                  ),
                 ),
               ),
             ],

@@ -24,17 +24,22 @@ final class CanvasWriter<N extends Object> extends Writer<N>
   /// Paints one node with its pose on the canvas; called for each node in the order it was first
   /// written.
   final CanvasDraw<N> draw;
+
+  /// When true, skips the offscreen `saveLayer` for semi-transparent nodes and lets [draw] apply
+  /// `pose['opacity']` to its own paints directly.
+  final bool selfFade;
   final Map<N, _Entry<N>> _entries = {};
   final Map<N, int> _kept = {};
   final Expando<int> _cuts = Expando();
   int _nextOrder = 0;
+  List<_Entry<N>>? _cachedOrder;
   bool _dirty = false;
   bool _disposed = false;
 
   @override
   bool get disposed => _disposed;
 
-  CanvasWriter({required this.draw});
+  CanvasWriter({required this.draw, this.selfFade = false});
 
   /// How many writes of [node] were cuts.
   int cutsOf(N node) => _cuts[node] ?? 0;
@@ -47,10 +52,14 @@ final class CanvasWriter<N extends Object> extends Writer<N>
     if (_disposed) throw StateError('gerak: write after dispose');
     final existing = _entries[node];
     if (existing != null) {
+      if (_finiteOr(existing.pose['z'], 0) != _finiteOr(pose['z'], 0)) {
+        _cachedOrder = null;
+      }
       existing.pose = Pose.of(pose);
     } else {
       final order = _kept.remove(node) ?? _nextOrder++;
       _entries[node] = _Entry(node, Pose.of(pose), order);
+      _cachedOrder = null;
     }
     _dirty = true;
   }
@@ -70,7 +79,10 @@ final class CanvasWriter<N extends Object> extends Writer<N>
     } else {
       _kept.remove(node);
     }
-    if (existing != null) _dirty = true;
+    if (existing != null) {
+      _cachedOrder = null;
+      _dirty = true;
+    }
   }
 
   @override
@@ -92,10 +104,13 @@ final class CanvasWriter<N extends Object> extends Writer<N>
     _disposed = true;
     _entries.clear();
     _kept.clear();
+    _cachedOrder = null;
     super.dispose();
   }
 
   List<_Entry<N>> _ordered() {
+    final cached = _cachedOrder;
+    if (cached != null) return cached;
     final entries = _entries.values.toList()
       ..sort((a, b) {
         final byZ = _finiteOr(
@@ -104,7 +119,7 @@ final class CanvasWriter<N extends Object> extends Writer<N>
         ).compareTo(_finiteOr(b.pose['z'], 0));
         return byZ != 0 ? byZ : a.order.compareTo(b.order);
       });
-    return entries;
+    return _cachedOrder = entries;
   }
 
   /// Paints every node onto [canvas].
@@ -118,7 +133,7 @@ final class CanvasWriter<N extends Object> extends Writer<N>
       final scale = _finiteOr(pose['scale'], 1);
       final scaleX = scale * _finiteOr(pose['scaleX'], 1);
       final scaleY = scale * _finiteOr(pose['scaleY'], 1);
-      if (opacity < 1) {
+      if (!selfFade && opacity < 1) {
         canvas.saveLayer(
           null,
           Paint()..color = Color.fromRGBO(0, 0, 0, opacity),

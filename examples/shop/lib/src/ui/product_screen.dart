@@ -190,10 +190,10 @@ class _ProductScreenState extends State<ProductScreen> {
                 child: Moved(
                   node: _product.labels[i],
                   alignment: Alignment.bottomCenter,
-                  builder: (context, pose, _) => _Label(
+                  child: _Label(
                     _toy.features[i].label,
                     look: look,
-                    lift: pose['lift'] ?? 0,
+                    node: _product.labels[i],
                   ),
                 ),
               ),
@@ -206,7 +206,7 @@ class _ProductScreenState extends State<ProductScreen> {
           bottom: 0,
           child: Moved(
             node: _product.sheet,
-            child: _sheet(context, look, shop, media),
+            child: RepaintBoundary(child: _sheet(context, look, shop, media)),
           ),
         ),
         // The left edge: a swipe from it drags the page back, where the phone leaves it free.
@@ -525,14 +525,15 @@ class _Label extends StatelessWidget {
 
   final String text;
   final ShopLook look;
-  final double lift;
+  final GerakNode node;
 
-  const _Label(this.text, {required this.look, this.lift = 0});
+  const _Label(this.text, {required this.look, required this.node});
 
   @override
   Widget build(BuildContext context) => CustomPaint(
     foregroundPainter: _Stem(
-      length: below - 5 + math.max(lift, 0),
+      node: node,
+      baseLength: below - 5,
       stem: look.card,
       pin: look.accent,
     ),
@@ -571,33 +572,46 @@ class _Label extends StatelessWidget {
   );
 }
 
-/// A label's stem, [length] px down from the middle of the bottom of its chip, and its pin.
+/// A label's stem, [baseLength] px plus any lift down from the middle of the bottom of its chip,
+/// and its pin.
 class _Stem extends CustomPainter {
-  final double length;
+  final GerakNode node;
+  final double baseLength;
   final Color stem;
   final Color pin;
+  final Paint _linePaint;
+  final Paint _stemPaint;
+  final Paint _pinPaint;
 
-  const _Stem({required this.length, required this.stem, required this.pin});
+  _Stem({
+    required this.node,
+    required this.baseLength,
+    required this.stem,
+    required this.pin,
+  }) : _linePaint = Paint()
+         ..color = stem
+         ..strokeWidth = 1.5,
+       _stemPaint = Paint()..color = stem,
+       _pinPaint = Paint()..color = pin,
+       super(repaint: node);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final lift = math.max(node.pose['lift'] ?? 0, 0.0);
     final top = Offset(size.width / 2, size.height);
-    final end = top.translate(0, length);
+    final end = top.translate(0, baseLength + lift);
     canvas
-      ..drawLine(
-        top,
-        end,
-        Paint()
-          ..color = stem
-          ..strokeWidth = 1.5,
-      )
-      ..drawCircle(end.translate(0, 5), 5, Paint()..color = stem)
-      ..drawCircle(end.translate(0, 5), 3, Paint()..color = pin);
+      ..drawLine(top, end, _linePaint)
+      ..drawCircle(end.translate(0, 5), 5, _stemPaint)
+      ..drawCircle(end.translate(0, 5), 3, _pinPaint);
   }
 
   @override
   bool shouldRepaint(_Stem old) =>
-      old.length != length || old.stem != stem || old.pin != pin;
+      !identical(old.node, node) ||
+      old.baseLength != baseLength ||
+      old.stem != stem ||
+      old.pin != pin;
 }
 
 /// A size to choose: a chip, red when chosen.

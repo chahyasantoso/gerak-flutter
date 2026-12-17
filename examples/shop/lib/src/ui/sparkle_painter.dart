@@ -60,12 +60,20 @@ final _snowflake = () {
 
 final _snow = Paint()..color = const Color(0xFFF7FAFF);
 final _snowShade = Paint()..color = const Color(0xFFC9D8EA);
-final _smoke = Paint()
-  ..color = const Color(0xCCF2F2F4)
-  ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
-final _daySmoke = Paint()
-  ..color = const Color(0xC8D0D6E0)
-  ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
+const _smokeColor = Color(0xCCF2F2F4);
+const _daySmokeColor = Color(0xC8D0D6E0);
+
+final _scratchPaint = Paint();
+final _scratchPaint2 = Paint();
+
+Paint _fade(Paint base, Paint scratch, double opacity) {
+  if (opacity >= 0.999) return base;
+  return scratch
+    ..color = base.color.withValues(alpha: base.color.a * opacity)
+    ..style = base.style
+    ..strokeWidth = base.strokeWidth
+    ..strokeCap = base.strokeCap;
+}
 
 /// Each speck's radius in scene units, at size 1.
 const _speckRadius = {
@@ -78,6 +86,8 @@ const _speckRadius = {
 /// a speck where the shelf view shows it. By day the snowflakes are blue and the smoke greyer, so
 /// they show against the pale sky.
 void drawSparkle(Canvas canvas, Sparkle sparkle, Pose pose, bool night) {
+  final opacity = (pose['opacity'] ?? 1.0).clamp(0.0, 1.0);
+  if (opacity <= 0) return;
   switch (sparkle) {
     case Spark(:final tint):
       canvas.drawPath(
@@ -85,21 +95,30 @@ void drawSparkle(Canvas canvas, Sparkle sparkle, Pose pose, bool night) {
           0 || 2 => _star,
           _ => _snowflake,
         },
-        switch (tint % 4) {
-          0 => _gold,
-          1 => night ? _white : _dayWhite,
-          2 => _red,
-          _ => night ? _ice : _dayIce,
-        },
+        _fade(
+          switch (tint % 4) {
+            0 => _gold,
+            1 => night ? _white : _dayWhite,
+            2 => _red,
+            _ => night ? _ice : _dayIce,
+          },
+          _scratchPaint,
+          opacity,
+        ),
       );
     case Speck():
-      _drawSpeck(canvas, sparkle, pose, night);
+      _drawSpeck(canvas, sparkle, pose, night, opacity);
   }
 }
 
-void _drawSpeck(Canvas canvas, Speck speck, Pose pose, bool night) {
+void _drawSpeck(
+  Canvas canvas,
+  Speck speck,
+  Pose pose,
+  bool night,
+  double opacity,
+) {
   // A speck not thrown yet is unseen, and has no start to find yet.
-  if ((pose['opacity'] ?? 1) <= 0) return;
   final origin = speck.origin;
   if (origin == null) return;
   final placed = speck.place(
@@ -112,16 +131,35 @@ void _drawSpeck(Canvas canvas, Speck speck, Pose pose, bool night) {
   switch (speck.kind) {
     case SpeckKind.snow:
       canvas
-        ..drawCircle(Offset(0, radius * 0.25), radius, _snowShade)
-        ..drawCircle(Offset.zero, radius, _snow);
+        ..drawCircle(
+          Offset(0, radius * 0.25),
+          radius,
+          _fade(_snowShade, _scratchPaint, opacity),
+        )
+        ..drawCircle(
+          Offset.zero,
+          radius,
+          _fade(_snow, _scratchPaint2, opacity),
+        );
     case SpeckKind.smoke:
-      final smoke = night ? _smoke : _daySmoke;
+      final base = night ? _smokeColor : _daySmokeColor;
+      final halo = _scratchPaint
+        ..color = base.withValues(alpha: base.a * 0.35 * opacity);
+      final core = _scratchPaint2
+        ..color = base.withValues(alpha: base.a * 0.75 * opacity);
+      final side = Offset(radius * 0.5, -radius * 0.3);
+      final sideRadius = radius * 0.7;
       canvas
-        ..drawCircle(Offset.zero, radius, smoke)
-        ..drawCircle(Offset(radius * 0.5, -radius * 0.3), radius * 0.7, smoke);
+        ..drawCircle(Offset.zero, radius * 1.3, halo)
+        ..drawCircle(side, sideRadius * 1.3, halo)
+        ..drawCircle(Offset.zero, radius * 0.85, core)
+        ..drawCircle(side, sideRadius * 0.85, core);
     case SpeckKind.flake:
       canvas
         ..scale(radius / 8)
-        ..drawPath(_snowflake, night ? _white : _dayWhite);
+        ..drawPath(
+          _snowflake,
+          _fade(night ? _white : _dayWhite, _scratchPaint, opacity),
+        );
   }
 }

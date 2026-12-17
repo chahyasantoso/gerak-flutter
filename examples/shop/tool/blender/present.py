@@ -30,7 +30,7 @@ RED = 0xC8323C  # the paint until the app repaints it: the shelf's red wrap
 GOLD = 0xE2B54A  # the shelf's gold, which ties its presents
 BUDGET = 4000
 
-CORNER_STEPS = 4  # segments in each rounded corner of the box and the lid
+CORNER_STEPS = 3  # segments in each rounded corner of the box and the lid
 
 # The box: a rounded square BOX_HALF either side of its middle, its walls WALL thick and BOX_TOP
 # tall, on a floor FLOOR thick.
@@ -226,7 +226,7 @@ bow = t.pivot('bow', (0, 0, BOW_Z), lid)
 def loop(side):
     tilt = math.radians(LOOP_TILT)
     rows = []
-    steps = 28
+    steps = 20
     for k in range(1, steps):  # both ends inside the knot, so the ribbon never folds on itself
         s = math.tau * k / steps
         bulge = (1 - math.cos(s)) / 2

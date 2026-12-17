@@ -149,9 +149,14 @@ card.removeWith(throwOut, const ThrowOutParams(vx: 200, vy: -500, ms: 600)); // 
   spring moves its `x`, and once a newer run has taken `x`, older runs never show it again.
 - `run.change(params)` starts the same run again from its pose and speed. `run.stop()` freezes it; a run that has not
   reached its `at` is cancelled.
-- `run(move, params, lane:, at:, time:)`: `at` is a clock time in ms (`engine.time().current + i * 80`); one in the
-  past starts now. There are no end callbacks: time things against each other with times the app works out, or with
-  `engine.cross` on `engine.time()`. An element made now for a run `at` later shows its rest pose until then.
+- `run(move, params, lane:, at:, time:)`: `at` is a clock time in ms (`engine.time().current + i * 80`); on a fresh
+  element not yet drawn whose lane is empty, a clock run with `at` in the past starts there, so its first frame
+  shows it already part-way through; once drawn or once the lane holds runs or releases, a past `at` starts now.
+  There are no end callbacks: time things against each other with times the app works out, with
+  `engine.after(ms, fn)`, or with `engine.cross` on `engine.time()`. An element made now for a run `at` later
+  shows its rest pose until then.
+- `element.set(pose, lane:)` marks a cut and places `pose` immediately in that lane (default `main`), overtaking
+  earlier runs on those keys while leaving other keys in the lane alone.
 - `element.runs()` lists the runs it holds at the clock's now, oldest first, as `RunInfo(lane, move, at, state)` with
   `state` one of `RunStatus.waiting`, `running`, `ended` and `stopped`. Reading it changes nothing.
 - When a move returns null, its last pose stays. The built-in moves land exactly on their end pose.

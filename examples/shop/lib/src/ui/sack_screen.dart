@@ -184,37 +184,39 @@ class _SackScreenState extends State<SackScreen> {
           bottom: 0,
           child: Moved(
             node: _sack.sheet,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: look.page,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
+            child: RepaintBoundary(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: look.page,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: look.shadow,
+                      blurRadius: 20,
+                      offset: const Offset(0, -4),
+                    ),
+                  ],
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: look.shadow,
-                    blurRadius: 20,
-                    offset: const Offset(0, -4),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _header(look, count),
-                  Expanded(
-                    child: cart.isEmpty
-                        ? _Empty(look: look, onFind: shop.closeSack)
-                        : _list(look, shop, cart),
-                  ),
-                  _Footer(
-                    look: look,
-                    subtotal: cart.subtotal,
-                    bottom: math.max(media.padding.bottom, 12),
-                    subtotalKey: _subtotal,
-                    onCheckout: cart.isEmpty ? null : () => _checkout(shop),
-                  ),
-                ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _header(look, count),
+                    Expanded(
+                      child: cart.isEmpty
+                          ? _Empty(look: look, onFind: shop.closeSack)
+                          : _list(look, shop, cart),
+                    ),
+                    _Footer(
+                      look: look,
+                      subtotal: cart.subtotal,
+                      bottom: math.max(media.padding.bottom, 12),
+                      subtotalKey: _subtotal,
+                      onCheckout: cart.isEmpty ? null : () => _checkout(shop),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -348,6 +350,10 @@ class _LineTile extends StatelessWidget {
                   thumbAsset(toy.id, line.colourway),
                   width: 72,
                   height: 72,
+                  cacheWidth: (72 * MediaQuery.devicePixelRatioOf(context))
+                      .round(),
+                  cacheHeight: (72 * MediaQuery.devicePixelRatioOf(context))
+                      .round(),
                   excludeFromSemantics: true,
                   errorBuilder: (_, _, _) => SizedBox.square(
                     dimension: 72,

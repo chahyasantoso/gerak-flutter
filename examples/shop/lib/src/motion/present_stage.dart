@@ -51,6 +51,7 @@ final class PresentStage {
   PresentModel? _model, _twin;
   Node? _anchor;
   double? _landAt;
+  void Function()? _cancelLand;
 
   PresentStage({
     required this.engine,
@@ -88,7 +89,6 @@ final class PresentStage {
             (throw ArgumentError('present stage: no node named "$name"')),
       ),
     );
-    engine.watch(_now, (_) => _tick());
   }
 
   /// Whether a present is on its way to the sack.
@@ -123,19 +123,23 @@ final class PresentStage {
     );
     flight.value = hop.at;
     _landAt = _now.current + presentInSackMs;
+    _cancelLand?.call();
+    _cancelLand = engine.after(presentInSackMs, _land);
     engine.draw();
     return true;
   }
 
-  void _tick() {
-    final landAt = _landAt;
-    if (landAt == null || _now.current < landAt) return;
+  void _land() {
+    _cancelLand = null;
+    if (_landAt == null) return;
     _landAt = null;
     flight.value = null;
     onLanded?.call();
   }
 
   void dispose() {
+    _cancelLand?.call();
+    _cancelLand = null;
     flyer.dispose();
     flight.dispose();
   }

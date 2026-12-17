@@ -76,6 +76,9 @@ final class RunState<N> {
   /// Properties claimed by segments that were folded away.
   final Set<String> claimed = {};
   bool dropped = false;
+  double? lastEvalTime;
+  int lastEvalSegment = -1;
+  bool lastEvalMoving = false;
 
   RunState({
     required this.id,
@@ -108,6 +111,9 @@ final class ElementState<N> {
   final LaneState<N> exit;
   double? removeAt;
   Pose? written;
+  bool drawn = false;
+  bool awake = true;
+  List<LaneState<N>>? orderedLanes;
 
   ElementState({
     required this.id,
@@ -120,12 +126,17 @@ final class ElementState<N> {
 
 /// The lanes from the lowest order up, ties in the order they were declared, the exit lane last.
 List<LaneState<N>> lanesInOrder<N>(ElementState<N> element) {
+  final cached = element.orderedLanes;
+  if (cached != null) return cached;
+  if (element.lanes.length <= 1) {
+    return element.orderedLanes = [...element.lanes, element.exit];
+  }
   final sorted = [...element.lanes]
     ..sort((a, b) {
       final byOrder = a.order.compareTo(b.order);
       return byOrder != 0 ? byOrder : a.index.compareTo(b.index);
     });
-  return [...sorted, element.exit];
+  return element.orderedLanes = [...sorted, element.exit];
 }
 
 /// Inserts a run, keeping the lane's runs ordered by start time and then by when they were made.
@@ -252,20 +263,25 @@ Pose? runPose<N>(
       return segment.frozen ??= runPose(element, run, segment.from, i) ?? {};
     case MoveSegment():
       final learned = learn(element, run, i);
-      return {
-        ...learned.held,
-        ..._movePose(
-          segment.step,
-          learned,
-          run.time,
-          time - segment.from,
-          time,
-        ),
-      };
+      final (pose, isMoving) = _movePose(
+        segment.step,
+        learned,
+        run.time,
+        time - segment.from,
+        time,
+      );
+      if (run.time == null &&
+          !identical(run.lane, element.exit) &&
+          (limit == null || limit == run.segments.length)) {
+        run.lastEvalTime = time;
+        run.lastEvalSegment = i;
+        run.lastEvalMoving = isMoving;
+      }
+      return {...learned.held, ...pose};
   }
 }
 
-Pose _movePose(
+(Pose, bool) _movePose(
   Step step,
   Learned learned,
   ValueState? value,
@@ -274,15 +290,15 @@ Pose _movePose(
 ) {
   if (value == null) {
     final pose = step(t, learned.start);
-    if (pose == null) return _restOf(step, learned, t);
+    if (pose == null) return (_restOf(step, learned, t), false);
     if (t > learned.seen) learned.seen = t;
-    return pose;
+    return (pose, true);
   }
   if (!_ended(learned, time)) {
     final pose = step(readValue(value, time), learned.start);
-    if (pose != null) return pose;
+    if (pose != null) return (pose, true);
   }
-  return learned.rest ?? _pick(learned.start.pose, learned.props);
+  return (learned.rest ?? _pick(learned.start.pose, learned.props), false);
 }
 
 /// Whether the run's segment at [time] is still moving: started, on the clock and not yet null,
@@ -297,6 +313,9 @@ bool moving<N>(ElementState<N> element, RunState<N> run, double time) {
     case MoveSegment():
       final on = run.time;
       if (on != null) return settling(on, time);
+      if (run.lastEvalTime == time && run.lastEvalSegment == i) {
+        return run.lastEvalMoving;
+      }
       final learned = learn(element, run, i);
       return segment.step(time - segment.from, learned.start) != null;
   }
@@ -490,6 +509,7 @@ double _fallback(LaneMode mode, Pose below, String name) {
 void forget<N>(ElementState<N> element, double time) {
   for (final lane in lanesInOrder(element)) {
     for (final run in lane.runs) {
+      run.lastEvalTime = null;
       for (final segment in run.segments) {
         if (segment.from < time) continue;
         switch (segment) {
@@ -540,25 +560,70 @@ bool takenOver<N>(ElementState<N> element, RunState<N> run, double time) {
   return true;
 }
 
+bool _hasAnyClaim<N>(ElementState<N> element, RunState<N> run, double time) {
+  if (run.claimed.isNotEmpty) return true;
+  for (var i = 0; i < run.segments.length; i += 1) {
+    final segment = run.segments[i];
+    if (segment.from > time) continue;
+    if (segment is MoveSegment && learn(element, run, i).props.isNotEmpty) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /// Drops what no query at or after [time] can see: runs a release emptied out, runs a later run
 /// has fully taken over, and segments a later segment replaced.
 void prune<N>(ElementState<N> element, double time) {
   for (final lane in lanesInOrder(element)) {
-    final envelope = envelopeAt(lane.events, time, lane.epoch);
-    if (!envelope.fading && envelope.weight == 1) {
-      lane.epoch = envelope.epoch;
-      lane.events = lane.events.where((event) => event.at > time).toList();
+    final double epoch;
+    if (lane.events.isEmpty) {
+      epoch = lane.epoch;
+    } else {
+      final envelope = envelopeAt(lane.events, time, lane.epoch);
+      epoch = envelope.epoch;
+      if (!envelope.fading && envelope.weight == 1) {
+        lane.epoch = epoch;
+        var hasExpired = false;
+        for (final event in lane.events) {
+          if (event.at <= time) {
+            hasExpired = true;
+            break;
+          }
+        }
+        if (hasExpired) {
+          lane.events = lane.events.where((event) => event.at > time).toList();
+        }
+      }
     }
-    final kept = lane.runs.where((run) {
+    final runs = lane.runs;
+    if (runs.isEmpty) continue;
+    if (runs.length == 1) {
+      final run = runs[0];
       final gone =
-          run.startAt < envelope.epoch || takenOver(element, run, time);
-      if (gone) run.dropped = true;
-      return !gone;
-    }).toList();
-    lane.runs
-      ..clear()
-      ..addAll(kept);
-    for (final run in lane.runs) {
+          run.startAt < epoch ||
+          (run.startAt <= time &&
+              !run.segments.any((s) => s.from > time) &&
+              !_hasAnyClaim(element, run, time));
+      if (gone) {
+        run.dropped = true;
+        runs.clear();
+      } else {
+        _fold(element, run, time);
+      }
+      continue;
+    }
+    var anyDropped = false;
+    for (final run in runs) {
+      if (run.startAt < epoch || takenOver(element, run, time)) {
+        run.dropped = true;
+        anyDropped = true;
+      }
+    }
+    if (anyDropped) {
+      runs.removeWhere((run) => run.dropped);
+    }
+    for (final run in runs) {
       _fold(element, run, time);
     }
   }

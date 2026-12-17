@@ -28,9 +28,6 @@ final _onValue = Move<Pose Function(double t)>(
   name: 'on value',
 );
 
-/// Holds [Pose] for good: a deliberate jump to it, once the element is cut.
-final _hold = Move<Pose>((_, _, pose, _) => pose, name: 'hold');
-
 /// Unwinds a turn and a size with the route as it closes: from where they are at the route's
 /// number [from] to none at 0. A turn goes to the nearest whole turn, so it never spins back.
 final _unwind = Move<double>((t, start, from, _) {
@@ -330,9 +327,7 @@ MotionInputs productWith<N>(
           // a jump of whole turns that shows none.
           carrier.cut();
           sheet.cut();
-          turn
-            ..cut()
-            ..run(_hold, const {'rotateY': 0.0});
+          turn.set(const {'rotateY': 0.0});
           run(
             sheet,
             (double t) =>
@@ -382,7 +377,7 @@ MotionInputs productWith<N>(
       // A card that flew before keeps its text from now on.
       for (final element in flown) {
         if (!leaving.contains(element)) {
-          element.run(_hold, const {'opacity': 1.0}, lane: 'flight');
+          element.set(const {'opacity': 1.0}, lane: 'flight');
         }
       }
       flown = leaving;

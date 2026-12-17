@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:gerak/tools.dart' show MotionInputs, motionScene;
 import 'package:gerak_flutter/gerak_flutter.dart';
@@ -97,7 +95,7 @@ final class CheckoutStage {
 
   /// Whether the QRIS ticket is up, or still dropping away: the screen builds it while it is.
   final ValueNotifier<bool> ticketUp = ValueNotifier(false);
-  Timer? _ticketDown;
+  void Function()? _cancelTicketDown;
 
   /// Each field's node, by [Field.index].
   final List<GerakNode> fields = [
@@ -201,7 +199,8 @@ final class CheckoutStage {
     _open = false;
     _route = 0;
     _motion['flip']!(0.0);
-    _ticketDown?.cancel();
+    _cancelTicketDown?.call();
+    _cancelTicketDown = null;
     ticketUp.value = false;
   }
 
@@ -278,7 +277,8 @@ final class CheckoutStage {
   /// The QRIS ticket rises with its code, or drops away; the screen stops building it once it
   /// has gone.
   void qris({required bool on}) {
-    _ticketDown?.cancel();
+    _cancelTicketDown?.call();
+    _cancelTicketDown = null;
     final screen = layout?.height ?? 800.0;
     if (on) {
       ticketUp.value = true;
@@ -287,9 +287,12 @@ final class CheckoutStage {
     }
     if (!ticketUp.value) return;
     _motion['qris']!(0.0, screen);
-    _ticketDown = Timer(
-      Duration(milliseconds: reduced ? qrisCalmGoneMs : qrisGoneMs),
-      () => ticketUp.value = false,
+    _cancelTicketDown = engine.after(
+      (reduced ? qrisCalmGoneMs : qrisGoneMs).toDouble(),
+      () {
+        _cancelTicketDown = null;
+        ticketUp.value = false;
+      },
     );
   }
 
@@ -300,7 +303,8 @@ final class CheckoutStage {
   void noteShown() => _motion['note']!(2.0);
 
   void dispose() {
-    _ticketDown?.cancel();
+    _cancelTicketDown?.call();
+    _cancelTicketDown = null;
     ticketUp.dispose();
     _steps.stop();
     pages.dispose();

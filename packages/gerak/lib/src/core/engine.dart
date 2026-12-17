@@ -26,6 +26,17 @@ final class _WatchedTime extends _Watched {
   const _WatchedTime();
 }
 
+final Move<Pose> _holdPose = Move<Pose>(
+  (t, _, pose, _) => t <= 0 ? pose : null,
+  name: 'set',
+);
+
+final class _AfterTimer {
+  final double at;
+  final void Function() fn;
+  const _AfterTimer(this.at, this.fn);
+}
+
 final class _Watcher {
   final _Watched source;
   final void Function(double value) fn;
@@ -231,6 +242,8 @@ final class _Engine<N> implements Engine<N> {
   RunState<N>? _failed;
 
   final Set<_Watcher> _watchers = {};
+  final List<_AfterTimer> _afterTimers = [];
+  ElementState<N>? _creating;
   final Expando<Set<_Crossing>> _setCrossings = Expando();
   final Expando<_CrossGroup> _watchedCrossings = Expando();
   int _crossOrder = 0;
@@ -356,6 +369,21 @@ final class _Engine<N> implements Engine<N> {
     return false;
   }
 
+  /// Calls each due one-shot timer; removes it before invoking [fn].
+  void _runTimers(double now, _OnError onError) {
+    if (_afterTimers.isEmpty) return;
+    for (final timer in [..._afterTimers]) {
+      if (disposed) break;
+      if (timer.at > now) continue;
+      if (!_afterTimers.remove(timer)) continue;
+      try {
+        timer.fn();
+      } catch (error, stack) {
+        onError(error, stack);
+      }
+    }
+  }
+
   /// Cuts the element and every element derived from it, transitively, at the next frame.
   void _markCut(ElementState<N> element) {
     final cutting = [element];
@@ -363,9 +391,38 @@ final class _Engine<N> implements Engine<N> {
     while (cutting.isNotEmpty) {
       final cut = cutting.removeLast();
       if (!seen.add(cut)) continue;
+      cut.awake = true;
       _pendingCuts.add(cut);
       cutting.addAll(_derivedFrom[cut] ?? const {});
     }
+    for (final reader in _readers) {
+      reader.awake = true;
+    }
+  }
+
+  void _wake(ElementState<N> element) {
+    final pending = [element];
+    final seen = <ElementState<N>>{};
+    while (pending.isNotEmpty) {
+      final next = pending.removeLast();
+      if (!seen.add(next)) continue;
+      next.awake = true;
+      final dependents = _derivedFrom[next];
+      if (dependents != null) pending.addAll(dependents);
+    }
+    for (final reader in _readers) {
+      reader.awake = true;
+    }
+  }
+
+  bool _canSleep(ElementState<N> element, double now) {
+    for (final lane in lanesInOrder(element)) {
+      if (lane.events.isNotEmpty) return false;
+      for (final run in lane.runs) {
+        if (run.startAt > now || run.segments.length > 1) return false;
+      }
+    }
+    return true;
   }
 
   void _detach(ElementState<N> element) {
@@ -440,6 +497,9 @@ final class _Engine<N> implements Engine<N> {
         // A dropped run never runs again, so its mark here would only repeat the same throw.
         if (bad == null || bad.dropped) rethrow;
         onError(error, stack);
+        for (final el in _elements) {
+          el.awake = true;
+        }
         while (bad != null) {
           _drop(bad);
           try {
@@ -622,7 +682,11 @@ final class _Engine<N> implements Engine<N> {
     }
 
     final leaving = <ElementState<N>>[];
+    final candidates = <ElementState<N>>[];
     for (final element in [..._elements]) {
+      if (!element.awake) continue;
+      final isCreating = identical(element, _creating);
+      if (!isCreating) element.drawn = true;
       if (_removedBy(element, now) && element.exit.runs.isEmpty) {
         leaving.add(element);
         continue;
@@ -644,19 +708,35 @@ final class _Engine<N> implements Engine<N> {
         leaving.add(element);
         continue;
       }
-      if (_recover(now, () => _active(element, now), onError)) again = true;
+      if (_recover(now, () => _active(element, now), onError)) {
+        again = true;
+      } else if (!isCreating &&
+          element.removeAt == null &&
+          !_readers.contains(element)) {
+        candidates.add(element);
+      }
     }
     for (final element in leaving) {
       _detach(element);
     }
     for (final element in [..._elements]) {
+      if (!element.awake) continue;
       _recover(now, () => prune(element, now - 1), onError);
+    }
+    if (caught == null) {
+      for (final element in candidates) {
+        if (_elements.contains(element) && _canSleep(element, now)) {
+          element.awake = false;
+        }
+      }
     }
     _horizon = now - 1;
     if (_runWatchers(now, onWatchError)) _dirty = true;
     for (final watcher in _watchers) {
       if (_watchedMoving(watcher.source, now)) again = true;
     }
+    _runTimers(now, onWatchError);
+    if (_afterTimers.isNotEmpty) again = true;
     if (_dirty) {
       _dirty = false;
       _writer.flush();
@@ -686,6 +766,7 @@ final class _Engine<N> implements Engine<N> {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _afterTimers.clear();
     _writer.dispose();
   }
 
@@ -703,7 +784,10 @@ final class _Engine<N> implements Engine<N> {
     for (final existing in element.lanes) {
       if (existing.name != name) continue;
       existing.mode = mode;
-      existing.order = order ?? existing.order;
+      if (order != null && existing.order != order) {
+        existing.order = order;
+        element.orderedLanes = null;
+      }
       existing.weight = weight ?? existing.weight;
       return existing;
     }
@@ -718,6 +802,7 @@ final class _Engine<N> implements Engine<N> {
       weight ?? _full,
     );
     element.lanes.add(created);
+    element.orderedLanes = null;
     return created;
   }
 
@@ -770,7 +855,12 @@ final class _Engine<N> implements Engine<N> {
     state.written = written;
     _writer.write(node, written);
     _dirty = true;
-    _schedule();
+    _creating = state;
+    try {
+      _schedule();
+    } finally {
+      _creating = null;
+    }
     final handle = _ElementHandle<N>(this, state, _OwnWorld<N>(this, state));
     _ownHandles[handle] = true;
     return handle;
@@ -851,6 +941,17 @@ final class _Engine<N> implements Engine<N> {
     for (final child in state.smoothed) {
       changed.addAll(_users[child] ?? const {});
     }
+    for (final element in using) {
+      _wake(element);
+    }
+    for (final child in state.smoothed) {
+      for (final element in _users[child] ?? const <Never>{}) {
+        _wake(element);
+      }
+    }
+    for (final reader in _readers) {
+      reader.awake = true;
+    }
     _recover(now, () => _relearn(now, changed), onError);
     _schedule();
     final entries = _setCrossings[state];
@@ -888,6 +989,20 @@ final class _Engine<N> implements Engine<N> {
 
   @override
   Signal time() => _timeSignal;
+
+  @override
+  void Function() after(double ms, void Function() fn) {
+    if (!ms.isFinite || ms < 0) {
+      throw RangeError('gerak: after delay must be finite and at least 0');
+    }
+    if (disposed) return () {};
+    final entry = _AfterTimer(_clock.now() + ms, fn);
+    _afterTimers.add(entry);
+    _schedule(drawNow: false);
+    return () {
+      _afterTimers.remove(entry);
+    };
+  }
 
   @override
   void Function() onCall(void Function(Call<N> call) listener) {
@@ -972,6 +1087,7 @@ final class _ElementHandle<N> implements Element<N> {
     );
     if (!_live()) return;
     final now = engine._settleBefore();
+    engine._wake(_state);
     engine._declare(_state, name, mode, order, laneWeight);
     if (laneWeight is ValueLaneWeight) engine._use(_state, laneWeight.value);
     engine._relearn(now, engine._around(_state));
@@ -986,6 +1102,7 @@ final class _ElementHandle<N> implements Element<N> {
     final lane = engine._laneNamed(_state, name);
     if (!_live() || lane == null) return;
     final now = engine._settleBefore();
+    engine._wake(_state);
     final from = math.max(at ?? now, now);
     insertEvent(lane.events, ReleaseEvent(from, ms, engine._seq++));
     engine._relearn(now, engine._around(_state));
@@ -1024,7 +1141,15 @@ final class _ElementHandle<N> implements Element<N> {
       final laneState =
           engine._laneNamed(_state, laneName) ??
           engine._declare(_state, laneName, LaneMode.add, null, null);
-      final startAt = math.max(at ?? now, now);
+      final pastAllowed =
+          at != null &&
+          at < now &&
+          timeState == null &&
+          !_state.drawn &&
+          laneState.runs.isEmpty &&
+          laneState.events.isEmpty;
+      final startAt = pastAllowed ? at : math.max(at ?? now, now);
+      engine._wake(_state);
       final made = engine._begin(
         _state,
         laneState,
@@ -1036,7 +1161,7 @@ final class _ElementHandle<N> implements Element<N> {
       );
       if (timeState != null) engine._use(_state, timeState);
       try {
-        engine._relearn(now, engine._around(_state));
+        engine._relearn(pastAllowed ? startAt : now, engine._around(_state));
       } catch (_) {
         _drop(made);
         engine._relearn(now, engine._around(_state));
@@ -1046,6 +1171,24 @@ final class _ElementHandle<N> implements Element<N> {
       runState = made;
     }
     return _RunHandle<N, P>(this, move, runId, runState);
+  }
+
+  @override
+  void set(Pose pose, {String? lane}) {
+    final copy = Pose.of(pose);
+    for (final MapEntry(:key, :value) in copy.entries) {
+      if (!value.isFinite) {
+        throw RangeError('gerak: set $key must be finite');
+      }
+    }
+    final engine = _engine;
+    engine._failed = null;
+    engine._emit(CutCall(engine._clock.now(), id));
+    if (_live()) {
+      engine._wake(_state);
+      engine._markCut(_state);
+    }
+    run(_holdPose, copy, lane: lane);
   }
 
   @override
@@ -1104,6 +1247,7 @@ final class _ElementHandle<N> implements Element<N> {
     engine._failed = null;
     engine._emit(RemoveCall(engine._clock.now(), id, null, null, now: true));
     final now = engine._settleBefore();
+    engine._wake(_state);
     for (final run in [..._state.exit.runs]) {
       _drop(run);
     }
@@ -1125,6 +1269,7 @@ final class _ElementHandle<N> implements Element<N> {
     engine._emit(RemoveCall(engine._clock.now(), id, bound, at));
     if (!_live() || _state.removeAt != null) return;
     final now = engine._settleBefore();
+    engine._wake(_state);
     final from = math.max(at ?? now, now);
     final exitRun = step == null
         ? null
@@ -1172,6 +1317,7 @@ final class _RunHandle<N, P> implements Run<P> {
     final runState = _runState;
     if (runState == null || runState.dropped || !_element._live()) return;
     final now = engine._settleBefore();
+    engine._wake(state);
     final saved = [...runState.segments];
     final step = engine._guard(
       runState,
@@ -1182,11 +1328,13 @@ final class _RunHandle<N, P> implements Run<P> {
     );
     if (now < runState.startAt) {
       runState.segments = [MoveSegment(runState.startAt, step)];
+      runState.lastEvalTime = null;
       engine._starts.push(runState.startAt, state);
     } else if (takenOver(state, runState, now)) {
       return;
     } else {
       runState.segments.add(MoveSegment(now, step));
+      runState.lastEvalTime = null;
       engine._starts.push(now, state);
     }
     try {
@@ -1208,12 +1356,14 @@ final class _RunHandle<N, P> implements Run<P> {
     final runState = _runState;
     if (runState == null || runState.dropped || !_element._live()) return;
     final now = engine._settleBefore();
+    engine._wake(state);
     if (now < runState.startAt) {
       _drop(runState);
     } else if (takenOver(state, runState, now)) {
       return;
     } else {
       runState.segments.add(StopSegment(now));
+      runState.lastEvalTime = null;
       engine._starts.push(now, state);
     }
     engine._relearn(now, engine._around(state));

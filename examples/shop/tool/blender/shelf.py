@@ -77,20 +77,20 @@ def around(angle_deg, radius, z=0.0):
 stand = t.lathe('stand', [
     (0.0, -0.34), (2.85, -0.34), (2.97, -0.33), (3.03, -0.3), (RIM, -0.25), (RIM, -0.07),
     (3.0, -0.04), (0.0, -0.04),
-], red, steps=96, angle=35)
+], red, steps=64, angle=35)
 t.split_by_height(stand, bands=[-0.27, -0.22], mats=[red, gold, red],
                   names={'red lacquer': 'stand', 'gold': 'stand band'})
 t.lathe('snow cover', [
     (0.0, -0.02), (2.92, -0.02), (3.02, -0.03), (3.08, -0.06), (3.1, -0.1), (3.07, -0.13),
     (3.03, -0.11),
-], snow, steps=96, angle=60)
+], snow, steps=64, angle=60)
 
 # A plate under each toy, red and green in turn, with a gold rim; its top is the floor, Z = 0.
 for i in range(SLOTS):
     x, y, _ = around(i * 360 / SLOTS, SLOT_RADIUS)
     t.cylinder(f'plate {i}', 0.8, 0.03, (x, y, -0.015), felt_red if i % 2 == 0 else felt_green,
-               round=0.01, vertices=56)
-    t.torus(f'plate rim {i}', 0.8, 0.016, (x, y, -0.006), gold, segments=56, tube_segments=8)
+               round=0.01, vertices=36, segments=1)
+    t.torus(f'plate rim {i}', 0.8, 0.016, (x, y, -0.006), gold, segments=36, tube_segments=6)
 
 # The tree: a trunk and five tiers, each a cone with a rounded, slightly drooping hem, all in one
 # 'tree' empty at the trunk's foot so the app can shake it.
@@ -109,7 +109,7 @@ for k, (r1, r2, zb, zt) in enumerate(TIERS):
         (0.0, zb + 0.06), (r1 * 0.78, zb + 0.02), (r1 * 0.96, zb - 0.01), (r1, zb + 0.03),
         (r1 * 0.9, zb + 0.12), (r2 + (r1 - r2) * 0.35, zt - (zt - zb) * 0.35), (r2, zt),
         (0.0, zt + 0.001),
-    ], pine if k % 2 == 0 else pine_dark, parent=tree, steps=40, angle=55)
+    ], pine if k % 2 == 0 else pine_dark, parent=tree, steps=32, angle=55)
 
 
 def envelope(z):
@@ -133,7 +133,7 @@ for k, (r1, r2, zb, zt) in enumerate(TIERS[:4]):
         size = rand.uniform(0.06, 0.08)
         which = (j + k) % len(bauble_mats)
         groups[which].append(t.sphere(f'bauble {k} {j}', size, around(a, reach, z - 0.02),
-                                      bauble_mats[which], parent=tree, segments=12, rings=6))
+                                      bauble_mats[which], parent=tree, segments=10, rings=5))
 for which, items in enumerate(groups):
     t.join(items, ['baubles red', 'baubles gold', 'baubles silver'][which])
 
@@ -146,7 +146,7 @@ for n in range(count):
     a = f * 360 * 4.0
     reach = max(envelope(z), 0.08) + 0.035
     lights[n % 4].append(t.sphere(f'bulb {n}', 0.036, around(a, reach, z), bulb_mats[n % 4],
-                                  parent=tree, segments=10, rings=6))
+                                  parent=tree, segments=8, rings=5))
 for i, items in enumerate(lights):
     t.join(items, f'bulbs {i}')
 
@@ -181,16 +181,16 @@ def present(name, size, location, turn, wrap, ribbon):
     def at(px, py, pz):
         return tuple(group.matrix_world @ Vector((px, py, pz)))
 
-    t.box(f'{name} box', (w, d, h), at(0, 0, h / 2), wrap, group, round=0.018,
-          rotation=(0, 0, turn))
+    t.box(f'{name} box', (w, d, h), at(0, 0, h / 2), wrap, group, round=0.015,
+          rotation=(0, 0, turn), segments=1)
     t.box(f'{name} ribbon a', (w + 0.012, 0.055, h + 0.012), at(0, 0, h / 2), ribbon, group,
-          round=0.004, rotation=(0, 0, turn))
+          round=0, rotation=(0, 0, turn))
     t.box(f'{name} ribbon b', (0.055, d + 0.012, h + 0.012), at(0, 0, h / 2), ribbon, group,
-          round=0.004, rotation=(0, 0, turn))
+          round=0, rotation=(0, 0, turn))
     for side in (-1, 1):
         t.torus(f'{name} bow {side}', 0.055, 0.018, at(side * 0.045, 0, h + 0.03), ribbon, group,
-                rotation=(90, side * 30, turn), segments=16, tube_segments=6)
-    t.sphere(f'{name} knot', 0.03, at(0, 0, h + 0.015), ribbon, group, segments=10, rings=6)
+                rotation=(90, side * 30, turn), segments=10, tube_segments=5)
+    t.sphere(f'{name} knot', 0.03, at(0, 0, h + 0.015), ribbon, group, segments=8, rings=4)
 
 
 for i in range(SLOTS):
@@ -207,9 +207,9 @@ drifts = []
 for i in range(SLOTS):
     a = i * 360 / SLOTS + 360 / SLOTS / 2
     drifts.append(t.sphere(f'drift rim {i}', 0.34, around(a - 14, 2.66, -0.02), snow,
-                           scale=(1.3, 0.8, 0.22), segments=14, rings=7))
+                           scale=(1.3, 0.8, 0.22), segments=10, rings=5))
     drifts.append(t.sphere(f'drift tree {i}', 0.3, around(a + 30, 1.05, -0.02), snow,
-                           scale=(1.2, 0.9, 0.3), segments=14, rings=7))
+                           scale=(1.2, 0.9, 0.3), segments=10, rings=5))
 t.join(drifts, 'drifts')
 
 # The turntable: a gold drum on a red lacquer foot, with a green felt top in a gold rim. Its top is
@@ -221,13 +221,13 @@ table_gold = t.material('turntable gold', GOLD, roughness=0.3, metallic=0.8)
 table_felt = t.material('turntable felt', GREEN_FELT, roughness=0.95)
 turntable = t.pivot('turntable', (0, 0, 0))
 t.cylinder('turntable foot', 0.8, 0.05, (0, 0, -0.155), table_lacquer, parent=turntable,
-           round=0.012, vertices=64)
+           round=0.012, vertices=40, segments=1)
 t.cylinder('turntable drum', 0.74, 0.11, (0, 0, -0.075), table_gold, parent=turntable, round=0.01,
-           vertices=64)
+           vertices=40, segments=1)
 t.cylinder('turntable felt', 0.72, 0.02, (0, 0, -0.01), table_felt, parent=turntable, round=0.004,
-           vertices=64)
-t.torus('turntable rim', 0.73, 0.022, (0, 0, -0.012), table_gold, parent=turntable, segments=64,
-        tube_segments=8)
+           vertices=40, segments=1)
+t.torus('turntable rim', 0.73, 0.022, (0, 0, -0.012), table_gold, parent=turntable, segments=40,
+        tube_segments=6)
 
 # One mesh per material, so a phone draws the shelf in a few calls. The nodes the app moves stay:
 # the star and the lights as they are, the tree and each present joined within themselves.

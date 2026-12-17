@@ -311,7 +311,9 @@ class Lens {
       final skills = shipped!.listSync().whereType<Directory>().toList();
       expect(skills, hasLength(2));
       for (final skill in skills) {
-        final text = File('${skill.path}/SKILL.md').readAsStringSync();
+        final text = File(
+          '${skill.path}/SKILL.md',
+        ).readAsStringSync().replaceAll('\r\n', '\n');
         final name = skill.uri.pathSegments.where((s) => s.isNotEmpty).last;
         expect(text, startsWith('---\nname: $name\ndescription: '));
         for (final link in RegExp(

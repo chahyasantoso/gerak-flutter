@@ -19,6 +19,32 @@ class BlueprintPainter extends CustomPainter {
   BlueprintPainter(this.blueprint, {required this.night, required this.text})
     : super(repaint: blueprint);
 
+  static final Map<(String, int, String?), TextPainter> _labelCache = {};
+
+  static TextPainter _labelFor(String name, Color ink, TextStyle base) {
+    final key = (name, ink.toARGB32(), base.fontFamily);
+    final cached = _labelCache[key];
+    if (cached != null) return cached;
+    if (_labelCache.length >= 64) {
+      for (final p in _labelCache.values) {
+        p.dispose();
+      }
+      _labelCache.clear();
+    }
+    return _labelCache[key] = TextPainter(
+      text: TextSpan(
+        text: name.toUpperCase(),
+        style: base.copyWith(
+          color: ink,
+          fontSize: 9,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.2,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+  }
+
   static const _day = (
     paper: Color(0xFF1F4E8C),
     grid: Color(0x33FFFFFF),
@@ -113,22 +139,12 @@ class BlueprintPainter extends CustomPainter {
     // Each name goes beside its pivot where it clears the names already drawn: to the right, to
     // the left, then a line lower or higher.
     final taken = <Rect>[];
+    final dot = Paint()..color = ink;
     for (final MapEntry(key: name, value: point) in points.entries) {
       canvas
         ..drawCircle(point, 6, line)
-        ..drawCircle(point, 1.6, Paint()..color = ink);
-      final label = TextPainter(
-        text: TextSpan(
-          text: name.toUpperCase(),
-          style: text.copyWith(
-            color: ink,
-            fontSize: 9,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.2,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+        ..drawCircle(point, 1.6, dot);
+      final label = _labelFor(name, ink, text);
       final fitsRight = point.dx < size.width - label.width - 24;
       final fitsLeft = point.dx > label.width + 24;
       final spots = [
@@ -146,7 +162,6 @@ class BlueprintPainter extends CustomPainter {
       );
       taken.add(at & label.size);
       label.paint(canvas, at);
-      label.dispose();
     }
   }
 

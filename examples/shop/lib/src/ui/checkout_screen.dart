@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -53,7 +52,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   /// The step the pages were last sent to.
   CheckoutStep? _shown;
 
-  Timer? _turning;
+  void Function()? _cancelTurning;
 
   @override
   void initState() {
@@ -72,7 +71,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   @override
   void dispose() {
-    _turning?.cancel();
+    _cancelTurning?.call();
+    _cancelTurning = null;
     for (final text in _text.values) {
       text.dispose();
     }
@@ -97,8 +97,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
     if (_stage.reduced) {
       _stage.turn();
-      _turning?.cancel();
-      _turning = Timer(const Duration(milliseconds: stepCalmMs ~/ 2), () {
+      _cancelTurning?.call();
+      _cancelTurning = _stage.engine.after((stepCalmMs ~/ 2).toDouble(), () {
+        _cancelTurning = null;
         if (mounted && _stage.pages.hasClients) {
           _stage.pages.jumpToPage(step.index);
         }
@@ -173,7 +174,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           bottom: 0,
           child: Moved(
             node: _stage.sheet,
-            child: Material(
+            child: RepaintBoundary(
+              child: Material(
               color: look.page,
               elevation: 8,
               shadowColor: look.shadow,
@@ -281,6 +283,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ),
                 ],
               ),
+            ),
             ),
           ),
         ),

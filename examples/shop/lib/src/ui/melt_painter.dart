@@ -13,22 +13,34 @@ const _ripple = 0.016;
 /// How far past each side of the screen the edge runs, in px, so its outline never shows there.
 const _over = 14.0;
 
-final _slush = Paint()
+final _imagePaint = Paint()..filterQuality = FilterQuality.medium;
+final _slushOuter = Paint()
   ..style = PaintingStyle.stroke
-  ..strokeWidth = 16
-  ..color = const Color(0x40FFFFFF)
-  ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+  ..strokeWidth = 22
+  ..color = const Color(0x16FFFFFF);
+final _slushMid = Paint()
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = 14
+  ..color = const Color(0x22FFFFFF);
+final _slushInner = Paint()
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = 7
+  ..color = const Color(0x2EFFFFFF);
 final _meniscus = Paint()
   ..style = PaintingStyle.stroke
   ..strokeWidth = 1.4
   ..color = const Color(0xB0FFFFFF);
-final _bead = Paint()..color = const Color(0x26FFFFFF);
-final _beadRim = Paint()
+const _beadColor = Color(0x26FFFFFF);
+const _beadRimColor = Color(0x70FFFFFF);
+const _beadShadeColor = Color(0x22000000);
+const _glintColor = Color(0xDDFFFFFF);
+final _beadScratch = Paint();
+final _beadRimScratch = Paint()
   ..style = PaintingStyle.stroke
-  ..strokeWidth = 1
-  ..color = const Color(0x70FFFFFF);
-final _beadShade = Paint()..color = const Color(0x22000000);
-final _glint = Paint()..color = const Color(0xDDFFFFFF);
+  ..strokeWidth = 1;
+final _beadShadeScratch = Paint();
+final _glintScratch = Paint();
+final _glint = Paint()..color = _glintColor;
 
 /// Drops of water left on the glass above the edge, where it has passed, as shares of the
 /// screen's width and height, and each one's radius in px.
@@ -57,11 +69,10 @@ void drawMelt(Canvas canvas, MeltSheet sheet, Pose pose) {
     picture.height.toDouble(),
   );
   final screen = Offset.zero & size;
-  final paint = Paint()..filterQuality = FilterQuality.medium;
   final front = pose['front'] ?? 0;
   // Before the edge comes in, as all through a fade, the old look covers the whole screen.
   if (front <= -_ripple * 2) {
-    canvas.drawImageRect(picture, source, screen, paint);
+    canvas.drawImageRect(picture, source, screen, _imagePaint);
     return;
   }
   final width = size.width, height = size.height;
@@ -116,9 +127,11 @@ void drawMelt(Canvas canvas, MeltSheet sheet, Pose pose) {
   canvas
     ..save()
     ..clipPath(dry)
-    ..drawImageRect(picture, source, screen, paint)
+    ..drawImageRect(picture, source, screen, _imagePaint)
     // Slush along the wet rim, inside the old look.
-    ..drawPath(dry, _slush)
+    ..drawPath(dry, _slushOuter)
+    ..drawPath(dry, _slushMid)
+    ..drawPath(dry, _slushInner)
     ..restore()
     // The water's bright edge, along the rim and round each drip.
     ..drawPath(dry, _meniscus);
@@ -135,16 +148,26 @@ void drawMelt(Canvas canvas, MeltSheet sheet, Pose pose) {
     if (age <= 0 || age >= 1) continue;
     final centre = Offset(bead.x * width, bead.y * height);
     final fade = (1 - age) * math.min(1.0, age * 6);
+    _beadShadeScratch.color = _beadShadeColor.withValues(
+      alpha: _beadShadeColor.a * fade,
+    );
+    _beadScratch.color = _beadColor.withValues(alpha: _beadColor.a * fade);
+    _beadRimScratch.color = _beadRimColor.withValues(
+      alpha: _beadRimColor.a * fade,
+    );
+    _glintScratch.color = _glintColor.withValues(alpha: _glintColor.a * fade);
     canvas
-      ..saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, fade))
-      ..drawCircle(centre + Offset(0, bead.r * 0.5), bead.r, _beadShade)
-      ..drawCircle(centre, bead.r, _bead)
-      ..drawCircle(centre, bead.r, _beadRim)
+      ..drawCircle(
+        centre + Offset(0, bead.r * 0.5),
+        bead.r,
+        _beadShadeScratch,
+      )
+      ..drawCircle(centre, bead.r, _beadScratch)
+      ..drawCircle(centre, bead.r, _beadRimScratch)
       ..drawCircle(
         centre + Offset(-bead.r * 0.35, -bead.r * 0.35),
         bead.r * 0.3,
-        _glint,
-      )
-      ..restore();
+        _glintScratch,
+      );
   }
 }
