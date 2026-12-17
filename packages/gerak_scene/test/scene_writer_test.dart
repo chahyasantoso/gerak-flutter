@@ -81,6 +81,37 @@ void main() {
       expectVector(node.position, vm.Vector3(1, 1, 1));
       expectVector(node.scale, vm.Vector3(1, 1, 1));
     });
+
+    test('preserves rest on custom-only writes and restores after changes', () {
+      var glow = 0.0;
+      final writer = SceneWriter(custom: {'glow': (_, v) => glow = v});
+      final restPos = vm.Vector3(1, 2, 3);
+      final restRot = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi / 4);
+      final restScale = vm.Vector3(1.5, 2, 0.5);
+      final node = Node()
+        ..position = restPos
+        ..rotation = restRot
+        ..scale = restScale;
+
+      writer.write(node, {'glow': 0.8});
+      expect(glow, 0.8);
+      expectVector(node.position, restPos);
+      expectVector(turned(node, vm.Vector3(1, 0, 0)),
+          restRot.asRotationMatrix().transformed(vm.Vector3(1, 0, 0)));
+      expectVector(node.scale, restScale);
+
+      writer.write(node, {'x': 2, 'rotateY': 90, 'scale': 2, 'glow': 0.4});
+      expect(glow, 0.4);
+      expectVector(node.position, vm.Vector3(3, 2, 3));
+      expectVector(node.scale, vm.Vector3(3, 4, 1));
+
+      writer.write(node, {});
+      expect(glow, 0.8);
+      expectVector(node.position, restPos);
+      expectVector(turned(node, vm.Vector3(1, 0, 0)),
+          restRot.asRotationMatrix().transformed(vm.Vector3(1, 0, 0)));
+      expectVector(node.scale, restScale);
+    });
   });
 
   group('SceneWriter opacity', () {

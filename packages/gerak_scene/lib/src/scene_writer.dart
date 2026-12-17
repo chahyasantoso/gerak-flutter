@@ -61,6 +61,15 @@ final class _NodeState {
   final Map<String, _Custom> customs = {};
   final int order;
   Pose pose = {};
+  double lastX = 0;
+  double lastY = 0;
+  double lastZ = 0;
+  double lastRx = 0;
+  double lastRy = 0;
+  double lastRz = 0;
+  double lastSx = 1;
+  double lastSy = 1;
+  double lastSz = 1;
   double opacity = 1;
   bool hidden = false;
   bool foundVisible = true;
@@ -142,31 +151,55 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
     final state = _states[node] ??= _NodeState(node, ++_writes);
     state.pose = Pose.of(pose);
 
-    node.position = state.position.clone()
-      ..x += _finiteOr(pose['x'], 0)
-      ..y += _finiteOr(pose['y'], 0)
-      ..z += _finiteOr(pose['z'], 0);
+    final x = _finiteOr(pose['x'], 0);
+    final y = _finiteOr(pose['y'], 0);
+    final z = _finiteOr(pose['z'], 0);
+    if (x != state.lastX || y != state.lastY || z != state.lastZ) {
+      state
+        ..lastX = x
+        ..lastY = y
+        ..lastZ = z;
+      node.position = state.position.clone()
+        ..x += x
+        ..y += y
+        ..z += z;
+    }
 
     final rx = _finiteOr(pose['rotateX'], 0);
     final ry = _finiteOr(pose['rotateY'], 0);
     final rz = _finiteOr(pose['rotate'], 0);
-    if (rx == 0 && ry == 0 && rz == 0) {
-      node.rotation = state.rotation.clone();
-    } else {
-      final q = quaternionFromEuler3d({
-        'rotate': rz,
-        'rotateX': rx,
-        'rotateY': ry,
-      });
-      node.rotation = state.rotation * vm.Quaternion(q.x, q.y, q.z, q.w);
+    if (rx != state.lastRx || ry != state.lastRy || rz != state.lastRz) {
+      state
+        ..lastRx = rx
+        ..lastRy = ry
+        ..lastRz = rz;
+      if (rx == 0 && ry == 0 && rz == 0) {
+        node.rotation = state.rotation.clone();
+      } else {
+        final q = quaternionFromEuler3d({
+          'rotate': rz,
+          'rotateX': rx,
+          'rotateY': ry,
+        });
+        node.rotation = state.rotation * vm.Quaternion(q.x, q.y, q.z, q.w);
+      }
     }
 
     final s = _finiteOr(pose['scale'], 1);
-    node.scale = vm.Vector3(
-      state.scale.x * s * _finiteOr(pose['scaleX'], 1),
-      state.scale.y * s * _finiteOr(pose['scaleY'], 1),
-      state.scale.z * s * _finiteOr(pose['scaleZ'], 1),
-    );
+    final sx = s * _finiteOr(pose['scaleX'], 1);
+    final sy = s * _finiteOr(pose['scaleY'], 1);
+    final sz = s * _finiteOr(pose['scaleZ'], 1);
+    if (sx != state.lastSx || sy != state.lastSy || sz != state.lastSz) {
+      state
+        ..lastSx = sx
+        ..lastSy = sy
+        ..lastSz = sz;
+      node.scale = vm.Vector3(
+        state.scale.x * sx,
+        state.scale.y * sy,
+        state.scale.z * sz,
+      );
+    }
 
     _writeOpacity(node, state, pose['opacity']);
     _writeCustoms(node, state);
@@ -176,6 +209,12 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
   void _writeOpacity(Node node, _NodeState state, double? opacity) {
     if (opacity != null && opacity.isFinite) {
       final u = opacity.clamp(0.0, 1.0);
+      if (u == 1 &&
+          state.opacity == 1 &&
+          state.faded.isEmpty &&
+          !state.hidden) {
+        return;
+      }
       state.opacity = u;
       for (final material in _ownMaterials(node)) {
         final found = state.faded[material] ??= _Faded(
@@ -200,8 +239,8 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
       }
     } else {
       state.opacity = 1;
-      _restoreMaterials(state);
-      _showAgain(node, state);
+      if (state.faded.isNotEmpty) _restoreMaterials(state);
+      if (state.hidden) _showAgain(node, state);
     }
   }
 
