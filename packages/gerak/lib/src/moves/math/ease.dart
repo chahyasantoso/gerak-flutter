@@ -17,10 +17,29 @@ Ease _inOut(Ease curve) =>
 
 double _linear(double u) => u;
 double _sineIn(double u) => 1 - math.cos((u * math.pi) / 2);
+double _sineOut(double u) => 1 - _sineIn(1 - u);
+double _sineInOut(double u) =>
+    u < 0.5 ? _sineIn(2 * u) / 2 : 1 - _sineIn(2 - 2 * u) / 2;
 double _quadIn(double u) => u * u;
+double _quadOut(double u) => 1 - _quadIn(1 - u);
+double _quadInOut(double u) =>
+    u < 0.5 ? _quadIn(2 * u) / 2 : 1 - _quadIn(2 - 2 * u) / 2;
 double _cubicIn(double u) => u * u * u;
+double _cubicOut(double u) => 1 - _cubicIn(1 - u);
+double _cubicInOut(double u) =>
+    u < 0.5 ? _cubicIn(2 * u) / 2 : 1 - _cubicIn(2 - 2 * u) / 2;
 double _quartIn(double u) => u * u * u * u;
+double _quartOut(double u) => 1 - _quartIn(1 - u);
+double _quartInOut(double u) =>
+    u < 0.5 ? _quartIn(2 * u) / 2 : 1 - _quartIn(2 - 2 * u) / 2;
 double _expoIn(double u) => u == 0 ? 0 : math.pow(2, 10 * u - 10).toDouble();
+double _expoOut(double u) => 1 - _expoIn(1 - u);
+double _expoInOut(double u) =>
+    u < 0.5 ? _expoIn(2 * u) / 2 : 1 - _expoIn(2 - 2 * u) / 2;
+double _backIn(double u) => u * u * ((_back + 1) * u - _back);
+double _backOut(double u) => 1 - _backIn(1 - u);
+double _backInOut(double u) =>
+    u < 0.5 ? _backIn(2 * u) / 2 : 1 - _backIn(2 - 2 * u) / 2;
 double _bounceOut(double u) {
   const n = 7.5625;
   if (u < 1 / 2.75) return n * u * u;
@@ -28,6 +47,8 @@ double _bounceOut(double u) {
   if (u < 2.5 / 2.75) return n * math.pow(u - 2.25 / 2.75, 2) + 0.9375;
   return n * math.pow(u - 2.625 / 2.75, 2) + 0.984375;
 }
+
+double _bounceIn(double u) => 1 - _bounceOut(1 - u);
 
 double _elasticOut(double u) => u == 0 || u == 1
     ? u
@@ -131,64 +152,55 @@ abstract final class Eases {
   static const Ease sineIn = _sineIn;
 
   /// Ends slow on a sine.
-  static final Ease sineOut = _out(_sineIn);
+  static const Ease sineOut = _sineOut;
 
   /// Slow at both ends on a sine.
-  static final Ease sineInOut = _inOut(_sineIn);
+  static const Ease sineInOut = _sineInOut;
 
   /// Starts slow, t squared.
   static const Ease quadIn = _quadIn;
 
   /// Ends slow, t squared.
-  static final Ease quadOut = _out(_quadIn);
+  static const Ease quadOut = _quadOut;
 
   /// Slow at both ends, t squared.
-  static final Ease quadInOut = _inOut(_quadIn);
+  static const Ease quadInOut = _quadInOut;
 
   /// Starts slow, t cubed.
   static const Ease cubicIn = _cubicIn;
 
   /// Ends slow, t cubed.
-  static final Ease cubicOut = _out(_cubicIn);
+  static const Ease cubicOut = _cubicOut;
 
   /// Slow at both ends, t cubed.
-  static final Ease cubicInOut = _inOut(_cubicIn);
+  static const Ease cubicInOut = _cubicInOut;
 
   /// Starts slow, t to the fourth.
   static const Ease quartIn = _quartIn;
 
   /// Ends slow, t to the fourth.
-  static final Ease quartOut = _out(_quartIn);
+  static const Ease quartOut = _quartOut;
 
   /// Slow at both ends, t to the fourth.
-  static final Ease quartInOut = _inOut(_quartIn);
+  static const Ease quartInOut = _quartInOut;
 
   /// Starts very slow, exponential.
   static const Ease expoIn = _expoIn;
 
   /// Ends very slow, exponential.
-  static final Ease expoOut = _out(_expoIn);
+  static const Ease expoOut = _expoOut;
 
   /// Very slow at both ends, exponential.
-  static final Ease expoInOut = _inOut(_expoIn);
+  static const Ease expoInOut = _expoInOut;
 
   /// Pulls back a little before it goes.
-  static final Ease backIn = backEase(
-    amount: _back,
-    direction: EaseDirection.inward,
-  );
+  static const Ease backIn = _backIn;
 
   /// Overshoots a little as it ends.
-  static final Ease backOut = backEase(
-    amount: _back,
-    direction: EaseDirection.outward,
-  );
+  static const Ease backOut = _backOut;
 
   /// Pulls back at the start and overshoots at the end.
-  static final Ease backInOut = backEase(
-    amount: _back,
-    direction: EaseDirection.inOut,
-  );
+  static const Ease backInOut = _backInOut;
 
   /// Rings past the end and settles, like a plucked string.
   static const Ease elasticOut = _elasticOut;
@@ -197,5 +209,5 @@ abstract final class Eases {
   static const Ease bounceOut = _bounceOut;
 
   /// Bounces away from the start.
-  static final Ease bounceIn = _out(_bounceOut);
+  static const Ease bounceIn = _bounceIn;
 }

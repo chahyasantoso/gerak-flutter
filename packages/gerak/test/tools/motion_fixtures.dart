@@ -61,15 +61,15 @@ MotionInputs randomBug<N>(MotionScene<N> scene) {
   };
 }
 
+final _wallClock = Stopwatch()..start();
+
 MotionInputs wallClockBug<N>(MotionScene<N> scene) {
   final box = scene.engine.element(scene.node('box'), {'x': 0.0});
   return {
     'go': () => box.run(
       easeTo,
       _linearTo({
-        'x':
-            (DateTime.now().microsecondsSinceEpoch % 100000).toDouble() / 10 +
-            1,
+        'x': (_wallClock.elapsedTicks % 100000).toDouble() / 10 + 1,
       }, 300),
     ),
   };

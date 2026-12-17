@@ -174,6 +174,10 @@ abstract interface class Element<N> implements Identified {
   void release(String name, {required double ms, double? at});
 
   /// Starts [move] in [lane] (default main), at [at] or now, on the clock or on [time].
+  ///
+  /// On a fresh element not yet drawn whose target lane is still empty, a clock run with [at] in
+  /// the past starts at [at], so its first frame shows it already part-way through; once drawn or
+  /// once the lane holds runs or releases, a past [at] starts now.
   Run<P> run<P>(
     Move<P> move,
     P params, {
@@ -181,6 +185,10 @@ abstract interface class Element<N> implements Identified {
     double? at,
     Signal? time,
   });
+
+  /// Marks a cut and places [pose] immediately in [lane] (default main), overtaking earlier runs
+  /// on those keys at now while leaving other keys in the lane alone.
+  void set(Pose pose, {String? lane});
 
   /// Marks the element's next pose as a deliberate jump: the writer is told to cut before it, the
   /// checks split its frames there, and elements derived from it are cut too.
@@ -244,6 +252,10 @@ abstract interface class Engine<N> {
 
   /// The clock's time in ms as a signal; the same object on every call. Not a run's `time` or a lane's weight.
   Signal time();
+
+  /// Calls [fn] once after [ms] on this engine's clock; returns a function that cancels it.
+  /// Pending callbacks do not run after [dispose].
+  void Function() after(double ms, void Function() fn);
 
   /// Calls [listener] with every call made on the engine, its elements, runs and values; returns a
   /// function that stops it. [record] uses it.
