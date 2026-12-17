@@ -8,6 +8,8 @@ export 'package:gerak/gerak.dart' hide Element;
 export 'src/canvas.dart' show CanvasWriter, GerakCanvas, CanvasDraw;
 export 'src/clock.dart' show FrameClock;
 export 'src/depth.dart' show DepthStack, Perspective;
+export 'src/flight.dart' show RouteFlight, RouteFlightState, FlightSpot;
+export 'src/eased.dart' show Eased;
 export 'src/combine.dart' show composeWriters, routeWriters;
 export 'src/scroll.dart'
     show
@@ -18,6 +20,7 @@ export 'src/scroll.dart'
         scrollShare,
         scrollValue;
 export 'src/owner.dart' show GerakElementNode, GerakOwner;
+export 'src/rolling.dart' show RollingCount;
 export 'src/scrubber.dart' show Scrubber;
 export 'src/text.dart'
     show SplitText, SplitTextBy, TextPiece, TextSplit, splitText;

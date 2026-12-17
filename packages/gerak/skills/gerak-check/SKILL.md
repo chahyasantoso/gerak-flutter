@@ -36,8 +36,11 @@ reads the test's frame time while they run), and unmount the app when done.
 ## Writing the scene script (JSON)
 
 - Steps: `{"tap": {"key": "add"}}` (a `ValueKey<String>`), `{"tap": {"text": "Add"}}`, `{"tap": {"tooltip": "Add"}}`,
-  `{"drag": {"key": "helix"}, "by": [0, -300], "ms": 300}`, `{"wait": 500}`, and `{"frame": "after add"}` for each
-  state worth seeing on the sheet. Parse with `SceneScript.parse(json)`.
+  `{"drag": {"key": "helix"}, "by": [0, -300], "ms": 300}`, `{"type": {"key": "name"}, "text": "Back day"}` (taps the
+  field, or the one inside the target, and types a letter at a time), `{"hold": {"text": "Squat"}, "ms": 700, "by":
+  [0, 120], "moveMs": 300}` (a long press, then a move while held), `{"wait": 500}`, and `{"frame": "after add"}` for
+  each state worth seeing on the sheet. Parse with `SceneScript.parse(json)`. A `drag` of `[0, 0]` is not a press:
+  it still sends a move, which a long-press handler reads as a real move. Use `hold`.
 - Nodes are named by their `GerakNode.name`, numbered `name#2` and on when a name repeats. Give nodes names.
 
 ## Reading the report
@@ -60,10 +63,14 @@ Read in this order, and stop as soon as one says the check did not run as meant.
 6. **`findings`** (scene check). "Drawn differs" means a second owner changes a transform or opacity inside a `Moved`;
    the finding names the widget and what built it (`FadeTransition in AnimatedOpacity`, a `Transform in
    StretchingOverscrollIndicator`, a field's error line). Let the pose carry it, or give that widget a still node of
-   its own. "Held over text" means a moving node came to rest over text; move the path or the text, or
-   pass the node's name in `allowOverlap` when the overlap is meant.
-
-7. **`warnings`** (scene check). "No element" is a `Moved` whose node the engine never wrote: give it an element, even
+   its own; for `AnimatedOpacity`, `AnimatedSlide` and their kin, use `Eased` in their place. "Held over text" means
+   a moving node came to rest over text that can be seen; text hidden, offstage, clipped or scrolled away, or under a
+   solid surface painted over it, is not counted. Move the path or the text, or pass the node's name in
+   `allowOverlap` when the overlap is meant.
+8. **`stillMoving`** (scene check). Nodes still moving when `settle` ran out. A node that loops on purpose for as long
+   as the screen shows, such as a creature breathing, goes in `idle`: the wait stops waiting for it and the report
+   leaves it out, while its other findings still count.
+9. **`warnings`** (scene check). "No element" is a `Moved` whose node the engine never wrote: give it an element, even
    one that only holds still. "Never shown" is one kept offstage the whole check, which finders skip. Neither makes
    the report unclean.
 

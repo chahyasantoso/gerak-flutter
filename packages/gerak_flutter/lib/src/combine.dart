@@ -6,6 +6,9 @@ Writer<N> composeWriters<N>(List<Writer<N>> writers) => _Composed(writers);
 final class _Composed<N> extends Writer<N> {
   final List<Writer<N>> writers;
   bool _disposed = false;
+
+  @override
+  bool get disposed => _disposed;
   _Composed(this.writers);
 
   @override
@@ -58,6 +61,9 @@ final class _Routed<A extends Object, B extends Object> extends Writer<Object> {
   final Writer<A> a;
   final Writer<B> b;
   bool _disposed = false;
+
+  @override
+  bool get disposed => _disposed;
   _Routed(this.a, this.b);
 
   Never _unknown(Object node) => throw ArgumentError.value(

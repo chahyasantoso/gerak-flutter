@@ -22,9 +22,13 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
 - **Layout moves:** `place` and `relayout` let widgets glide from their old layout spot to the new
   one, such as on a reorder.
 - **Depth:** `Perspective` gives a 3D camera, and `DepthStack` paints children back to front.
+- **Ready-made widgets:** `Eased` fades, slides or scales to a value in place of Flutter's
+  `AnimatedOpacity` and its kin, `RollingCount` rolls a number's changed digits like an odometer,
+  and `RouteFlight` with `FlightSpot` flies a widget from one page to the next.
 - **Testing:** `package:gerak_flutter/testing.dart` has `checkScene`, which drives an app in a
-  widget test and reports jumps, drawing that differs from the pose and motion held over text, and
-  `renderReel`, which saves PNG frames, a contact sheet and an MP4.
+  widget test (tap, drag, type, hold and wait steps) and reports jumps, drawing that differs from
+  the pose and motion held over text, and `renderReel`, which saves PNG frames, a contact sheet and
+  an MP4.
 
 ## Getting started
 
@@ -70,8 +74,8 @@ class _BouncyState extends State<Bouncy> {
 
   @override
   void dispose() {
+    engine.dispose();
     clock.stop();
-    writer.dispose();
     box.dispose();
     super.dispose();
   }
@@ -87,8 +91,8 @@ class _BouncyState extends State<Bouncy> {
 }
 ```
 
-In `dispose`, stop the clock before you dispose the writer, so an engine stopped mid-motion writes
-nothing to a disposed writer. [`test/readme_example_test.dart`](test/readme_example_test.dart)
+In `dispose`, `engine.dispose()` stops the engine for good and disposes its writer, so a move still
+running when the screen closes writes nothing more. [`test/readme_example_test.dart`](test/readme_example_test.dart)
 runs this example as it stands.
 
 ## Examples
@@ -103,6 +107,8 @@ runs this example as it stands.
 - [`examples/bang_motion`](examples/bang_motion): a looping title bumper with a scrubber.
 - [`examples/landscape`](examples/landscape): a sunset landscape that loops and reacts to the pointer.
 - [`examples/reel`](examples/reel): a title piece, and a tool that renders it to frames and an MP4.
+- [`examples/shop`](examples/shop): a toy shop with page transitions, a 3D turntable, a sack and a
+  checkout, checked from start to order on three phone sizes.
 
 Each has its own README with how it is split and how to run it.
 
