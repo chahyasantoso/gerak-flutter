@@ -4,6 +4,8 @@ import 'package:gerak/gerak.dart';
 import 'package:gerak/moves.dart';
 import 'package:gerak/tools.dart' show MotionInputs, MotionScene;
 
+import 'shop_front.dart' show standing, sunk;
+
 /// How long the product page takes to open and to close, in ms; with reduced motion, both.
 const productOpenMs = 650;
 const productCloseMs = 520;
@@ -97,6 +99,20 @@ double _span(double t, double from, double to) =>
 
 double _smooth(double u) => u * u * (3 - 2 * u);
 
+/// How much of the snow fades while a product page is open.
+const _snowThins = 0.6;
+
+/// How far into the route each toy left on the shelf starts to sink after the one before it, and
+/// how much of the route its sinking takes.
+const _sinkStagger = 0.06;
+const _sinkSpan = 0.5;
+
+/// A toy left on the shelf, [share] of the way from standing to sunk into the shelf.
+Pose _sinking(double share) => {
+  'y': standing['y']! + (sunk['y']! - standing['y']!) * share,
+  'scale': standing['scale']! + (sunk['scale']! - standing['scale']!) * share,
+};
+
 /// The product page's motion, on the page route's number: 0 on the shop front, 1 with the page
 /// open, and every number between as the route plays, is swiped back by hand, or reverses. Each
 /// pose is a function of that number alone, so the page opens, closes and turns round mid-way
@@ -107,13 +123,19 @@ double _smooth(double u) => u * u * (3 - 2 * u);
 /// - `turntable`, `carrier`, `turn`, `grow`: the turntable in front of the shelf, the
 ///   carrier that brings the toy to it (its pose at 0 is the toy's place on the shelf), the
 ///   turn the finger gives it, and its size. `turn` holds the turntable and the carrier.
-/// - `panel`, `top bar`: the shop's panel and its sign, which make way.
+/// - `panel`, `top bar`, `masthead`: the shop's panel, its top bar and the masthead behind the
+///   shelf, which make way.
 /// - `sheet`, `back`: the product sheet, which rises, and the back button.
 /// - `header name`, `header price`, `header subtitle`: the sheet's header, which shrinks as
 ///   the sheet scrolls up under it.
 /// - `flyer name`, `flyer price`: the name and price flying from the card to the header, and
 ///   `card name`, `card price` on the card they leave.
 /// - `dots flight`: the colour dots while Flutter's `Hero` flies them, spun by the route.
+/// - `dim`, `snow`: the veil that dims the shelf and the sky behind the toy, which darkens, and
+///   the snow over them, which thins.
+/// - [shelved]: each toy's own place on the shelf, in the shelf's order. The toys left on it sink
+///   into it as the page opens, as the topic chips sink the toys they hide, one after another in
+///   the same order, and rise again as it closes.
 ///
 /// The inputs:
 /// - `route(t)`: the route's number.
@@ -131,9 +153,14 @@ double _smooth(double u) => u * u * (3 - 2 * u);
 /// - `drag(to)`, `release(speed)`, `face(to)`: the finger turns the toy to `to` degrees,
 ///   lets go at `speed` degrees a second, or a feature turns it to `to`.
 /// - `size(scale)`: a size was chosen.
+/// - `others(which)`: the page opens on the toy at [shelved]'s index `which`: the others sink.
 /// - `shrink(s)`: how far the header has shrunk, 0 to 1; it springs after it, overshooting a
 ///   little.
-MotionInputs productWith<N>(MotionScene<N> scene, {bool calm = false}) {
+MotionInputs productWith<N>(
+  MotionScene<N> scene, {
+  bool calm = false,
+  List<String> shelved = const [],
+}) {
   final engine = scene.engine;
   final route = engine.value(0);
   // The flights trail the route a little, as on a stiff spring that does not ring.
@@ -151,6 +178,7 @@ MotionInputs productWith<N>(MotionScene<N> scene, {bool calm = false}) {
   final grow = on('grow');
   final panel = on('panel');
   final topBar = on('top bar');
+  final masthead = on('masthead');
   final sheet = on('sheet');
   final back = on('back');
   final headerName = on('header name');
@@ -160,6 +188,9 @@ MotionInputs productWith<N>(MotionScene<N> scene, {bool calm = false}) {
   final flyerName = on('flyer name', const {});
   final flyerPrice = on('flyer price', const {});
   final dots = on('dots flight');
+  final dim = on('dim');
+  final snow = on('snow');
+  final places = [for (final name in shelved) on(name)];
   final cards = <N, Element<N>>{};
   List<Element<N>> flown = const [];
   // Where the finger last turned the toy to.
@@ -173,7 +204,10 @@ MotionInputs productWith<N>(MotionScene<N> scene, {bool calm = false}) {
     run(turntable, (double t) => {'opacity': _span(t, 0.4, 1)});
     run(panel, (double t) => {'opacity': 1 - t});
     run(topBar, (double t) => {'opacity': 1 - t});
+    run(masthead, (double t) => {'opacity': 1 - t});
     run(back, (double t) => {'opacity': t});
+    run(dim, (double t) => {'opacity': t});
+    run(snow, (double t) => {'opacity': 1 - _snowThins * t});
   } else {
     run(sink, (double t) {
       final e = _smooth(t);
@@ -190,6 +224,15 @@ MotionInputs productWith<N>(MotionScene<N> scene, {bool calm = false}) {
     run(topBar, (double t) {
       final e = _smooth(_span(t, 0, 0.5));
       return {'y': -14 * e, 'opacity': 1 - e};
+    });
+    run(masthead, (double t) {
+      final e = _smooth(_span(t, 0, 0.45));
+      return {'y': -28 * e, 'opacity': 1 - e};
+    });
+    run(dim, (double t) => {'opacity': _smooth(_span(t, 0.1, 0.9))});
+    run(snow, (double t) {
+      final e = _smooth(_span(t, 0.1, 0.9));
+      return {'opacity': 1 - _snowThins * e};
     });
     run(back, (double t) {
       final e = _smooth(_span(t, 0.45, 1));
@@ -254,6 +297,22 @@ MotionInputs productWith<N>(MotionScene<N> scene, {bool calm = false}) {
 
   return {
     'route': (double t) => route.set(t),
+    'others': (double which) {
+      final open = which.round();
+      var k = 0;
+      for (final (i, place) in places.indexed) {
+        if (i == open) {
+          run(place, (double _) => standing);
+          continue;
+        }
+        final start = k++ * _sinkStagger;
+        run(
+          place,
+          (double t) =>
+              _sinking(calm ? t : _smooth(_span(t, start, start + _sinkSpan))),
+        );
+      }
+    },
     'open':
         (
           double dx,

@@ -8,6 +8,16 @@ const shelfRadius = 2.3;
 /// The radius of the plate each toy stands on.
 const shelfPlateRadius = 0.8;
 
+/// The shelf stand's outer radius and the height of its base below the shelf's top, in scene
+/// units, as tool/blender/shelf.py makes it: the front of its foot is the lowest point the shelf
+/// shows from the shop's camera.
+const standRadius = 3.05;
+const standBase = -0.34;
+
+/// How high the top of the tree's star stands above the shelf's top, in scene units: the highest
+/// point the shelf shows.
+const treeTop = 2.26;
+
 /// The turn between two neighbouring toys on the shelf, in degrees.
 final double slotTurn = 360 / catalogue.length;
 

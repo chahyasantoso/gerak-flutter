@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../domain/cart.dart';
 import '../domain/catalogue.dart';
 import '../domain/checkout.dart';
+import '../domain/qris.dart';
 import '../motion/checkout_motion.dart';
 import '../motion/checkout_stage.dart';
 import '../motion/shop_stage.dart';
@@ -17,14 +18,17 @@ import 'look.dart';
 import 'order_panel.dart';
 import 'page_swipe.dart';
 import 'parts/back_button.dart';
+import 'parts/qris_ticket.dart';
 import 'parts/rolling_price.dart';
 import 'parts/step_bar.dart';
+import 'type.dart';
 
 /// The checkout: three steps, Delivery, Payment and Review, as pages that swipe sideways under a
 /// step bar that follows them. Its sheet slides in over the sack's page, which dims, and the total
 /// lifts out of the sack's subtotal into the header. A step with problems will not let the pages
 /// past it: they come back to it and its fields shake. Back goes a step back, and from the first
-/// step to the sack.
+/// step to the sack. Paid with QRIS, the order's code comes up on a ticket over the steps before
+/// the order goes through, and back takes it away.
 class CheckoutScreen extends StatefulWidget {
   final HandSwipe<void> route;
 
@@ -245,6 +249,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       ],
                     ),
                   ),
+                  // While the order's QRIS code shows, its ticket stands over the steps.
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _stage.ticketUp,
+                    builder: (context, up, _) => up
+                        ? Positioned(
+                            left: 0,
+                            right: 0,
+                            top: checkoutHeaderHeight,
+                            bottom: 0,
+                            child: _qris(look, shop, checkout, cart, media),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                   // Once the order goes through, its page covers the steps.
                   if (placed)
                     Positioned(
@@ -280,11 +297,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 child: RollingPrice(
                   key: const ValueKey<String>('checkout total'),
                   formatPrice(total),
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    color: look.ink,
-                  ),
+                  style: totalStyle(look.ink),
                 ),
               ),
             ),
@@ -313,6 +326,59 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
+  /// The veil over the steps and, rising over it, the ticket with the order's QRIS code.
+  Widget _qris(
+    ShopLook look,
+    ShopController shop,
+    Checkout checkout,
+    Cart cart,
+    MediaQueryData media,
+  ) => Stack(
+    children: [
+      Positioned.fill(
+        child: Moved(
+          node: _stage.qrisVeil,
+          child: AbsorbPointer(
+            child: ColoredBox(
+              color: look.night
+                  ? const Color(0xD9050818)
+                  : const Color(0xB32B2A33),
+            ),
+          ),
+        ),
+      ),
+      Positioned.fill(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            14,
+            20,
+            math.max(media.padding.bottom, 16),
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 340),
+              child: Moved(
+                node: _stage.ticket,
+                child: QrisTicket(
+                  stage: _stage,
+                  payload: qrisPayload(
+                    total: totalOf(cart, checkout.form),
+                    bill: orderNumberOf(cart, checkout.form),
+                  ),
+                  total: totalOf(cart, checkout.form),
+                  paid: !checkout.scanning,
+                  look: look,
+                  onCancel: shop.cancelQris,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
   Widget _header(ShopLook look, Cart cart, Checkout checkout) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
     child: Moved(
@@ -326,20 +392,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Checkout',
-                    style: TextStyle(
-                      fontSize: 26,
-                      height: 1.1,
-                      fontWeight: FontWeight.w900,
-                      color: look.ink,
-                    ),
-                  ),
+                  Text('Checkout', style: titleStyle(look.ink)),
                   Text(
                     '${cart.count} ${cart.count == 1 ? 'toy' : 'toys'} for Christmas',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: look.subtitle),
+                    style: lineStyle(look.subtitle),
                   ),
                 ],
               ),
@@ -350,14 +408,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               children: [
                 SizedBox(
                   height: 16,
-                  child: Text(
-                    'Total',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: look.dim,
-                    ),
-                  ),
+                  child: Label('Total', colour: look.dim, size: 11),
                 ),
                 const SizedBox(height: 30, width: 0),
               ],
@@ -379,7 +430,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final label = switch (checkout.step) {
       CheckoutStep.delivery => 'Next: payment',
       CheckoutStep.payment => 'Next: review',
-      CheckoutStep.review => 'Place order · ${formatPrice(total)}',
+      CheckoutStep.review => switch (checkout.form.payBy) {
+        PayBy.card => 'Place order · ${formatPrice(total)}',
+        PayBy.qris => 'Pay with QRIS · ${formatPrice(total)}',
+      },
     };
     return DecoratedBox(
       decoration: BoxDecoration(

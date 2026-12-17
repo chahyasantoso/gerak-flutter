@@ -9,7 +9,9 @@ import '../motion/checkout_stage.dart';
 import '../state/shop_controller.dart';
 import 'look.dart';
 import 'parts/card_preview.dart';
+import 'parts/qris_ticket.dart' show CardGlyph, QrisGlyph;
 import 'sack_screen.dart' show thumbAsset;
+import 'type.dart';
 
 /// What a field asks for: its label, a hint, its keyboard and what it lets through.
 typedef FieldSpec = ({
@@ -250,14 +252,7 @@ class _Heading extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 8),
     child: Row(
       children: [
-        Text(
-          text,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w900,
-            color: look.ink,
-          ),
-        ),
+        Label(text, colour: look.ink, header: true),
         const Spacer(),
         ?action,
       ],
@@ -538,7 +533,225 @@ class _Choice extends StatelessWidget {
   );
 }
 
-/// The second step: the card, which turns over for its CVV.
+/// How tall a way to pay's choice is.
+const payChoiceHeight = 64.0;
+
+/// The two ways to pay side by side, and a red outline round the chosen one that springs sideways
+/// to it (`pay pick`, placed by the choices' own places).
+class PayChoice extends StatefulWidget {
+  final CheckoutStage stage;
+  final PayBy chosen;
+  final ShopLook look;
+  final ValueChanged<PayBy> onChoose;
+
+  const PayChoice({
+    super.key,
+    required this.stage,
+    required this.chosen,
+    required this.look,
+    required this.onChoose,
+  });
+
+  @override
+  State<PayChoice> createState() => _PayChoiceState();
+}
+
+class _PayChoiceState extends State<PayChoice> {
+  @override
+  void initState() {
+    super.initState();
+    // The outline starts round the way chosen before, once the choices are laid out.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.stage.pickPay(widget.chosen.index, jump: true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final look = widget.look;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = (constraints.maxWidth - choiceGap) / 2;
+        return Moved(
+          node: widget.stage.pay,
+          child: Stack(
+            children: [
+              Row(
+                children: [
+                  for (final payBy in PayBy.values) ...[
+                    if (payBy.index > 0) const SizedBox(width: choiceGap),
+                    SizedBox(
+                      width: width,
+                      child: Moved(
+                        node: widget.stage.payChoices[payBy.index],
+                        child: _PayTile(
+                          payBy: payBy,
+                          chosen: payBy == widget.chosen,
+                          look: look,
+                          onTap: () => widget.onChoose(payBy),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              Positioned(
+                left: 0,
+                top: 0,
+                width: width,
+                height: payChoiceHeight,
+                child: IgnorePointer(
+                  child: Moved(
+                    node: widget.stage.payPick,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: look.accent.withValues(alpha: 0.07),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: look.accent, width: 2),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PayTile extends StatelessWidget {
+  final PayBy payBy;
+  final bool chosen;
+  final ShopLook look;
+  final VoidCallback onTap;
+
+  const _PayTile({
+    required this.payBy,
+    required this.chosen,
+    required this.look,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final glyph = chosen ? look.accent : look.dim;
+    return SizedBox(
+      height: payChoiceHeight,
+      child: Material(
+        color: look.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: look.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Semantics(
+          inMutuallyExclusiveGroup: true,
+          checked: chosen,
+          child: InkWell(
+            key: ValueKey<String>('pay ${payBy.name}'),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  SizedBox.square(
+                    dimension: 22,
+                    child: CustomPaint(
+                      painter: switch (payBy) {
+                        PayBy.card => CardGlyph(color: glyph),
+                        PayBy.qris => QrisGlyph(color: glyph),
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          payBy.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: look.ink,
+                          ),
+                        ),
+                        Text(
+                          payBy.detail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: look.dim),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the payment step says when QRIS pays: what it is, and that its code comes with the order.
+class _QrisNote extends StatelessWidget {
+  final ShopLook look;
+
+  const _QrisNote({required this.look});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: look.card,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: look.line),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              SizedBox.square(
+                dimension: 34,
+                child: CustomPaint(painter: QrisGlyph(color: look.accent)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  'Scan to pay with QRIS',
+                  style: nameStyle(look.ink, size: 17),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Any bank or e-wallet app that takes QRIS pays it. Its code shows once you place the '
+            'order, and lasts 15 minutes.',
+            style: TextStyle(fontSize: 14, height: 1.35, color: look.ink),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'No money moves: this shop only pretends.',
+            style: TextStyle(fontSize: 12, color: look.dim),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The second step: how to pay. By card, the card turns over for its CVV; by QRIS, a note says its
+/// code comes with the order.
 class PaymentStep extends StatelessWidget {
   final CheckoutStage stage;
   final Checkout checkout;
@@ -578,29 +791,47 @@ class PaymentStep extends StatelessWidget {
       key: const PageStorageKey<String>('payment'),
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
       children: [
-        Center(
-          child: Moved(
-            node: stage.card,
-            child: CardPreview(
-              front: stage.front,
-              back: stage.rear,
-              number: form[Field.cardNumber],
-              name: form[Field.cardName],
-              expiry: form[Field.expiry],
-              cvv: form[Field.cvv],
-            ),
-          ),
+        PayChoice(
+          stage: stage,
+          chosen: form.payBy,
+          look: look,
+          onChoose: shop.payBy,
         ),
         const SizedBox(height: 20),
-        _field(Field.cardNumber),
-        FieldPair(
-          first: _field(Field.expiry),
-          second: _field(Field.cvv, focus: cvv),
-        ),
-        _field(Field.cardName, action: TextInputAction.done),
-        Text(
-          'No card is charged: this shop only pretends. Try ${cardGroups(testCardNumber)}.',
-          style: TextStyle(fontSize: 12, color: look.dim),
+        Moved(
+          node: stage.payBody,
+          child: switch (form.payBy) {
+            PayBy.card => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Moved(
+                    node: stage.card,
+                    child: CardPreview(
+                      front: stage.front,
+                      back: stage.rear,
+                      number: form[Field.cardNumber],
+                      name: form[Field.cardName],
+                      expiry: form[Field.expiry],
+                      cvv: form[Field.cvv],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                _field(Field.cardNumber),
+                FieldPair(
+                  first: _field(Field.expiry),
+                  second: _field(Field.cvv, focus: cvv),
+                ),
+                _field(Field.cardName, action: TextInputAction.done),
+                Text(
+                  'No card is charged: this shop only pretends. Try ${cardGroups(testCardNumber)}.',
+                  style: TextStyle(fontSize: 12, color: look.dim),
+                ),
+              ],
+            ),
+            PayBy.qris => _QrisNote(look: look),
+          },
         ),
       ],
     );
@@ -655,30 +886,18 @@ class ReviewStep extends StatelessWidget {
             ],
           ),
         );
-    Widget sum(String label, int cents, {bool strong = false}) => Padding(
+    Widget sum(String label, int amount, {bool strong = false}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         children: [
           Text(
             label,
-            style: strong
-                ? TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: look.ink,
-                  )
-                : body(look.dim),
+            style: strong ? nameStyle(look.ink, size: 19) : body(look.dim),
           ),
           const Spacer(),
           Text(
-            cents == 0 && !strong ? 'Free' : formatPrice(cents),
-            style: strong
-                ? TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: look.ink,
-                  )
-                : body(),
+            amount == 0 && !strong ? 'Free' : formatPrice(amount),
+            style: strong ? moneyStyle(look.ink, size: 19) : body(),
           ),
         ],
       ),
@@ -708,12 +927,23 @@ class ReviewStep extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      '${line.toy.name} × ${line.quantity}',
-                      style: body(),
+                    child: Text.rich(
+                      TextSpan(
+                        text: line.toy.name,
+                        style: nameStyle(look.ink, size: 15),
+                        children: [
+                          TextSpan(
+                            text: ' × ${line.quantity}',
+                            style: body(look.dim),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  Text(formatPrice(line.total), style: body()),
+                  Text(
+                    formatPrice(line.total),
+                    style: moneyStyle(look.ink, size: 15),
+                  ),
                 ],
               ),
             ),
@@ -737,11 +967,12 @@ class ReviewStep extends StatelessWidget {
           ),
         ], action: change(CheckoutStep.delivery, 'delivery')),
         section('Pay with', [
-          Text(
-            'Card ending ${digits.length >= 4 ? digits.substring(digits.length - 4) : '····'}'
-            ' · ${form[Field.expiry]}',
-            style: body(),
-          ),
+          Text(switch (form.payBy) {
+            PayBy.card =>
+              'Card ending ${digits.length >= 4 ? digits.substring(digits.length - 4) : '····'}'
+                  ' · ${form[Field.expiry]}',
+            PayBy.qris => 'QRIS, scanned once you place the order',
+          }, style: body()),
         ], action: change(CheckoutStep.payment, 'card')),
         sum('Toys', cart.subtotal),
         sum('Delivery', form.delivery.price),

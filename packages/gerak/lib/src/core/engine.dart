@@ -106,6 +106,10 @@ final class _DerivedParams<N> {
   const _DerivedParams(this.inputs, this.fn);
 }
 
+/// How many times a draw part way through a frame draws again for changes made during it, as by a
+/// watcher; what is left after that waits for the next tick.
+const _redrawLimit = 4;
+
 bool _samePose(Pose a, Pose? b) {
   if (b == null || a.length != b.length) return false;
   for (final MapEntry(key: name, :value) in a.entries) {
@@ -218,8 +222,11 @@ final class _Engine<N> implements Engine<N> {
   int _ids = 0;
   int _seq = 0;
   bool _scheduled = false;
-  // How many draws are running, so a change a draw makes waits for the next tick.
+  // How many draws are running, so a change a draw makes is not drawn inside it.
   int _drawing = 0;
+  // Whether a change was made during a draw part way through a frame, so that draw draws again
+  // before it returns.
+  bool _redraw = false;
   bool _dirty = false;
   RunState<N>? _failed;
 
@@ -277,10 +284,8 @@ final class _Engine<N> implements Engine<N> {
     // Part way through a frame, as while widgets build, this frame's tick has passed: write the
     // change now, or it shows a frame late. A draw that fails is left to the next tick to report.
     final clock = _clock;
-    if (drawNow &&
-        _drawing == 0 &&
-        clock is FrameAwareClock &&
-        clock.midFrame) {
+    final midFrame = drawNow && clock is FrameAwareClock && clock.midFrame;
+    if (midFrame && _drawing == 0) {
       try {
         draw();
         return;
@@ -288,6 +293,11 @@ final class _Engine<N> implements Engine<N> {
         // The tick below draws again and reports it.
       }
     }
+    // Made during a draw, as by a watcher the tick calls: that draw draws again before it
+    // returns, so this frame shows the change and no later draw in the frame (one a widget starts
+    // while it builds) writes nodes that widget does not show. The tick is still asked for, for
+    // what the draw leaves.
+    if (midFrame && _drawing > 0) _redraw = true;
     if (_scheduled) return;
     _scheduled = true;
     _clock.schedule(_tick);
@@ -586,7 +596,12 @@ final class _Engine<N> implements Engine<N> {
     _drawing += 1;
     try {
       _draw();
+      for (var pass = 0; _redraw && !disposed && pass < _redrawLimit; pass++) {
+        _redraw = false;
+        _draw();
+      }
     } finally {
+      _redraw = false;
       _drawing -= 1;
     }
   }
@@ -647,7 +662,8 @@ final class _Engine<N> implements Engine<N> {
       _writer.flush();
     }
     _pendingCuts.clear();
-    if (again) _schedule();
+    // What still moves is drawn at the next tick, not again in this draw.
+    if (again) _schedule(drawNow: false);
     caught?.rethrowIt();
   }
 

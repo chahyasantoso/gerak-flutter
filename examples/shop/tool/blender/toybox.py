@@ -227,8 +227,9 @@ def join_by_material(keep=(), groups=()):
     """Joins the meshes that share their one material into one object per material, for fewer
     draw calls. Objects named in [keep], and everything under them, stay as they are, as do meshes
     with several materials. Meshes under an empty named in [groups] (the nearest one above them)
-    are joined among themselves, into '<group> <material>' under that empty, so the group still
-    moves as one; the rest are joined into an object named after the material. Empties left with
+    are joined among themselves, into '<group> <material>' under that empty (just '<material>'
+    when the material's name already starts with the group's), so the group still moves as one;
+    the rest are joined into an object named after the material. Empties left with
     nothing under them go."""
     def kept(obj):
         while obj is not None:
@@ -257,7 +258,11 @@ def join_by_material(keep=(), groups=()):
             continue
         for obj in objects:
             _apply_modifiers(obj)
-        joined = join(objects, f'{group_name} {mat_name}' if group_name else mat_name)
+        if not group_name or mat_name.startswith(group_name + ' '):
+            name = mat_name
+        else:
+            name = f'{group_name} {mat_name}'
+        joined = join(objects, name)
         if group_name:
             world = joined.matrix_world.copy()
             joined.parent = bpy.data.objects[group_name]

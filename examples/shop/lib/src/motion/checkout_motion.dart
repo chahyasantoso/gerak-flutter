@@ -31,6 +31,15 @@ const shakeStaggerMs = 45.0;
 /// How long the gift note takes to come in, in ms.
 const noteEnterMs = 360.0;
 
+/// How big the QRIS code is drawn, in px, and how far its shutter slides down off it.
+const qrisCodeSize = 184.0;
+const qrisShutterTravel = qrisCodeSize + 6;
+
+/// How long the QRIS code takes to print in under its shutter, in ms, once the ticket has
+/// risen most of the way, [qrisPrintDelayMs] after it starts to.
+const qrisPrintMs = 1100.0;
+const qrisPrintDelayMs = 280.0;
+
 /// A pose as a function of a value's number: the value drives the run, so its `t` is the number.
 final _onValue = Move<Pose Function(double t)>(
   (t, _, at, _) => at(t),
@@ -63,6 +72,14 @@ final noteEnter = Move<double>((t, _, ms, _) {
   };
 }, name: 'note enter');
 
+/// The QRIS code prints in: its shutter waits over the code for the [delay] in ms, then slides
+/// down off it, a line at its top edge, to its rest below the code.
+final qrisPrint = Move<double>((t, _, delay, _) {
+  final end = delay + qrisPrintMs;
+  if (t >= end + 1) return null;
+  return {'y': qrisShutterTravel * Eases.cubicInOut(_span(t, delay, end))};
+}, name: 'qris print');
+
 /// The checkout's motion. Like the sack's page, its opening and closing are poses of its route's
 /// number (0 shut, 1 open), so a swipe back by hand plays them by hand.
 ///
@@ -82,6 +99,13 @@ final noteEnter = Move<double>((t, _, ms, _) {
 ///   `depth` each for a `DepthStack`, so the face towards the eye draws over the other.
 /// - `delivery pick`: the highlight round the chosen delivery, which springs to it.
 /// - `gift note`: the gift note's field, made as it comes in.
+/// - `pay pick`: the highlight round the chosen way to pay, which springs sideways to it.
+/// - `pay body`: what the payment step asks for the way chosen, made as it comes in.
+/// - `qris veil`, `qris ticket`: the veil over the checkout and the ticket with the order's
+///   QRIS code, which rises up the screen on a spring as the veil darkens, and drops away again.
+/// - `qris shutter`: over the code, which slides down off it as the code prints in.
+/// - `qris paid`, `qris waiting`: the tick that pops in once the code is paid, and the words
+///   that wait for it, which fade.
 ///
 /// The inputs:
 /// - `route(t)`: the route's number.
@@ -101,6 +125,12 @@ final noteEnter = Move<double>((t, _, ms, _) {
 /// - `note(how)`: the gift note comes in (1), is there at once (2), fades in (3), or goes (0).
 /// - `show`: the delivery's highlight hides for two frames and fades in where it now is, as the
 ///   choices move under it with reduced motion.
+/// - `payPick(dx, jump)`: the way to pay's highlight springs `dx` px right of its place, or is
+///   put there at once when `jump` is 1.
+/// - `payShow()`: what the payment step asks for comes in for the way just chosen.
+/// - `qris(shows, drop)`: the QRIS ticket rises from `drop` px below its place and its code
+///   prints in (1), or it drops away (0).
+/// - `paid()`: the QRIS code was paid: the tick pops in.
 MotionInputs checkoutWith<N>(
   MotionScene<N> scene, {
   bool calm = false,
@@ -138,6 +168,21 @@ MotionInputs checkoutWith<N>(
   final front = on('card front');
   final rear = on('card back');
   final pick = on('delivery pick')..lane('show', mode: LaneMode.add);
+  final payPick = on('pay pick');
+  var payBody = on('pay body');
+  // Its rest is off the code, which shows whole without a run.
+  final shutter = on('qris shutter', const {'y': qrisShutterTravel});
+  final qris = engine.value(0);
+  final paid = engine.value(0);
+  // The ticket rises on a spring that overshoots a little; the tick pops on a bouncier one. With
+  // reduced motion both only fade, quickly.
+  final ticketUp = calm
+      ? engine.smooth(qris, stiffness: 400, damping: 40)
+      : engine.smooth(qris, stiffness: 190, damping: 21);
+  final paidUp = calm
+      ? engine.smooth(paid, stiffness: 400, damping: 40)
+      : engine.smooth(paid, stiffness: 420, damping: 15);
+  var drop = 800.0;
   final fields = [
     for (var i = 0; i < fieldCount; i++)
       on('field $i')..lane('shake', mode: LaneMode.add),
@@ -208,6 +253,23 @@ MotionInputs checkoutWith<N>(
     }, time: shown);
   }
 
+  run(on('qris veil'), (s) => {'opacity': _clamp(s)}, time: ticketUp);
+  run(
+    on('qris ticket'),
+    (s) => calm
+        ? {'opacity': _clamp(s)}
+        : {'y': drop * (1 - s), 'opacity': _smooth(_span(s, 0, 0.2))},
+    time: ticketUp,
+  );
+  run(
+    on('qris paid'),
+    (p) => calm
+        ? {'opacity': _clamp(p)}
+        : {'scale': math.max(0, p), 'opacity': _smooth(_span(p, 0, 0.3))},
+    time: paidUp,
+  );
+  run(on('qris waiting'), (p) => {'opacity': 1 - _clamp(2 * p)}, time: paidUp);
+
   // The card's faces: the front turned by the side's angle, the back half a turn on from it.
   run(front, (s) {
     if (calm) return {'opacity': 1 - s};
@@ -264,6 +326,41 @@ MotionInputs checkoutWith<N>(
         );
       }
     },
+    'payPick': (double offset, double jump) {
+      if (jump == 1) {
+        payPick
+          ..cut()
+          ..run(
+            springTo,
+            SpringToParams(to: {'x': offset}, stiffness: 100000, damping: 2000),
+          );
+      } else {
+        payPick.run(
+          springTo,
+          SpringToParams(to: {'x': offset}, stiffness: 260, damping: 24),
+        );
+      }
+    },
+    'payShow': (double _) {
+      payBody.remove();
+      payBody = on('pay body')
+        ..run(calm ? lineShow : noteEnter, calm ? lineFadeMs : noteEnterMs);
+    },
+    'qris': (double shows, double screen) {
+      drop = screen;
+      if (shows == 1) {
+        paid.set(0, jump: true);
+        qris.set(1);
+        if (!calm) {
+          shutter
+            ..cut()
+            ..run(qrisPrint, qrisPrintDelayMs);
+        }
+      } else {
+        qris.set(0);
+      }
+    },
+    'paid': (double _) => paid.set(1),
     'note': (double shows) {
       if (shows == 1) {
         note?.remove();

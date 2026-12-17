@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -60,13 +61,17 @@ Future<void> writePng(WidgetTester tester, ui.Image image, String path) async {
 
 bool _fontsLoaded = false;
 
-/// Loads Roboto and the Material icons from the Flutter SDK, so the app's text and the sheet's
-/// labels draw as letters rather than the test font's boxes. Does nothing when the SDK's fonts
-/// can't be found.
+/// Loads Roboto and the Material icons from the Flutter SDK, and the fonts the app's own pubspec
+/// declares, so the app's text and the sheet's labels draw as letters rather than the test font's
+/// boxes. Skips the SDK's fonts when they can't be found, and the app's when it declares none.
 Future<void> loadSdkFonts(WidgetTester tester) async {
   if (_fontsLoaded) return;
+  await _loadAppFonts(tester);
   final root = Platform.environment['FLUTTER_ROOT'];
-  if (root == null) return;
+  if (root == null) {
+    _fontsLoaded = true;
+    return;
+  }
   final dir = '$root/bin/cache/artifacts/material_fonts';
   Future<void> load(String family, List<String> files) async {
     final present = files
@@ -94,6 +99,35 @@ Future<void> loadSdkFonts(WidgetTester tester) async {
   ]);
   await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
   _fontsLoaded = true;
+}
+
+/// Loads every font family in the app's font manifest: those its pubspec declares under `fonts`.
+/// Material's own icons are loaded from the SDK, so they are left out here.
+Future<void> _loadAppFonts(WidgetTester tester) async {
+  await tester.runAsync(() async {
+    final String manifest;
+    try {
+      manifest = await rootBundle.loadString('FontManifest.json');
+    } on Object {
+      return;
+    }
+    final families = jsonDecode(manifest);
+    if (families is! List) return;
+    for (final family in families) {
+      if (family is! Map) continue;
+      final name = family['family'];
+      final fonts = family['fonts'];
+      if (name is! String || fonts is! List || name == 'MaterialIcons') {
+        continue;
+      }
+      final loader = FontLoader(name);
+      for (final font in fonts) {
+        final asset = font is Map ? font['asset'] : null;
+        if (asset is String) loader.addFont(rootBundle.load(asset));
+      }
+      await loader.load();
+    }
+  });
 }
 
 /// A contact sheet: [frames] in a grid of up to [columns], each scaled to [cellWidth] with its

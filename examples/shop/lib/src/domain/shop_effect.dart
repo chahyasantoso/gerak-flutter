@@ -111,7 +111,7 @@ final class SackClose extends ShopEffect {
   const SackClose();
 }
 
-/// The sack's line [key] now holds [quantity]; the sack holds [count] toys for [subtotal] cents.
+/// The sack's line [key] now holds [quantity]; the sack holds [count] toys for [subtotal] rupiah.
 final class Recounted extends ShopEffect {
   final String key;
   final int quantity;
@@ -126,7 +126,7 @@ final class Recounted extends ShopEffect {
 }
 
 /// The sack's line [key], which stood at [index], was taken out; the sack holds [count] toys for
-/// [subtotal] cents, and is empty when [count] is 0.
+/// [subtotal] rupiah, and is empty when [count] is 0.
 final class Unbagged extends ShopEffect {
   final String key;
   final int index;
@@ -140,7 +140,7 @@ final class Unbagged extends ShopEffect {
   });
 }
 
-/// The checkout opens over the sack's page; the order costs [total] cents.
+/// The checkout opens over the sack's page; the order costs [total] rupiah.
 final class CheckoutOpen extends ShopEffect {
   final int total;
   const CheckoutOpen({required this.total});
@@ -167,10 +167,31 @@ final class Shaken extends ShopEffect {
   const Shaken(this.step, {required this.from, required this.fields});
 }
 
-/// The order now costs [total] cents: the delivery or the gift wrap changed.
+/// The order now costs [total] rupiah: the delivery or the gift wrap changed.
 final class Retotalled extends ShopEffect {
   final int total;
   const Retotalled({required this.total});
+}
+
+/// [payBy] now pays the order: the highlight springs to it, and the step shows what it asks.
+final class PayChosen extends ShopEffect {
+  final PayBy payBy;
+  const PayChosen(this.payBy);
+}
+
+/// The order's QRIS code comes up over the checkout, waiting to be paid.
+final class QrisShown extends ShopEffect {
+  const QrisShown();
+}
+
+/// The QRIS code was paid: it says so, and the order is being placed.
+final class QrisPaidShown extends ShopEffect {
+  const QrisPaidShown();
+}
+
+/// The QRIS code goes, unpaid.
+final class QrisGone extends ShopEffect {
+  const QrisGone();
 }
 
 /// The order is being placed.
@@ -178,7 +199,7 @@ final class Placing extends ShopEffect {
   const Placing();
 }
 
-/// The order went through as [number], for [count] toys and [total] cents: its page opens.
+/// The order went through as [number], for [count] toys and [total] rupiah: its page opens.
 final class Placed extends ShopEffect {
   final String number;
   final int count;

@@ -9,7 +9,7 @@ import '../state/shop_controller.dart';
 import 'parts/toy_card.dart';
 
 /// The carousel's height, its cards' shadows included.
-const carouselHeight = 188.0;
+const carouselHeight = 160.0;
 
 /// How much of the carousel's width each card takes; the next card peeks in at the side.
 const cardShare = 0.84;
@@ -58,6 +58,8 @@ class _ToyCarouselState extends State<ToyCarousel> {
         physics: shown.length > 1 ? null : const NeverScrollableScrollPhysics(),
         // No item count: the pages go on without end, each showing the list's toys in turn.
         itemBuilder: (context, index) {
+          // None before the shop opens, under the loading page: they come in as it opens.
+          if (!state.started) return const SizedBox.shrink();
           final page = index - carouselBase;
           final toy = shown[page % shown.length];
           return ToyTile(
@@ -81,6 +83,7 @@ class ToyTile extends StatefulWidget {
   final String filter;
   final Toy toy;
   final int page;
+
   final bool picked;
 
   const ToyTile({
@@ -99,6 +102,7 @@ class _ToyTileState extends State<ToyTile> {
   late final ShopStage _stage;
   late final GerakNode _node;
   late final ({GerakNode name, GerakNode price}) _text;
+  late final GerakNode _headline;
 
   String get _slot => '${widget.toy.id}/${widget.page}';
 
@@ -108,6 +112,7 @@ class _ToyTileState extends State<ToyTile> {
     _stage = context.read<ShopStage>();
     _node = _stage.attachCard(_slot, filter: widget.filter);
     _text = _stage.cardText(_slot, filter: widget.filter);
+    _headline = _stage.pageHeadline(_slot, filter: widget.filter);
   }
 
   @override
@@ -159,6 +164,7 @@ class _ToyTileState extends State<ToyTile> {
               return ToyCard(
                 toy: widget.toy,
                 picked: widget.picked,
+                headline: _headline,
                 size: context.select<ShopController, int>(
                   (shop) => shop.state.sizeOf(widget.toy.id),
                 ),

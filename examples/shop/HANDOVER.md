@@ -241,8 +241,8 @@ The approved plan (the user said "start milestone 4 with your recommendation", t
    the sack's subtotal to the checkout's total. Back goes back a step at a time, then to the sack.
 2. Delivery, Payment, Review as swipeable pages; a step bar follows the swipe (`scrollValue` on the
    `PageController`): a pill slides and stretches, finished steps show ticks. Next checks the step.
-3. Delivery: Material fields (name, address, town, postcode); Sleigh express $6.00 or Reindeer post
-   free, with a highlight that springs (`place`); a gift-wrap switch (+$3.00) that opens a note,
+3. Delivery: Material fields (name, address, town, postcode); Sleigh express Rp59.000 or Reindeer post
+   free, with a highlight that springs (`place`); a gift-wrap switch (+Rp25.000) that opens a note,
    the parts below glide (`relayout`).
 4. Payment: a card preview that shows the number, name and expiry as typed and turns over in 3D for
    the CVV (`Perspective` + `DepthStack`). A real Luhn check; the hint is 4242 4242 4242 4242.
@@ -571,6 +571,76 @@ Checks: gerak 360 pass, gerak_flutter 80, shop 104 (`-x gpu`), lists 50, helix 4
 reel 21, stickman_scroll 23, landscape 18, stickman_scene 30, arm 20; analyze clean. gerak_scene's
 three scene writer tests fail here without Impeller (also before these changes), so they need a GPU run on the PC with the
 GPU tests. Committed and pushed on the user's word (cad3c0f).
+
+## Editorial home (2026-12-17; branch shop-editorial, the user said "build it in separate branch, and show me")
+
+The home screen reads as a magazine cover. Not committed until the user says so.
+- Type: Fraunces (OFL, assets/fonts, from @fontsource/fraunces) for the masthead, toy names and prices; `serif` in look.dart.
+- Masthead "Toy Box" (top_bar.dart `Masthead`) is drawn on the stage behind the 3D shelf, under the top bar (TopBar.height 56, which now holds only the look and sack buttons). The letters rise once with easeTo; the hat still lands and wobbles.
+- The stage fills the whole screen and the shelf's front toy sits in its middle (shelfCamera with no top inset). The topic index and toy pages stand over its foot with no panel behind them: the sky shows through (user's ask, "remove the background in lower panel, so it is a see through").
+- Topic index (topic_index.dart) replaces filter_chips.dart; keys stay 'chip all' / 'chip <name>'. Its underline springs to the picked topic (`stage.underline`), made in the same frame from build; with reduced motion it fades out, moves and fades in. It moves on a tap, not along with the swipe.
+- Toy pages (toy_card.dart): no card box, a serif headline, two-line blurb, a hairline, the price as text, colour dots and the red "Look closer" button (the user asked to keep it a button). The number row ("01 / 05", rule, kicker) and the issue line were taken out on the user's ask. carouselHeight 160.
+- Page turn (motion/page_turn.dart): when the centre page changes, its headline cuts below its mask (faded, so the scene check's jump test excuses the cut) and rises in; it drifts against the swipe in an add lane; side pages fade to 0.2. None of it runs with reduced motion.
+- Colours: night is navy with warm off-white ink; day is cream with dark ink; red is the one accent.
+- gerak_flutter capture.dart now loads the app's own fonts from FontManifest.json, so contact sheets and reels draw Fraunces.
+- Checks: 104 shop tests and 80 package tests pass. Browse reels were rendered for the user (not kept as a test).
+- On a real phone, check that the toy pages read well over the shelf's foot; a soft fade behind them is the fallback if not.
+
+## After-order fix (2026-12-17; the user reported a hang after a purchase, "fix it on editorial")
+
+- Bug: "Back to the shop" takes the toy page, the sack page and the checkout away at once. The
+  Navigator plays only the top route (checkout) back; the routes under it are removed with no
+  animation, so their stages never heard "gone". From the toy page's sack: the toy stayed lifted
+  and the shop front stayed hidden. From the shelf's sack button: the sack stage stayed busy, so
+  the sack button didn't open again.
+- Fix (shop_stage.dart, OrderClose): the toy page closes and the sack page follow the checkout's
+  route as it plays back (CheckoutStage.onRoute), and are gone with it at 0, so the front comes
+  back with the sheet and nothing jumps.
+- test/after_order_test.dart covers both paths, with and without reduced motion; it loads the
+  app's fonts, since the test font's wide boxes overflow the masthead when the file runs alone.
+- Checks: 108 shop tests pass (`-x gpu`), analyze clean. GPU tests not run here.
+
+## Cover polish, QRIS and the loading page (2026-12-17, branch shop-editorial, not committed)
+
+- Engine: a write that dirties a widget while it builds no longer throws (gerak engine.dart redraws
+  up to `_redrawLimit` passes; tests in packages/gerak test/core/mid_frame_test.dart).
+- shelf.glb rebuilt so the turntable keeps its own materials (the red ribbon over a toy's name
+  went missing after a product page closed).
+- Masthead: its capitals' tops level with the top bar's buttons (`TopBar.buttonsTop`); at most
+  56 px and 24 px clear of the buttons (user: "room to breathe"). TopBar is only its buttons now,
+  placed at the right.
+- Shop front: the stand shows 10% smaller (`_standShown` in stage_view.dart moves the camera back
+  along its line, measured at the stand's middle). The product page's turntable is placed from the
+  camera, so it is unchanged. The topic index stays clear of the stand's foot (`shelfCamera`
+  bottomInset).
+- Product page: a veil dims the shelf and the turntable shows in a 3D view of its own over it
+  (`standScene`); the other toys sink into the shelf as the chips' filter does, on the route.
+- Money is rupiah: whole rupiah ints, `formatPrice` writes "Rp349.000".
+- QRIS: a Card | QRIS choice on the payment step (its outline springs across). Placing a QRIS order
+  raises a white ticket with a real-format QRIS payload (domain/qris.dart: EMV tags and CRC-16),
+  its code printing in, a 15:00 countdown, Cancel, and "Paid. Thank you!" after a pretend bank
+  (`qrisPaidMs`). "QRIS" is plain text, not the official mark. Uses the `qr` package.
+- Launch: the native launch screens are the sky's colour (night navy, day blue, by the phone's
+  dark mode) with the gift sack in the middle (Android before 12, Android 12+ splash, iOS
+  storyboard with a named colour). The app icon is the sack in the snow at night, with an adaptive
+  icon on Android. `flutter test tool/launch_art_test.dart` draws all of them from SackPainter;
+  sizes in lib/src/ui/launch.dart.
+- Loading page (ui/loading_page.dart, motion/loading_motion.dart): the launch screen's colour and
+  sack, the shop's snow, and a string of 7 bulbs, one per model (`shopModelCount`), lit as
+  `ShopStage.loadedModels` counts them. Then the bulbs twinkle, the sack hops, and the page lifts
+  away as the shop opens under it: `ShopApp.loading` holds `ShopController.start()` until then,
+  and the carousel builds its cards only once started, so they spring in. Reduced motion: the
+  bulbs only light and the page fades. When the 3D view fails it fades at once. Tests leave it
+  off unless they pass `loading: true` (or `eachModel` to `shopWithShelf`).
+- Type (user: make the sack page onwards match the home page): ui/type.dart holds the rule.
+  Fraunces 600 for page titles, toy names and money (`titleStyle`, `nameStyle`, `moneyStyle`,
+  `totalStyle` for the sack's subtotal and the checkout's total that flies from it); Fraunces
+  italic for the line under a title (`lineStyle`); small spaced capitals for labels and section
+  headings (`Label`, the topic index's style). Roboto stays for buttons, fields, choices, the step
+  bar and body text. "Merry Christmas!" is set like the masthead. Section headings show in
+  capitals, so walks that find them by text use the capitals ("WHERE IT GOES").
+- GPU tests draw the 3D view only at the frames a walk names (`drawScenes`, `atFrame`), which
+  took a product walk from minutes to seconds.
 
 ## Next steps
 

@@ -3,6 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../state/shop_controller.dart';
 
+/// The serif of the shop's masthead and headlines: Fraunces, bundled with the example under the
+/// SIL Open Font License. The small print stays in the sans.
+const serif = 'Fraunces';
+
 /// The shop's colours in one look: its snowy Christmas night (dark mode) or its snowy winter day
 /// (light mode), each with Christmas red, pine green and gold. Every screen takes its colours from
 /// the look the shop shows, [ShopLook.of].
@@ -25,7 +29,7 @@ final class ShopLook {
   /// A card, its outline, a chip, and the red of a chosen chip or card with the text on it.
   final Color card, line, chip, accent, onAccent;
 
-  /// The sign's letters, their shadow, and the line under them.
+  /// The masthead's letters, their shadow, and the line under them.
   final Color signInk, signShadow, subtitle;
 
   /// The round buttons in the top bar, and their icons.
@@ -33,6 +37,10 @@ final class ShopLook {
 
   /// The shadow under the panel and the buttons.
   final Color shadow;
+
+  /// The veil over the shelf and the sky while a product page is open, so the toy on its
+  /// turntable stands out.
+  final Color backdrop;
 
   /// The status bar's icons, over the sky: light at night, dark by day.
   final Brightness statusIcons;
@@ -59,6 +67,7 @@ final class ShopLook {
     required this.button,
     required this.buttonInk,
     required this.shadow,
+    required this.backdrop,
     required this.statusIcons,
     required this.navigationIcons,
   });
@@ -66,23 +75,24 @@ final class ShopLook {
   /// The Christmas night: a deep blue sky with the moon, and a midnight-blue panel.
   static const starryNight = ShopLook._(
     night: true,
-    page: Color(0xFF161A35),
+    page: Color(0xFF131731),
     skyTop: Color(0xFF0F1B3D),
     skyBottom: Color(0xFF2B2F6B),
     skyInk: Color(0xFFF3F6FA),
-    ink: Color(0xFFF3EFF8),
-    dim: Color(0xFFA7A4C0),
+    ink: Color(0xFFF4EEE2),
+    dim: Color(0xFFA9A6BE),
     card: Color(0xFF232848),
-    line: Color(0xFF343A63),
+    line: Color(0xFF3A3F66),
     chip: Color(0xFF2A2F55),
     accent: Color(0xFFE0434E),
     onAccent: Color(0xFFFFFFFF),
-    signInk: Color(0xFFFFF4E0),
-    signShadow: Color(0x66000000),
+    signInk: Color(0xFFF6EFE3),
+    signShadow: Color(0x33000000),
     subtitle: Color(0xFFE8B84A),
     button: Color(0xFF2E3563),
     buttonInk: Color(0xFFFFF4E0),
     shadow: Color(0x40000000),
+    backdrop: Color(0x99070A1C),
     statusIcons: Brightness.light,
     navigationIcons: Brightness.light,
   );
@@ -94,19 +104,20 @@ final class ShopLook {
     skyTop: Color(0xFF86B5E3),
     skyBottom: Color(0xFFDDEBF8),
     skyInk: Color(0xFF2B2A33),
-    ink: Color(0xFF2B2A33),
-    dim: Color(0xFF7A7480),
+    ink: Color(0xFF1F1D24),
+    dim: Color(0xFF746E78),
     card: Color(0xFFFFFFFF),
-    line: Color(0xFFEADFCF),
+    line: Color(0xFFDCCFBC),
     chip: Color(0xFFF1E6D6),
     accent: Color(0xFFC8323C),
     onAccent: Color(0xFFFFFFFF),
-    signInk: Color(0xFFC0262F),
-    signShadow: Color(0x99FFFFFF),
+    signInk: Color(0xFF1F1D24),
+    signShadow: Color(0x00FFFFFF),
     subtitle: Color(0xFF1E6B3C),
     button: Color(0xFFFFFFFF),
     buttonInk: Color(0xFF2B2A33),
     shadow: Color(0x1F000000),
+    backdrop: Color(0x731D2942),
     statusIcons: Brightness.dark,
     navigationIcons: Brightness.dark,
   );

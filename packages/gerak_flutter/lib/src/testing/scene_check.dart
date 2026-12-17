@@ -300,33 +300,78 @@ Rect? _visibleRect(RenderBox object) {
   return rect;
 }
 
-/// Whether [object] paints a solid colour over the whole of its box, as a `ColoredBox`, a
-/// `Container` with a colour and no rounded corners, or a `Material` surface.
-bool _paintsSolid(RenderObject object) {
-  if (object is! RenderBox || !object.hasSize) return false;
+/// The corners of [object] when it paints a solid colour over the whole of its box but for its
+/// rounded corners, as a `ColoredBox`, a `Container` with a colour, or a `Material` surface:
+/// [BorderRadius.zero] when they are square, and null when it paints no solid colour.
+BorderRadius? _solidCorners(RenderObject object) {
+  if (object is! RenderBox || !object.hasSize) return null;
   if (object is RenderDecoratedBox) {
     final decoration = object.decoration;
-    return object.position == DecorationPosition.background &&
-        decoration is BoxDecoration &&
-        (decoration.color?.a ?? 0) >= 1 &&
-        decoration.borderRadius == null &&
-        decoration.shape == BoxShape.rectangle &&
-        decoration.gradient == null &&
-        decoration.image == null;
+    if (object.position != DecorationPosition.background ||
+        decoration is! BoxDecoration ||
+        (decoration.color?.a ?? 0) < 1 ||
+        decoration.shape != BoxShape.rectangle ||
+        decoration.gradient != null ||
+        decoration.image != null) {
+      return null;
+    }
+    return decoration.borderRadius?.resolve(TextDirection.ltr) ??
+        BorderRadius.zero;
   }
   if (object is RenderPhysicalModel) {
-    return object.color.a >= 1 &&
-        object.shape == BoxShape.rectangle &&
-        object.borderRadius == null;
+    if (object.color.a < 1 || object.shape != BoxShape.rectangle) return null;
+    return object.borderRadius?.resolve(TextDirection.ltr) ?? BorderRadius.zero;
   }
   if (object is RenderPhysicalShape) {
-    return object.color.a >= 1 && object.clipper == null;
+    return object.color.a >= 1 && object.clipper == null
+        ? BorderRadius.zero
+        : null;
   }
   // `ColoredBox` makes a private render object, so it is known by the widget that made it.
   final creator = object.debugCreator;
   return creator is DebugCreator &&
-      creator.element.widget is ColoredBox &&
-      (creator.element.widget as ColoredBox).color.a >= 1;
+          creator.element.widget is ColoredBox &&
+          (creator.element.widget as ColoredBox).color.a >= 1
+      ? BorderRadius.zero
+      : null;
+}
+
+/// Whether a solid box drawn over [rect], with [corners] rounded and scaled by [scale], covers
+/// all of [area]. It covers all of [rect] but its corners, so [area] has to fit between its top
+/// and bottom corners or between its left and right ones; a corner on either side counts on
+/// both, as a directional one may be on either.
+bool _covers(Rect rect, BorderRadius corners, double scale, Rect area) {
+  bool fits(Rect inner) =>
+      inner.left <= area.left + 0.5 &&
+      inner.top <= area.top + 0.5 &&
+      inner.right >= area.right - 0.5 &&
+      inner.bottom >= area.bottom - 0.5;
+  final top = math.max(corners.topLeft.y, corners.topRight.y) * scale;
+  final bottom = math.max(corners.bottomLeft.y, corners.bottomRight.y) * scale;
+  final side =
+      [
+        corners.topLeft.x,
+        corners.topRight.x,
+        corners.bottomLeft.x,
+        corners.bottomRight.x,
+      ].reduce(math.max) *
+      scale;
+  return fits(
+        Rect.fromLTRB(
+          rect.left,
+          rect.top + top,
+          rect.right,
+          rect.bottom - bottom,
+        ),
+      ) ||
+      fits(
+        Rect.fromLTRB(
+          rect.left + side,
+          rect.top,
+          rect.right - side,
+          rect.bottom,
+        ),
+      );
 }
 
 bool _isInside(RenderObject inner, RenderObject outer) {
@@ -348,7 +393,9 @@ bool _isInside(RenderObject inner, RenderObject outer) {
 /// over text. [idle] names nodes that loop for as long as the screen shows, such as a creature
 /// breathing: the wait to settle does not wait for them, and they are not listed as still moving.
 /// Their jumps and other findings are still reported. [padding] gives the view a notch and home bar (`MediaQuery.padding`), as a phone
-/// has.
+/// has. [atFrame] runs at each `frame` step, sheet or not, before the sheet captures it: a walk that
+/// leaves slow drawing out of its other frames, such as a 3D view's, can pump one more frame there
+/// that draws it. What it throws in that frame is reported as the walk's errors.
 Future<SceneReport> checkScene(
   WidgetTester tester,
   Widget Function() app,
@@ -360,6 +407,7 @@ Future<SceneReport> checkScene(
   Set<String> allowOverlap = const {},
   Set<String> idle = const {},
   bool loadFonts = true,
+  Future<void> Function(String label)? atFrame,
 }) async {
   final errors = <String>[];
   final findings = <String>[];
@@ -471,13 +519,13 @@ Future<SceneReport> checkScene(
     if (root == null) return;
     final order = <RenderObject, int>{};
     final paragraphs = <RenderParagraph>[];
-    final solids = <RenderBox>[];
+    final solids = <RenderBox, BorderRadius>{};
     void visit(RenderObject object) {
       order[object] = order.length;
       if (object is RenderParagraph && object.attached && object.hasSize) {
         paragraphs.add(object);
-      } else if (_paintsSolid(object)) {
-        solids.add(object as RenderBox);
+      } else if (_solidCorners(object) case final corners?) {
+        solids[object as RenderBox] = corners;
       }
       object.visitChildren(visit);
     }
@@ -520,17 +568,20 @@ Future<SceneReport> checkScene(
         final overlap = drawn.intersect(textRect);
         if (overlap.width <= 0 || overlap.height <= 0) continue;
         // Text under a solid surface painted between it and the node, such as a page pushed
-        // over it, cannot be seen there either.
-        final hidden = solids.any((solid) {
+        // over it, cannot be seen there either, but at the surface's rounded corners.
+        final hidden = solids.entries.any((entry) {
+          final solid = entry.key;
           final solidOrder = order[solid] ?? 0;
           if (solidOrder <= paragraphOrder) return false;
           if (identical(solid, box) || _isInside(solid, box)) return false;
           final rect = solidRect(solid);
           return rect != null &&
-              rect.left <= overlap.left + 0.5 &&
-              rect.top <= overlap.top + 0.5 &&
-              rect.right >= overlap.right - 0.5 &&
-              rect.bottom >= overlap.bottom - 0.5;
+              _covers(
+                rect,
+                entry.value,
+                solid.getTransformTo(null).getMaxScaleOnAxis(),
+                overlap,
+              );
         });
         if (hidden) continue;
         // A share of the smaller of the two, so a node over one word of a long line counts.
@@ -550,6 +601,10 @@ Future<SceneReport> checkScene(
   }
 
   Future<void> capture(String label) async {
+    if (atFrame case final draw?) {
+      await draw(label);
+      takeErrors();
+    }
     if (sheet == null) return;
     captured.add(
       CapturedFrame(

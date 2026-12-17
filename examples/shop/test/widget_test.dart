@@ -14,6 +14,7 @@ import 'package:shop/src/motion/order_motion.dart';
 import 'package:shop/src/motion/melt.dart';
 import 'package:shop/src/motion/shop_stage.dart';
 import 'package:shop/src/state/shop_controller.dart';
+import 'package:shop/src/ui/loading_page.dart';
 import 'package:shop/src/ui/parts/card_preview.dart';
 import 'package:shop/src/ui/shop_page.dart';
 
@@ -165,6 +166,100 @@ void main() {
         expect(report.clean, isTrue, reason: '$report');
       });
     }
+
+    for (final (phone, night) in [(phones[0], false), (phones[1], true)]) {
+      testWidgets('when the 3D view cannot start the loading page fades and the shop says why, '
+          '${phone.name}', (tester) async {
+        final report = await checkScene(
+          tester,
+          () => ShopApp(
+            initialize: () async {},
+            night: night,
+            loading: true,
+            models: (loadedOne) async {
+              for (var i = 0; i < 3; i++) {
+                await Future<void>.delayed(const Duration(milliseconds: 150));
+                loadedOne();
+              }
+              throw StateError('no Flutter GPU in this test');
+            },
+          ),
+          loadingFailedWalk,
+          size: phone.size,
+          padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
+          allowOverlap: {'hat', ...loadingOverlap},
+          // The hat wobbles for as long as the shop shows.
+          idle: const {'hat'},
+          sheet: sheetPath('loading-failed-${phone.name}'),
+        );
+        expect(report.errors, isEmpty, reason: '$report');
+        expect(report.clean, isTrue, reason: '$report');
+      });
+    }
+
+    testWidgets(
+      'the loading page covers the shop until the 3D view fails, then goes',
+      (tester) async {
+        await tester.pumpWidget(
+          ShopApp(
+            initialize: noGpu,
+            night: true,
+            loading: true,
+            clock: testClock(tester),
+          ),
+        );
+        expect(find.byType(LoadingPage), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.byType(LoadingPage), findsNothing);
+        expect(find.textContaining('could not start'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+      },
+    );
+
+    for (final phone in phones) {
+      testWidgets(
+        'paying with QRIS draws nothing out of place, ${phone.name}',
+        (tester) async {
+          final report = await checkScene(
+            tester,
+            () => ShopApp(
+              initialize: noGpu,
+              night: phone.name != 'phone',
+              form: qrisForm,
+            ),
+            qrisWalk,
+            size: phone.size,
+            padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
+            allowOverlap: {'hat', ...orderOverlap},
+            sheet: sheetPath('qris-${phone.name}'),
+          );
+          expect(report.errors, isEmpty, reason: '$report');
+          expect(report.clean, isTrue, reason: '$report');
+        },
+      );
+    }
+
+    testWidgets('with reduced motion paying with QRIS only fades', (
+      tester,
+    ) async {
+      final report = await checkScene(
+        tester,
+        () => ShopApp(
+          initialize: noGpu,
+          night: true,
+          reduced: true,
+          form: qrisForm,
+        ),
+        qrisWalk,
+        size: const Size(390, 844),
+        padding: const EdgeInsets.only(top: 47, bottom: 34),
+        allowOverlap: {'hat', ...orderOverlap},
+        sheet: sheetPath('qris-calm'),
+      );
+      expect(report.errors, isEmpty, reason: '$report');
+      expect(report.clean, isTrue, reason: '$report');
+    });
 
     testWidgets('with reduced motion the checkout only fades', (tester) async {
       final report = await checkScene(
@@ -721,14 +816,14 @@ void main() {
         );
 
         // One more small one: its line, the subtotal and the badge count it. The subtotal grows a
-        // digit as it rolls, and its dollar sign stays one sign throughout.
+        // digit as it rolls, and its "Rp" stays one sign throughout.
         await tester.tap(key('more digger/0/0'));
         await tester.pump();
         expect(shownPrice(tester, key('subtotal')), formatPrice(small + large));
         await frames(tester, 120);
         final sign = find.descendant(
           of: key('subtotal'),
-          matching: find.text(r'$'),
+          matching: find.text('R'),
         );
         expect(sign, findsOneWidget);
         await frames(tester, 580);
@@ -783,12 +878,12 @@ void main() {
         );
         await frames(tester, 900);
         expect(shop.state.open, 'digger');
-        expect(find.text('Add to sack · \$34.00'), findsOneWidget);
+        expect(find.text('Add to sack · Rp349.000'), findsOneWidget);
 
         await tester.tap(find.byKey(const ValueKey<String>('size 1')));
         await frames(tester, 600);
         expect(shop.state.sizeOf('digger'), 1);
-        expect(find.text('Add to sack · \$42.00'), findsOneWidget);
+        expect(find.text('Add to sack · Rp428.000'), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey<String>('colour 2')));
         await frames(tester, 600);
         expect(shop.state.colourwayOf('digger'), 2);
@@ -812,7 +907,7 @@ void main() {
           findsOneWidget,
         );
         // The card shows the price of the size chosen, the price that flew back to it.
-        expect(find.text('\$42.00'), findsWidgets);
+        expect(find.text('Rp428.000'), findsWidgets);
         // With no page open, back is the system's.
         expect(await tester.binding.handlePopRoute(), isFalse);
 

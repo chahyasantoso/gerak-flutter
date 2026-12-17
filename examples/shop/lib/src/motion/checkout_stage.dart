@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:gerak/tools.dart' show MotionInputs, motionScene;
 import 'package:gerak_flutter/gerak_flutter.dart';
@@ -17,6 +19,10 @@ typedef CheckoutLayout = ({
   double bottom,
 });
 
+/// How long the QRIS ticket takes to drop away, in ms; with reduced motion, to fade.
+const qrisGoneMs = 700;
+const qrisCalmGoneMs = 300;
+
 /// The height of the sheet's header: its title and its total.
 const checkoutHeaderHeight = 70.0;
 
@@ -34,7 +40,7 @@ CheckoutLayout checkoutLayout(Size size, EdgeInsets padding) {
 
 /// The checkout: its page's motion on its route's number (`checkoutWith`), the steps' pages and
 /// the step bar that follows their scroll, the fields that shake, the card that turns over, the
-/// delivery's highlight and the gift note.
+/// delivery's highlight and the gift note, the way to pay's highlight, and the QRIS ticket.
 final class CheckoutStage {
   final Engine<Object> engine;
   final bool reduced;
@@ -72,6 +78,26 @@ final class CheckoutStage {
       GerakNode(name: 'delivery ${delivery.index}'),
   ];
   final GerakNode delivery = GerakNode(name: 'delivery');
+
+  /// The ways to pay, which their highlight is placed by, side by side in the row round them, and
+  /// the highlight and what the step asks for the way chosen.
+  final List<GerakNode> payChoices = [
+    for (final payBy in PayBy.values) GerakNode(name: 'pay ${payBy.index}'),
+  ];
+  final GerakNode pay = GerakNode(name: 'pay');
+  final GerakNode payPick = GerakNode(name: 'pay pick');
+  final GerakNode payBody = GerakNode(name: 'pay body');
+
+  /// The QRIS ticket, the veil under it, the shutter over its code, and its tick and waiting words.
+  final GerakNode qrisVeil = GerakNode(name: 'qris veil');
+  final GerakNode ticket = GerakNode(name: 'qris ticket');
+  final GerakNode shutter = GerakNode(name: 'qris shutter');
+  final GerakNode paidMark = GerakNode(name: 'qris paid');
+  final GerakNode waiting = GerakNode(name: 'qris waiting');
+
+  /// Whether the QRIS ticket is up, or still dropping away: the screen builds it while it is.
+  final ValueNotifier<bool> ticketUp = ValueNotifier(false);
+  Timer? _ticketDown;
 
   /// Each field's node, by [Field.index].
   final List<GerakNode> fields = [
@@ -113,6 +139,10 @@ final class CheckoutStage {
       for (final choice in choices)
         engine.element(choice, const {})..lane('show', mode: LaneMode.add),
     ];
+    // The ways to pay only hold still too, for theirs.
+    for (final node in [pay, ...payChoices]) {
+      engine.element(node, const {});
+    }
   }
 
   List<GerakNode> get _all => [
@@ -134,6 +164,15 @@ final class CheckoutStage {
     ...choices,
     delivery,
     ...fields,
+    ...payChoices,
+    pay,
+    payPick,
+    payBody,
+    qrisVeil,
+    ticket,
+    shutter,
+    paidMark,
+    waiting,
   ];
 
   /// Whether the page is open or still closing.
@@ -162,6 +201,8 @@ final class CheckoutStage {
     _open = false;
     _route = 0;
     _motion['flip']!(0.0);
+    _ticketDown?.cancel();
+    ticketUp.value = false;
   }
 
   /// The route's number, as the page route's animation plays or a finger swipes it.
@@ -172,7 +213,11 @@ final class CheckoutStage {
     _route = t;
     // Set during a frame, as by the route's ticker, it is drawn in that frame.
     _motion['route']!(t);
+    onRoute?.call(t);
   }
+
+  /// Called with the route's number as it moves, for the pages under this one to follow.
+  void Function(double t)? onRoute;
 
   /// The width of a step in the step bar.
   void stepWidth(double width) => _motion['size']!(width);
@@ -219,10 +264,44 @@ final class CheckoutStage {
     _motion['note']!(on ? 1.0 : 0.0);
   }
 
+  /// The way to pay's highlight springs to [index]'s choice, or is put there at once with [jump].
+  void pickPay(int index, {bool jump = false}) {
+    final first = place(payChoices.first, origin: pay);
+    final chosen = place(payChoices[index], origin: pay);
+    final offset = first == null || chosen == null ? 0.0 : chosen.dx - first.dx;
+    _motion['payPick']!(offset, jump || reduced ? 1.0 : 0.0);
+  }
+
+  /// What the payment step asks for comes in, for the way to pay just chosen.
+  void payShown() => _motion['payShow']!(0.0);
+
+  /// The QRIS ticket rises with its code, or drops away; the screen stops building it once it
+  /// has gone.
+  void qris({required bool on}) {
+    _ticketDown?.cancel();
+    final screen = layout?.height ?? 800.0;
+    if (on) {
+      ticketUp.value = true;
+      _motion['qris']!(1.0, screen);
+      return;
+    }
+    if (!ticketUp.value) return;
+    _motion['qris']!(0.0, screen);
+    _ticketDown = Timer(
+      Duration(milliseconds: reduced ? qrisCalmGoneMs : qrisGoneMs),
+      () => ticketUp.value = false,
+    );
+  }
+
+  /// The QRIS code was paid: its tick pops in.
+  void qrisPaid() => _motion['paid']!(0.0);
+
   /// The gift note is there at once, as the checkout opens with gift wrap on.
   void noteShown() => _motion['note']!(2.0);
 
   void dispose() {
+    _ticketDown?.cancel();
+    ticketUp.dispose();
     _steps.stop();
     pages.dispose();
     for (final node in _all) {

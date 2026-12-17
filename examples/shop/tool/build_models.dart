@@ -21,14 +21,15 @@ Future<void> main(List<String> args) async {
     stderr.writeln('No Blender found: set BLENDER to its executable.');
     exit(2);
   }
-  final scripts = Directory('tool/blender')
-      .listSync()
-      .whereType<File>()
-      .where((f) => f.path.endsWith('.py'))
-      .where((f) => !_notModels.contains(_nameOf(f)))
-      .where((f) => args.isEmpty || args.any((name) => _nameOf(f) == name))
-      .toList()
-    ..sort((a, b) => a.path.compareTo(b.path));
+  final scripts =
+      Directory('tool/blender')
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.py'))
+          .where((f) => !_notModels.contains(_nameOf(f)))
+          .where((f) => args.isEmpty || args.any((name) => _nameOf(f) == name))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
   if (scripts.isEmpty) {
     stderr.writeln('No toy scripts match ${args.join(', ')}.');
     exit(2);
@@ -80,7 +81,9 @@ String? _findBlender() {
   for (final path in candidates) {
     if (File(path).existsSync()) return path;
   }
-  final which = Process.runSync(Platform.isWindows ? 'where' : 'which', ['blender']);
+  final which = Process.runSync(Platform.isWindows ? 'where' : 'which', [
+    'blender',
+  ]);
   final found = '${which.stdout}'.trim().split('\n').first.trim();
   return found.isEmpty ? null : found;
 }

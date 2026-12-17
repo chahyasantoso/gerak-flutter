@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gerak_flutter/testing.dart' show loadSdkFonts;
 import 'package:provider/provider.dart';
 import 'package:shop/src/motion/shop_stage.dart';
 import 'package:shop/src/state/shop_controller.dart';
@@ -27,6 +28,9 @@ void main() {
         ..physicalSize = const Size(390, 844)
         ..devicePixelRatio = 1;
       final models = await diskModels(tester);
+      // The shop's own fonts, as on a phone: the test font draws every letter as wide as it is
+      // tall.
+      await loadSdkFonts(tester);
       await tester.pumpWidget(shopWithShelf(models, clock: testClock(tester)));
       // Long enough for the toys to land on the shelf and settle, a frame at a time: the engine
       // moves a long gap between frames in short steps.

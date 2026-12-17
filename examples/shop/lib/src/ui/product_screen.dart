@@ -18,18 +18,21 @@ import 'parts/rolling_price.dart';
 import 'parts/sack_button.dart';
 import 'parts/tour_bar.dart';
 import 'product_route.dart';
+import 'type.dart';
 
 /// The product page's name and price, in its header and as they fly there from the card.
 TextStyle productNameStyle(ShopLook look) => TextStyle(
+  fontFamily: serif,
   fontSize: headerNameSize,
-  fontWeight: FontWeight.w800,
+  fontWeight: FontWeight.w600,
   color: look.ink,
   height: 1.15,
 );
 
 TextStyle productPriceStyle(ShopLook look) => TextStyle(
+  fontFamily: serif,
   fontSize: headerPriceSize,
-  fontWeight: FontWeight.w800,
+  fontWeight: FontWeight.w600,
   color: look.ink,
   height: 1.15,
   fontFeatures: const [FontFeature.tabularFigures()],
@@ -412,14 +415,7 @@ class _ProductScreenState extends State<ProductScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: look.ink,
-          ),
-        ),
+        Label(title, colour: look.ink, header: true),
         const SizedBox(height: 10),
         child,
       ],
@@ -501,7 +497,7 @@ class _Header extends SliverPersistentHeaderDelegate {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       '${toy.category.label} · Ages ${toy.ages}',
-                      style: TextStyle(fontSize: 13, color: look.dim),
+                      style: lineStyle(look.dim),
                     ),
                   ),
                 ],
@@ -709,14 +705,7 @@ class _FeatureCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      feature.label,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: look.ink,
-                      ),
-                    ),
+                    Text(feature.label, style: nameStyle(look.ink)),
                     const SizedBox(height: 2),
                     Text(
                       feature.detail,
