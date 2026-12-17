@@ -6,6 +6,9 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
 The full reference is [`packages/gerak/doc/guide.md`](packages/gerak/doc/guide.md), and
 `dart run gerak:docs <name>` prints the doc comment of any export.
 
+To see what gerak_flutter gives you over plain Flutter, and what it costs, read
+[`packages/gerak_flutter/doc/why-gerak.md`](packages/gerak_flutter/doc/why-gerak.md).
+
 ## Packages
 
 - `packages/gerak`: the pure Dart core (engine, lanes, values, smooth, watch, cross, derive, and the

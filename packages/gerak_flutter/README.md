@@ -5,7 +5,8 @@ canvases, plus widgets for text, timelines, scroll, layout and depth, and test t
 scene and render it to frames. It exports the gerak core too, with gerak's `Element` named
 `GerakElement`, so Flutter's own `Element` keeps its name.
 
-The full guide is [`../gerak/doc/guide.md`](../gerak/doc/guide.md).
+The full guide is [`../gerak/doc/guide.md`](../gerak/doc/guide.md). How it compares with plain Flutter,
+using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
 
 ## Features
 
