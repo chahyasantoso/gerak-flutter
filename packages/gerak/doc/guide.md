@@ -565,12 +565,10 @@ Each example has its own README and tests, and the bigger ones split into a stat
 | Example | Shows |
 | --- | --- |
 | `gerak_flutter/example` | The cookie jar: springs, a throw-out, canvas crumbs, split title text, a path swoop. |
-| `gerak_flutter/examples/helix` | Cards on a 3D helix with `Perspective`, a timeline tour and `Scrubber`, flat or bent cards. |
-| `gerak_flutter/examples/lists` | `ListView` with items that animate in and out, cover flow on scroll, a helix on a real `Scrollable`, and `relayout` on shuffle. |
-| `gerak_flutter/examples/stickman_scroll` | A rigged stickman that walks and leaps as you scroll, and reverses when you scroll up. |
-| `gerak_flutter/examples/stickman_scene` | The stickman in a timed scene. |
-| `gerak_flutter/examples/bang_motion` | A looping title bumper on a timeline with a scrubber. |
-| `gerak_flutter/examples/landscape` | The pelican loop over a layered landscape. |
-| `gerak_flutter/examples/reel` | A reel rendered to frames and MP4 in a test. |
 | `gerak_scene/example` | Blocks in flutter_scene moved by gerak springs. |
-| `gerak_scene/examples/arm` | A skinned glTF arm whose fingertip reaches a ball you move. |
+| `examples/lists` | `ListView` with items that animate in and out, cover flow on scroll, a helix of flat or bent cards on a real `Scrollable` with a timeline tour and `Scrubber`, and `relayout` on shuffle. |
+| `examples/stickman_scroll` | A rigged stickman that walks and leaps as you scroll, and reverses when you scroll up. |
+| `examples/bang_motion` | A looping title bumper on a timeline with a scrubber, rendered to frames and MP4 in a test. |
+| `examples/landscape` | The pelican loop over a layered landscape. |
+| `examples/shop` | A toy shop: page transitions, a gerak-own hero, a 3D turntable, a checkout, and a scene check of the whole trip. |
+| `examples/arm` | A skinned glTF arm whose fingertip reaches a ball you move. |

@@ -77,6 +77,6 @@ Perspective, SplitText, Scrubber, scrollValue, place, relayout), which also expo
 | One export, by name | `dart run gerak:docs <name>` |
 
 The full guide is `doc/guide.md` in `package:gerak`, with a section per feature. The example apps under
-`packages/gerak_flutter/example` and `examples/` (helix, lists, stickman_scroll, bang_motion, landscape, reel,
-stickman_scene), and `packages/gerak_scene/examples/arm`, show each one wired into a real app with a state machine, a
+`packages/gerak_flutter/example`, `packages/gerak_scene/example` and the repo's top-level `examples/` (lists,
+stickman_scroll, bang_motion, landscape, shop, arm) show each one wired into a real app with a state machine, a
 `ChangeNotifier` and provider.
