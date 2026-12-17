@@ -1,0 +1,157 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
+import 'package:gerak_flutter/testing.dart';
+
+/// A grid page with a small cover, and an album page with the same cover large, a slide apart.
+class _Albums extends StatefulWidget {
+  const _Albums();
+
+  @override
+  State<_Albums> createState() => _AlbumsState();
+}
+
+class _AlbumsState extends State<_Albums> {
+  final writer = WidgetWriter();
+  late final engine = createEngine<GerakNode>(
+    clock: FrameClock(),
+    writer: writer,
+  );
+  final _navigator = GlobalKey<NavigatorState>();
+
+  @override
+  void dispose() {
+    engine.dispose();
+    super.dispose();
+  }
+
+  static Widget _cover(double size) => ColoredBox(
+    color: const Color(0xFFCC3344),
+    child: SizedBox(width: size, height: size),
+  );
+
+  Route<void> _album() => PageRouteBuilder<void>(
+    transitionDuration: const Duration(milliseconds: 300),
+    pageBuilder: (context, _, _) => Stack(
+      children: [
+        const Positioned.fill(child: ColoredBox(color: Color(0xFFFFFFFF))),
+        Positioned(
+          left: 200,
+          top: 240,
+          child: FlightSpot(tag: 'cover', child: _cover(160)),
+        ),
+        Positioned(
+          right: 0,
+          top: 0,
+          child: GestureDetector(
+            key: const ValueKey('back'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              RouteFlight.of(context).fly('cover', ms: 400);
+              Navigator.of(context).pop();
+            },
+            child: const SizedBox(width: 60, height: 60),
+          ),
+        ),
+      ],
+    ),
+    transitionsBuilder: (context, animation, _, child) => FractionalTranslation(
+      translation: Offset(0, 1 - animation.value),
+      child: child,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => MediaQuery(
+    data: const MediaQueryData(size: Size(800, 600)),
+    child: Directionality(
+      textDirection: TextDirection.ltr,
+      child: RouteFlight(
+        engine: engine,
+        child: Navigator(
+          key: _navigator,
+          onGenerateRoute: (_) => PageRouteBuilder<void>(
+            transitionDuration: Duration.zero,
+            pageBuilder: (context, _, _) => Stack(
+              children: [
+                Positioned(
+                  left: 20,
+                  top: 20,
+                  child: FlightSpot(tag: 'cover', child: _cover(60)),
+                ),
+                Positioned(
+                  left: 0,
+                  bottom: 0,
+                  child: GestureDetector(
+                    key: const ValueKey('open'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      RouteFlight.of(context)
+                          .fly('cover', ms: 400, arcHeight: 40);
+                      Navigator.of(context).push(_album());
+                    },
+                    child: const SizedBox(width: 60, height: 60),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  testWidgets(
+    'a cover flies to its page and back, and the check finds no fault',
+    (tester) async {
+      final report = await checkScene(
+        tester,
+        () => const _Albums(),
+        SceneScript.parse('''
+{"steps": [{"tap": {"key": "open"}}, {"wait": 700}, {"tap": {"key": "back"}}, {"wait": 700}],
+ "settle": 500}'''),
+      );
+      expect(report.errors, isEmpty, reason: '$report');
+      expect(report.jumps, isEmpty, reason: '$report');
+      expect(
+        find.byType(Moved),
+        findsNothing,
+        reason: 'every flyer has landed',
+      );
+    },
+  );
+
+  testWidgets('while it flies, both spots keep their room but hide the cover', (
+    tester,
+  ) async {
+    final binding = tester.binding;
+    FrameClock.debugNowOverride = () =>
+        binding.currentSystemFrameTimeStamp.inMicroseconds / 1000;
+    addTearDown(() => FrameClock.debugNowOverride = null);
+    await tester.pumpWidget(const _Albums());
+    await tester.tap(find.byKey(const ValueKey('open')));
+    for (var i = 0; i < 12; i += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final spots = tester.widgetList<Visibility>(
+      find.descendant(
+        of: find.byType(FlightSpot, skipOffstage: false),
+        matching: find.byType(Visibility, skipOffstage: false),
+      ),
+    );
+    expect(spots, hasLength(2));
+    expect(spots.every((v) => !v.visible), isTrue);
+    final flyer = tester.widget<Moved>(find.byType(Moved));
+    expect(flyer.node.pose['x'], greaterThan(10), reason: 'on its way');
+
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.byType(Moved), findsNothing);
+    final album = tester.getTopLeft(
+      find.byType(FlightSpot, skipOffstage: false).last,
+    );
+    expect(album, const Offset(200, 240));
+  });
+}

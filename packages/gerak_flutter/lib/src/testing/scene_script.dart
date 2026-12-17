@@ -37,7 +37,10 @@ final class TapStep extends SceneStep {
   const TapStep(this.target);
 }
 
-/// Drags from the target's centre by [by] over [ms], a frame at a time.
+/// Drags from the target's centre by [by] over [ms], a frame at a time. The finger goes down
+/// and moves at once, so a widget's long press never fires; to press and hold, use [HoldStep].
+/// A drag of `[0, 0]` is not a hold: it sends a move of zero length, which a
+/// `onLongPressMoveUpdate` or pan handler still sees as a move.
 final class DragStep extends SceneStep {
   /// The widget to drag from.
   final SceneTarget target;
@@ -48,6 +51,42 @@ final class DragStep extends SceneStep {
   /// How long the drag lasts.
   final double ms;
   const DragStep(this.target, this.by, this.ms);
+}
+
+/// Taps the target, then types [text] into it one letter at a time over [ms], a frame at a time,
+/// as a person on a keyboard. The text is added after what the field already holds.
+final class TypeStep extends SceneStep {
+  /// The field to type into, or a widget with one field inside it.
+  final SceneTarget target;
+
+  /// What to type.
+  final String text;
+
+  /// How long the typing lasts; 60 ms a letter when the script gives none.
+  final double ms;
+  const TypeStep(this.target, this.text, this.ms);
+}
+
+/// Presses the target's centre and holds still for [ms], so a long press fires, then moves the
+/// finger by [by] over [moveMs] while still down, if given, and lifts it.
+final class HoldStep extends SceneStep {
+  /// The widget to press.
+  final SceneTarget target;
+
+  /// How long the finger stays still before it moves or lifts.
+  final double ms;
+
+  /// How far the finger moves while held, in logical px; zero for none.
+  final Offset by;
+
+  /// How long that move lasts.
+  final double moveMs;
+  const HoldStep(
+    this.target,
+    this.ms, {
+    this.by = Offset.zero,
+    this.moveMs = 0,
+  });
 }
 
 /// Lets [ms] pass, a frame at a time.
@@ -66,8 +105,9 @@ final class FrameStep extends SceneStep {
 
 /// What the scene check plays: `{"steps": [...], "settle": 3000}`. A step is
 /// `{"tap": {"key": "add"}}`, `{"drag": {"text": "Card 1"}, "by": [0, -300], "ms": 300}`,
-/// `{"wait": 500}` or `{"frame": "after add"}`; a target is `key`, `text`, `tooltip` or
-/// `semantics`.
+/// `{"type": {"key": "name"}, "text": "Back day", "ms": 600}`,
+/// `{"hold": {"text": "Card 1"}, "ms": 700, "by": [0, 120], "moveMs": 300}`, `{"wait": 500}` or
+/// `{"frame": "after add"}`; a target is `key`, `text`, `tooltip` or `semantics`.
 @immutable
 final class SceneScript {
   /// The steps, played in order.
@@ -128,6 +168,30 @@ SceneStep _step(Object? raw, int index) {
       number('ms', 300),
     );
   }
+  if (raw.containsKey('type')) {
+    final text = raw['text'];
+    if (text is! String || text.isEmpty) {
+      throw FormatException('$where: "text" must be what to type');
+    }
+    return TypeStep(
+      _target(raw['type'], where),
+      text,
+      number('ms', 60.0 * text.characters.length),
+    );
+  }
+  if (raw.containsKey('hold')) {
+    final by = raw['by'] ?? const [0, 0];
+    if (by is! List || by.length != 2 || by.any((v) => v is! num)) {
+      throw FormatException('$where: "by" must be [dx, dy]');
+    }
+    final offset = Offset((by[0] as num).toDouble(), (by[1] as num).toDouble());
+    return HoldStep(
+      _target(raw['hold'], where),
+      number('ms', 700),
+      by: offset,
+      moveMs: number('moveMs', offset == Offset.zero ? 0 : 300),
+    );
+  }
   if (raw.containsKey('wait')) return WaitStep(number('wait', 0));
   if (raw.containsKey('frame')) {
     final label = raw['frame'];
@@ -136,7 +200,9 @@ SceneStep _step(Object? raw, int index) {
     }
     return FrameStep(label);
   }
-  throw FormatException('$where must have "tap", "drag", "wait" or "frame"');
+  throw FormatException(
+    '$where must have "tap", "drag", "type", "hold", "wait" or "frame"',
+  );
 }
 
 SceneTarget _target(Object? raw, String where) {

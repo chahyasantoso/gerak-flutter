@@ -13,8 +13,10 @@ export 'src/testing/scene_script.dart'
     show
         DragStep,
         FrameStep,
+        HoldStep,
         SceneScript,
         SceneStep,
         SceneTarget,
         TapStep,
+        TypeStep,
         WaitStep;

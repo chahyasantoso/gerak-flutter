@@ -95,6 +95,11 @@ abstract class Writer<N> {
 
   /// Frees every kept place and forgets every node; a write after it throws.
   void dispose() {}
+
+  /// Whether [dispose] was called. An engine whose writer is disposed stops writing to it and
+  /// draws no more, so a writer that keeps this flag can be disposed in any order. A writer
+  /// that throws after [dispose] should override it.
+  bool get disposed => false;
 }
 
 /// A number that changes over time, read at the clock's now.
@@ -242,6 +247,15 @@ abstract interface class Engine<N> {
   /// Calls [listener] with every call made on the engine, its elements, runs and values; returns a
   /// function that stops it. [record] uses it.
   void Function() onCall(void Function(Call<N> call) listener);
+
+  /// Stops the engine for good, then disposes its writer: it never draws or asks the clock for a
+  /// frame again, so a tick already asked for does nothing. Runs, values and removals after it
+  /// change nothing; making an element after it throws. Call it where the screen that shows the
+  /// engine closes, in place of stopping the clock and then disposing the writer.
+  void dispose();
+
+  /// Whether [dispose] was called, or the engine stopped because its writer was disposed.
+  bool get disposed;
 }
 
 /// A move with its params, handed to a caller that works for any params type.

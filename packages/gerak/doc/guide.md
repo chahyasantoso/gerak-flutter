@@ -44,14 +44,16 @@ Libraries:
 - `WidgetWriter()` writes each pose to its `GerakNode`, which repaints only the `Moved` widgets that show it.
 - `createEngine<N>(clock: ..., writer: ...)` makes the engine. Make it once per screen, in a `State`, a controller or
   a `ChangeNotifier` provided above the screen; the examples keep it in a "stage" object next to the state machine.
-- Dispose in this order: `clock.stop()` (no more frames), then `writer.dispose()`, then each `GerakNode`'s
-  `dispose()`. A clock left running calls the engine after its nodes are gone.
+- In `dispose`, call `engine.dispose()`: the engine stops for good and disposes its writer, so a move still running
+  when the screen closes writes nothing more. Then stop the clock if nothing else uses it, and dispose each
+  `GerakNode`. The order no longer matters: an engine whose writer was disposed first stops too, instead of writing
+  to it, and an element made on a disposed engine throws.
 
 ```dart
 @override
 void dispose() {
+  engine.dispose();
   clock.stop();
-  writer.dispose();
   box.dispose();
   super.dispose();
 }
@@ -104,6 +106,29 @@ Moved(node: box, builder: (context, pose, child) => Text('${pose['x']?.round()}'
 ```dart
 final crumbs = CanvasWriter<Crumb>(draw: drawCrumb);
 final engine = createEngine<Object>(clock: clock, writer: routeWriters(WidgetWriter(), crumbs));
+```
+
+## Ready-made widgets
+
+- `Eased(engine:, opacity:, offset:, scale:, ms:, reduced:, child:)` fades, slides or scales to a value as
+  `AnimatedOpacity`, `AnimatedSlide` and `AnimatedScale` do, but on gerak's engine: when a value changes it eases there
+  from wherever it is. Use it inside a `Moved` in place of Flutter's own implicit animations, which change the drawing
+  beside the pose and so read as "drawn differs". `from:` gives a pose to ease in from on the first build.
+- `RollingCount(text, engine:, style:, reduced:)` shows a number or price whose changed characters roll like an
+  odometer's, from the right, a little apart. A sign in front stays put, a digit the number grows rolls in, and each
+  digit keeps the room of the widest digit so the number does not shuffle sideways (`steadyWidth: false` to turn that
+  off).
+- `RouteFlight(engine:, child: navigator)` above a `Navigator` (as `MaterialApp(builder:)` gives it) flies a widget
+  from one page to the next, as an album cover flies from a grid to its page. Mark both places with
+  `FlightSpot(tag:, child:)`, then call `RouteFlight.of(context).fly(tag, ms:, arcHeight:)` just before the push or
+  pop. It leaves from where the spot on the current page is drawn and lands on the spot of the page that is current
+  next, following that page as it slides in; both spots keep their room but hide their child while it flies.
+
+```dart
+onTap: () {
+  RouteFlight.of(context).fly('cover ${album.id}', arcHeight: 40);
+  Navigator.of(context).push(albumRoute(album));
+},
 ```
 
 ## Elements and runs
@@ -473,13 +498,26 @@ testWidgets('jar scene is clean', (tester) async {
 ```
 
 - Steps: `tap` and `drag` (with `by` and `ms`) on a target found by `key` (a `ValueKey<String>`), `text`, `tooltip`
-  or `semantics`; `wait` in ms; and `frame` to put that moment on the contact sheet. `settle` (default 3000) is how
-  long it plays after the last step.
+  or `semantics`; `type` (with `text` and `ms`, 60 ms a letter by default) taps a text field, or the one inside the
+  target, and types after what it holds, a letter at a time; `hold` (with `ms`, default 700, and an optional `by` and
+  `moveMs`) presses still long enough for a long press, then moves while held, then lifts; `wait` in ms; and `frame`
+  to put that moment on the contact sheet. `settle` (default 3000) is how long it plays after the last step. A
+  `drag` goes down and moves at once, so it never makes a long press; a `drag` of `[0, 0]` still sends a move of zero
+  length, which a long-press move or pan handler sees, so use `hold` for a press.
+
+```json
+{"steps": [{"type": {"key": "name"}, "text": "Back day", "ms": 600},
+           {"hold": {"text": "Squat"}, "ms": 700, "by": [0, 120], "moveMs": 300}]}
+```
 - The report holds `errors`, the `nodes` followed and how many `moved` (0 means nothing was checked), `jumps` (including a node
   drawn somewhere else for a single frame, the usual sign of a layout change drawn a frame before its offset), and
   `findings`: drawing that differs from the pose (a second owner of the transform, named with the widget that built it,
-  such as `FadeTransition in AnimatedOpacity`) and a moving node left resting over text (`allowOverlap` names the nodes
-  where that is meant). `warnings` names a `Moved` whose node no element writes and one kept offstage the whole check;
+  such as `FadeTransition in AnimatedOpacity`; for Flutter's own implicit animations it suggests `Eased`) and a moving
+  node left resting over text it can be seen over (`allowOverlap` names the nodes where that is meant). Text that is
+  hidden, offstage, scrolled or clipped out of view, or under a solid surface painted between it and the node, such as
+  a page pushed over it, is not counted. `stillMoving` lists nodes still moving when `settle` ran out; `idle` names
+  nodes that loop for as long as the screen shows, such as a creature breathing, which the wait does not wait for and
+  the report does not list. `warnings` names a `Moved` whose node no element writes and one kept offstage the whole check;
   they do not make the report unclean.
 - `size` sets the window (check a phone size too), `padding` its notch and home bar (`MediaQuery.padding`), `fps` the
   frame rate, and `sheet` saves a PNG contact sheet of the `frame` steps to look at once. `renderReel` takes `padding`
@@ -501,7 +539,7 @@ renders twice and compares the two (`verified`, `same`, `differences`). `sheet` 
 image, and `mp4` joins the frames with ffmpeg, which must be on the path. Both checks run inside `flutter test`.
 
 An interactive app can be filmed too: pass the same `SceneScript` that `checkScene` walks as `script`, and
-`renderReel` plays its taps and drags at their frames, for as long as the script takes plus its `settle`. A tap or
+`renderReel` plays its taps, drags, typing and holds at their frames, for as long as the script takes plus its `settle`. A tap or
 drag with nothing to press is listed in `errors`.
 
 ```dart

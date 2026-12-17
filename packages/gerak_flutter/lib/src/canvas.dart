@@ -31,6 +31,9 @@ final class CanvasWriter<N extends Object> extends Writer<N>
   bool _dirty = false;
   bool _disposed = false;
 
+  @override
+  bool get disposed => _disposed;
+
   CanvasWriter({required this.draw});
 
   /// How many writes of [node] were cuts.

@@ -273,6 +273,7 @@ final class _Engine<N> implements Engine<N> {
 
   /// With [drawNow] false, a change made part way through a frame still waits for the next tick.
   void _schedule({bool drawNow = true}) {
+    if (disposed) return;
     // Part way through a frame, as while widgets build, this frame's tick has passed: write the
     // change now, or it shows a frame late. A draw that fails is left to the next tick to report.
     final clock = _clock;
@@ -370,7 +371,7 @@ final class _Engine<N> implements Engine<N> {
       dependents.remove(element);
     }
     _byId.remove(element.id);
-    _writer.detach(element.node);
+    if (!disposed) _writer.detach(element.node);
     _dirty = true;
   }
 
@@ -581,6 +582,7 @@ final class _Engine<N> implements Engine<N> {
 
   @override
   void draw() {
+    if (disposed) return;
     _drawing += 1;
     try {
       _draw();
@@ -654,6 +656,27 @@ final class _Engine<N> implements Engine<N> {
     draw();
   }
 
+  bool _disposed = false;
+
+  @override
+  bool get disposed {
+    // A writer disposed first, as when its widget closes before the engine's owner stops it,
+    // stops the engine too, so it never writes to it.
+    if (!_disposed && _writer.disposed) _disposed = true;
+    return _disposed;
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _writer.dispose();
+  }
+
+  void _checkLive() {
+    if (disposed) throw StateError('gerak: element made on a disposed engine');
+  }
+
   LaneState<N> _declare(
     ElementState<N> element,
     String name,
@@ -715,6 +738,7 @@ final class _Engine<N> implements Engine<N> {
 
   @override
   Element<N> element(N node, Pose rest) {
+    _checkLive();
     final id = _ids++;
     final state = ElementState<N>(
       id: id,
@@ -742,6 +766,7 @@ final class _Engine<N> implements Engine<N> {
     List<Element<N>> inputs,
     Pose Function(List<Pose> poses) fn,
   ) {
+    _checkLive();
     if (inputs.isEmpty) {
       throw RangeError('gerak: derive requires at least one input element');
     }

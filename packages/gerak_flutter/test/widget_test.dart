@@ -118,4 +118,29 @@ void main() {
       throwsA(isA<StateError>()),
     );
   });
+
+  testWidgets(
+    'a page that closes mid-motion is safe without stopping its clock',
+    (tester) async {
+      final clock = FrameClock();
+      final engine = createEngine(clock: clock, writer: WidgetWriter());
+      final node = GerakNode();
+      await tester.pumpWidget(
+        host(Moved(node: node, child: const SizedBox(width: 20, height: 20))),
+      );
+      engine
+          .element(node, const {'x': 0})
+          .run(easeTo, const EaseToParams(to: {'x': 100}, ms: 400));
+      await tester.pump(const Duration(milliseconds: 16));
+
+      await tester.pumpWidget(const SizedBox());
+      engine.dispose();
+      node.dispose();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.takeException(), isNull);
+      expect(engine.disposed, isTrue);
+      clock.stop();
+    },
+  );
 }

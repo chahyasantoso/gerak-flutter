@@ -25,8 +25,8 @@ class _BouncyState extends State<Bouncy> {
 
   @override
   void dispose() {
+    engine.dispose();
     clock.stop();
-    writer.dispose();
     box.dispose();
     super.dispose();
   }
@@ -41,25 +41,27 @@ class _BouncyState extends State<Bouncy> {
   );
 }
 
-
 void main() {
-  testWidgets('the README example runs, and stops cleanly when unmounted mid-motion', (tester) async {
-    await tester.pumpWidget(
-      const Directionality(
-        textDirection: TextDirection.ltr,
-        child: Center(child: Bouncy()),
-      ),
-    );
-    await tester.tap(find.byType(Bouncy));
-    for (var i = 0; i < 60; i++) {
+  testWidgets(
+    'the README example runs, and stops cleanly when unmounted mid-motion',
+    (tester) async {
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(child: Bouncy()),
+        ),
+      );
+      await tester.tap(find.byType(Bouncy));
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(tester.takeException(), isNull);
+      // Unmounting mid-motion disposes the engine, so nothing is written after dispose.
+      await tester.tap(find.byType(Bouncy));
       await tester.pump(const Duration(milliseconds: 16));
-    }
-    expect(tester.takeException(), isNull);
-    // Unmounting mid-motion stops the clock first, so nothing is written after dispose.
-    await tester.tap(find.byType(Bouncy));
-    await tester.pump(const Duration(milliseconds: 16));
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(milliseconds: 16));
-    expect(tester.takeException(), isNull);
-  });
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
