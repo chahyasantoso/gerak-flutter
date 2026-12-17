@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gerak/moves.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:gerak_flutter/testing.dart';
 
@@ -97,6 +98,30 @@ void main() {
       contains('(FadeTransition in AnimatedOpacity)'),
       reason: 'names the widget that changed it',
     );
+    expect(
+      report.findings.single,
+      contains('AnimatedOpacity animates on its own ticker'),
+    );
+    expect(report.findings.single, contains('use Eased in its place'));
+  });
+
+  testWidgets('the same fade made with Eased is followed and clean', (
+    tester,
+  ) async {
+    final report = await checkScene(
+      tester,
+      () => BoxScene(
+        onTap: (_) {},
+        wrapBox: (box) => _Fading(eased: true, child: box),
+      ),
+      _tapAndWait,
+    );
+    expect(
+      report.findings.where((f) => f.startsWith('drawn differs')),
+      isEmpty,
+      reason: '$report',
+    );
+    expect(report.jumps, isEmpty, reason: '$report');
   });
 
   testWidgets('a Moved whose node no element moves is a warning, not a fault', (
@@ -176,6 +201,78 @@ void main() {
     },
   );
 
+  testWidgets('text that cannot be seen is not held over', (tester) async {
+    for (final (what, scene) in <(String, BoxScene)>[
+      (
+        'under a solid panel',
+        const BoxScene(onTap: springRight, textUnder: true, coverText: true),
+      ),
+      (
+        'at an opacity of 0',
+        BoxScene(
+          onTap: springRight,
+          textUnder: true,
+          wrapText: (text) => Opacity(opacity: 0, child: text),
+        ),
+      ),
+      (
+        'offstage',
+        BoxScene(
+          onTap: springRight,
+          textUnder: true,
+          wrapText: (text) => Offstage(child: text),
+        ),
+      ),
+      (
+        'scrolled out of its list',
+        BoxScene(
+          onTap: springRight,
+          textUnder: true,
+          wrapText: (text) => SizedBox(
+            width: 200,
+            height: 20,
+            child: ListView(
+              controller: ScrollController(initialScrollOffset: 200),
+              children: [text, const SizedBox(height: 400)],
+            ),
+          ),
+        ),
+      ),
+    ]) {
+      final report = await checkScene(tester, () => scene, _tapAndWait);
+      expect(
+        report.findings.where((f) => f.startsWith('held over text')),
+        isEmpty,
+        reason: 'text $what: $report',
+      );
+    }
+  });
+
+  testWidgets('an idle loop is not waited for or listed as still moving', (
+    tester,
+  ) async {
+    void breathe(GerakElement<GerakNode> box) => box.run(
+      oscillate,
+      const OscillateParams(by: {'scale': 0.05}, ms: 1200),
+    );
+    final busy = await checkScene(
+      tester,
+      () => BoxScene(onTap: breathe),
+      _tapAndWait,
+    );
+    expect(busy.stillMoving, ['box']);
+    expect('$busy', contains('pass a name in idle if it loops on purpose'));
+
+    final idle = await checkScene(
+      tester,
+      () => BoxScene(onTap: breathe),
+      _tapAndWait,
+      idle: {'box'},
+    );
+    expect(idle.stillMoving, isEmpty, reason: '$idle');
+    expect(idle.frames, lessThan(busy.frames), reason: 'it settles at once');
+  });
+
   testWidgets('a target that matches nothing is an error', (tester) async {
     final report = await checkScene(
       tester,
@@ -206,6 +303,85 @@ void main() {
     expect(drags, closeTo(-120, 30));
   });
 
+  testWidgets('a type step types into the field a letter at a time', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: 'Leg ');
+    addTearDown(controller.dispose);
+    final seen = <String>[];
+    final report = await checkScene(
+      tester,
+      () => _Field(controller: controller, onChanged: seen.add),
+      SceneScript.parse(
+        '{"steps": [{"type": {"key": "name"}, "text": "day", "ms": 100}], "settle": 100}',
+      ),
+      fps: 30,
+    );
+    // Nothing here is moved by gerak, so that is the one error.
+    expect(report.errors, everyElement(startsWith('followed no Moved node')));
+    expect(controller.text, 'Leg day');
+    expect(seen, ['Leg d', 'Leg da', 'Leg day']);
+  });
+
+  testWidgets('a hold presses long enough for a long press, then moves', (
+    tester,
+  ) async {
+    var held = 0;
+    var moved = Offset.zero;
+    final report = await checkScene(
+      tester,
+      () => Directionality(
+        textDirection: TextDirection.ltr,
+        child: GestureDetector(
+          key: const ValueKey('card'),
+          behavior: HitTestBehavior.opaque,
+          onLongPressStart: (_) => held += 1,
+          onLongPressMoveUpdate: (d) => moved = d.offsetFromOrigin,
+          child: const SizedBox.expand(),
+        ),
+      ),
+      SceneScript.parse(
+        '{"steps": [{"hold": {"key": "card"}, "ms": 700, "by": [0, 90], "moveMs": 200}], "settle": 100}',
+      ),
+    );
+    // Nothing here is moved by gerak, so that is the one error.
+    expect(report.errors, everyElement(startsWith('followed no Moved node')));
+    expect(held, 1);
+    expect(moved.dy, closeTo(90, 1));
+  });
+
+  testWidgets('a type step with no field in its target is an error', (
+    tester,
+  ) async {
+    final report = await checkScene(
+      tester,
+      () => const BoxScene(onTap: springRight),
+      SceneScript.parse(
+        '{"steps": [{"type": {"key": "go"}, "text": "hi"}], "settle": 100}',
+      ),
+    );
+    expect(
+      report.errors.single,
+      contains('no text field to type in with key "go"'),
+    );
+  });
+
+  testWidgets('a reel types and holds as the scene check does', (tester) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    final report = await renderReel(
+      tester,
+      () => _Field(controller: controller, onChanged: (_) {}),
+      script: SceneScript.parse(
+        '{"steps": [{"type": {"key": "name"}, "text": "Back day", "ms": 200}, {"hold": {"key": "name"}, "ms": 100}], "settle": 100}',
+      ),
+      fps: 30,
+      out: '${temp.path}/typed',
+    );
+    expect(report.errors, isEmpty);
+    expect(controller.text, 'Back day');
+  });
+
   test('a scene script that does not fit names the step', () {
     expect(
       () => SceneScript.parse(
@@ -224,6 +400,15 @@ void main() {
       throwsA(isA<FormatException>()),
     );
     expect(SceneScript.parse('[{"wait": 10}]').steps.single, isA<WaitStep>());
+    final typed = SceneScript.parse(
+      '[{"type": {"key": "a"}, "text": "abc"}, {"hold": {"key": "a"}}]',
+    ).steps;
+    expect((typed[0] as TypeStep).ms, 180);
+    expect((typed[1] as HoldStep).ms, 700);
+    expect(
+      () => SceneScript.parse('[{"type": {"key": "a"}}]'),
+      throwsA(isA<FormatException>()),
+    );
   });
 
   testWidgets('a reel renders frames, an mp4 and a sheet, and verifies', (
@@ -321,7 +506,10 @@ void main() {
 /// Fades its child out when tapped anywhere above it, with its own animation: a second owner.
 class _Fading extends StatefulWidget {
   final Widget child;
-  const _Fading({required this.child});
+
+  /// Fades with gerak's `Eased` in place of `AnimatedOpacity`.
+  final bool eased;
+  const _Fading({required this.child, this.eased = false});
 
   @override
   State<_Fading> createState() => _FadingState();
@@ -329,6 +517,17 @@ class _Fading extends StatefulWidget {
 
 class _FadingState extends State<_Fading> {
   var faded = false;
+  final writer = WidgetWriter();
+  late final engine = createEngine<GerakNode>(
+    clock: FrameClock(),
+    writer: writer,
+  );
+
+  @override
+  void dispose() {
+    engine.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -339,11 +538,19 @@ class _FadingState extends State<_Fading> {
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedOpacity(
-    opacity: faded ? 0.3 : 1,
-    duration: const Duration(milliseconds: 300),
-    child: widget.child,
-  );
+  Widget build(BuildContext context) => widget.eased
+      ? Eased(
+          engine: engine,
+          opacity: faded ? 0.3 : 1,
+          ms: 300,
+          name: 'fade',
+          child: widget.child,
+        )
+      : AnimatedOpacity(
+          opacity: faded ? 0.3 : 1,
+          duration: const Duration(milliseconds: 300),
+          child: widget.child,
+        );
 }
 
 /// Holds a still opacity of 1 and a transform that moves nothing round its child, then drops
@@ -374,4 +581,45 @@ class _DroppingState extends State<_Dropping> {
           opacity: 1,
           child: Transform(transform: Matrix4.identity(), child: widget.child),
         );
+}
+
+class _Field extends StatefulWidget {
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  const _Field({required this.controller, required this.onChanged});
+
+  @override
+  State<_Field> createState() => _FieldState();
+}
+
+class _FieldState extends State<_Field> {
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MediaQuery(
+    data: const MediaQueryData(),
+    child: Directionality(
+      textDirection: TextDirection.ltr,
+      child: Center(
+        child: SizedBox(
+          width: 200,
+          child: EditableText(
+            key: const ValueKey('name'),
+            controller: widget.controller,
+            focusNode: _focus,
+            style: const TextStyle(fontSize: 16),
+            cursorColor: const Color(0xFF000000),
+            backgroundCursorColor: const Color(0xFF888888),
+            onChanged: widget.onChanged,
+          ),
+        ),
+      ),
+    ),
+  );
 }

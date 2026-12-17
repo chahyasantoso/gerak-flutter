@@ -9,6 +9,12 @@ class BoxScene extends StatefulWidget {
   final Widget Function(Widget box)? wrapBox;
   final bool textUnder;
 
+  /// Wraps the text under the box's path, as in an `Opacity` or a clip.
+  final Widget Function(Widget text)? wrapText;
+
+  /// Paints a solid panel over the text, below the box, as a page pushed over it.
+  final bool coverText;
+
   /// Shows a second `Moved` whose node no element moves.
   final bool loose;
   const BoxScene({
@@ -16,6 +22,8 @@ class BoxScene extends StatefulWidget {
     required this.onTap,
     this.wrapBox,
     this.textUnder = false,
+    this.wrapText,
+    this.coverText = false,
     this.loose = false,
   });
 
@@ -60,10 +68,20 @@ class _BoxSceneState extends State<BoxScene> {
               ),
             ),
           if (widget.textUnder)
-            const Positioned(
+            Positioned(
               left: 280,
               top: 0,
-              child: Text('Hello there, reader'),
+              child:
+                  widget.wrapText?.call(const Text('Hello there, reader')) ??
+                  const Text('Hello there, reader'),
+            ),
+          if (widget.coverText)
+            const Positioned(
+              left: 260,
+              top: 0,
+              width: 300,
+              height: 60,
+              child: ColoredBox(color: Color(0xFFFFFFFF)),
             ),
           Positioned(
             left: 0,

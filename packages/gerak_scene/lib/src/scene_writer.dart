@@ -94,6 +94,9 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
   bool _dirty = false;
   bool _disposed = false;
 
+  @override
+  bool get disposed => _disposed;
+
   SceneWriter({this.custom = const {}});
 
   /// How many writes of [node] were cuts.

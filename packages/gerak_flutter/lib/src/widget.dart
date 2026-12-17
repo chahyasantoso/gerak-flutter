@@ -82,6 +82,9 @@ final class WidgetWriter extends Writer<GerakNode> {
   bool _disposed = false;
 
   @override
+  bool get disposed => _disposed;
+
+  @override
   void write(GerakNode node, Pose pose) {
     if (_disposed) throw StateError('gerak: write after dispose');
     node._write(pose);

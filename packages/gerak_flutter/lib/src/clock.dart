@@ -99,8 +99,9 @@ final class FrameClock implements FrameAwareClock {
   bool get stopped => _stopped;
 
   /// Cancels the frames this clock asked for and never asks for another, so the engine on it is
-  /// never woken again. Call it in `dispose`, before disposing the writer, so an engine stopped
-  /// mid-motion writes nothing to a disposed writer.
+  /// never woken again. An engine's `dispose()` does not stop its clock, since one clock can serve
+  /// several engines; stop it here in `dispose` when nothing else uses it. Either order with
+  /// `engine.dispose()` is safe: a disposed engine writes nothing, whatever its clock still runs.
   void stop() {
     _stopped = true;
     for (final MapEntry(key: id, value: scheduler) in _frames.entries) {

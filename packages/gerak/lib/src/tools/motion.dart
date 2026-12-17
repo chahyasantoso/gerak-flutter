@@ -508,6 +508,12 @@ final class _KeepingEngine<N> implements Engine<N> {
   @override
   void Function() onCall(void Function(Call<N> call) listener) =>
       _engine.onCall(listener);
+
+  @override
+  void dispose() => _engine.dispose();
+
+  @override
+  bool get disposed => _engine.disposed;
 }
 
 String _messageOf(Object error) => switch (error) {

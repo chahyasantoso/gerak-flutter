@@ -6,6 +6,9 @@ movements on its elements, and gerak keeps the motion continuous, combined, time
 The full reference is [`packages/gerak/doc/guide.md`](packages/gerak/doc/guide.md), and
 `dart run gerak:docs <name>` prints the doc comment of any export.
 
+To see what gerak_flutter gives you over plain Flutter, and what it costs, read
+[`packages/gerak_flutter/doc/why-gerak.md`](packages/gerak_flutter/doc/why-gerak.md).
+
 ## Packages
 
 - `packages/gerak`: the pure Dart core (engine, lanes, values, smooth, watch, cross, derive, and the
@@ -22,34 +25,32 @@ The full reference is [`packages/gerak/doc/guide.md`](packages/gerak/doc/guide.m
   core too, with `Element` as `GerakElement` so Flutter's own `Element` keeps its name.
 - `packages/gerak_flutter/example`: the cookie jar demo, with cookies as widgets, crumbs on a canvas
   and a split title.
-- `packages/gerak_flutter/examples/helix`: a list builder on a 3D helix that you drag, fling, scroll
-  or tap, and a tour of one full turn with a scrubber.
-- `packages/gerak_flutter/examples/lists`: gerak with Flutter lists, three ways in one app: items
-  that spring in, are thrown out and glide to new places on a shuffle in a `ListView`, a cover flow posed by a `ListView`'s scroll, and
-  the helix turned by a real scroll view with snapping.
-- `packages/gerak_flutter/examples/stickman_scroll`: a scroll story, ported from the web: a stickman
-  walks, crouches, leaps through a portal and lands as you scroll, with chapters that come in as they
-  scroll into view, all driven by `scrollValue`.
-- `packages/gerak_flutter/examples/stickman_scene`: the stickman scene, ported from the web, on a
-  looping `Timeline` with a `Scrubber`: he walks in, leaps through a portal that wipes to a sunset,
-  lands in a puff of dust and waves while a comet traces a ribbon, then a curtain joins the loop.
-- `packages/gerak_flutter/examples/bang_motion`: the looping title bumper, ported from the web, on a
-  `Timeline` with a `Scrubber` to pause it and drag through it.
-- `packages/gerak_flutter/examples/landscape`: the sunset landscape, ported from the web: a pelican
-  cycles along the shore in a 12 second loop that joins seamlessly, the hills shift with the pointer,
-  a tap sends a gust through the bamboo, birds, lanterns and bike, and dragging over the lake leaves rings.
-- `packages/gerak_flutter/examples/reel`: the short title piece from the web reel, on a `Timeline`
-  with a `Scrubber`, and `tool/render_reel_test.dart`, which renders it to PNG frames, a contact
-  sheet and an MP4 and checks a second render matches.
-- `packages/gerak_flutter/examples/shop`: Toy Box, a Christmas toy shop for portrait phones, with
-  widgets, canvases and a 3D shelf moved by one engine: screen transitions, a gerak-own hero into the
-  product page, a gift sack, a three-step checkout and an order page with a sleigh. Its tests walk a
-  whole shopping trip on three phone sizes and render that trip as a reel.
 - `packages/gerak_scene`: `SceneWriter`, which moves [flutter_scene](https://pub.dev/packages/flutter_scene)
   nodes from gerak poses, so the same moves drive real 3D models.
 - `packages/gerak_scene/example`: six lit blocks that fall in, spin on a turntable and move between a
   ring, a tower and a wave, with one lifted and spun.
-- `packages/gerak_scene/examples/arm`: a skinned glTF arm whose joints follow a gerak rig, reaching
+
+Each package's `example/` folder is its small starter, the one pub.dev shows. The bigger apps are in
+`examples/` at the top of the repo:
+
+- `examples/lists`: gerak with Flutter lists, three ways in one app: items that spring in, are thrown
+  out and glide to new places on a shuffle in a `ListView`, a cover flow posed by a `ListView`'s
+  scroll, and cards on a 3D helix turned by a real scroll view with snapping, bent round the helix or
+  flat, with a tour of one full turn on a timeline with a scrubber.
+- `examples/stickman_scroll`: a scroll story, ported from the web: a stickman
+  walks, crouches, leaps through a portal and lands as you scroll, with chapters that come in as they
+  scroll into view, all driven by `scrollValue`.
+- `examples/bang_motion`: the looping title bumper, ported from the web, on a `Timeline` with a
+  `Scrubber` to pause it and drag through it, and `tool/render_bumper_test.dart`, which renders one
+  loop to PNG frames, a contact sheet and an MP4 and checks a second render matches.
+- `examples/landscape`: the sunset landscape, ported from the web: a pelican
+  cycles along the shore in a 12 second loop that joins seamlessly, the hills shift with the pointer,
+  a tap sends a gust through the bamboo, birds, lanterns and bike, and dragging over the lake leaves rings.
+- `examples/shop`: Toy Box, a Christmas toy shop for portrait phones, with
+  widgets, canvases and a 3D shelf moved by one engine: screen transitions, a gerak-own hero into the
+  product page, a gift sack, a three-step checkout and an order page with a sleigh. Its tests walk a
+  whole shopping trip on three phone sizes and render that trip as a reel.
+- `examples/arm`: a skinned glTF arm whose joints follow a gerak rig, reaching
   for a ball with two-bone IK while you move the ball or let it wander.
 
 ## Split text
@@ -67,17 +68,14 @@ one label. Give `split.nodes` to `engine.element` and offset their runs with `st
 cd packages/gerak && dart pub get && dart test
 cd ../gerak_flutter && flutter pub get && flutter test
 cd example && flutter run -d windows   # or chrome, or an Android device
-cd ../examples/helix && flutter run -d windows
-cd ../lists && flutter run -d windows
-cd ../stickman_scroll && flutter run -d windows
-cd ../stickman_scene && flutter run -d windows
-cd ../bang_motion && flutter run -d windows
-cd ../landscape && flutter run -d windows
-cd ../reel && flutter run -d windows   # flutter test tool/render_reel_test.dart renders it
-cd ../shop && flutter run --enable-flutter-gpu   # a portrait phone or emulator
-cd ../../../gerak_scene && flutter pub get && flutter test --enable-impeller --enable-flutter-gpu
+cd ../../gerak_scene && flutter pub get && flutter test --enable-impeller --enable-flutter-gpu
 cd example && flutter run -d windows --enable-flutter-gpu
-cd ../examples/arm && flutter run -d windows --enable-flutter-gpu
+cd ../../../examples/lists && flutter run -d windows
+cd ../stickman_scroll && flutter run -d windows
+cd ../bang_motion && flutter run -d windows   # flutter test tool/render_bumper_test.dart renders it
+cd ../landscape && flutter run -d windows
+cd ../shop && flutter run --enable-flutter-gpu   # a portrait phone or emulator
+cd ../arm && flutter run -d windows --enable-flutter-gpu
 ```
 
 ## 3D

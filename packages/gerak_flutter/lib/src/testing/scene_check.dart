@@ -12,6 +12,7 @@ import '../clock.dart';
 import '../widget.dart';
 import 'capture.dart';
 import 'scene_script.dart';
+import 'script_input.dart';
 
 /// What [checkScene] found.
 final class SceneReport {
@@ -89,7 +90,10 @@ final class SceneReport {
     section('errors', errors);
     section('jumps', jumps);
     section('findings', findings);
-    section('still moving', stillMoving);
+    section(
+      'still moving (pass a name in idle if it loops on purpose)',
+      stillMoving,
+    );
     section('warnings', warnings);
     if (sheet != null) lines.add('sheet: $sheet');
     return lines.join('\n');
@@ -200,6 +204,12 @@ List<(String, String)> _ownersInside(Element moved) {
   return parts;
 }
 
+/// Flutter's own fades, slides and scales, which run on their own ticker.
+final _implicitAnimation = RegExp(
+  r'\b(Animated(Opacity|Slide|Scale|Rotation|Align|Padding|Positioned|Container)|'
+  r'(Fade|Slide|Scale|Rotation)Transition)\b',
+);
+
 /// Builders that only pass a value through, skipped when naming who built a widget.
 const _passThrough = {
   'Builder',
@@ -262,6 +272,63 @@ RenderBox? _drawnBox(Element moved) {
       : null;
 }
 
+/// Where [object] can be seen on screen, in global coordinates: its box cut by every clip above
+/// it (a `ClipRect`, a scroll view's edge), or null when nothing of it shows because it is
+/// offstage, under an opacity of 0, or clipped away.
+Rect? _visibleRect(RenderBox object) {
+  var rect = MatrixUtils.transformRect(
+    object.getTransformTo(null),
+    Offset.zero & object.size,
+  );
+  RenderObject child = object;
+  for (var parent = object.parent; parent != null; parent = parent.parent) {
+    if (parent is RenderOffstage && parent.offstage) return null;
+    if (parent is RenderOpacity && parent.opacity == 0) return null;
+    if (parent is RenderAnimatedOpacity && parent.opacity.value == 0) {
+      return null;
+    }
+    if (parent is RenderSliverOpacity && parent.opacity == 0) return null;
+    final clip = parent.describeApproximatePaintClip(child);
+    if (clip != null) {
+      rect = rect.intersect(
+        MatrixUtils.transformRect(child.getTransformTo(null), clip),
+      );
+      if (rect.width <= 0 || rect.height <= 0) return null;
+    }
+    child = parent;
+  }
+  return rect;
+}
+
+/// Whether [object] paints a solid colour over the whole of its box, as a `ColoredBox`, a
+/// `Container` with a colour and no rounded corners, or a `Material` surface.
+bool _paintsSolid(RenderObject object) {
+  if (object is! RenderBox || !object.hasSize) return false;
+  if (object is RenderDecoratedBox) {
+    final decoration = object.decoration;
+    return object.position == DecorationPosition.background &&
+        decoration is BoxDecoration &&
+        (decoration.color?.a ?? 0) >= 1 &&
+        decoration.borderRadius == null &&
+        decoration.shape == BoxShape.rectangle &&
+        decoration.gradient == null &&
+        decoration.image == null;
+  }
+  if (object is RenderPhysicalModel) {
+    return object.color.a >= 1 &&
+        object.shape == BoxShape.rectangle &&
+        object.borderRadius == null;
+  }
+  if (object is RenderPhysicalShape) {
+    return object.color.a >= 1 && object.clipper == null;
+  }
+  // `ColoredBox` makes a private render object, so it is known by the widget that made it.
+  final creator = object.debugCreator;
+  return creator is DebugCreator &&
+      creator.element.widget is ColoredBox &&
+      (creator.element.widget as ColoredBox).color.a >= 1;
+}
+
 bool _isInside(RenderObject inner, RenderObject outer) {
   for (RenderObject? at = inner; at != null; at = at.parent) {
     if (identical(at, outer)) return true;
@@ -278,7 +345,9 @@ bool _isInside(RenderObject inner, RenderObject outer) {
 /// Call it inside `testWidgets`. Every `FrameClock` reads the test's frame time while it runs, so
 /// the app needs no clock of its own. Name nodes (`GerakNode(name: ...)`) so findings can name
 /// them; a repeated name is numbered `name#2` and on. [allowOverlap] names nodes meant to rest
-/// over text. [padding] gives the view a notch and home bar (`MediaQuery.padding`), as a phone
+/// over text. [idle] names nodes that loop for as long as the screen shows, such as a creature
+/// breathing: the wait to settle does not wait for them, and they are not listed as still moving.
+/// Their jumps and other findings are still reported. [padding] gives the view a notch and home bar (`MediaQuery.padding`), as a phone
 /// has.
 Future<SceneReport> checkScene(
   WidgetTester tester,
@@ -289,6 +358,7 @@ Future<SceneReport> checkScene(
   EdgeInsets padding = EdgeInsets.zero,
   double fps = 60,
   Set<String> allowOverlap = const {},
+  Set<String> idle = const {},
   bool loadFonts = true,
 }) async {
   final errors = <String>[];
@@ -305,6 +375,9 @@ Future<SceneReport> checkScene(
 
   double timeMs() => frame * 1000 / fps;
   String at() => '${formatNumber(timeMs())} ms';
+
+  bool isIdle(_Track track) =>
+      idle.contains(track.name) || idle.contains(track.base);
 
   _Track trackOf(GerakNode node) => tracks.putIfAbsent(node, () {
     final base = node.name.isEmpty ? 'node' : node.name;
@@ -362,10 +435,14 @@ Future<SceneReport> checkScene(
           _samePose(track.lastPose, pose)) {
         track.reportedDrawn = true;
         final changed = _changedOwners(track.lastOwners!, owners);
+        final flutters = {
+          for (final label in changed)
+            ?_implicitAnimation.allMatches(label).lastOrNull?.group(0),
+        };
         findings.add(
           'drawn differs: ${track.name} has a transform or opacity inside its Moved that changed '
-          'at ${at()} while its pose did not (${changed.join(', ')}); let the pose carry it, or '
-          'give that widget a still node of its own',
+          'at ${at()} while its pose did not (${changed.join(', ')}); '
+          '${flutters.isEmpty ? 'let the pose carry it, or give that widget a still node of its own' : '${flutters.join(' and ')} animates on its own ticker, beside gerak\'s frames: use Eased in its place, or let the pose carry it'}',
         );
       }
       track.lastOwners = owners;
@@ -394,15 +471,25 @@ Future<SceneReport> checkScene(
     if (root == null) return;
     final order = <RenderObject, int>{};
     final paragraphs = <RenderParagraph>[];
+    final solids = <RenderBox>[];
     void visit(RenderObject object) {
       order[object] = order.length;
       if (object is RenderParagraph && object.attached && object.hasSize) {
         paragraphs.add(object);
+      } else if (_paintsSolid(object)) {
+        solids.add(object as RenderBox);
       }
       object.visitChildren(visit);
     }
 
     visit(root);
+    // Where each paragraph can be seen, and the solid boxes painted after it that could hide it.
+    final seen = <RenderParagraph, Rect?>{
+      for (final paragraph in paragraphs) paragraph: _visibleRect(paragraph),
+    };
+    final solidRects = <RenderBox, Rect?>{};
+    Rect? solidRect(RenderBox solid) =>
+        solidRects.putIfAbsent(solid, () => _visibleRect(solid));
     for (final element in find.byType(Moved, skipOffstage: false).evaluate()) {
       final node = (element.widget as Moved).node;
       final track = tracks[node];
@@ -419,20 +506,33 @@ Future<SceneReport> checkScene(
       final box = _drawnBox(element);
       final boxOrder = box == null ? null : order[box];
       if (box == null || boxOrder == null) continue;
-      final drawn = MatrixUtils.transformRect(
-        box.getTransformTo(null),
-        Offset.zero & box.size,
-      );
+      // The part of the node that shows, cut by its own clips (a list's edge, a card it sits in).
+      final drawn = _visibleRect(box);
+      if (drawn == null) continue;
       for (final paragraph in paragraphs) {
         final text = paragraph.text.toPlainText().trim();
         if (text.isEmpty || _isInside(paragraph, box)) continue;
-        if ((order[paragraph] ?? 0) > boxOrder) continue;
-        final textRect = MatrixUtils.transformRect(
-          paragraph.getTransformTo(null),
-          Offset.zero & paragraph.size,
-        );
+        final paragraphOrder = order[paragraph] ?? 0;
+        if (paragraphOrder > boxOrder) continue;
+        // Text that is hidden, offstage or clipped away is not covered by anything.
+        final textRect = seen[paragraph];
+        if (textRect == null) continue;
         final overlap = drawn.intersect(textRect);
         if (overlap.width <= 0 || overlap.height <= 0) continue;
+        // Text under a solid surface painted between it and the node, such as a page pushed
+        // over it, cannot be seen there either.
+        final hidden = solids.any((solid) {
+          final solidOrder = order[solid] ?? 0;
+          if (solidOrder <= paragraphOrder) return false;
+          if (identical(solid, box) || _isInside(solid, box)) return false;
+          final rect = solidRect(solid);
+          return rect != null &&
+              rect.left <= overlap.left + 0.5 &&
+              rect.top <= overlap.top + 0.5 &&
+              rect.right >= overlap.right - 0.5 &&
+              rect.bottom >= overlap.bottom - 0.5;
+        });
+        if (hidden) continue;
         // A share of the smaller of the two, so a node over one word of a long line counts.
         final smaller = math.min(
           textRect.width * textRect.height,
@@ -499,6 +599,44 @@ Future<SceneReport> checkScene(
           }
           await gesture.up();
           await pumpFrame();
+        case TypeStep(:final target, :final text, :final ms):
+          final field = typingField(target);
+          if (field == null) {
+            errors.add(
+              'type at ${at()}: no text field to type in with $target',
+            );
+            continue;
+          }
+          final base = await startTyping(tester, field);
+          await pumpFrame();
+          final count = math.max(1, (ms / (1000 / fps)).round());
+          var shown = '';
+          for (final typed in typedByFrame(text, count)) {
+            if (typed != shown) {
+              tester.testTextInput.enterText(base + typed);
+              shown = typed;
+            }
+            await pumpFrame();
+          }
+        case HoldStep(:final target, :final ms, :final by, :final moveMs):
+          final found = target.finder.hitTestable();
+          if (found.evaluate().isEmpty) {
+            errors.add('hold at ${at()}: no widget to hold with $target');
+            continue;
+          }
+          final gesture = await tester.startGesture(
+            tester.getCenter(found.first),
+          );
+          await frames(ms);
+          if (by != Offset.zero) {
+            final count = math.max(1, (moveMs / (1000 / fps)).round());
+            for (var i = 0; i < count; i += 1) {
+              await gesture.moveBy(by / count.toDouble());
+              await pumpFrame();
+            }
+          }
+          await gesture.up();
+          await pumpFrame();
         case WaitStep(:final ms):
           await frames(ms);
           checkOverText();
@@ -514,6 +652,7 @@ Future<SceneReport> checkScene(
       await pumpFrame();
       final moving = tracks.values.any(
         (t) =>
+            !isIdle(t) &&
             t.samples.length > 1 &&
             t.samples.last.frame == frame &&
             t.samples[t.samples.length - 2].frame == frame - 1 &&
@@ -532,7 +671,8 @@ Future<SceneReport> checkScene(
     }
     if (quiet < 10) {
       for (final track in tracks.values) {
-        if (!track.restingAt(frame) &&
+        if (!isIdle(track) &&
+            !track.restingAt(frame) &&
             track.samples.lastOrNull?.frame == frame) {
           stillMoving.add(track.name);
         }

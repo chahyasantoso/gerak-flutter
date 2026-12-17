@@ -8,6 +8,7 @@ import 'package:gerak/tools.dart' show formatNumber;
 import '../clock.dart';
 import 'capture.dart';
 import 'scene_script.dart';
+import 'script_input.dart';
 
 /// What [renderReel] made.
 final class ReelReport {
@@ -124,6 +125,30 @@ Future<ReelReport> renderReel(
         }
         input(scriptMs + moves * frameMs, _Input.lift());
         scriptMs += (moves + 1) * frameMs;
+      case TypeStep(:final target, :final text, ms: final typeMs):
+        final count = math.max(1, (typeMs / frameMs).round());
+        input(scriptMs, _Input.focus(target, scriptMs));
+        final typed = typedByFrame(text, count);
+        for (var i = 0; i < count; i += 1) {
+          if (i == 0 || typed[i] != typed[i - 1]) {
+            input(scriptMs + (i + 1) * frameMs, _Input.type(typed[i]));
+          }
+        }
+        scriptMs += (count + 1) * frameMs;
+      case HoldStep(:final target, ms: final holdMs, :final by, :final moveMs):
+        input(scriptMs, _Input.press(target, scriptMs, what: 'hold'));
+        final still = (holdMs / frameMs).round();
+        final moves = by == Offset.zero
+            ? 0
+            : math.max(1, (moveMs / frameMs).round());
+        for (var i = 0; i < moves; i += 1) {
+          input(
+            scriptMs + (still + i) * frameMs,
+            _Input.move(by / moves.toDouble()),
+          );
+        }
+        input(scriptMs + (still + moves) * frameMs, _Input.lift());
+        scriptMs += (still + moves + 1) * frameMs;
       case WaitStep(ms: final waitMs):
         scriptMs += waitMs;
       case FrameStep():
@@ -168,6 +193,7 @@ Future<ReelReport> renderReel(
     final key = GlobalKey();
     final hashes = <String>[];
     TestGesture? gesture;
+    String? typedOn;
     await tester.pumpWidget(captureBoundary(key, app()));
     final start = tester.binding.currentSystemFrameTimeStamp.inMicroseconds;
     for (var frame = 0; frame < count; frame += 1) {
@@ -177,7 +203,7 @@ Future<ReelReport> renderReel(
           case _Input(kind: _InputKind.press, :final target!, :final at):
             final found = target.finder.hitTestable();
             if (found.evaluate().isEmpty) {
-              final what = step.kind == _InputKind.tap ? 'tap' : 'drag';
+              final what = step.what;
               errors.add(
                 '$what at ${formatNumber(at)} ms: no widget to $what with $target',
               );
@@ -189,6 +215,18 @@ Future<ReelReport> renderReel(
             } else {
               gesture = await tester.startGesture(centre);
             }
+          case _Input(kind: _InputKind.focus, :final target!, :final at):
+            final field = typingField(target);
+            if (field == null) {
+              errors.add(
+                'type at ${formatNumber(at)} ms: no text field to type in with $target',
+              );
+              typedOn = null;
+              continue;
+            }
+            typedOn = await startTyping(tester, field);
+          case _Input(kind: _InputKind.type, :final text):
+            if (typedOn != null) tester.testTextInput.enterText(typedOn + text);
           case _Input(kind: _InputKind.move, :final by):
             await gesture?.moveBy(by);
           case _Input(kind: _InputKind.lift):
@@ -305,7 +343,7 @@ Future<ReelReport> renderReel(
   }
 }
 
-enum _InputKind { tap, press, move, lift }
+enum _InputKind { tap, press, move, lift, focus, type }
 
 /// One of a script's inputs, played before a frame of the reel.
 final class _Input {
@@ -313,14 +351,30 @@ final class _Input {
   final SceneTarget? target;
   final Offset by;
 
+  /// What a type input has typed so far in its step.
+  final String text;
+
+  /// The step's name for an error: tap, drag or hold.
+  final String what;
+
   /// When its step comes in the script, in ms, for an error to name.
   final double at;
 
-  const _Input._(this.kind, {this.target, this.by = Offset.zero, this.at = 0});
+  const _Input._(
+    this.kind, {
+    this.target,
+    this.by = Offset.zero,
+    this.at = 0,
+    this.text = '',
+    this.what = 'tap',
+  });
   const _Input.tap(SceneTarget target, double at)
     : this._(_InputKind.tap, target: target, at: at);
-  const _Input.press(SceneTarget target, double at)
-    : this._(_InputKind.press, target: target, at: at);
+  const _Input.press(SceneTarget target, double at, {String what = 'drag'})
+    : this._(_InputKind.press, target: target, at: at, what: what);
+  const _Input.focus(SceneTarget target, double at)
+    : this._(_InputKind.focus, target: target, at: at);
+  const _Input.type(String text) : this._(_InputKind.type, text: text);
   const _Input.move(Offset by) : this._(_InputKind.move, by: by);
   const _Input.lift() : this._(_InputKind.lift);
 }

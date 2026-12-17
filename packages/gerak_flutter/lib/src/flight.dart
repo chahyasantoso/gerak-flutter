@@ -1,0 +1,289 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+import 'package:gerak/gerak.dart' hide Element;
+import 'package:gerak/moves.dart' show Ease;
+
+import 'owner.dart';
+import 'widget.dart';
+
+/// A layer above a `Navigator` where a widget flies from one page to another, as an album cover
+/// flies from a grid to its page and back, run by gerak on [engine].
+///
+/// Put it above the navigator, as `MaterialApp(builder: (context, child) => RouteFlight(engine:
+/// engine, child: child!))`, mark the two places with a [FlightSpot] of the same tag, one on each
+/// page, then call [RouteFlightState.fly] just before you push or pop:
+///
+/// ```dart
+/// RouteFlight.of(context).fly('cover 3');
+/// Navigator.of(context).push(albumRoute(3));
+/// ```
+///
+/// The flyer leaves from where the spot on the page you are on is drawn, and lands where the spot
+/// on the new page is drawn, following it as the page slides in. Both spots hide their child while
+/// it flies, so it is seen once, and show it again the frame after it lands.
+class RouteFlight extends StatefulWidget {
+  /// The engine that runs the flights.
+  final Engine<Object?> engine;
+
+  /// The navigator, or whatever holds the pages.
+  final Widget child;
+
+  const RouteFlight({super.key, required this.engine, required this.child});
+
+  /// The nearest layer above [context].
+  static RouteFlightState of(BuildContext context) {
+    final state = context.findAncestorStateOfType<RouteFlightState>();
+    if (state == null) {
+      throw FlutterError('RouteFlight.of: no RouteFlight above this context');
+    }
+    return state;
+  }
+
+  @override
+  State<RouteFlight> createState() => RouteFlightState();
+}
+
+/// The state of a [RouteFlight], which starts flights.
+class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
+  final _spots = <_FlightSpotState>[];
+  final _flights = <Object, _Flight>{};
+
+  /// Whether a flight with [tag] is under way.
+  bool isFlying(Object tag) => _flights.containsKey(tag);
+
+  /// Flies the child of the [FlightSpot] tagged [tag] on the page you are on to the spot of the
+  /// same tag on the page that is current after your push or pop, over [ms], along an arc
+  /// [arcHeight] px high (0 for a straight line). [flyer] builds what flies, the destination
+  /// spot's child when null. Completes when it has landed, at once when no spot fits.
+  Future<void> fly(
+    Object tag, {
+    double ms = 450,
+    double arcHeight = 0,
+    Ease? ease,
+    WidgetBuilder? flyer,
+  }) async {
+    _flights.remove(tag)?.land();
+    final from = _spot(tag, current: true);
+    final layerBox = context.findRenderObject() as RenderBox?;
+    final fromRect = from == null || layerBox == null
+        ? null
+        : from.rectIn(layerBox);
+    if (fromRect == null || fromRect.isEmpty) return;
+    final element = own(widget.engine, const {
+      'x': 0,
+      'y': 0,
+      'scaleX': 1,
+      'scaleY': 1,
+    }, name: 'flight $tag');
+    final flight = _Flight(
+      element: element,
+      from: fromRect,
+      child: flyer?.call(from!.context) ?? from!.widget.child,
+      onLanded: () => _landed(tag),
+    );
+    setState(() => _flights[tag] = flight);
+    _notifySpots(tag);
+
+    // The page to land on is built a frame or two after the push or pop.
+    _FlightSpotState? to;
+    for (var frame = 0; frame < 30 && mounted && to == null; frame += 1) {
+      await SchedulerBinding.instance.endOfFrame;
+      if (!identical(_flights[tag], flight)) return flight.done.future;
+      to = _spot(tag, current: true, other: from);
+    }
+    if (to == null || !mounted) {
+      flight.land();
+      return flight.done.future;
+    }
+    final land = to;
+    if (flyer == null) setState(() => flight.child = land.widget.child);
+    final params = _FlightParams(
+      from: fromRect,
+      to: () {
+        if (!mounted || !land.mounted) return null;
+        final box = context.findRenderObject() as RenderBox?;
+        return box == null ? null : land.rectIn(box);
+      },
+      ms: ms,
+      arcHeight: arcHeight,
+      ease: ease,
+      onEnd: flight.land,
+    );
+    element.run(_flightMove, params);
+    return flight.done.future;
+  }
+
+  void _landed(Object tag) {
+    final flight = _flights.remove(tag);
+    if (flight == null) return;
+    flight.element.remove();
+    if (mounted) setState(() {});
+    _notifySpots(tag);
+  }
+
+  _FlightSpotState? _spot(
+    Object tag, {
+    required bool current,
+    _FlightSpotState? other,
+  }) {
+    _FlightSpotState? found;
+    for (final spot in _spots.reversed) {
+      if (spot.widget.tag != tag || identical(spot, other) || !spot.mounted) {
+        continue;
+      }
+      final box = spot.context.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      final route = ModalRoute.of(spot.context);
+      if (current && route != null && !route.isCurrent) continue;
+      found = spot;
+      break;
+    }
+    return found;
+  }
+
+  void _notifySpots(Object tag) {
+    for (final spot in _spots) {
+      if (spot.widget.tag == tag) spot.refresh();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      widget.child,
+      for (final flight in _flights.values)
+        Positioned.fromRect(
+          rect: flight.from,
+          child: IgnorePointer(
+            child: Moved(
+              node: flight.element.gerakNode,
+              alignment: Alignment.topLeft,
+              child: flight.child,
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+final class _Flight {
+  final GerakElement<Object?> element;
+  final Rect from;
+  Widget child;
+  final void Function() onLanded;
+  final done = Completer<void>();
+  _Flight({
+    required this.element,
+    required this.from,
+    required this.child,
+    required this.onLanded,
+  });
+
+  void land() {
+    if (done.isCompleted) return;
+    done.complete();
+    // After this frame is drawn, so the flyer is seen at the spot until the spot shows itself.
+    SchedulerBinding.instance.addPostFrameCallback((_) => onLanded());
+    SchedulerBinding.instance.scheduleFrame();
+  }
+}
+
+final class _FlightParams {
+  final Rect from;
+
+  /// Where the destination is drawn now; null once it is gone, to stay where it got to.
+  final Rect? Function() to;
+  final double ms;
+  final double arcHeight;
+  final Ease? ease;
+  final void Function() onEnd;
+  const _FlightParams({
+    required this.from,
+    required this.to,
+    required this.ms,
+    required this.arcHeight,
+    required this.ease,
+    required this.onEnd,
+  });
+}
+
+/// From the source rect to where the destination is drawn now, as an offset and scale of a box
+/// laid out at the source rect, so it follows a page that is still sliding in.
+final _flightMove = Move<_FlightParams>((t, _, p, _) {
+  if (t >= p.ms) p.onEnd();
+  if (t > p.ms + 1) return null;
+  final to = p.to();
+  if (to == null) return null;
+  final u = (t / p.ms).clamp(0.0, 1.0);
+  final e = p.ease?.call(u) ?? _cubicInOut(u);
+  final r = Rect.lerp(p.from, to, e)!;
+  final lift = p.arcHeight * math.sin(math.pi * u);
+  return {
+    'x': r.left - p.from.left,
+    'y': r.top - p.from.top - lift,
+    'scaleX': p.from.width == 0 ? 1 : r.width / p.from.width,
+    'scaleY': p.from.height == 0 ? 1 : r.height / p.from.height,
+  };
+}, name: 'flight');
+
+double _cubicInOut(double u) =>
+    u < 0.5 ? 4 * u * u * u : 1 - math.pow(-2 * u + 2, 3) / 2;
+
+/// A place on a page that a [RouteFlight] flight leaves from or lands at, by [tag]. Give the
+/// spot on each page the same tag. While a flight with its tag is under way, it keeps its room
+/// but hides its child.
+class FlightSpot extends StatefulWidget {
+  /// Pairs the spots a flight goes between.
+  final Object tag;
+
+  final Widget child;
+
+  const FlightSpot({super.key, required this.tag, required this.child});
+
+  @override
+  State<FlightSpot> createState() => _FlightSpotState();
+}
+
+class _FlightSpotState extends State<FlightSpot> {
+  RouteFlightState? _layer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final layer = context.findAncestorStateOfType<RouteFlightState>();
+    if (!identical(layer, _layer)) {
+      _layer?._spots.remove(this);
+      _layer = layer?.._spots.add(this);
+    }
+  }
+
+  @override
+  void dispose() {
+    _layer?._spots.remove(this);
+    super.dispose();
+  }
+
+  void refresh() {
+    if (mounted) setState(() {});
+  }
+
+  /// Where this spot is drawn, in [layer]'s coordinates.
+  Rect? rectIn(RenderBox layer) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return MatrixUtils.transformRect(
+      box.getTransformTo(layer),
+      Offset.zero & box.size,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Visibility.maintain(
+    visible: !(_layer?.isFlying(widget.tag) ?? false),
+    child: widget.child,
+  );
+}
