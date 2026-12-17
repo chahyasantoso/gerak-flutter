@@ -141,18 +141,18 @@ def hotspot(label, location, parent):
     return pivot('hotspot ' + label, location, parent)
 
 
-def box(name, size, location, mat, parent=None, round=0.03, rotation=(0, 0, 0)):
+def box(name, size, location, mat, parent=None, round=0.03, rotation=(0, 0, 0), segments=3):
     """A box of [size] (x, y, z) centred on [location], its edges rounded by [round]."""
     bpy.ops.mesh.primitive_cube_add(size=1, location=location)
     obj = bpy.context.active_object
     obj.scale = size
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     obj.rotation_euler = [math.radians(a) for a in rotation]
-    return _finish(obj, name, mat, parent, bevel=round)
+    return _finish(obj, name, mat, parent, bevel=round, segments=segments)
 
 
 def cylinder(name, radius, depth, location, mat, parent=None, rotation=(0, 0, 0), round=0.015,
-             top_radius=None, vertices=40):
+             top_radius=None, vertices=40, segments=2):
     """A cylinder (a cone when [top_radius] differs) along Z, turned by [rotation] in degrees."""
     if top_radius is None:
         bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=depth,
@@ -162,7 +162,7 @@ def cylinder(name, radius, depth, location, mat, parent=None, rotation=(0, 0, 0)
                                         depth=depth, location=location)
     obj = bpy.context.active_object
     obj.rotation_euler = [math.radians(a) for a in rotation]
-    return _finish(obj, name, mat, parent, bevel=round, segments=2)
+    return _finish(obj, name, mat, parent, bevel=round, segments=segments)
 
 
 def sphere(name, radius, location, mat, parent=None, scale=(1, 1, 1), segments=32, rings=16):
@@ -221,6 +221,31 @@ def _apply_modifiers(obj):
     _active(obj)
     for mod in list(obj.modifiers):
         bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
+def merge_part_meshes(parts):
+    """Joins direct child meshes sharing (is_paint, material) under each part in [parts],
+    keeping part pivots, hotspots, and single-material paint prefixes intact."""
+    for part in parts:
+        groups = {}
+        for child in list(part.children):
+            if child.type != 'MESH' or len(child.data.materials) != 1:
+                continue
+            key = (child.name.startswith('paint'), child.data.materials[0].name)
+            groups.setdefault(key, []).append(child)
+        for (is_paint, mat_name), objs in groups.items():
+            if len(objs) < 2:
+                continue
+            bpy.ops.object.select_all(action='DESELECT')
+            for obj in objs:
+                obj.select_set(True)
+            bpy.context.view_layer.objects.active = objs[0]
+            bpy.ops.object.convert(target='MESH')
+            bpy.ops.object.join()
+            merged = bpy.context.view_layer.objects.active
+            name = f'paint {part.name}' if is_paint else f'{part.name} {mat_name}'
+            merged.name = name
+            merged.data.name = name
 
 
 def join_by_material(keep=(), groups=()):

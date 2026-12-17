@@ -255,7 +255,7 @@ final checkoutWalk = SceneScript.parse('''{"steps": [
   {"frame": "the note comes in"},
   {"wait": 600},
   {"frame": "gift wrapped"},
-  {"drag": {"text": "WHERE IT GOES"}, "by": [0, -400], "ms": 300},
+  {"drag": {"semantics": "Where it goes"}, "by": [0, -400], "ms": 300},
   {"wait": 900},
   {"tap": {"key": "delivery reindeer"}},
   {"wait": 120},
@@ -318,10 +318,10 @@ final checkoutPayWalk = SceneScript.parse('''{"steps": [
   {"frame": "the card turned back"}
 ]}''');
 
-/// The loading page's nodes, which rest over the shop under it until it goes.
+/// During a reduced-motion or error fade-out, the loading cover and lit bulbs sit partially
+/// transparent over text underneath; opaque full-viewport frames and the sack need no exemption.
 final loadingOverlap = {
   'loading',
-  'loading sack',
   for (var i = 0; i < shopModelCount; i++) 'loading bulb $i',
 };
 

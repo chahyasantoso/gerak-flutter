@@ -112,8 +112,8 @@ def arc(cx, cz, r, a0, a1, steps):
              cz + r * math.sin(math.radians(a0 + (a1 - a0) * i / steps))) for i in range(steps + 1)]
 
 
-def cyl(name, radius, depth, location, mat, parent, axis='z', round=0.006, vertices=24,
-        segments=2):
+def cyl(name, radius, depth, location, mat, parent, axis='z', round=0.006, vertices=18,
+        segments=1):
     """A cylinder along [axis] ('x', 'y' or 'z') in [parent]'s axes, centred on [location]. Keep
     [vertices] at 14 or more when [round] rounds its rims, or the bevel rounds its facets too."""
     bm = bmesh.new()
@@ -127,7 +127,7 @@ def cyl(name, radius, depth, location, mat, parent, axis='z', round=0.006, verti
     return mesh(name, bm, mat, parent, bevel=round, segments=segments)
 
 
-def block(name, low, high, mat, parent, round=0.01, segments=2):
+def block(name, low, high, mat, parent, round=0.01, segments=1):
     """A box from corner [low] to corner [high] in [parent]'s axes, its edges rounded by [round]."""
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
@@ -178,7 +178,7 @@ def at_share(share):
     return DENSE[-1][1:]
 
 
-def stations(turn=math.radians(4.5), gap=0.05):
+def stations(turn=math.radians(7.0), gap=0.08):
     """Points to sweep the bed through: one each time the heading has turned [turn] or the path has
     run [gap] since the last."""
     picked = [DENSE[0]]
@@ -252,10 +252,10 @@ BOILER_R = 0.068
 for i, x in enumerate(AXLES):
     for side, z in (('left', -GROOVE), ('right', GROOVE)):
         cyl(f'wheel {side} {i + 1}', WHEEL_R, 2 * WHEEL_HALF, (x, WHEEL_Y, z), beech, engine,
-            round=0.006, vertices=24)
+            round=0.006, vertices=18)
         hub = z + math.copysign(WHEEL_HALF + 0.003, z)
         cyl(f'paint hub {side} {i + 1}', 0.015, 0.008, (x, WHEEL_Y, hub), paint, engine, round=0,
-            vertices=12)
+            vertices=10)
 
 # Chassis blocks between the wheels and footplates over them.
 block('engine chassis', (-0.035, 0.022, -0.034), (0.2, FOOT[0] + 0.004, 0.034), beech, engine,
@@ -270,55 +270,55 @@ block('coupling', (-0.07, 0.042, -0.012), (-0.03, 0.062, 0.012), dark, engine, r
 
 # The boiler, its bands, the smokebox and the cowcatcher.
 cyl('paint boiler', BOILER_R, 0.15, (0.125, BOILER_Y, 0), paint, engine, axis='x', round=0.01,
-    vertices=32)
+    vertices=24)
 for i, x in enumerate((0.09, 0.15)):
     cyl(f'boiler band {i}', BOILER_R + 0.003, 0.01, (x, BOILER_Y, 0), dark, engine, axis='x',
-        round=0, vertices=32)
+        round=0, vertices=24)
 cyl('smokebox', BOILER_R + 0.005, 0.03, (0.205, BOILER_Y, 0), dark, engine, axis='x',
-    round=0.008, vertices=32)
+    round=0.008, vertices=24)
 mesh('cowcatcher', prism([(0.2, 0.012), (0.24, 0.012), (0.2, 0.07)], -0.05, 0.05, 'xy'),
-     dark, engine, bevel=0.005, segments=2)
+     dark, engine, bevel=0.005, segments=1)
 
 # The Christmas wreath on the smokebox door: a holly ring, berries and a red bow on top.
 WREATH_X = 0.226
 WREATH_R = 0.04
 hang(t.torus('wreath', WREATH_R, 0.014, (WREATH_X, BOILER_Y, 0), holly, rotation=(0, 90, 0),
-             segments=24, tube_segments=8), engine)
+             segments=16, tube_segments=6), engine)
 for i, a in enumerate((-150, -100, -45, 10, 55, 160, 215)):
     b = math.radians(a)
     at = (WREATH_X + 0.011, BOILER_Y + WREATH_R * math.sin(b), WREATH_R * math.cos(b))
-    hang(t.sphere(f'berry {i}', 0.0075, at, berry, segments=8, rings=6), engine)
+    hang(t.sphere(f'berry {i}', 0.0075, at, berry, segments=8, rings=4), engine)
 BOW_Y = BOILER_Y + WREATH_R
-hang(t.sphere('bow knot', 0.012, (WREATH_X + 0.016, BOW_Y, 0), berry, segments=12, rings=8),
+hang(t.sphere('bow knot', 0.012, (WREATH_X + 0.016, BOW_Y, 0), berry, segments=10, rings=6),
      engine)
 for side in (-1, 1):
     hang(t.sphere(f'bow loop {side}', 0.021, (WREATH_X + 0.011, BOW_Y + 0.006, side * 0.022),
-                  berry, scale=(0.45, 0.62, 1.0), segments=12, rings=8), engine)
+                  berry, scale=(0.45, 0.62, 1.0), segments=10, rings=6), engine)
     hang(t.box(f'bow tail {side}', (0.007, 0.036, 0.012), (WREATH_X + 0.013, BOW_Y - 0.02,
                                                          side * 0.012), berry, round=0.003,
-               rotation=(side * 28, 0, 0)), engine)
+               rotation=(side * 28, 0, 0), segments=1), engine)
 
 # The dome, the cab and its windows and roof.
 hang(t.sphere('dome', 0.03, (0.095, BOILER_Y + BOILER_R - 0.004, 0), beech, scale=(1, 0.85, 1),
-              segments=20, rings=10), engine)
+              segments=16, rings=8), engine)
 block('paint cab', (-0.045, FOOT[1] - 0.004, -0.085), (0.065, 0.3, 0.085), paint, engine,
       round=0.016)
 block('cab windows', (-0.025, 0.2, -0.088), (0.045, 0.27, 0.088), dark, engine, round=0.01)
 for i, z in enumerate((-0.05, 0.05)):
     cyl(f'cab porthole {i}', 0.019, 0.012, (0.064, 0.25, z), dark, engine, axis='x', round=0,
-        vertices=16)
+        vertices=10)
 block('cab roof', (-0.062, 0.296, -0.093), (0.082, 0.322, 0.093), dark, engine, round=0.01)
 
 # The tender: a painted box heaped with coal.
 block('paint tender', (-0.197, FOOT[1] - 0.004, -0.078), (-0.058, 0.205, 0.078), paint,
       engine, round=0.016)
-hang(t.sphere('coal', 0.062, (-0.128, 0.2, 0), dark, scale=(1, 0.3, 1.0), segments=16,
-              rings=8), engine)
+hang(t.sphere('coal', 0.062, (-0.128, 0.2, 0), dark, scale=(1, 0.3, 1.0), segments=12,
+              rings=6), engine)
 LUMPS = ((-0.15, -0.025, 0.026), (-0.105, 0.028, 0.024), (-0.1, -0.03, 0.02),
          (-0.155, 0.03, 0.022), (-0.127, 0.0, 0.028))  # x, z and size
 for i, (x, z, size) in enumerate(LUMPS):
     hang(t.sphere(f'coal lump {i}', size, (x, 0.207 + size * 0.3, z), dark, scale=(1, 0.75, 1),
-                  segments=10, rings=6), engine)
+                  segments=8, rings=5), engine)
 
 # The chimney: a part of its own, turned on a lathe, flaring to a rolled lip.
 CHIMNEY_AT = (0.16, BOILER_Y + BOILER_R - 0.008, 0)
@@ -327,7 +327,7 @@ chimney = part('chimney', engine, CHIMNEY_AT)
 stack = t.lathe('chimney stack', [
     (0.026, -0.012), (0.026, 0.05), (0.03, 0.064), (0.038, 0.08), (0.044, MOUTH - 0.006),
     (0.045, MOUTH), (0.04, MOUTH + 0.004), (0.032, MOUTH), (0.0, MOUTH - 0.012),
-], dark, steps=20, angle=40)
+], dark, steps=16, angle=40)
 stack.rotation_euler = (math.radians(-90), 0, 0)  # its lathe axis (Z) up the engine's Y
 hang(stack, chimney)
 part('chimney mouth', chimney, (0, MOUTH, 0))
@@ -354,4 +354,5 @@ for _, px, py, h in DENSE:
         worst = min(worst, room)
 print(f'track: path {LENGTH:.3f} long, bed at least {worst:.3f} inside the board')
 
+t.merge_part_meshes([base, track, engine, chimney])
 t.export('train')

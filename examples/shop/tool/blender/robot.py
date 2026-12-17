@@ -95,7 +95,7 @@ def ribbed(bottom, top, radius, ribs, groove=0.009, per_rib=5):
     return points
 
 
-def lumpy_ball(name, radius, location, mat, parent, lumps=0.07, segments=18, rings=12):
+def lumpy_ball(name, radius, location, mat, parent, lumps=0.07, segments=12, rings=6):
     """A fluffy ball: a sphere with soft lumps."""
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=rings, radius=radius)
@@ -106,7 +106,7 @@ def lumpy_ball(name, radius, location, mat, parent, lumps=0.07, segments=18, rin
     return _object(name, bm, location, mat, parent)
 
 
-def furry_loop(name, half_x, half_y, tube, location, mat, parent, steps=40, sides=10):
+def furry_loop(name, half_x, half_y, tube, location, mat, parent, steps=32, sides=8):
     """A fur trim: a soft, lumpy tube round an ellipse of half-axes [half_x], [half_y]."""
     bm = bmesh.new()
     rows = []
@@ -130,7 +130,7 @@ def furry_loop(name, half_x, half_y, tube, location, mat, parent, steps=40, side
     return _object(name, bm, location, mat, parent)
 
 
-def floppy_cone(name, spine, radius, location, mat, parent, steps=20, sides=20):
+def floppy_cone(name, spine, radius, location, mat, parent, steps=16, sides=16):
     """A Santa hat's crown: a tube swept along the quadratic curve [spine] (three points), its
     cross-section an ellipse that shrinks from [radius] (half-x, half-y) at the brim to a point."""
     p0, p1, p2 = (Vector(p) for p in spine)
@@ -155,7 +155,7 @@ def floppy_cone(name, spine, radius, location, mat, parent, steps=20, sides=20):
     return _object(name, bm, location, mat, parent)
 
 
-def claw(name, radius, tube, location, mat, parent, gap=70, steps=16, sides=8):
+def claw(name, radius, tube, location, mat, parent, gap=70, steps=12, sides=6):
     """A pincer hand: a ring in the X-Z plane with a gap of [gap] degrees at the bottom, its ends
     rounded off."""
     bm = bmesh.new()
@@ -177,30 +177,8 @@ def claw(name, radius, tube, location, mat, parent, gap=70, steps=16, sides=8):
     for end, th in (('start', start), ('end', start + sweep)):
         r = math.radians(th)
         tip = Vector(location) + Vector((radius * math.cos(r), 0, radius * math.sin(r)))
-        t.sphere(f'{name} {end}', tube * 1.15, tuple(tip), mat, parent, segments=10, rings=5)
+        t.sphere(f'{name} {end}', tube * 1.15, tuple(tip), mat, parent, segments=8, rings=4)
     return obj
-
-
-def merge_by_material(parts):
-    """Joins each part's meshes that share a material into one mesh, so the toy draws in fewer
-    calls. Paint meshes stay as they are."""
-    for part in parts:
-        groups = {}
-        for child in part.children:
-            if child.type == 'MESH' and not child.name.startswith('paint'):
-                groups.setdefault(child.data.materials[0].name, []).append(child)
-        for mat_name, objs in groups.items():
-            if len(objs) < 2:
-                continue
-            bpy.ops.object.select_all(action='DESELECT')
-            for obj in objs:
-                obj.select_set(True)
-            bpy.context.view_layer.objects.active = objs[0]
-            bpy.ops.object.convert(target='MESH')
-            bpy.ops.object.join()
-            merged = bpy.context.view_layer.objects.active
-            merged.name = f'{part.name} {mat_name}'
-            merged.data.name = merged.name
 
 
 t.reset()
@@ -226,18 +204,18 @@ t.box('chest frame', (0.36, 0.03, 0.23), _at(BODY, y=front, z=0.245), steel, bod
 t.box('chest panel', (0.32, 0.03, 0.19), _at(BODY, y=front - 0.008, z=0.245), glass, body,
       round=0.025)
 t.cylinder('chest dial', 0.05, 0.02, _at(BODY, -0.065, front - 0.02, 0.245), cream, body,
-           rotation=(90, 0, 0), round=0.006, vertices=20)
+           rotation=(90, 0, 0), round=0.006, vertices=16, segments=1)
 needle = math.radians(35)
 t.box('chest needle', (0.012, 0.008, 0.05),
       _at(BODY, -0.065 + 0.02 * math.sin(needle), front - 0.032, 0.245 + 0.02 * math.cos(needle)),
-      rubber, body, round=0.003, rotation=(0, 35, 0))
+      rubber, body, round=0.003, rotation=(0, 35, 0), segments=1)
 t.sphere('chest light', 0.032, _at(BODY, 0.075, front - 0.018, 0.285), red, body,
-         scale=(1, 0.6, 1), segments=16, rings=8)
+         scale=(1, 0.6, 1), segments=12, rings=6)
 t.sphere('chest button', 0.032, _at(BODY, 0.075, front - 0.018, 0.205), cream, body,
-         scale=(1, 0.6, 1), segments=16, rings=8)
+         scale=(1, 0.6, 1), segments=12, rings=6)
 # A boss on the back for the key to turn in.
 t.cylinder('key boss', 0.05, 0.02, _at(BODY, 0, TORSO_HALF_DEPTH, KEY_Z), steel, body,
-           rotation=(90, 0, 0), round=0.006, vertices=20)
+           rotation=(90, 0, 0), round=0.006, vertices=16, segments=1)
 
 # Rivets on the front, back and sides.
 spots = []
@@ -252,32 +230,34 @@ domes('body rivets', spots, steel, body, BODY)
 # The head: its origin at the neck.
 HEAD = _at(BODY, z=TORSO_HEIGHT)
 head = t.pivot('head', HEAD, body)
-t.lathe('neck', ribbed(-0.02, 0.07, 0.072, 2, groove=0.012), steel, head, location=HEAD, steps=16)
-t.box('paint head', HEAD_SIZE, _at(HEAD, z=0.05 + HEAD_SIZE[2] / 2), paint, head, round=0.07)
+t.lathe('neck', ribbed(-0.02, 0.07, 0.072, 2, groove=0.012), steel, head, location=HEAD, steps=14)
+t.box('paint head', HEAD_SIZE, _at(HEAD, z=0.05 + HEAD_SIZE[2] / 2), paint, head, round=0.07,
+      segments=2)
 for side, sx in (('L', -1), ('R', 1)):
     x = sx * EYE_X
     t.torus(f'eye rim{side}', EYE_RADIUS + 0.004, 0.018, _at(HEAD, x, FACE_Y - 0.004, EYE_Z),
-            steel, head, rotation=(90, 0, 0), segments=24, tube_segments=8)
+            steel, head, rotation=(90, 0, 0), segments=18, tube_segments=6)
     t.sphere(f'eye{side}', EYE_RADIUS, _at(HEAD, x, FACE_Y + 0.002, EYE_Z), cream, head,
-             scale=(1, 0.6, 1), segments=20, rings=10)
+             scale=(1, 0.6, 1), segments=16, rings=8)
     t.sphere(f'pupil{side}', 0.036, _at(HEAD, x, FACE_Y - 0.038, EYE_Z), glass, head,
-             scale=(1, 0.5, 1), segments=16, rings=8)
+             scale=(1, 0.5, 1), segments=12, rings=6)
     t.sphere(f'glint{side}', 0.011, _at(HEAD, x + 0.013, FACE_Y - 0.055, EYE_Z + 0.014), cream,
              head, segments=8, rings=4)
     t.cylinder(f'ear{side}', 0.055, 0.05, _at(HEAD, sx * (HEAD_SIZE[0] / 2 + 0.022), 0, 0.19), steel, head,
-               rotation=(0, sx * 90, 0), top_radius=0.04, round=0.01, vertices=20)
-t.box('mouth', (0.17, 0.03, 0.045), _at(HEAD, 0, FACE_Y, 0.095), glass, head, round=0.015)
+               rotation=(0, sx * 90, 0), top_radius=0.04, round=0.01, vertices=14, segments=1)
+t.box('mouth', (0.17, 0.03, 0.045), _at(HEAD, 0, FACE_Y, 0.095), glass, head, round=0.015,
+      segments=1)
 for i, x in enumerate((-0.045, 0.0, 0.045)):
     t.box(f'mouth bar {i}', (0.012, 0.02, 0.042), _at(HEAD, x, FACE_Y - 0.012, 0.095), steel,
-          head, round=0.004)
+          head, round=0.004, segments=1)
 # The antenna leans out from the left ear.
 lean = math.radians(-20)
 rod = 0.22
 foot = Vector(_at(HEAD, -HEAD_SIZE[0] / 2 - 0.045, 0, 0.19))
 up = Vector((math.sin(lean), 0, math.cos(lean)))
 t.cylinder('antenna', 0.014, rod, tuple(foot + up * (rod / 2)), steel, head,
-           rotation=(0, math.degrees(lean), 0), round=0.004, vertices=12)
-t.sphere('antenna ball', 0.036, tuple(foot + up * (rod + 0.02)), red, head, segments=16, rings=8)
+           rotation=(0, math.degrees(lean), 0), round=0.004, vertices=10, segments=1)
+t.sphere('antenna ball', 0.036, tuple(foot + up * (rod + 0.02)), red, head, segments=12, rings=6)
 
 # The Santa hat, on the head: a floppy red crown that falls to the right, a fur brim, a pompom.
 brim = _at(HEAD, z=HAT_Z)
@@ -290,38 +270,38 @@ lumpy_ball('hat pompom', 0.055, _at(brim, 0.265, 0.03, 0.15), fur, head)
 for side, sx in (('L', -1), ('R', 1)):
     SHOULDER = _at(BODY, sx * SHOULDER_X, 0, SHOULDER_Z)
     arm = t.pivot('arm' + side, SHOULDER, body)
-    t.sphere(f'arm{side} shoulder', 0.07, SHOULDER, steel, arm, segments=16, rings=8)
+    t.sphere(f'arm{side} shoulder', 0.07, SHOULDER, steel, arm, segments=12, rings=6)
     t.lathe(f'arm{side} limb', ribbed(-0.27, -0.03, 0.052, 3), steel, arm, location=SHOULDER,
-            steps=16)
-    t.torus(f'arm{side} cuff', 0.047, 0.02, _at(SHOULDER, z=-0.275), rubber, arm, segments=16,
-            tube_segments=6)
+            steps=14)
+    t.torus(f'arm{side} cuff', 0.047, 0.02, _at(SHOULDER, z=-0.275), rubber, arm, segments=14,
+            tube_segments=5)
     claw(f'arm{side} hand', 0.05, 0.022, _at(SHOULDER, z=-0.345), rubber, arm)
 
 # The legs: their origins at the hips, the feet on the floor.
 for side, sx in (('L', -1), ('R', 1)):
     HIP = (sx * LEG_X, 0.0, HIP_Z)
     leg = t.pivot('leg' + side, HIP)
-    t.lathe(f'leg{side} limb', ribbed(-0.27, -0.02, 0.067, 3), steel, leg, location=HIP, steps=16)
-    t.torus(f'leg{side} ankle', 0.064, 0.021, _at(HIP, z=-0.265), rubber, leg, segments=16,
-            tube_segments=6)
+    t.lathe(f'leg{side} limb', ribbed(-0.27, -0.02, 0.067, 3), steel, leg, location=HIP, steps=14)
+    t.torus(f'leg{side} ankle', 0.064, 0.021, _at(HIP, z=-0.265), rubber, leg, segments=14,
+            tube_segments=5)
     t.box(f'leg{side} foot', (0.18, 0.27, 0.09), _at(HIP, 0, -0.03, -HIP_Z + 0.045), rubber, leg,
-          round=0.04)
+          round=0.04, segments=2)
 
 # The wind-up key: its origin where the axle meets the back; the axle runs out along +Y and the
 # two wings stand up and down in the Y-Z plane.
 KEY = _at(BODY, 0, TORSO_HALF_DEPTH, KEY_Z)
 key = t.pivot('key', KEY, body)
 t.cylinder('key axle', 0.022, 0.11, _at(KEY, y=0.055), steel, key, rotation=(90, 0, 0),
-           round=0.005, vertices=12)
-t.sphere('key hub', 0.034, _at(KEY, y=0.11), steel, key, segments=16, rings=8)
+           round=0.005, vertices=10, segments=1)
+t.sphere('key hub', 0.034, _at(KEY, y=0.11), steel, key, segments=12, rings=6)
 for wing, sz in (('top', 1), ('bottom', -1)):
     t.torus(f'key wing {wing}', 0.052, 0.022, _at(KEY, 0, 0.11, sz * 0.082), steel, key,
-            rotation=(0, 90, 0), segments=20, tube_segments=8)
+            rotation=(0, 90, 0), segments=16, tube_segments=6)
 
 t.hotspot('Wind-up key', _at(KEY, 0, 0.11, 0.082 + 0.052 + 0.022), key)
 t.hotspot('Blinking eyes', _at(HEAD, EYE_X, FACE_Y - 0.055, EYE_Z), head)
 t.hotspot('Waddling legs', _at((-LEG_X, 0.0, HIP_Z), 0, -0.065, -0.12), bpy.data.objects['legL'])
 
-merge_by_material([body, head, key, bpy.data.objects['armL'], bpy.data.objects['armR'],
-                   bpy.data.objects['legL'], bpy.data.objects['legR']])
+t.merge_part_meshes([body, head, key, bpy.data.objects['armL'], bpy.data.objects['armR'],
+                     bpy.data.objects['legL'], bpy.data.objects['legR']])
 t.export('robot')

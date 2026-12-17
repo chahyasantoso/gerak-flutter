@@ -313,12 +313,7 @@ MotionInputs checkoutWith<N>(
       ..run(lineShow, lineFadeMs, lane: 'show'),
     'pick': (double offset, double jump) {
       if (jump == 1) {
-        pick
-          ..cut()
-          ..run(
-            springTo,
-            SpringToParams(to: {'y': offset}, stiffness: 100000, damping: 2000),
-          );
+        pick.set({'y': offset});
       } else {
         pick.run(
           springTo,
@@ -328,12 +323,7 @@ MotionInputs checkoutWith<N>(
     },
     'payPick': (double offset, double jump) {
       if (jump == 1) {
-        payPick
-          ..cut()
-          ..run(
-            springTo,
-            SpringToParams(to: {'x': offset}, stiffness: 100000, damping: 2000),
-          );
+        payPick.set({'x': offset});
       } else {
         payPick.run(
           springTo,

@@ -128,6 +128,7 @@ class StageView extends StatelessWidget {
     final look = ShopLook.of(context);
     final scene = stage.scene;
     final error = stage.loadError;
+    final dpr = math.min(MediaQuery.devicePixelRatioOf(context), 2.0);
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
@@ -166,26 +167,34 @@ class StageView extends StatelessWidget {
           child: Stack(
             children: [
               Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [look.skyTop, look.skyBottom],
-                    ),
-                  ),
-                ),
-              ),
-              // The moon or sun, clear of the masthead's letters when there is one.
-              Positioned(
-                right: 18,
-                top: mastheadTop == null
-                    ? topInset - 6
-                    : mastheadTop! + Masthead.height + 14,
-                child: SizedBox.square(
-                  dimension: 64,
-                  child: CustomPaint(
-                    painter: SkyLightPainter(night: look.night),
+                child: RepaintBoundary(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [look.skyTop, look.skyBottom],
+                            ),
+                          ),
+                        ),
+                      ),
+                      // The moon or sun, clear of the masthead's letters when there is one.
+                      Positioned(
+                        right: 18,
+                        top: mastheadTop == null
+                            ? topInset - 6
+                            : mastheadTop! + Masthead.height + 14,
+                        child: SizedBox.square(
+                          dimension: 64,
+                          child: CustomPaint(
+                            painter: SkyLightPainter(night: look.night),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -197,17 +206,37 @@ class StageView extends StatelessWidget {
                   top: top,
                   child: Moved(
                     node: stage.product.masthead,
-                    child: Align(
-                      alignment: Alignment.topLeft,
-                      // Beside the top bar's buttons, with room to breathe before them.
-                      child: Masthead(
-                        titleWidth: size.width - 16 - TopBar.buttonsWidth - 24,
+                    child: RepaintBoundary(
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        // Beside the top bar's buttons, with room to breathe before them.
+                        child: Masthead(
+                          titleWidth:
+                              size.width - 16 - TopBar.buttonsWidth - 24,
+                        ),
                       ),
                     ),
                   ),
                 ),
               if (scene != null)
-                Positioned.fill(child: SceneView(scene, camera: camera)),
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: stage.shelfTicking,
+                      builder: (context, ticking, _) =>
+                          ValueListenableBuilder<double?>(
+                        valueListenable: stage.shelfMaxFps,
+                        builder: (context, maxFps, _) => SceneView(
+                          scene,
+                          camera: camera,
+                          pixelRatio: dpr,
+                          autoTick: ticking,
+                          maxFrameRate: maxFps,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               // While a product page is open, a veil dims the shelf and the sky, and the toy on its
               // turntable shows over it in a 3D view of its own, through the same camera.
               Positioned.fill(
@@ -223,7 +252,23 @@ class StageView extends StatelessWidget {
                   child: ValueListenableBuilder<bool>(
                     valueListenable: stage.product.showing,
                     builder: (context, showing, _) => showing
-                        ? IgnorePointer(child: SceneView(stand, camera: camera))
+                        ? IgnorePointer(
+                            child: RepaintBoundary(
+                              child: ValueListenableBuilder<bool>(
+                                valueListenable: stage.standTicking,
+                                builder: (context, ticking, _) => SceneView(
+                                  stand,
+                                  camera: camera,
+                                  pixelRatio: dpr,
+                                  autoTick: ticking,
+                                  maxFrameRate: stage.reduced &&
+                                          stage.pauseHiddenScenes
+                                      ? 1.0
+                                      : null,
+                                ),
+                              ),
+                            ),
+                          )
                         : const SizedBox.shrink(),
                   ),
                 ),
@@ -231,19 +276,25 @@ class StageView extends StatelessWidget {
               Positioned.fill(
                 child: Moved(
                   node: stage.product.snow,
-                  child: ClipRect(
-                    child: FittedBox(
-                      fit: BoxFit.cover,
-                      child: SizedBox(
-                        width: skyWidth,
-                        height: skyHeight,
-                        child: GerakCanvas(writer: stage.sky),
+                  child: RepaintBoundary(
+                    child: ClipRect(
+                      child: FittedBox(
+                        fit: BoxFit.cover,
+                        child: SizedBox(
+                          width: skyWidth,
+                          height: skyHeight,
+                          child: GerakCanvas(writer: stage.sky),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-              Positioned.fill(child: GerakCanvas(writer: stage.sparkles)),
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: GerakCanvas(writer: stage.sparkles),
+                ),
+              ),
               if (error != null)
                 Positioned(
                   left: 20,

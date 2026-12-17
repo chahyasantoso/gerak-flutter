@@ -138,6 +138,9 @@ final class ProductStage {
   bool _closing = false;
   double _route = 0;
   double _dragFrom = 0, _dragPx = 0;
+  void Function()? _stopSpots;
+  final List<({double dx, double dy, double shown, double lift})?> _lastSpots =
+      List.filled(labelCount, null);
   final Map<String, Node> _paint = {};
   final Map<String, ({Color from, Color to})> _tints = {};
   final Map<String, Color> _shownPaint = {};
@@ -214,7 +217,6 @@ final class ProductStage {
             ),
           ),
     );
-    engine.watch(engine.time(), (_) => _placeSpots());
   }
 
   /// The toy whose page is open, or closing.
@@ -319,6 +321,9 @@ final class ProductStage {
     _product['others']!(catalogue.indexWhere((t) => t.id == toy.id).toDouble());
     if (flight.value != null) _product['fly']!();
     _labels['pick']!(-1.0);
+    _lastSpots.fillRange(0, _lastSpots.length, null);
+    _stopSpots ??= engine.watch(engine.time(), (_) => _placeSpots());
+    onSceneState?.call();
   }
 
   /// Once the page is laid out: the name and price aim at where the header shows them, given as
@@ -365,6 +370,9 @@ final class ProductStage {
   void gone() {
     final toy = _open;
     if (toy == null || !_closing) return;
+    _stopSpots?.call();
+    _stopSpots = null;
+    _lastSpots.fillRange(0, _lastSpots.length, null);
     final model = _toyOf(toy.id);
     if (model != null && identical(model.root.parent, pack)) {
       pack.remove(model.root);
@@ -379,6 +387,7 @@ final class ProductStage {
     showing.value = false;
     _cardName = _cardPrice = null;
     flight.value = null;
+    onSceneState?.call();
   }
 
   /// The route's number, as the page route's animation plays or a finger swipes it.
@@ -387,6 +396,7 @@ final class ProductStage {
     _route = t;
     _product['route']!(t);
     _explode();
+    onSceneState?.call();
     // The route's ticker may run after the engine's tick in a frame; the engine draws a change
     // made part way through a frame at once, so this frame shows it.
   }
@@ -416,6 +426,9 @@ final class ProductStage {
   /// Called as the route starts to leave the open page, by a back button, the system's back or a
   /// swipe: the page aims the name and price at its header as it shows then.
   void Function()? onLeaving;
+
+  /// Called when the page opens, changes route progress, or finishes closing.
+  VoidCallback? onSceneState;
 
   void turnStart() {
     tour.pause();
@@ -581,7 +594,18 @@ final class ProductStage {
         if (chip.overlaps(other)) lift += chip.bottom - other.top;
       }
       if (p.shown > 0.05) chips.add(chipAt(lift));
-      _labels['spot']!(p.at.dx, p.at.dy - lift, p.shown, p.i.toDouble(), lift);
+      final dx = p.at.dx;
+      final dy = p.at.dy - lift;
+      final last = _lastSpots[p.i];
+      if (last != null &&
+          (dx - last.dx).abs() < 0.1 &&
+          (dy - last.dy).abs() < 0.1 &&
+          (p.shown - last.shown).abs() < 0.01 &&
+          (lift - last.lift).abs() < 0.1) {
+        continue;
+      }
+      _lastSpots[p.i] = (dx: dx, dy: dy, shown: p.shown, lift: lift);
+      _labels['spot']!(dx, dy, p.shown, p.i.toDouble(), lift);
     }
   }
 
@@ -596,6 +620,8 @@ final class ProductStage {
       model.parts[spot.part]!.globalTransform.transformed3(spot.at);
 
   void dispose() {
+    _stopSpots?.call();
+    _stopSpots = null;
     tour.dispose();
     flight.dispose();
     showing.dispose();

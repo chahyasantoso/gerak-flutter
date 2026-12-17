@@ -1,7 +1,5 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
-import 'package:gerak/tools.dart' show MotionInputs, motionScene;
+import 'package:gerak/tools.dart' show MotionInputs;
 import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
@@ -31,41 +29,36 @@ class LoadingPage extends StatefulWidget {
   State<LoadingPage> createState() => _LoadingPageState();
 }
 
-void _disposeNode(GerakNode node) => node.dispose();
-
-class _LoadingPageState extends State<LoadingPage> {
+class _LoadingPageState extends State<LoadingPage>
+    with GerakOwner<LoadingPage> {
   late final ShopStage _stage;
   late final MotionInputs _motion;
-  final GerakNode _page = GerakNode(name: 'loading', onRemoved: _disposeNode);
-  final GerakNode _sack = GerakNode(
-    name: 'loading sack',
-    onRemoved: _disposeNode,
-  );
-  final List<GerakNode> _bulbs = [
-    for (var i = 0; i < shopModelCount; i++)
-      GerakNode(name: 'loading bulb $i', onRemoved: _disposeNode),
+  late final GerakNode _page = ownNode(name: 'loading');
+  late final GerakNode _sack = ownNode(name: 'loading sack');
+  late final List<GerakNode> _bulbs = [
+    for (var i = 0; i < shopModelCount; i++) ownNode(name: 'loading bulb $i'),
   ];
 
-  /// How many bulbs are lit, and the wait before the next may light.
+  /// How many bulbs are lit, and the cancel handle for the wait before the next may light.
   int _lit = 0;
-  Timer? _next;
+  void Function()? _cancelNext;
 
-  /// Whether the page has started to go, and its wait to open the shop or to be gone.
+  /// Whether the page has started to go, and its cancel handle to open the shop or be gone.
   bool _going = false;
-  Timer? _leaving;
+  void Function()? _cancelLeaving;
   double _height = 800;
 
   @override
   void initState() {
     super.initState();
-    _stage = context.read<ShopStage>();
+    _stage = context.read<ShopStage>()..setLoadingCovered(true);
     final nodes = <String, GerakNode>{
       'loading': _page,
       'loading sack': _sack,
       for (final (i, bulb) in _bulbs.indexed) 'loading bulb $i': bulb,
     };
     _motion = loadingWith<Object>(
-      motionScene(_stage.engine, (name, _) => nodes[name]!),
+      ownScene(_stage.engine, (name, _) => nodes[name]!),
       bulbs: shopModelCount,
       calm: _stage.reduced,
     );
@@ -78,20 +71,22 @@ class _LoadingPageState extends State<LoadingPage> {
   void dispose() {
     _stage.loadedModels.removeListener(_lightNext);
     _stage.removeListener(_check);
-    _next?.cancel();
-    _leaving?.cancel();
-    _motion['gone']!();
+    _cancelNext?.call();
+    _cancelNext = null;
+    _cancelLeaving?.call();
+    _cancelLeaving = null;
+    _stage.setLoadingCovered(false);
     super.dispose();
   }
 
   /// Lights the next bulb when another model is in, no sooner than [bulbGapMs] after the last.
   void _lightNext() {
-    if (_next != null || _going) return;
+    if (_cancelNext != null || _going) return;
     if (_lit >= _stage.loadedModels.value) return _check();
     _motion['light']!(_lit.toDouble());
     _lit++;
-    _next = Timer(const Duration(milliseconds: bulbGapMs), () {
-      _next = null;
+    _cancelNext = _stage.engine.after(bulbGapMs.toDouble(), () {
+      _cancelNext = null;
       _lightNext();
     });
   }
@@ -101,7 +96,7 @@ class _LoadingPageState extends State<LoadingPage> {
     if (_going || !mounted) return;
     if (_stage.loadError != null) {
       _leave(fade: true);
-    } else if (_stage.loaded && _lit >= shopModelCount && _next == null) {
+    } else if (_stage.loaded && _lit >= shopModelCount && _cancelNext == null) {
       _leave(fade: _stage.reduced);
     }
   }
@@ -109,25 +104,31 @@ class _LoadingPageState extends State<LoadingPage> {
   /// The shop opens as the page lifts away, or as it fades.
   void _leave({required bool fade}) {
     _going = true;
-    _next?.cancel();
+    _cancelNext?.call();
+    _cancelNext = null;
+    _stage.setLoadingCovered(false);
     final shop = context.read<ShopController>();
     if (fade) {
       _motion['fade']!();
       shop.start();
-      _leaving = Timer(
-        const Duration(milliseconds: loadingFadeMs + 40),
-        widget.onGone,
+      _cancelLeaving = _stage.engine.after(
+        (loadingFadeMs + 40).toDouble(),
+        () {
+          _cancelLeaving = null;
+          widget.onGone();
+        },
       );
       return;
     }
     // Past the top of the screen, from the dip it starts with.
     _motion['done']!(_height + 40);
-    _leaving = Timer(const Duration(milliseconds: twinkleMs), () {
+    _cancelLeaving = _stage.engine.after(twinkleMs.toDouble(), () {
+      _cancelLeaving = null;
       shop.start();
-      _leaving = Timer(
-        const Duration(milliseconds: liftMs + 40),
-        widget.onGone,
-      );
+      _cancelLeaving = _stage.engine.after((liftMs + 40).toDouble(), () {
+        _cancelLeaving = null;
+        widget.onGone();
+      });
     });
   }
 
@@ -144,23 +145,26 @@ class _LoadingPageState extends State<LoadingPage> {
         label: 'Toy Box is opening',
         child: Moved(
           node: _page,
-          child: ColoredBox(
-            color: launchColourOf(look),
-            child: Stack(
-              children: [
-                // The shop's own snow, in its sky's space, as the stage fits it in.
-                Positioned.fill(
-                  child: ClipRect(
-                    child: FittedBox(
-                      fit: BoxFit.cover,
-                      child: SizedBox(
-                        width: skyWidth,
-                        height: skyHeight,
-                        child: GerakCanvas(writer: _stage.sky),
+          child: RepaintBoundary(
+            child: ColoredBox(
+              color: launchColourOf(look),
+              child: Stack(
+                children: [
+                  // The shop's own snow, in its sky's space, as the stage fits it in.
+                  Positioned.fill(
+                    child: RepaintBoundary(
+                      child: ClipRect(
+                        child: FittedBox(
+                          fit: BoxFit.cover,
+                          child: SizedBox(
+                            width: skyWidth,
+                            height: skyHeight,
+                            child: GerakCanvas(writer: _stage.sky),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
                 // Where the launch screen draws it, as big.
                 Positioned(
                   left: middle.dx - launchSackSize / 2,
@@ -195,6 +199,7 @@ class _LoadingPageState extends State<LoadingPage> {
                   ),
                 ),
               ],
+            ),
             ),
           ),
         ),

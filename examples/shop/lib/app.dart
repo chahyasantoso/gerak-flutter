@@ -19,6 +19,7 @@ import 'src/ui/checkout_route.dart';
 import 'src/ui/loading_page.dart';
 import 'src/ui/look.dart';
 import 'src/ui/melt_painter.dart';
+import 'src/ui/perf_hud.dart';
 import 'src/ui/product_route.dart';
 import 'src/ui/present_layer.dart';
 import 'src/ui/product_screen.dart' show FlightLayer;
@@ -155,7 +156,9 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    _stage = context.read<ShopStage>()..snapshot = _picture;
+    _stage = context.read<ShopStage>()
+      ..snapshot = _picture
+      ..setLoadingCovered(_loading);
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -291,7 +294,13 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
               const FlightLayer(),
               RepaintBoundary(child: GerakCanvas(writer: _stage.melt)),
               if (_loading)
-                LoadingPage(onGone: () => setState(() => _loading = false)),
+                LoadingPage(
+                  onGone: () {
+                    _stage.setLoadingCovered(false);
+                    setState(() => _loading = false);
+                  },
+                ),
+              if (const bool.fromEnvironment('PERF_HUD')) const PerfHud(),
             ],
           ),
         ),

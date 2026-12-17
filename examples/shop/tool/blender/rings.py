@@ -90,7 +90,7 @@ def _rest_heights():
     return heights
 
 
-def plush_ring(name, index, location, mat, parent, steps=48, sides=16):
+def plush_ring(name, index, location, mat, parent, steps=36, sides=12):
     """Ring [index] as one soft, squashed doughnut, pinched in at [LOBES] stitched seams."""
     bm = bmesh.new()
     rows = []
@@ -142,12 +142,12 @@ profile = [(0.0, 0.0), (BASE_RADIUS - 0.03, 0.0)]
 profile += _arc((BASE_RADIUS - 0.03, 0.03), 0.03, -90, 0, 3)[1:]
 profile += _arc((edge, WALL_TOP), RIM_RADIUS, 0, 90, 6)[1:]
 profile += [(edge * f, _base_height(edge * f)) for f in (0.8, 0.6, 0.4, 0.2)] + [(0.0, DOME_TOP)]
-t.lathe('paint base', profile, paint, peg, steps=56)
+t.lathe('paint base', profile, paint, peg, steps=40)
 post_top = cap_z
 t.cylinder('post', 0.068, post_top - DOME_TOP + 0.01, (0, 0, (post_top + DOME_TOP - 0.01) / 2),
-           beech, peg, top_radius=0.054, round=0.012, vertices=24)
-t.torus('washer', 0.075, 0.022, (0, 0, DOME_TOP + 0.004), beech, peg, segments=24,
-        tube_segments=10)
+           beech, peg, top_radius=0.054, round=0.012, vertices=20, segments=1)
+t.torus('washer', 0.075, 0.022, (0, 0, DOME_TOP + 0.004), beech, peg, segments=18,
+        tube_segments=6)
 
 # The rings.
 for i, z in enumerate(heights):
@@ -156,15 +156,16 @@ for i, z in enumerate(heights):
 
 # The cap: a painted ball, a little squashed, on a beech collar that slips over the post.
 cap = t.pivot('cap', (0, 0, cap_z))
-t.sphere('paint cap', CAP_RADIUS, (0, 0, cap_z), paint, cap, scale=(1, 1, 0.94), segments=32,
-         rings=16)
+t.sphere('paint cap', CAP_RADIUS, (0, 0, cap_z), paint, cap, scale=(1, 1, 0.94), segments=22,
+         rings=12)
 t.torus('cap collar', 0.06, 0.02, (0, 0, cap_z - CAP_RADIUS * 0.94 + 0.012), beech, cap,
-        segments=24, tube_segments=8)
+        segments=18, tube_segments=6)
 
 t.hotspot('Wobbly cap', (0, -CAP_RADIUS - 0.005, cap_z), cap)
 ring2 = bpy.data.objects['ring 2']
 t.hotspot('Soft rings', (0, -RING_RADII[2] - RING_TUBES[2], heights[2]), ring2)
 t.hotspot('Weighted base', (0, -BASE_RADIUS - 0.005, 0.06), peg)
 
+t.merge_part_meshes([peg, cap])
 print('ring heights', [round(z, 4) for z in heights], 'cap', round(cap_z, 4))
 t.export('rings')

@@ -57,7 +57,10 @@ class ShopPage extends StatelessWidget {
             Positioned(
               right: 0,
               top: insets.top,
-              child: Moved(node: product.topBar, child: const TopBar()),
+              child: Moved(
+                node: product.topBar,
+                child: const RepaintBoundary(child: TopBar()),
+              ),
             ),
             Positioned(
               left: 0,
@@ -67,17 +70,19 @@ class ShopPage extends StatelessWidget {
               child: Moved(
                 node: product.panel,
                 // No panel behind them: the toy pages stand on the sky, as print on a cover.
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    top: 18,
-                    bottom: math.max(insets.bottom, 8),
-                  ),
-                  child: const Column(
-                    children: [
-                      TopicIndex(),
-                      SizedBox(height: 10),
-                      ToyCarousel(),
-                    ],
+                child: RepaintBoundary(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: 18,
+                      bottom: math.max(insets.bottom, 8),
+                    ),
+                    child: const Column(
+                      children: [
+                        TopicIndex(),
+                        SizedBox(height: 10),
+                        ToyCarousel(),
+                      ],
+                    ),
                   ),
                 ),
               ),

@@ -28,8 +28,9 @@ body = t.pivot('body')
 
 # The tip: a steel ball on the floor and a cone up into the body.
 tip = t.pivot('tip', parent=body)
-t.sphere('tip point', 0.032, (0, 0, 0.032), steel, tip)
-t.cylinder('tip cone', 0.03, 0.11, (0, 0, 0.085), steel, tip, top_radius=0.075, round=0.006)
+t.sphere('tip point', 0.032, (0, 0, 0.032), steel, tip, segments=20, rings=10)
+t.cylinder('tip cone', 0.03, 0.11, (0, 0, 0.085), steel, tip, top_radius=0.075, round=0.006,
+           vertices=24, segments=1)
 
 # The body: one turned shape, a bulb that swells to a rounded rim, then a low crown.
 profile = [
@@ -37,7 +38,7 @@ profile = [
     (0.395, 0.43), (0.41, 0.475), (0.415, 0.5), (0.41, 0.525), (0.39, 0.55), (0.35, 0.575),
     (0.29, 0.597), (0.21, 0.612), (0.12, 0.62), (0.0, 0.623),
 ]
-shell = t.lathe('shell', profile, paint, body, steps=64)
+shell = t.lathe('shell', profile, paint, body, steps=44)
 # Painted and lacquered bands, so the spin shows: white, coral, white, coral rim and crown.
 t.split_by_height(
     shell,
@@ -45,25 +46,26 @@ t.split_by_height(
     mats=[white, paint, white, paint],
     names={'lacquer': 'bands', 'paint': 'paint shell'},
 )
-t.torus('rim', 0.405, 0.022, (0, 0, 0.5), white, body, segments=64, tube_segments=10)
+t.torus('rim', 0.405, 0.022, (0, 0, 0.5), white, body, segments=44, tube_segments=8)
 
 # Dots round the crown.
 import math  # noqa: E402
 for i in range(8):
     a = math.radians(i * 45 + 22.5)
     t.sphere(f'dot {i}', 0.04, (0.27 * math.sin(a), -0.27 * math.cos(a), 0.6), white, body,
-             scale=(1, 1, 0.45), segments=16, rings=8)
+             scale=(1, 1, 0.45), segments=10, rings=6)
 
 # The handle: a beech stem with a painted collar and knob; its origin is where it leaves the crown.
 stem = t.pivot('stem', (0, 0, STEM_Z), body)
 t.cylinder('stem rod', 0.05, 0.3, (0, 0, STEM_Z + 0.14), beech, stem, top_radius=0.044,
-           round=0.008)
-t.torus('paint collar', 0.058, 0.022, (0, 0, STEM_Z + 0.015), paint, stem, segments=24,
-        tube_segments=10)
-t.sphere('paint knob', 0.085, (0, 0, HEIGHT - 0.085), paint, stem)
+           round=0.008, vertices=24, segments=1)
+t.torus('paint collar', 0.058, 0.022, (0, 0, STEM_Z + 0.015), paint, stem, segments=20,
+        tube_segments=6)
+t.sphere('paint knob', 0.085, (0, 0, HEIGHT - 0.085), paint, stem, segments=20, rings=10)
 
 t.hotspot('Twist handle', (0, -0.05, STEM_Z + 0.16), stem)
 t.hotspot('Painted beech', (0, -0.41, 0.47), body)
 t.hotspot('Steel tip', (0, -0.06, 0.08), tip)
 
+t.merge_part_meshes([body, tip, stem])
 t.export('top')

@@ -74,9 +74,12 @@ class Masthead extends StatelessWidget {
     shadows: [Shadow(color: look.signShadow, blurRadius: 10)],
   );
 
+  static final Map<double, double> _titleSizeCache = {};
+
   /// The title's type size: [fontSize], or as much smaller as fits it in [titleWidth]. Its
   /// letter spacing goes with the size, so its width does too.
-  double _titleSize(ShopLook look) {
+  double _titleSize(ShopLook look) => _titleSizeCache.putIfAbsent(titleWidth, () {
+    if (_titleSizeCache.length >= 16) _titleSizeCache.clear();
     final painter = TextPainter(
       text: TextSpan(text: signText, style: _titleStyle(fontSize, look)),
       textDirection: TextDirection.ltr,
@@ -84,7 +87,7 @@ class Masthead extends StatelessWidget {
     final width = painter.width;
     painter.dispose();
     return width <= titleWidth ? fontSize : fontSize * titleWidth / width;
-  }
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -112,9 +115,11 @@ class Masthead extends StatelessWidget {
                   child: Moved(
                     node: stage.hat,
                     alignment: Alignment.bottomLeft,
-                    child: CustomPaint(
-                      size: Size(41 * scale, 34 * scale),
-                      painter: const SantaHatPainter(),
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size(41 * scale, 34 * scale),
+                        painter: const SantaHatPainter(),
+                      ),
                     ),
                   ),
                 ),

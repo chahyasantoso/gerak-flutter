@@ -16,6 +16,8 @@ import '../models/materials.dart';
 import '../models/shelf_model.dart';
 import '../models/toy_model.dart';
 import '../models/shop_models.dart';
+import '../ui/present_layer.dart' show twinCamera;
+import '../ui/stage_view.dart' show shelfCamera;
 import 'checkout_motion.dart' show stepCalmMs, stepMs;
 import 'checkout_stage.dart';
 import 'digger_dig.dart';
@@ -123,12 +125,20 @@ const dayGlow = 0.6;
 final class ShopStage extends ChangeNotifier implements ShopMotion {
   final FrameClock _clock;
   final bool reduced;
+  final bool _useDefaultInit;
+  final bool _pauseHiddenScenes;
   final Future<void> Function() _initialize;
   final Scene Function() _newScene;
   final Future<ShopModels> Function(void Function() loadedOne) _loadModels;
 
   /// How many of the [shopModelCount] 3D models are in: the loading page lights a bulb for each.
   final ValueNotifier<int> loadedModels = ValueNotifier(0);
+
+  /// Scene ticking/pacing gates so hidden or secondary 3D views sleep or throttle cleanly.
+  final ValueNotifier<bool> shelfTicking = ValueNotifier(true);
+  final ValueNotifier<double?> shelfMaxFps = ValueNotifier(null);
+  final ValueNotifier<bool> standTicking = ValueNotifier(false);
+  bool _loadingCovered = false;
   final double Function() _random;
 
   final WidgetWriter _widgets = WidgetWriter();
@@ -236,6 +246,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   Scene? _scene;
   Object? _loadError;
   ShelfView? _view;
+  Lens3d? _cachedLens;
+  Stage3d? _cachedStage3d;
 
   final Map<String, _Card> _cards = {};
   // Cards made before this clock time spring in: the first ones, and those a filter brings.
@@ -261,23 +273,30 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     this._night = true,
     Future<void> Function()? initialize,
     Scene Function()? newScene,
+    bool? pauseHiddenScenes,
     Future<ShopModels> Function(void Function() loadedOne)? models,
     double seed = 2026,
   }) : _clock = clock ?? FrameClock(),
+       _useDefaultInit = initialize == null,
+       _pauseHiddenScenes = pauseHiddenScenes ?? (newScene == null),
        _loadModels =
            models ?? ((loadedOne) => loadShopModels(loadedOne: loadedOne)),
-       _initialize = initialize ?? Scene.initializeStaticResources,
+       _initialize =
+           initialize ?? (() => Scene.preload(physicalMaterials: false)),
        _newScene = newScene ?? Scene.new,
        _random = seeded(seed),
        melt = CanvasWriter<MeltSheet>(draw: drawMelt) {
     sparkles = CanvasWriter<Sparkle>(
+      selfFade: true,
       draw: (canvas, sparkle, pose) =>
           drawSparkle(canvas, sparkle, pose, _night),
     );
     sky = CanvasWriter<SkyThing>(
+      selfFade: true,
       draw: (canvas, thing, pose) => drawSky(canvas, thing, pose, _night),
     );
     orderThings = CanvasWriter<OrderThing>(
+      selfFade: true,
       draw: (canvas, thing, pose) => drawOrder(canvas, thing, pose, _night),
     );
     engine = createEngine(
@@ -318,21 +337,27 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       reduced: reduced,
       toyOf: (id) => _toys[id],
       slotOf: (id) => _shelved[id]!,
-      project: (world) => _place(world)?.at,
+      project: _projectPoint,
       view: () => _view,
-    );
+    )..onSceneState = _updateScenePacing;
     product.sink.add(shelf);
-    sack = SackStage(engine: engine, reduced: reduced);
+    sack = SackStage(engine: engine, reduced: reduced)
+      ..onSceneState = _updateScenePacing;
     order = OrderStage(engine: engine, reduced: reduced);
     checkout = CheckoutStage(engine: engine, reduced: reduced)
-      ..onRoute = _underRoute
+      ..onRoute = ((t) {
+        _underRoute(t);
+        _updateScenePacing();
+      })
       ..onGone = () {
         order.gone();
         _underRoute(0);
+        _updateScenePacing();
       };
     present = PresentStage(engine: engine, reduced: reduced, place: _place)
       ..onLanded = sack.land;
     product.wrapped = () => present.flying;
+    _updateScenePacing();
     _pageAt = engine.value(0);
     final letters = sign.nodes;
     _front = shopFrontWith<Object>(
@@ -405,18 +430,43 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       final gift = models.present;
       final twin = models.presentTwin;
       if (gift != null && twin != null) {
+        final twinScene = _newScene();
+        _configureScene(twinScene);
         present.attach(
           anchor: product.anchor,
           pack: product.pack,
           model: gift,
           twin: twin,
-          scene: _newScene(),
+          scene: twinScene,
         );
       }
       _scene = _newScene()..add(product.sink);
       _standScene = _newScene()..add(product.anchor);
+      _configureScene(_scene!);
+      _configureScene(_standScene!);
       _shelfModel = model;
       _applyLook();
+      if (_useDefaultInit) {
+        const budget = Duration(milliseconds: 16);
+        final warmCamera = _view?.camera ?? shelfCamera(const Size(412, 915));
+        await _scene!.warmUp(
+          [RenderView(camera: warmCamera)],
+          includeOffscreen: true,
+          sliceBudget: budget,
+        );
+        await _standScene!.warmUp(
+          [RenderView(camera: warmCamera)],
+          includeOffscreen: true,
+          sliceBudget: budget,
+        );
+        if (present.twinScene case final twinScene?) {
+          await twinScene.warmUp(
+            [RenderView(camera: twinCamera())],
+            includeOffscreen: true,
+            sliceBudget: budget,
+          );
+        }
+      }
       final scene = motionScene<Object>(engine, _sceneNode);
       _lights = festiveLightsWith<Object>(scene, calm: reduced);
       _moves.addAll({
@@ -478,11 +528,64 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     }, _place);
   }
 
+  bool get pauseHiddenScenes => _pauseHiddenScenes;
+
+  /// Marks whether the opaque loading curtain hides the 3D views below it.
+  void setLoadingCovered(bool covered) {
+    if (_loadingCovered == covered) return;
+    _loadingCovered = covered;
+    _updateScenePacing();
+  }
+
+  void _configureScene(Scene s) {
+    s.antiAliasingMode = AntiAliasingMode.fxaa;
+    s.renderQuality
+      ..tier = RenderQualityTier.medium
+      ..adaptive = _pauseHiddenScenes
+      ..targetFrameRate = 60.0
+      ..minRenderScale = 0.7
+      ..maxRenderScale = 1.0
+      ..adaptiveTiers = false;
+  }
+
+  void _updateScenePacing() {
+    if (!_pauseHiddenScenes) {
+      shelfTicking.value = true;
+      shelfMaxFps.value = null;
+      standTicking.value = true;
+      return;
+    }
+    if (_loadingCovered) {
+      shelfTicking.value = false;
+      standTicking.value = false;
+      return;
+    }
+    if (sack.route >= 0.99 || checkout.route >= 0.99) {
+      shelfTicking.value = false;
+      standTicking.value = false;
+      return;
+    }
+    if (reduced) {
+      shelfTicking.value = true;
+      shelfMaxFps.value = 1.0;
+      standTicking.value = product.busy;
+      return;
+    }
+    if (product.route >= 0.99) {
+      shelfTicking.value = true;
+      shelfMaxFps.value = 24.0;
+      standTicking.value = true;
+      return;
+    }
+    shelfTicking.value = true;
+    shelfMaxFps.value = null;
+    standTicking.value = product.busy;
+  }
+
   SpeckPlace? _place(vm.Vector3 world) {
-    final view = _view;
-    if (view == null || view.size.isEmpty) return null;
-    final lens = lensOf(view.camera);
-    final stage = Stage3d(view.size.width, view.size.height);
+    final lens = _cachedLens;
+    final stage = _cachedStage3d;
+    if (lens == null || stage == null) return null;
     final at = project3d(Point3d(world.x, world.y, world.z), lens, stage);
     final above = project3d(
       Point3d(world.x, world.y + 0.1, world.z),
@@ -494,27 +597,54 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     return (at: Offset(at.x, at.y), unitPx: px);
   }
 
+  Offset? _projectPoint(vm.Vector3 world) {
+    final lens = _cachedLens;
+    final stage = _cachedStage3d;
+    if (lens == null || stage == null) return null;
+    final projected = project3d(
+      Point3d(world.x, world.y, world.z),
+      lens,
+      stage,
+    );
+    return projected.visible ? Offset(projected.x, projected.y) : null;
+  }
+
   /// The shelf view tells the stage where its camera is and how big it is.
-  set view(ShelfView? view) => _view = view;
+  set view(ShelfView? view) {
+    final old = _view;
+    _view = view;
+    if (view == null || view.size.isEmpty) {
+      _cachedLens = null;
+      _cachedStage3d = null;
+      return;
+    }
+    if (old == null || old.camera != view.camera) {
+      _cachedLens = lensOf(view.camera);
+    }
+    if (old == null || old.size != view.size) {
+      _cachedStage3d = Stage3d(view.size.width, view.size.height);
+    }
+  }
 
   /// Where toy [id]'s middle shows in the shelf view, in its px, or null when it is out of sight
   /// or there is no view yet.
   Offset? screenPointOf(String id, {double height = 0.5}) {
-    final view = _view;
+    final lens = _cachedLens;
+    final stage = _cachedStage3d;
     final slot = _slots[id];
-    if (view == null || slot == null || view.size.isEmpty) return null;
+    if (lens == null || stage == null || slot == null) return null;
     final world = slot.globalTransform.transformed3(vm.Vector3(0, height, 0));
     final projected = project3d(
       Point3d(world.x, world.y, world.z),
-      lensOf(view.camera),
-      Stage3d(view.size.width, view.size.height),
+      lens,
+      stage,
     );
     return projected.visible ? Offset(projected.x, projected.y) : null;
   }
 
   /// Where the shelf view shows the scene's point [world], in its px, or null when it is out of
   /// sight or there is no view yet.
-  Offset? scenePoint(vm.Vector3 world) => _place(world)?.at;
+  Offset? scenePoint(vm.Vector3 world) => _projectPoint(world);
 
   /// Where the shelf view shows the point [local] in the space of toy [id]'s [part], as
   /// [scenePoint] does; null before the models are loaded.
@@ -528,10 +658,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// Whether [tap] lands on the Christmas tree in the shelf view: within its cone, which narrows
   /// from its lowest branches to its star.
   bool treeAt(Offset tap) {
-    final view = _view;
-    if (view == null || view.size.isEmpty || _scene == null) return false;
-    final lens = lensOf(view.camera);
-    final stage = Stage3d(view.size.width, view.size.height);
+    final lens = _cachedLens;
+    final stage = _cachedStage3d;
+    if (lens == null || stage == null || _scene == null) return false;
     final foot = project3d(const Point3d(0, 0.25, 0), lens, stage);
     final top = project3d(const Point3d(0, 2.1, 0), lens, stage);
     final hem = project3d(const Point3d(1.1, 0.25, 0), lens, stage);
@@ -1000,6 +1129,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     order.dispose();
     orderThings.dispose();
     present.dispose();
+    shelfTicking.dispose();
+    shelfMaxFps.dispose();
+    standTicking.dispose();
     centre.dispose();
     loadedModels.dispose();
     sign.dispose();

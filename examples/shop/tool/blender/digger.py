@@ -114,13 +114,13 @@ def hull(points):
     return lower[:-1] + upper[:-1]
 
 
-def stadium(x0, x1, zc, r, steps=10):
+def stadium(x0, x1, zc, r, steps=8):
     """A stadium outline round the circles of radius [r] at (x0, zc) and (x1, zc)."""
     return arc(x1, zc, r, -90, 90, steps) + arc(x0, zc, r, 90, 270, steps)
 
 
-def cyl(name, radius, depth, location, mat, parent, axis='z', round=0.006, vertices=24,
-        segments=2):
+def cyl(name, radius, depth, location, mat, parent, axis='z', round=0.006, vertices=16,
+        segments=1):
     """A cylinder along [axis] ('x', 'y' or 'z'), centred on [location] in [parent]'s axes. Its
     rims are rounded by [round]; keep [vertices] at 14 or more when they are, or the bevel rounds
     the facets of its sides too. Toybox's cylinder always takes three bevel segments' worth of
@@ -136,15 +136,15 @@ def cyl(name, radius, depth, location, mat, parent, axis='z', round=0.006, verti
     return mesh(name, bm, mat, parent, bevel=round, segments=segments)
 
 
-def along_y(name, radius, depth, location, mat, parent, round=0.006, vertices=24):
+def along_y(name, radius, depth, location, mat, parent, round=0.006, vertices=16):
     return cyl(name, radius, depth, location, mat, parent, 'y', round, vertices)
 
 
-def along_x(name, radius, depth, location, mat, parent, round=0.006, vertices=20):
+def along_x(name, radius, depth, location, mat, parent, round=0.006, vertices=16):
     return cyl(name, radius, depth, location, mat, parent, 'x', round, vertices)
 
 
-def block(name, low, high, mat, parent, round=0.02, segments=2):
+def block(name, low, high, mat, parent, round=0.02, segments=1):
     """A box from corner [low] to corner [high] in [parent]'s axes, its edges rounded by [round]."""
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
@@ -160,7 +160,7 @@ tracks = part('tracks', location=(TRACKS_AT, 0, 0))
 ends = (-TRACK_SPAN / 2, TRACK_SPAN / 2)
 
 
-def belt_frames(radius, steps=12):
+def belt_frames(radius, steps=10):
     """Points round a track's stadium at [radius] from the drum centres: (x, z, normal x, normal z),
     from the bottom of the front drum, round the front, back along the top and round the rear."""
     out = []
@@ -200,7 +200,7 @@ def belt(name, yc):
     return mesh(name, bm, rubber, tracks, angle=50)
 
 
-def pads(name, yc, count=28):
+def pads(name, yc, count=22):
     """The track's cleats, spaced evenly round the belt's outside. Walking the stadium from the
     front of its bottom run: the bottom run rearwards, round the rear drum, the top run forwards
     and round the front drum."""
@@ -270,38 +270,38 @@ for side, yc in (('near', -TRACK_Y), ('far', TRACK_Y)):
                  bevel=0.004, segments=1, angle=30)
         else:
             along_y(f'{side} idler', 0.066, 0.022, (x, face + out * 0.011, TRACK_R), steel,
-                    tracks, round=0.006, vertices=28)
+                    tracks, round=0.006, vertices=18)
         along_y(f'paint {side} {end} hub', 0.03, 0.014, (x, face + out * 0.027, TRACK_R), paint,
-                tracks, round=0.005, vertices=16)
+                tracks, round=0.005, vertices=14)
     for i, x in enumerate((-0.165, 0.0, 0.165)):
         z = TRACK_R - BELT_IN + 0.034
         along_y(f'{side} roller {i}', 0.032, 0.018, (x, face + out * 0.009, z), steel, tracks,
-                round=0.005, vertices=18)
+                round=0.005, vertices=14)
         along_y(f'{side} roller {i} cap', 0.014, 0.008, (x, face + out * 0.02, z), rubber, tracks,
-                round=0, vertices=12)
+                round=0, vertices=10)
 
 block('cross frame', (-0.23, -0.2, 0.08), (0.23, 0.2, 0.17), rubber, tracks, round=0.02)
-cyl('turntable', 0.2, 0.07, (0, 0, DECK - 0.035), rubber, tracks, round=0.012, vertices=36)
+cyl('turntable', 0.2, 0.07, (0, 0, DECK - 0.035), rubber, tracks, round=0.012, vertices=24)
 
 # ---------------------------------------------------------------------------------------------
 # The house: deck, counterweight, engine hood, cab and the boom's foot.
 
 body = part('body', tracks, (0, 0, DECK))
 
-block('paint house', (-0.35, -0.26, 0.0), (0.27, 0.26, 0.2), paint, body, round=0.045)
-along_y('paint counterweight', 0.13, 0.52, (-0.35, 0, 0.13), paint, body, round=0.05, vertices=36)
-block('paint engine hood', (-0.34, -0.2, 0.17), (-0.06, 0.25, 0.3), paint, body, round=0.04)
+block('paint house', (-0.35, -0.26, 0.0), (0.27, 0.26, 0.2), paint, body, round=0.045, segments=2)
+along_y('paint counterweight', 0.13, 0.52, (-0.35, 0, 0.13), paint, body, round=0.05, vertices=24)
+block('paint engine hood', (-0.34, -0.2, 0.17), (-0.06, 0.25, 0.3), paint, body, round=0.04, segments=2)
 for i, y in enumerate((-0.11, -0.04, 0.03, 0.1)):
     block(f'hood vent {i}', (-0.3, y - 0.017, 0.29), (-0.1, y + 0.017, 0.31), rubber, body,
           round=0.008)
-cyl('exhaust', 0.022, 0.16, (-0.24, 0.18, 0.36), steel, body, round=0, vertices=16)
-cyl('exhaust cap', 0.028, 0.022, (-0.24, 0.18, 0.44), rubber, body, round=0.006, vertices=16)
+cyl('exhaust', 0.022, 0.16, (-0.24, 0.18, 0.36), steel, body, round=0, vertices=12)
+cyl('exhaust cap', 0.028, 0.022, (-0.24, 0.18, 0.44), rubber, body, round=0.006, vertices=14)
 
 # The cab: a painted tub, corner posts and a mullion framing the glass, and a rounded roof.
 CAB_X = (-0.01, 0.26)
 CAB_Y = (-0.255, -0.01)
 block('paint cab', (CAB_X[0], CAB_Y[0], 0.16), (CAB_X[1], CAB_Y[1], 0.33), paint, body,
-      round=0.035)
+      round=0.035, segments=2)
 block('cab glass', (CAB_X[0] + 0.012, CAB_Y[0] + 0.012, 0.3), (CAB_X[1] - 0.012, CAB_Y[1] - 0.012,
                                                                  0.5), glass, body, round=0.012)
 for i, x in enumerate((CAB_X[0] + 0.02, CAB_X[1] - 0.02)):
@@ -311,14 +311,14 @@ for i, x in enumerate((CAB_X[0] + 0.02, CAB_X[1] - 0.02)):
 block('paint cab mullion', (0.1, CAB_Y[0], 0.31), (0.124, CAB_Y[0] + 0.03, 0.5), paint, body,
       round=0.008)
 block('paint cab roof', (CAB_X[0] - 0.03, CAB_Y[0] - 0.025, 0.49),
-      (CAB_X[1] + 0.03, CAB_Y[1] + 0.025, 0.55), paint, body, round=0.025)
-cyl('beacon base', 0.024, 0.014, (0.03, -0.07, 0.555), rubber, body, round=0, vertices=16)
-hang(t.sphere('beacon', 0.022, (0.03, -0.07, 0.565), beacon, scale=(1, 1, 1.25), segments=16,
-              rings=8), body)
+      (CAB_X[1] + 0.03, CAB_Y[1] + 0.025, 0.55), paint, body, round=0.025, segments=2)
+cyl('beacon base', 0.024, 0.014, (0.03, -0.07, 0.555), rubber, body, round=0, vertices=12)
+hang(t.sphere('beacon', 0.022, (0.03, -0.07, 0.565), beacon, scale=(1, 1, 1.25), segments=12,
+              rings=6), body)
 
 # The boom's foot: two plates either side of the boom's root, round the shoulder pin.
 sx, sy, sz = SHOULDER
-foot = hull(arc(sx, sz, 0.07, 0, 360, 24) + [(sx - 0.13, 0.16), (sx + 0.02, 0.16)])
+foot = hull(arc(sx, sz, 0.07, 0, 360, 18) + [(sx - 0.13, 0.16), (sx + 0.02, 0.16)])
 for i, y in enumerate((sy - 0.072, sy + 0.072)):
     mesh(f'paint boom foot {i}', prism(foot, y - 0.013, y + 0.013), paint, body, bevel=0.008)
 
@@ -336,7 +336,7 @@ for name, length, rest in JOINTS:
 boom, stick, bucket = joints['boom'], joints['stick'], joints['bucket']
 
 
-def link(length, r0, r1, steps=10):
+def link(length, r0, r1, steps=8):
     """A beam's side outline along +x: round ends of radius r0 at 0 and r1 at [length]."""
     return arc(length, 0, r1, -90, 90, steps) + arc(0, 0, r0, 90, 270, steps)
 
@@ -349,30 +349,30 @@ def ram(joint, name, length, r0, r1):
     z = max(r0, r1) + 0.04
     x0, x1, x2 = 0.12 * length, 0.56 * length, 0.84 * length
     along_x(f'{name} ram', 0.027, x1 - x0, ((x0 + x1) / 2, 0, z), rubber, joint, round=0.008,
-            vertices=20)
-    along_x(f'{name} ram rod', 0.013, x2 - x1 + 0.03, ((x1 - 0.03 + x2) / 2, 0, z), steel, joint,
-            round=0, vertices=12)
-    along_x(f'{name} ram gland', 0.02, 0.016, (x1 + 0.006, 0, z), steel, joint, round=0,
             vertices=16)
+    along_x(f'{name} ram rod', 0.013, x2 - x1 + 0.03, ((x1 - 0.03 + x2) / 2, 0, z), steel, joint,
+            round=0, vertices=10)
+    along_x(f'{name} ram gland', 0.02, 0.016, (x1 + 0.006, 0, z), steel, joint, round=0,
+            vertices=12)
     for i, x in enumerate((x0, x2)):
         block(f'paint {name} ram lug {i}', (x - 0.022, -0.02, top(x) - 0.02), (x + 0.022, 0.02, z),
               paint, joint, round=0.01)
         along_y(f'{name} ram pin {i}', 0.014, 0.052, (x, 0, z), steel, joint, round=0,
-                vertices=12)
+                vertices=10)
 
 
 # The boom: a tapered beam with round ends, its pin through the shoulder.
 B_LEN = JOINTS[0][1]
 mesh('paint boom beam', prism(link(B_LEN, 0.066, 0.052), -0.055, 0.055), paint, boom,
-     bevel=0.018, segments=2)
-along_y('boom pin', 0.03, 0.2, (0, 0, 0), steel, boom, vertices=20)
+     bevel=0.018, segments=1)
+along_y('boom pin', 0.03, 0.2, (0, 0, 0), steel, boom, vertices=16)
 ram(boom, 'boom', B_LEN, 0.066, 0.052)
 
 # The stick: slimmer, hanging from the boom's tip.
 S_LEN = JOINTS[1][1]
 mesh('paint stick beam', prism(link(S_LEN, 0.05, 0.04), -0.042, 0.042), paint, stick,
-     bevel=0.014, segments=2)
-along_y('stick pin', 0.024, 0.15, (0, 0, 0), steel, stick, vertices=18)
+     bevel=0.014, segments=1)
+along_y('stick pin', 0.024, 0.15, (0, 0, 0), steel, stick, vertices=16)
 ram(stick, 'stick', S_LEN, 0.05, 0.04)
 
 # The bucket: its bone runs from the pivot to the lip. In the scoop's own (u, v) axes the back
@@ -391,7 +391,7 @@ def scoop(u, v):
 
 
 inner, outer = [], []
-STEPS = 12
+STEPS = 10
 for i in range(STEPS + 1):
     a = math.pi / 2 * i / STEPS
     u, v = REACH - REACH * math.cos(a), TOP + (DEPTH - TOP) * math.sin(a)
@@ -401,15 +401,16 @@ for i in range(STEPS + 1):
     inner.append(scoop(u, v))
     outer.append(scoop(u + PLATE * nu, v + PLATE * nv))
 mesh('bucket back', prism(inner + list(reversed(outer)), -WIDTH / 2, WIDTH / 2), steel, bucket,
-     bevel=0.006, segments=2)
+     bevel=0.006, segments=1)
 side = outer + [scoop(0, 0)]
 for i, y in enumerate((-WIDTH / 2, WIDTH / 2 - PLATE)):
-    mesh(f'bucket side {i}', prism(side, y, y + PLATE), steel, bucket, bevel=0.006, segments=2)
+    mesh(f'bucket side {i}', prism(side, y, y + PLATE), steel, bucket, bevel=0.006, segments=1)
 # Lugs from the pin to the back, either side of the stick.
-lug = hull(arc(0, 0, 0.036, 0, 360, 16) + outer[:4] + inner[:4])
+lug = hull(arc(0, 0, 0.036, 0, 360, 14) + outer[:4] + inner[:4])
 for i, y in enumerate((-0.062, 0.062)):
-    mesh(f'paint bucket lug {i}', prism(lug, y - 0.012, y + 0.012), paint, bucket, bevel=0.006)
-along_y('bucket pin', 0.022, WIDTH + 0.03, (0, 0, 0), steel, bucket, vertices=18)
+    mesh(f'paint bucket lug {i}', prism(lug, y - 0.012, y + 0.012), paint, bucket, bevel=0.006,
+         segments=1)
+along_y('bucket pin', 0.022, WIDTH + 0.03, (0, 0, 0), steel, bucket, vertices=16)
 # The cutting edge and four teeth along the floor's line, past the lip.
 lip_u = REACH
 for i, y in enumerate((-0.08, -0.027, 0.027, 0.08)):
@@ -432,7 +433,7 @@ for i, (dx, dy, r, h) in enumerate([
     lump = t.lathe(f'snow lump {i}', [
         (0.0, 0.0), (r, 0.0), (r * 0.93, h * 0.4), (r * 0.7, h * 0.78), (r * 0.35, h * 0.97),
         (0.0, h),
-    ], snow_mat, location=(SNOW_AT[0] + dx, SNOW_AT[1] + dy, 0), steps=16, angle=60)
+    ], snow_mat, location=(SNOW_AT[0] + dx, SNOW_AT[1] + dy, 0), steps=12, angle=60)
     lumps.append(hang(lump, heap))
     lump.location = (dx, dy, 0)
 t.join(lumps, 'snow heap')
@@ -445,4 +446,5 @@ hang(t.pivot('hotspot Bucket', (K_LEN, 0, 0)), bucket)
 hang(t.pivot('hotspot Tracks', (TRACK_SPAN / 2 + TRACK_R * 0.7, -TRACK_Y - TRACK_HALF,
                                 TRACK_R * 1.3)), tracks)
 
+t.merge_part_meshes([tracks, body, boom, stick, bucket])
 t.export('digger')

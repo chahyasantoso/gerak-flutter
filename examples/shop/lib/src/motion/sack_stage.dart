@@ -64,6 +64,9 @@ final class SackStage {
   /// The page's line [key], which stood at [index], was taken out: the page throws it out.
   void Function(String key, int index)? onUnbag;
 
+  /// Called when the page opens, changes route progress, or finishes closing.
+  VoidCallback? onSceneState;
+
   bool _open = false;
   double _route = 0;
   int _count = 0;
@@ -109,6 +112,7 @@ final class SackStage {
   void gone() {
     _open = false;
     _route = 0;
+    onSceneState?.call();
   }
 
   /// The route's number, as the page route's animation plays or a finger swipes it.
@@ -116,6 +120,7 @@ final class SackStage {
     _route = t;
     // As on the product page: the frame the route's ticker runs in shows it.
     _sack['route']!(t);
+    onSceneState?.call();
   }
 
   /// The sack now holds [count] toys. With [shown] false the buttons keep their count until
