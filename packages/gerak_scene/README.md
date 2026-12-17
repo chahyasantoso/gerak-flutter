@@ -42,7 +42,7 @@ flutter_scene is pinned to 0.24.6, since it is still before 1.0. It draws with F
 needs Flutter 3.47 or newer and `--enable-flutter-gpu` (or the runner setting, see the example).
 Tests that draw need `flutter test --enable-impeller --enable-flutter-gpu`.
 
-`examples/arm` has a skinned glTF arm that reaches for a ball with the rig's IK. The example in
+[`examples/arm`](../../examples/arm), at the top of the repo, has a skinned glTF arm that reaches for a ball with the rig's IK. The example in
 `example/` has six blocks that fall in, turn on a turntable and move between a ring,
 a tower and a wave, with a block lifted and spun on a lane of its own.
 
