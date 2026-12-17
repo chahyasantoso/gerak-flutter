@@ -71,6 +71,9 @@ final class ProductStage {
   final Clock _clock;
   final bool reduced;
   final ToyModel? Function(String id) _toyOf;
+
+  /// Toy [id]'s own place on the shelf, which its model stands in: this page sinks it while
+  /// another toy's page is open.
   final Node Function(String id) _slotOf;
   final Offset? Function(vm.Vector3 world) _project;
   final ProductView? Function() _view;
@@ -101,6 +104,14 @@ final class ProductStage {
   final GerakNode flyerName = GerakNode(name: 'flyer name');
   final GerakNode flyerPrice = GerakNode(name: 'flyer price');
   final GerakNode dotsFlight = GerakNode(name: 'dots flight');
+
+  /// The veil that dims the shelf and the sky behind the toy, and the snow over them, which thins.
+  final GerakNode dim = GerakNode(name: 'dim');
+  final GerakNode snow = GerakNode(name: 'snow');
+
+  /// Whether the toy stands on the page's turntable, which shows in a 3D view of its own over
+  /// [dim]: from the page opening until it has gone.
+  final ValueNotifier<bool> showing = ValueNotifier(false);
   final List<GerakNode> labels = [
     for (var i = 0; i < labelCount; i++) GerakNode(name: 'label $i'),
   ];
@@ -167,10 +178,13 @@ final class ProductStage {
         flyerName,
         flyerPrice,
         dotsFlight,
+        dim,
+        snow,
         ...labels,
         ..._spots,
       ])
         node.name: node,
+      for (final toy in catalogue) 'shelved ${toy.id}': _slotOf(toy.id),
     };
     final scene = motionScene<Object>(engine, (name, _) {
       if (name == 'card name') return _cardName!;
@@ -178,7 +192,11 @@ final class ProductStage {
       return nodes[name] ??
           (throw ArgumentError('product stage: no node named "$name"'));
     });
-    _product = productWith<Object>(scene, calm: reduced);
+    _product = productWith<Object>(
+      scene,
+      calm: reduced,
+      shelved: [for (final toy in catalogue) 'shelved ${toy.id}'],
+    );
     _labels = labelsWith<Object>(scene);
     tour = createTimeline<Node>(
       clock: _clock,
@@ -264,6 +282,7 @@ final class ProductStage {
   void openFor(Toy toy, {required int size}) {
     _open = toy;
     _closing = false;
+    showing.value = true;
     tour
       ..pause()
       ..seek(0);
@@ -297,6 +316,7 @@ final class ProductStage {
       size0,
       layout == null ? 900.0 : layout.height - layout.sheetTop + 24,
     );
+    _product['others']!(catalogue.indexWhere((t) => t.id == toy.id).toDouble());
     if (flight.value != null) _product['fly']!();
     _labels['pick']!(-1.0);
   }
@@ -356,6 +376,7 @@ final class ProductStage {
     _product['reset']!();
     _open = null;
     _closing = false;
+    showing.value = false;
     _cardName = _cardPrice = null;
     flight.value = null;
   }
@@ -577,6 +598,7 @@ final class ProductStage {
   void dispose() {
     tour.dispose();
     flight.dispose();
+    showing.dispose();
     for (final node in [
       panel,
       topBar,
@@ -589,6 +611,8 @@ final class ProductStage {
       flyerName,
       flyerPrice,
       dotsFlight,
+      dim,
+      snow,
       ...labels,
       ..._spots,
     ]) {

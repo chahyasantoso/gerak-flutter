@@ -16,6 +16,7 @@ import 'src/motion/shop_stage.dart';
 import 'src/state/shop_controller.dart';
 import 'src/ui/order_painter.dart';
 import 'src/ui/checkout_route.dart';
+import 'src/ui/loading_page.dart';
 import 'src/ui/look.dart';
 import 'src/ui/melt_painter.dart';
 import 'src/ui/product_route.dart';
@@ -28,7 +29,8 @@ import 'src/ui/sky_painter.dart';
 import 'src/ui/sparkle_painter.dart';
 
 /// Wires the shop: the stage with its one engine and its 3D shelf, the controller over it, and
-/// the page. The stage starts building the 3D shelf as soon as it is made.
+/// the page. The stage starts building the 3D shelf as soon as it is made; the loading page shows
+/// over the shop meanwhile, when [loading] says so.
 class ShopApp extends StatelessWidget {
   /// The engine's clock; a new [FrameClock] when null. The stage stops it when it is disposed.
   final FrameClock? clock;
@@ -47,8 +49,14 @@ class ShopApp extends StatelessWidget {
   /// Makes the 3D scene; a plain one when null. Tests pass one with pacing off.
   final Scene Function()? newScene;
 
-  /// Loads the 3D models; from the app's assets when null. Tests load them up front.
-  final Future<ShopModels> Function()? models;
+  /// Loads the 3D models, calling `loadedOne` as each is in; from the app's assets when null.
+  /// Tests load them up front.
+  final Future<ShopModels> Function(void Function() loadedOne)? models;
+
+  /// Shows the loading page over the shop while the 3D models load; the shop opens as it lifts
+  /// away. When null, only when the app readies its own 3D engine and loads its own models (both
+  /// [initialize] and [models] null), as the app itself does.
+  final bool? loading;
 
   /// The checkout's form as filled in before; empty when null. A walk that cannot type passes
   /// one, to get past the steps that need it.
@@ -62,6 +70,7 @@ class ShopApp extends StatelessWidget {
     this.initialize,
     this.newScene,
     this.models,
+    this.loading,
     this.form,
   });
 
@@ -79,6 +88,7 @@ class ShopApp extends StatelessWidget {
       // The shop opens in the phone's look, with no melt.
       final dark =
           night ?? MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+      final waits = loading ?? (initialize == null && models == null);
       return MultiProvider(
         providers: [
           ChangeNotifierProvider(
@@ -96,17 +106,22 @@ class ShopApp extends StatelessWidget {
             )..load(),
           ),
           ChangeNotifierProvider(
-            create: (context) => ShopController(
-              motion: context.read<ShopStage>(),
-              initial: ShopState(
-                reduced: calm,
-                night: dark,
-                form: form ?? const CheckoutForm(),
-              ),
-            )..start(),
+            create: (context) {
+              final shop = ShopController(
+                motion: context.read<ShopStage>(),
+                initial: ShopState(
+                  reduced: calm,
+                  night: dark,
+                  form: form ?? const CheckoutForm(),
+                ),
+              );
+              // With the loading page, the shop opens as it goes.
+              if (!waits) shop.start();
+              return shop;
+            },
           ),
         ],
-        child: _Screen(followPhone: night == null),
+        child: _Screen(followPhone: night == null, loading: waits),
       );
     },
   );
@@ -119,11 +134,13 @@ class ShopApp extends StatelessWidget {
 /// The pages are the shop, with its 3D stage, over it the open toy's product page, which is
 /// see-through: the one stage shows behind both, and over either the sack's page. The name and
 /// price that fly from the card to the page's header fly over them all, and so does a present
-/// flying into the sack. The back button or gesture closes the page on top.
+/// flying into the sack. The back button or gesture closes the page on top. With [loading] the
+/// loading page covers them all until it has gone.
 class _Screen extends StatefulWidget {
   final bool followPhone;
+  final bool loading;
 
-  const _Screen({required this.followPhone});
+  const _Screen({required this.followPhone, required this.loading});
 
   @override
   State<_Screen> createState() => _ScreenState();
@@ -133,6 +150,7 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
   final GlobalKey _boundary = GlobalKey();
   final HeroController _heroes = HeroController();
   late final ShopStage _stage;
+  late bool _loading = widget.loading;
 
   @override
   void initState() {
@@ -272,6 +290,8 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
               const PresentLayer(),
               const FlightLayer(),
               RepaintBoundary(child: GerakCanvas(writer: _stage.melt)),
+              if (_loading)
+                LoadingPage(onGone: () => setState(() => _loading = false)),
             ],
           ),
         ),

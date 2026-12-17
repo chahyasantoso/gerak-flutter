@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shop/src/domain/cart.dart';
 import 'package:shop/src/domain/catalogue.dart';
 import 'package:shop/src/domain/checkout.dart';
+import 'package:shop/src/domain/qris.dart';
 import 'package:shop/src/domain/shop_effect.dart';
 import 'package:shop/src/domain/shop_event.dart';
 import 'package:shop/src/domain/shop_machine.dart';
@@ -29,10 +30,12 @@ void main() {
       }
     });
 
-    test('prices read as dollars and cents', () {
-      expect(formatPrice(3400), '\$34.00');
-      expect(formatPrice(1205), '\$12.05');
-      expect(formatPrice(0), '\$0.00');
+    test('prices read as rupiah, a dot between each three digits', () {
+      expect(formatPrice(349000), 'Rp349.000');
+      expect(formatPrice(1126000), 'Rp1.126.000');
+      expect(formatPrice(25000), 'Rp25.000');
+      expect(formatPrice(900), 'Rp900');
+      expect(formatPrice(0), 'Rp0');
     });
 
     test('every toy has three features, each with a line about it', () {
@@ -572,6 +575,85 @@ void main() {
         home.state.form[Field.cardNumber],
         '',
         reason: 'the card does not',
+      );
+    });
+
+    test('paid with QRIS: no card is asked for; the code shows, goes on cancel, and once paid '
+        'the order goes through', () {
+      var state = transition(sack(), CheckoutOpened(today)).state;
+      state = fill(state, address);
+      state = transition(state, const StepChosen(CheckoutStep.payment)).state;
+      // With no card filled in, the payment step stops the card…
+      final stuck = transition(state, const StepChosen(CheckoutStep.review));
+      expect(stuck.effect, isA<Shaken>());
+      // …but not QRIS, which takes the card's problems away with it.
+      final chosen = transition(stuck.state, const PayByChosen(PayBy.qris));
+      expect((chosen.effect as PayChosen).payBy, PayBy.qris);
+      expect(chosen.state.checkout?.problems, isEmpty);
+      expect(
+        transition(chosen.state, const PayByChosen(PayBy.qris)).effect,
+        isA<Unchanged>(),
+      );
+      state = transition(
+        chosen.state,
+        const StepChosen(CheckoutStep.review),
+      ).state;
+      expect(state.checkout?.step, CheckoutStep.review);
+
+      final shown = transition(state, const OrderPlaced());
+      expect(shown.effect, isA<QrisShown>());
+      expect(shown.state.checkout?.scanning, isTrue);
+      expect(shown.state.checkout?.placing, isFalse);
+      for (final event in [
+        const FieldChanged(Field.name, 'Grace'),
+        const OrderPlaced(),
+        const OrderConfirmed(),
+        const PayByChosen(PayBy.card),
+      ]) {
+        expect(transition(shown.state, event).effect, isA<Unchanged>());
+      }
+      // Back takes the code away, unpaid, as Cancel does; the review shows again.
+      for (final event in [const CheckoutBack(), const QrisCancelled()]) {
+        final gone = transition(shown.state, event);
+        expect(gone.effect, isA<QrisGone>());
+        expect(gone.state.checkout?.scanning, isFalse);
+        expect(gone.state.checkout?.step, CheckoutStep.review);
+        expect(
+          transition(gone.state, const QrisPaid()).effect,
+          isA<Unchanged>(),
+        );
+      }
+
+      final paid = transition(shown.state, const QrisPaid());
+      expect(paid.effect, isA<QrisPaidShown>());
+      expect(paid.state.checkout?.scanning, isFalse);
+      expect(paid.state.checkout?.placing, isTrue);
+      final placed = transition(paid.state, const OrderConfirmed());
+      expect(placed.effect, isA<Placed>());
+      final home = transition(placed.state, const OrderFinished());
+      expect(home.state.form.payBy, PayBy.qris, reason: 'how to pay stays');
+    });
+  });
+
+  group('QRIS', () {
+    test('the checksum is CRC-16/CCITT-FALSE', () {
+      expect(crc16('123456789'), 0x29B1);
+      expect(crc16(''), 0xFFFF);
+    });
+
+    test("an order's code holds the shop, the amount in rupiah and the bill, and sums right", () {
+      final text = qrisPayload(total: 1210000, bill: 'TB-2HAADN');
+      expect(text, startsWith('000201010212'));
+      expect(text, contains('ID.CO.QRIS.WWW'));
+      expect(text, contains('0215$qrisMerchantId'));
+      expect(text, contains('5204594553033605407121000058'));
+      expect(text, contains('5907TOY BOX6007JAKARTA'));
+      expect(text, contains('62130109TB-2HAADN'));
+      final body = text.substring(0, text.length - 4);
+      expect(body, endsWith('6304'));
+      expect(
+        text.substring(text.length - 4),
+        crc16(body).toRadixString(16).toUpperCase().padLeft(4, '0'),
       );
     });
   });

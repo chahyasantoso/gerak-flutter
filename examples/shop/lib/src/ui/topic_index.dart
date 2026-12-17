@@ -6,6 +6,7 @@ import '../domain/catalogue.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'look.dart';
+import 'type.dart';
 
 /// The panel's index, as a magazine's contents line: All, then each category, in small capitals.
 /// The chosen topic is in ink, the others quieter, and a red line under the chosen one springs
@@ -21,12 +22,7 @@ class TopicIndex extends StatefulWidget {
 }
 
 /// A topic's words in the index.
-TextStyle _topicStyle(Color colour) => TextStyle(
-  fontSize: 12,
-  fontWeight: FontWeight.w600,
-  letterSpacing: 1.8,
-  color: colour,
-);
+TextStyle _topicStyle(Color colour) => labelStyle(colour);
 
 /// The room between two topics, the dot between them included.
 const _gap = 30.0;

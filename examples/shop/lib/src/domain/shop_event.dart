@@ -148,9 +148,26 @@ final class GiftWrapChosen extends ShopEvent {
   const GiftWrapChosen(this.on);
 }
 
-/// "Place order" was tapped.
+/// [payBy] was chosen to pay the order with.
+final class PayByChosen extends ShopEvent {
+  final PayBy payBy;
+  const PayByChosen(this.payBy);
+}
+
+/// "Place order" was tapped. Paid by card it goes to be placed; with QRIS its code shows first.
 final class OrderPlaced extends ShopEvent {
   const OrderPlaced();
+}
+
+/// The order's QRIS code was paid, as the pretend bank says: the order goes to be placed.
+final class QrisPaid extends ShopEvent {
+  const QrisPaid();
+}
+
+/// "Cancel" under the QRIS code, or back while it shows: the code goes, unpaid, and the review
+/// shows again.
+final class QrisCancelled extends ShopEvent {
+  const QrisCancelled();
 }
 
 /// The order being placed went through.

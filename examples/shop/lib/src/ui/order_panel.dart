@@ -5,6 +5,7 @@ import '../domain/checkout.dart';
 import '../motion/order_motion.dart';
 import '../motion/order_stage.dart';
 import 'look.dart';
+import 'type.dart';
 
 /// The order page: it covers the checkout's sheet below its header once the order goes through.
 /// "Merry Christmas!" drops in letter by letter and swings, the order number rolls into its slots,
@@ -70,10 +71,13 @@ class OrderPanel extends StatelessWidget {
                         maxLines: 1,
                         // Each letter swings on its top, like an ornament.
                         pieceAlignment: Alignment.topCenter,
+                        // Set as the masthead is: Fraunces, bold and tight.
                         style: TextStyle(
-                          fontSize: 34,
-                          height: 1.2,
-                          fontWeight: FontWeight.w900,
+                          fontFamily: serif,
+                          fontSize: 38,
+                          height: 1.15,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -1.3,
                           color: look.accent,
                         ),
                       ),
@@ -86,14 +90,10 @@ class OrderPanel extends StatelessWidget {
                   right: 16,
                   child: Moved(
                     node: stage.label,
-                    child: Text(
+                    child: Label(
                       'Your order number',
+                      colour: look.dim,
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: look.dim,
-                      ),
                     ),
                   ),
                 ),
@@ -110,13 +110,10 @@ class OrderPanel extends StatelessWidget {
                           number,
                           key: const ValueKey<String>('order number'),
                           maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 24,
-                            height: 1.3,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 2,
-                            color: look.ink,
-                          ),
+                          style: moneyStyle(
+                            look.ink,
+                            size: 25,
+                          ).copyWith(height: 1.25, letterSpacing: 1.5),
                         ),
                       ),
                     ),
@@ -133,7 +130,7 @@ class OrderPanel extends StatelessWidget {
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14, color: look.subtitle),
+                      style: lineStyle(look.subtitle, size: 15),
                     ),
                   ),
                 ),

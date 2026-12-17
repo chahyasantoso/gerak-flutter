@@ -17,18 +17,26 @@ final class ShopModels {
   const ShopModels(this.shelf, this.toys, {this.present, this.presentTwin});
 }
 
-/// Loads the shelf and every toy in the catalogue, from [bundle] or the app's assets. Needs
-/// Flutter GPU. Each call makes new models.
-Future<ShopModels> loadShopModels({AssetBundle? bundle}) async {
+/// How many models [loadShopModels] loads, as the loading page counts them: the shelf, each toy,
+/// and the present with its twin as one.
+final shopModelCount = catalogue.length + 2;
+
+/// Loads the shelf and every toy in the catalogue, from [bundle] or the app's assets, calling
+/// [loadedOne] as each of the [shopModelCount] is in. Needs Flutter GPU. Each call makes new
+/// models.
+Future<ShopModels> loadShopModels({
+  AssetBundle? bundle,
+  void Function()? loadedOne,
+}) async {
   final shelf = await loadShelf(bundle: bundle);
+  loadedOne?.call();
   final toys = <String, ToyModel>{};
   for (final toy in catalogue) {
     toys[toy.id] = await loadToy(toy, bundle: bundle);
+    loadedOne?.call();
   }
-  return ShopModels(
-    shelf,
-    toys,
-    present: await loadPresent(bundle: bundle),
-    presentTwin: await loadPresent(bundle: bundle),
-  );
+  final present = await loadPresent(bundle: bundle);
+  final presentTwin = await loadPresent(bundle: bundle);
+  loadedOne?.call();
+  return ShopModels(shelf, toys, present: present, presentTwin: presentTwin);
 }

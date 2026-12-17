@@ -18,11 +18,26 @@ import 'top_bar.dart';
 /// turns the shelf by one toy.
 const shelfDragScale = 1.5;
 
+/// How big the stand and its toys show, as a share of the size the camera would frame them at.
+const _standShown = 0.9;
+
+/// How far the front of the stand's foot may reach into the panel: into the empty room above the
+/// topic index, which [ShopPage] leaves at the panel's top.
+const _footIntoPanel = 12.0;
+
 /// The shelf's camera for a portrait view of [size], whose top [topInset] px sit under the top
-/// bar. It looks down at the front toy from in front of the shelf, from as far back as makes that
-/// toy about half the view's width, so the toys either side peek in at the edges. It aims a little
-/// higher than the toy, so the toy sits in the middle of what the top bar leaves free.
-PerspectiveCamera shelfCamera(Size size, {double topInset = 0}) {
+/// bar and whose bottom [bottomInset] px sit under the panel. It looks down at the front toy from in
+/// front of the shelf, from as far back as makes that toy about half the view's width, so the toys
+/// either side peek in at the edges. It aims a little higher than the toy, so the toy sits in the
+/// middle of what the top bar leaves free. On a view where the front of the stand's foot would then
+/// stand behind the panel's words, it backs away and aims lower, just enough that the foot ends
+/// above them while the top of the tree stays where it was, behind the masthead. Last it steps back
+/// along its line until the stand shows at [_standShown] of that size, so it has room round it.
+PerspectiveCamera shelfCamera(
+  Size size, {
+  double topInset = 0,
+  double bottomInset = 0,
+}) {
   const fovY = 38 * math.pi / 180;
   final aspect = size.height <= 0 ? 0.7 : size.width / size.height;
   final halfTan = math.tan(fovY / 2);
@@ -30,11 +45,60 @@ PerspectiveCamera shelfCamera(Size size, {double topInset = 0}) {
   final perPx = 2 * distance * halfTan / math.max(size.height, 1);
   final front = vm.Vector3(0, 0.5 + topInset / 2 * perPx, -shelfRadius);
   final direction = vm.Vector3(0, 0.2, -1)..normalize();
-  return PerspectiveCamera(
-    position: front + direction * distance,
-    target: front,
-    fovRadiansY: fovY,
-  );
+  // Where it aims stays where it is on screen; the camera stands further back along its line, so
+  // the stand's middle shows at [_standShown] of the size.
+  PerspectiveCamera at(vm.Vector3 position, vm.Vector3 target) {
+    final forward = (target - position)..normalize();
+    final middle = -position.dot(forward);
+    return PerspectiveCamera(
+      position: position - forward * (middle * (1 / _standShown - 1)),
+      target: target,
+      fovRadiansY: fovY,
+    );
+  }
+
+  final first = front + direction * distance;
+  if (bottomInset <= 0 || size.height <= 0) return at(first, front);
+
+  // The camera's own axes: it moves along them without turning.
+  final forward = -direction;
+  final up = forward.cross(vm.Vector3(0, 1, 0)).cross(forward)..normalize();
+  final foot = vm.Vector3(0, standBase, -standRadius);
+  final tip = vm.Vector3(0, treeTop, 0);
+  // Where [point] lands seen from [position], in px from the view's top, and how deep it is.
+  ({double y, double depth}) seen(vm.Vector3 point, vm.Vector3 position) {
+    final to = point - position;
+    final depth = to.dot(forward);
+    return (
+      y: size.height / 2 * (1 - to.dot(up) / (depth * halfTan)),
+      depth: depth,
+    );
+  }
+
+  final limit = size.height - bottomInset + _footIntoPanel;
+  if (seen(foot, first).y <= limit) return at(first, front);
+  final tipY = seen(tip, first).y;
+  // From [away] times as far back, the camera moved down its up axis by as much as lifts the foot
+  // to [limit] on screen.
+  vm.Vector3 lifted(double away) {
+    final position = front + direction * (distance * away);
+    final (:y, :depth) = seen(foot, position);
+    return position - up * ((y - limit) * 2 * depth * halfTan / size.height);
+  }
+
+  // The nearest such camera that leaves the tree's top no higher than it was.
+  var near = 1.0;
+  var far = 2.0;
+  for (var i = 0; i < 24; i++) {
+    final away = (near + far) / 2;
+    if (seen(tip, lifted(away)).y < tipY) {
+      near = away;
+    } else {
+      far = away;
+    }
+  }
+  final position = lifted(far);
+  return at(position, position - direction * (distance * far));
 }
 
 /// The stage: the sky, the masthead, the 3D shelf in front of it and the sparkles' canvas over it. A tap on the toy at the front plays
@@ -67,7 +131,11 @@ class StageView extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
-        final camera = shelfCamera(size, topInset: topInset);
+        final camera = shelfCamera(
+          size,
+          topInset: topInset,
+          bottomInset: bottomInset,
+        );
         stage.view = (camera: camera, size: size);
         return GestureDetector(
           key: const ValueKey<String>('shelf'),
@@ -111,7 +179,9 @@ class StageView extends StatelessWidget {
               // The moon or sun, clear of the masthead's letters when there is one.
               Positioned(
                 right: 18,
-                top: mastheadTop == null ? topInset - 6 : mastheadTop! + 128,
+                top: mastheadTop == null
+                    ? topInset - 6
+                    : mastheadTop! + Masthead.height + 14,
                 child: SizedBox.square(
                   dimension: 64,
                   child: CustomPaint(
@@ -127,23 +197,48 @@ class StageView extends StatelessWidget {
                   top: top,
                   child: Moved(
                     node: stage.product.masthead,
-                    child: const Align(
+                    child: Align(
                       alignment: Alignment.topLeft,
-                      child: Masthead(),
+                      // Beside the top bar's buttons, with room to breathe before them.
+                      child: Masthead(
+                        titleWidth: size.width - 16 - TopBar.buttonsWidth - 24,
+                      ),
                     ),
                   ),
                 ),
               if (scene != null)
                 Positioned.fill(child: SceneView(scene, camera: camera)),
+              // While a product page is open, a veil dims the shelf and the sky, and the toy on its
+              // turntable shows over it in a 3D view of its own, through the same camera.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Moved(
+                    node: stage.product.dim,
+                    child: ColoredBox(color: look.backdrop),
+                  ),
+                ),
+              ),
+              if (stage.standScene case final stand?)
+                Positioned.fill(
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: stage.product.showing,
+                    builder: (context, showing, _) => showing
+                        ? IgnorePointer(child: SceneView(stand, camera: camera))
+                        : const SizedBox.shrink(),
+                  ),
+                ),
               // The snow and the sleigh, in the sky's own space, filling the stage.
               Positioned.fill(
-                child: ClipRect(
-                  child: FittedBox(
-                    fit: BoxFit.cover,
-                    child: SizedBox(
-                      width: skyWidth,
-                      height: skyHeight,
-                      child: GerakCanvas(writer: stage.sky),
+                child: Moved(
+                  node: stage.product.snow,
+                  child: ClipRect(
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      child: SizedBox(
+                        width: skyWidth,
+                        height: skyHeight,
+                        child: GerakCanvas(writer: stage.sky),
+                      ),
                     ),
                   ),
                 ),

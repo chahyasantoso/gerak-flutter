@@ -58,6 +58,8 @@ class _ToyCarouselState extends State<ToyCarousel> {
         physics: shown.length > 1 ? null : const NeverScrollableScrollPhysics(),
         // No item count: the pages go on without end, each showing the list's toys in turn.
         itemBuilder: (context, index) {
+          // None before the shop opens, under the loading page: they come in as it opens.
+          if (!state.started) return const SizedBox.shrink();
           final page = index - carouselBase;
           final toy = shown[page % shown.length];
           return ToyTile(

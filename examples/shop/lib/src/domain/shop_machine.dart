@@ -176,6 +176,10 @@ import 'shop_state.dart';
         effect: CheckoutOpen(total: totalOf(state.cart, state.form)),
       );
     case CheckoutBack():
+      // Back while the QRIS code shows takes the code away, unpaid.
+      if (state.checkout?.scanning ?? false) {
+        return transition(state, const QrisCancelled());
+      }
       final checkout = _filling(state);
       if (checkout == null) return (state: state, effect: const Unchanged());
       if (checkout.step != CheckoutStep.delivery) {
@@ -257,6 +261,22 @@ import 'shop_state.dart';
         ),
         effect: Retotalled(total: totalOf(state.cart, form)),
       );
+    case PayByChosen(:final payBy):
+      final checkout = _filling(state);
+      if (checkout == null || checkout.form.payBy == payBy) {
+        return (state: state, effect: const Unchanged());
+      }
+      return (
+        state: state.copyWith(
+          checkout: checkout.copyWith(
+            form: checkout.form.copyWith(payBy: payBy),
+            // The card's problems go with its fields.
+            problems: {...checkout.problems}
+              ..removeWhere((field, _) => field.step == CheckoutStep.payment),
+          ),
+        ),
+        effect: PayChosen(payBy),
+      );
     case OrderPlaced():
       final checkout = _filling(state);
       if (checkout == null || checkout.step != CheckoutStep.review) {
@@ -264,9 +284,35 @@ import 'shop_state.dart';
       }
       final stuck = _stuck(state, checkout, before: CheckoutStep.review);
       if (stuck != null) return stuck;
+      if (checkout.form.payBy == PayBy.qris) {
+        return (
+          state: state.copyWith(checkout: checkout.copyWith(scanning: true)),
+          effect: const QrisShown(),
+        );
+      }
       return (
         state: state.copyWith(checkout: checkout.copyWith(placing: true)),
         effect: const Placing(),
+      );
+    case QrisPaid():
+      final checkout = state.checkout;
+      if (checkout == null || !checkout.scanning) {
+        return (state: state, effect: const Unchanged());
+      }
+      return (
+        state: state.copyWith(
+          checkout: checkout.copyWith(scanning: false, placing: true),
+        ),
+        effect: const QrisPaidShown(),
+      );
+    case QrisCancelled():
+      final checkout = state.checkout;
+      if (checkout == null || !checkout.scanning) {
+        return (state: state, effect: const Unchanged());
+      }
+      return (
+        state: state.copyWith(checkout: checkout.copyWith(scanning: false)),
+        effect: const QrisGone(),
       );
     case OrderConfirmed():
       final checkout = state.checkout;
@@ -289,7 +335,8 @@ import 'shop_state.dart';
       if (checkout?.order == null) {
         return (state: state, effect: const Unchanged());
       }
-      // The address stays for the next order; the card, the note and the wrap do not.
+      // The address and how to pay stay for the next order; the card, the note and the wrap do
+      // not.
       final kept = checkout!.form;
       final form = CheckoutForm(
         values: {
@@ -298,6 +345,7 @@ import 'shop_state.dart';
               field: kept[field],
         },
         delivery: kept.delivery,
+        payBy: kept.payBy,
       );
       return (
         state: state.copyWith(
@@ -313,11 +361,14 @@ import 'shop_state.dart';
   }
 }
 
-/// The checkout while it is being filled in: null when it is closed, its order is being placed,
-/// or it was placed.
+/// The checkout while it is being filled in: null when it is closed, its QRIS code shows, its
+/// order is being placed, or it was placed.
 Checkout? _filling(ShopState state) {
   final checkout = state.checkout;
-  if (checkout == null || checkout.placing || checkout.order != null) {
+  if (checkout == null ||
+      checkout.scanning ||
+      checkout.placing ||
+      checkout.order != null) {
     return null;
   }
   return checkout;

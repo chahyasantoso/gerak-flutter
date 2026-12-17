@@ -38,6 +38,10 @@ final class ShopLook {
   /// The shadow under the panel and the buttons.
   final Color shadow;
 
+  /// The veil over the shelf and the sky while a product page is open, so the toy on its
+  /// turntable stands out.
+  final Color backdrop;
+
   /// The status bar's icons, over the sky: light at night, dark by day.
   final Brightness statusIcons;
 
@@ -63,6 +67,7 @@ final class ShopLook {
     required this.button,
     required this.buttonInk,
     required this.shadow,
+    required this.backdrop,
     required this.statusIcons,
     required this.navigationIcons,
   });
@@ -87,6 +92,7 @@ final class ShopLook {
     button: Color(0xFF2E3563),
     buttonInk: Color(0xFFFFF4E0),
     shadow: Color(0x40000000),
+    backdrop: Color(0x99070A1C),
     statusIcons: Brightness.light,
     navigationIcons: Brightness.light,
   );
@@ -111,6 +117,7 @@ final class ShopLook {
     button: Color(0xFFFFFFFF),
     buttonInk: Color(0xFF2B2A33),
     shadow: Color(0x1F000000),
+    backdrop: Color(0x731D2942),
     statusIcons: Brightness.dark,
     navigationIcons: Brightness.dark,
   );

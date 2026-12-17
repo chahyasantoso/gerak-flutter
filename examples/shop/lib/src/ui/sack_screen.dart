@@ -16,6 +16,7 @@ import 'page_swipe.dart';
 import 'parts/back_button.dart';
 import 'parts/rolling_price.dart';
 import 'parts/sack_button.dart';
+import 'type.dart';
 
 /// Where toy [id]'s picture in colourway [colourway] is, as tool/blender/thumbs.py renders it.
 String thumbAsset(String id, int colourway) =>
@@ -268,21 +269,13 @@ class _SackScreenState extends State<SackScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Your sack',
-              style: TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.w900,
-                color: look.ink,
-                height: 1.1,
-              ),
-            ),
+            Text('Your sack', style: titleStyle(look.ink)),
             const SizedBox(height: 4),
             Text(
               count == 0
                   ? 'Nothing in it yet'
                   : '$count ${count == 1 ? 'toy' : 'toys'} for Christmas',
-              style: TextStyle(fontSize: 14, color: look.subtitle),
+              style: lineStyle(look.subtitle),
             ),
           ],
         ),
@@ -380,11 +373,7 @@ class _LineTile extends StatelessWidget {
                     toy.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: look.ink,
-                    ),
+                    style: nameStyle(look.ink, size: 17),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -403,11 +392,7 @@ class _LineTile extends StatelessWidget {
                       const Spacer(),
                       RollingPrice(
                         formatPrice(line.total),
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: look.ink,
-                        ),
+                        style: moneyStyle(look.ink),
                       ),
                     ],
                   ),
@@ -620,14 +605,7 @@ class _Empty extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            'Your sack is empty',
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-              color: look.ink,
-            ),
-          ),
+          Text('Your sack is empty', style: titleStyle(look.ink, size: 22)),
           const SizedBox(height: 6),
           Text(
             'Every toy in the shop fits in it.',
@@ -706,18 +684,14 @@ class _Footer extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text('Subtotal', style: TextStyle(fontSize: 15, color: look.dim)),
+              Label('Subtotal', colour: look.dim),
               const Spacer(),
               KeyedSubtree(
                 key: subtotalKey,
                 child: RollingPrice(
                   key: const ValueKey<String>('subtotal'),
                   formatPrice(subtotal),
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    color: look.ink,
-                  ),
+                  style: totalStyle(look.ink),
                 ),
               ),
             ],

@@ -15,7 +15,7 @@ final class Colourway {
   const Colourway(this.name, this.rgb);
 }
 
-/// A size a toy comes in, and what it adds to the price, in cents.
+/// A size a toy comes in, and what it adds to the price, in rupiah.
 final class ToySize {
   final String name;
   final int extra;
@@ -30,7 +30,7 @@ final class ToyFeature {
   const ToyFeature(this.label, this.detail);
 }
 
-/// A toy on sale. Prices are in cents.
+/// A toy on sale. Prices are in whole rupiah.
 final class Toy {
   final String id;
   final String name;
@@ -56,7 +56,7 @@ final class Toy {
     required this.features,
   });
 
-  /// The price of one in size [size], in cents.
+  /// The price of one in size [size], in rupiah.
   int priceFor(int size) => price + sizes[size].extra;
 
   @override
@@ -70,7 +70,7 @@ const catalogue = <Toy>[
     id: 'digger',
     name: 'Dig-It Digger',
     category: ToyCategory.vehicles,
-    price: 3400,
+    price: 349000,
     ages: '3+',
     blurb: 'A chunky digger that scoops and tips. Tap the snow beside it to dig there.',
     colourways: [
@@ -78,7 +78,7 @@ const catalogue = <Toy>[
       Colourway('Tomato', 0xE5533D),
       Colourway('Sky', 0x4A90D9),
     ],
-    sizes: [ToySize('Standard', 0), ToySize('Large', 800)],
+    sizes: [ToySize('Standard', 0), ToySize('Large', 79000)],
     features: [
       ToyFeature(
         'Boom',
@@ -98,7 +98,7 @@ const catalogue = <Toy>[
     id: 'train',
     name: 'Figure-Eight Train',
     category: ToyCategory.vehicles,
-    price: 4200,
+    price: 429000,
     ages: '3+',
     blurb: 'A wooden engine that loops its own figure-eight track, puffing as it goes.',
     colourways: [
@@ -106,7 +106,7 @@ const catalogue = <Toy>[
       Colourway('Forest', 0x2E7D4F),
       Colourway('Navy', 0x2B4C7E),
     ],
-    sizes: [ToySize('Standard', 0), ToySize('Large', 1000)],
+    sizes: [ToySize('Standard', 0), ToySize('Large', 99000)],
     features: [
       ToyFeature('Chimney', 'Puffs a little cloud of steam as it goes round.'),
       ToyFeature(
@@ -123,7 +123,7 @@ const catalogue = <Toy>[
     id: 'top',
     name: 'Whirl Top',
     category: ToyCategory.classics,
-    price: 1200,
+    price: 129000,
     ages: '3+',
     blurb: 'Give it a twist: it hums, leans and wobbles before it settles.',
     colourways: [
@@ -131,7 +131,7 @@ const catalogue = <Toy>[
       Colourway('Teal', 0x2BA39A),
       Colourway('Plum', 0x8A4F9E),
     ],
-    sizes: [ToySize('Standard', 0), ToySize('Large', 400)],
+    sizes: [ToySize('Standard', 0), ToySize('Large', 39000)],
     features: [
       ToyFeature(
         'Twist handle',
@@ -151,7 +151,7 @@ const catalogue = <Toy>[
     id: 'rings',
     name: 'Stacking Rings',
     category: ToyCategory.classics,
-    price: 1800,
+    price: 189000,
     ages: '1+',
     blurb:
         'Five soft rings to stack, topple and stack again, on a weighted base.',
@@ -160,7 +160,7 @@ const catalogue = <Toy>[
       Colourway('Pastel', 0xF3B6C8),
       Colourway('Ocean', 0x3C8DBC),
     ],
-    sizes: [ToySize('Standard', 0), ToySize('Large', 600)],
+    sizes: [ToySize('Standard', 0), ToySize('Large', 59000)],
     features: [
       ToyFeature('Wobbly cap', 'A round cap that rocks on top of the peg.'),
       ToyFeature(
@@ -177,7 +177,7 @@ const catalogue = <Toy>[
     id: 'robot',
     name: 'Wind-up Robot',
     category: ToyCategory.windUps,
-    price: 2400,
+    price: 249000,
     ages: '6+',
     blurb:
         'Turn the key and it marches round, jumps and reaches for snowflakes.',
@@ -186,7 +186,7 @@ const catalogue = <Toy>[
       Colourway('Mint', 0x8FD6B8),
       Colourway('Tangerine', 0xF39237),
     ],
-    sizes: [ToySize('Standard', 0), ToySize('Large', 600)],
+    sizes: [ToySize('Standard', 0), ToySize('Large', 59000)],
     features: [
       ToyFeature(
         'Wind-up key',
@@ -218,9 +218,13 @@ List<Toy> toysIn(ToyCategory? category) => category == null
           if (toy.category == category) toy,
       ];
 
-/// [cents] as dollars, as "$34.00".
-String formatPrice(int cents) {
-  final whole = cents ~/ 100;
-  final part = (cents % 100).toString().padLeft(2, '0');
-  return '\$$whole.$part';
+/// [rupiah] as Indonesia writes it, with a dot between each three digits: "Rp349.000".
+String formatPrice(int rupiah) {
+  final digits = '${rupiah.abs()}';
+  final grouped = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) grouped.write('.');
+    grouped.write(digits[i]);
+  }
+  return '${rupiah < 0 ? '-' : ''}Rp$grouped';
 }

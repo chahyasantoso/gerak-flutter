@@ -12,9 +12,6 @@ import 'top_bar.dart';
 import 'topic_index.dart';
 import 'toy_carousel.dart';
 
-/// How far below the top bar's top the masthead starts.
-const _mastheadDrop = 58.0;
-
 /// The shop screen, made for a portrait phone and laid out as a magazine cover: the stage fills
 /// the screen, with the masthead at its top under the status bar and the 3D shelf in its middle,
 /// and the topic index and the toy pages stand over its foot, with nothing behind them but the
@@ -53,11 +50,11 @@ class ShopPage extends StatelessWidget {
             Positioned.fill(
               child: StageView(
                 bottomInset: panel,
-                mastheadTop: insets.top + _mastheadDrop,
+                // The masthead's capitals level with the top bar's buttons.
+                mastheadTop: insets.top + TopBar.buttonsTop,
               ),
             ),
             Positioned(
-              left: 0,
               right: 0,
               top: insets.top,
               child: Moved(node: product.topBar, child: const TopBar()),

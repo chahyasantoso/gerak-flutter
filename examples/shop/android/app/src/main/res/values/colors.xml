@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The top of the day's sky (lib/src/ui/launch.dart), behind the launch screen's sack. -->
+    <color name="launch_background">#FF86B5E3</color>
+</resources>

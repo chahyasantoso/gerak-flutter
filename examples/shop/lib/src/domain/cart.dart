@@ -22,7 +22,7 @@ final class CartLine {
 
   Toy get toy => toyById(toyId);
 
-  /// The line's price, in cents.
+  /// The line's price, in rupiah.
   int get total => toy.priceFor(size) * quantity;
 
   CartLine withQuantity(int quantity) => CartLine(
@@ -54,7 +54,7 @@ final class Cart {
   /// How many toys, counting each line's quantity.
   int get count => lines.fold(0, (sum, line) => sum + line.quantity);
 
-  /// The price of everything, in cents.
+  /// The price of everything, in rupiah.
   int get subtotal => lines.fold(0, (sum, line) => sum + line.total);
 
   /// The line with [key], or null.

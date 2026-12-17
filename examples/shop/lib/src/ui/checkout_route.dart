@@ -91,6 +91,7 @@ class CheckoutRoute extends PageRoute<void> with HandSwipe<void> {
       final checkout = context.read<ShopController>().state.checkout;
       return checkout != null &&
           checkout.step == CheckoutStep.delivery &&
+          !checkout.scanning &&
           !checkout.placing &&
           checkout.order == null;
     },

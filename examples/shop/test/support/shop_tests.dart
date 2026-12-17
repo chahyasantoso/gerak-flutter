@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -104,9 +105,12 @@ final productWalk = SceneScript.parse('''{"steps": [
 
 /// What the product page may rest over: its sheet, the header in it and its back button cover the
 /// shop's own text, which has made way under them (faded out, which the overlap check does not see)
-/// or, without the 3D view, the note that says so. The sack button sits in the bar at the bottom,
-/// which covers the sheet's text as it scrolls under it.
+/// or, without the 3D view, the note that says so. The veil that dims the stage and the snow over
+/// it cover the masthead in the same way. The sack button sits in the bar at the bottom, which
+/// covers the sheet's text as it scrolls under it.
 const productOverlap = {
+  'dim',
+  'snow',
   'sheet',
   'back',
   'header name',
@@ -251,7 +255,7 @@ final checkoutWalk = SceneScript.parse('''{"steps": [
   {"frame": "the note comes in"},
   {"wait": 600},
   {"frame": "gift wrapped"},
-  {"drag": {"text": "Where it goes"}, "by": [0, -400], "ms": 300},
+  {"drag": {"text": "WHERE IT GOES"}, "by": [0, -400], "ms": 300},
   {"wait": 900},
   {"tap": {"key": "delivery reindeer"}},
   {"wait": 120},
@@ -312,6 +316,115 @@ final checkoutPayWalk = SceneScript.parse('''{"steps": [
   {"tap": {"key": "step payment"}},
   {"wait": 900},
   {"frame": "the card turned back"}
+]}''');
+
+/// The loading page's nodes, which rest over the shop under it until it goes.
+final loadingOverlap = {
+  'loading',
+  'loading sack',
+  for (var i = 0; i < shopModelCount; i++) 'loading bulb $i',
+};
+
+/// The shop opening on its loading page, its models coming in 160 ms apart: a bulb lights for
+/// each; once all have, the bulbs twinkle and the sack hops, and the page dips and lifts away as
+/// the shop opens under it.
+final loadingWalk = SceneScript.parse('''{"steps": [
+  {"frame": "the launch"},
+  {"wait": 420},
+  {"frame": "two lit"},
+  {"wait": 500},
+  {"frame": "five lit"},
+  {"wait": 380},
+  {"frame": "all lit"},
+  {"wait": 300},
+  {"frame": "the sack hops"},
+  {"wait": 400},
+  {"frame": "the page dips"},
+  {"wait": 250},
+  {"frame": "it lifts"},
+  {"wait": 200},
+  {"frame": "the shop opens"},
+  {"wait": 1800},
+  {"frame": "opened"}
+]}''');
+
+/// [loadingWalk] with reduced motion: the bulbs only come on, and the page fades.
+final loadingCalmWalk = SceneScript.parse('''{"steps": [
+  {"frame": "the launch"},
+  {"wait": 920},
+  {"frame": "five lit"},
+  {"wait": 380},
+  {"frame": "fading"},
+  {"wait": 1200},
+  {"frame": "opened"}
+]}''');
+
+/// The loading page when the 3D view cannot start, after the first models are in: it fades, and
+/// the shop says why.
+final loadingFailedWalk = SceneScript.parse('''{"steps": [
+  {"frame": "the launch"},
+  {"wait": 400},
+  {"frame": "two lit"},
+  {"wait": 200},
+  {"frame": "fading"},
+  {"wait": 2600},
+  {"frame": "the shop says why"}
+]}''');
+
+/// A form with the address filled in and no card, for [qrisWalk].
+const qrisForm = CheckoutForm(
+  values: {
+    Field.name: 'Ada Snow',
+    Field.address: '1 Snowdrift Lane',
+    Field.town: 'Frostbury',
+    Field.postcode: 'FB1 2XM',
+  },
+);
+
+/// Paying with QRIS: on the payment step QRIS is chosen and the highlight springs to it as the
+/// card's form gives way to its note; Next goes to the review with no card asked for. The order's
+/// ticket rises with its code printing in; Cancel drops it away, and back on the review it is
+/// placed again; the pretend bank pays it, the tick pops in, and the order page comes.
+final qrisWalk = SceneScript.parse('''{"steps": [
+  {"wait": 1800},
+  {"tap": {"key": "look closer digger"}},
+  {"wait": 1000},
+  {"tap": {"key": "add to sack"}},
+  {"wait": 2000},
+  {"tap": {"key": "product sack"}},
+  {"wait": 900},
+  {"tap": {"key": "checkout"}},
+  {"wait": 900},
+  {"tap": {"key": "next"}},
+  {"wait": 900},
+  {"frame": "payment by card"},
+  {"tap": {"key": "pay qris"}},
+  {"wait": 140},
+  {"frame": "to QRIS"},
+  {"wait": 700},
+  {"frame": "QRIS chosen"},
+  {"tap": {"key": "next"}},
+  {"wait": 900},
+  {"frame": "the review"},
+  {"tap": {"key": "place order"}},
+  {"wait": 260},
+  {"frame": "the ticket rises"},
+  {"wait": 600},
+  {"frame": "the code prints in"},
+  {"wait": 900},
+  {"frame": "waiting to be paid"},
+  {"tap": {"key": "qris cancel"}},
+  {"wait": 250},
+  {"frame": "cancelled"},
+  {"wait": 800},
+  {"frame": "back on the review"},
+  {"tap": {"key": "place order"}},
+  {"wait": 1800},
+  {"frame": "the code again"},
+  {"wait": 1900},
+  {"frame": "paid"},
+  {"wait": 1400},
+  {"frame": "the order"}
 ]}''');
 
 /// A form filled in all the way, for [orderWalk].
@@ -387,7 +500,8 @@ final orderOverlap = {
 /// What the checkout may rest over: its sheet covers the sack's page, which dims under its scrim,
 /// so each of its parts rests over the sack's text below; the step bar's names are drawn under and
 /// over its highlight, the delivery's highlight rests on its choice, and the card's faces lie on
-/// each other.
+/// each other. The way to pay's highlight rests on its choice; the QRIS ticket and its veil stand
+/// over the review, and the code's shutter, tick and waiting words over the ticket.
 const checkoutOverlap = {
   ...sackOverlap,
   'checkout scrim',
@@ -412,6 +526,16 @@ const checkoutOverlap = {
   'delivery 1',
   'delivery pick',
   'gift note',
+  'pay',
+  'pay 0',
+  'pay 1',
+  'pay pick',
+  'pay body',
+  'qris veil',
+  'qris ticket',
+  'qris shutter',
+  'qris paid',
+  'qris waiting',
   'field 0',
   'field 1',
   'field 2',
@@ -541,25 +665,64 @@ Object? Function() setUpGpu() {
   return () => missing;
 }
 
-/// A scene that draws every frame: a test's fake time never lets the GPU report a frame done.
-Scene unpacedScene() => Scene()..maxGpuFramesInFlight = 0;
+/// Whether the scenes the shop's tests make draw: [testShelfWalk] turns it off between the frames
+/// its script names, as drawing the 3D view is most of a walk's time.
+var drawScenes = true;
+
+/// A scene that draws every frame while [drawScenes] lets it: a test's fake time never lets the GPU
+/// report a frame done.
+final class TestScene extends Scene {
+  TestScene() {
+    maxGpuFramesInFlight = 0;
+  }
+
+  @override
+  void renderViewGroups(
+    List<RenderViewGroup> groups,
+    ui.Canvas canvas, {
+    ui.Rect? region,
+    double? pixelRatio,
+  }) {
+    if (!drawScenes) return;
+    super.renderViewGroups(
+      groups,
+      canvas,
+      region: region,
+      pixelRatio: pixelRatio,
+    );
+  }
+}
+
+/// A scene for the shop in a test: see [TestScene].
+Scene unpacedScene() => TestScene();
 
 /// The shop's models, read from disk. Importing a model waits on real work, which a test's fake
 /// time never finishes, so it runs outside it.
 Future<ShopModels> diskModels(WidgetTester tester) async =>
     (await tester.runAsync(() => loadShopModels(bundle: DiskBundle())))!;
 
-/// The shop with its 3D shelf on [models], ready at once.
+/// The shop with its 3D shelf on [models], ready at once. With [eachModel] the loading page shows,
+/// and the models come in one by one that far apart, as from the app's assets.
 ShopApp shopWithShelf(
   ShopModels models, {
   bool? night,
   bool reduced = false,
   FrameClock? clock,
   CheckoutForm? form,
+  Duration? eachModel,
 }) => ShopApp(
   initialize: () async {},
   newScene: unpacedScene,
-  models: () => SynchronousFuture(models),
+  models: eachModel == null
+      ? (_) => SynchronousFuture(models)
+      : (loadedOne) async {
+          for (var i = 0; i < shopModelCount; i++) {
+            await Future<void>.delayed(eachModel);
+            loadedOne();
+          }
+          return models;
+        },
+  loading: eachModel != null,
   night: night,
   reduced: reduced,
   clock: clock,
@@ -567,8 +730,10 @@ ShopApp shopWithShelf(
 );
 
 /// One walk of [script] round the shop with its 3D shelf, on [phone], checked like the walks
-/// without it. Call it from the `main` of a file of its own: a test process slows down with each
-/// 3D test it runs (about ten times by the second), and each file gets a process of its own.
+/// without it. The 3D view draws only at the frames the script names, where it pumps one more
+/// frame: the checks read the widgets and gerak's poses, not the pixels. Call it from the `main` of
+/// a file of its own: a test process slows down with each 3D test it runs (about ten times by the
+/// second), and each file gets a process of its own.
 void testShelfWalk(
   String name, {
   required ({String name, Size size, double top, double bottom}) phone,
@@ -578,6 +743,7 @@ void testShelfWalk(
   required String sheet,
   Set<String> allowOverlap = const {},
   CheckoutForm? form,
+  Duration? eachModel,
 }) {
   final noGpu = setUpGpu();
   testWidgets('$name, ${phone.name}', (tester) async {
@@ -585,15 +751,30 @@ void testShelfWalk(
       return markTestSkipped('needs Flutter GPU: $missing');
     }
     final models = await diskModels(tester);
+    drawScenes = false;
+    addTearDown(() => drawScenes = true);
     final report = await checkScene(
       tester,
-      () => shopWithShelf(models, night: night, reduced: reduced, form: form),
+      () => shopWithShelf(
+        models,
+        night: night,
+        reduced: reduced,
+        form: form,
+        eachModel: eachModel,
+      ),
       script,
       size: phone.size,
       padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
       // The Santa hat is meant to sit on the sign's "T".
       allowOverlap: {'hat', ...allowOverlap},
+      // The hat wobbles for as long as the shop shows.
+      idle: const {'hat'},
       sheet: sheetPath(sheet),
+      atFrame: (_) async {
+        drawScenes = true;
+        await tester.pump();
+        drawScenes = false;
+      },
     );
     expect(report.errors, isEmpty, reason: '$report');
     expect(report.clean, isTrue, reason: '$report');

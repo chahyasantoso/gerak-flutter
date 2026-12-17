@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../domain/catalogue.dart';
 import '../domain/checkout.dart';
+import '../domain/qris.dart';
 import '../domain/shop_effect.dart';
 import '../domain/shop_event.dart';
 import '../domain/shop_machine.dart';
@@ -22,6 +23,10 @@ final class ShopController extends ChangeNotifier {
 
   /// Placing the order: it goes through when this ends.
   Timer? _placing;
+
+  /// The pretend bank, while the order's QRIS code shows: it says the code is paid when this
+  /// ends.
+  Timer? _paying;
 
   ShopController({
     required this._motion,
@@ -61,6 +66,8 @@ final class ShopController extends ChangeNotifier {
   void fill(Field field, String value) => _dispatch(FieldChanged(field, value));
   void chooseDelivery(Delivery delivery) => _dispatch(DeliveryChosen(delivery));
   void giftWrap({required bool on}) => _dispatch(GiftWrapChosen(on));
+  void payBy(PayBy payBy) => _dispatch(PayByChosen(payBy));
+  void cancelQris() => _dispatch(const QrisCancelled());
   void finishOrder() => _dispatch(const OrderFinished());
 
   /// "Next" on the checkout: the step after the one it shows.
@@ -70,13 +77,29 @@ final class ShopController extends ChangeNotifier {
     chooseStep(CheckoutStep.values[checkout.step.index + 1]);
   }
 
-  /// Places the order: it goes through after [placingMs], as if a shop were behind it.
+  /// Places the order: by card it goes through after [placingMs], as if a shop were behind it.
+  /// With QRIS its code shows first; the pretend bank says it is paid after [qrisPaidMs], and the
+  /// order goes through [qrisPaidShowMs] after that.
   void placeOrder() {
     _dispatch(const OrderPlaced());
-    if (!(_state.checkout?.placing ?? false)) return;
+    final checkout = _state.checkout;
+    if (checkout == null) return;
+    if (checkout.scanning) {
+      _paying?.cancel();
+      _paying = Timer(const Duration(milliseconds: qrisPaidMs), () {
+        _paying = null;
+        _dispatch(const QrisPaid());
+        _confirmAfter(qrisPaidShowMs);
+      });
+    } else if (checkout.placing) {
+      _confirmAfter(placingMs);
+    }
+  }
+
+  void _confirmAfter(int ms) {
     _placing?.cancel();
     _placing = Timer(
-      const Duration(milliseconds: placingMs),
+      Duration(milliseconds: ms),
       () => _dispatch(const OrderConfirmed()),
     );
   }
@@ -86,6 +109,11 @@ final class ShopController extends ChangeNotifier {
     final step = transition(_state, event);
     final changed = !identical(step.state, _state);
     _state = step.state;
+    // A QRIS code that went, unpaid, is not paid after all.
+    if (!(_state.checkout?.scanning ?? false)) {
+      _paying?.cancel();
+      _paying = null;
+    }
     if (step.effect is! Unchanged) _motion.play(step.effect);
     if (changed) notifyListeners();
   }
@@ -94,6 +122,7 @@ final class ShopController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _placing?.cancel();
+    _paying?.cancel();
     super.dispose();
   }
 }

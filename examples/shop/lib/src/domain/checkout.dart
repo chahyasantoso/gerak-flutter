@@ -3,9 +3,9 @@ import 'cart.dart';
 /// The steps of checking out, in order.
 enum CheckoutStep { delivery, payment, review }
 
-/// How the sack travels to the door, and what that costs in cents.
+/// How the sack travels to the door, and what that costs in rupiah.
 enum Delivery {
-  sleigh(title: 'Sleigh express', when: 'By Christmas Eve', price: 600),
+  sleigh(title: 'Sleigh express', when: 'By Christmas Eve', price: 59000),
   reindeer(title: 'Reindeer post', when: 'In 5 to 7 days', price: 0);
 
   /// The delivery's name, as it is shown; not to be mixed up with the enum's own `name`.
@@ -20,8 +20,20 @@ enum Delivery {
   });
 }
 
-/// What gift wrap adds, in cents.
-const giftWrapPrice = 300;
+/// How the order is paid: by card, or with QRIS, the QR code any Indonesian bank or e-wallet
+/// app pays.
+enum PayBy {
+  card(title: 'Card', detail: 'Visa, Mastercard'),
+  qris(title: 'QRIS', detail: 'Bank or e-wallet');
+
+  final String title;
+  final String detail;
+
+  const PayBy({required this.title, required this.detail});
+}
+
+/// What gift wrap adds, in rupiah.
+const giftWrapPrice = 25000;
 
 /// The longest gift note, in letters.
 const giftNoteLength = 120;
@@ -55,11 +67,13 @@ final class CheckoutForm {
   final Map<Field, String> values;
   final Delivery delivery;
   final bool giftWrap;
+  final PayBy payBy;
 
   const CheckoutForm({
     this.values = const {},
     this.delivery = Delivery.sleigh,
     this.giftWrap = false,
+    this.payBy = PayBy.card,
   });
 
   /// The text of [field].
@@ -72,16 +86,22 @@ final class CheckoutForm {
     Map<Field, String>? values,
     Delivery? delivery,
     bool? giftWrap,
+    PayBy? payBy,
   }) => CheckoutForm(
     values: values ?? this.values,
     delivery: delivery ?? this.delivery,
     giftWrap: giftWrap ?? this.giftWrap,
+    payBy: payBy ?? this.payBy,
   );
 
-  /// The fields [step] asks for: the gift note only with gift wrap.
+  /// The fields [step] asks for: the gift note only with gift wrap, and the card's only when it
+  /// pays.
   List<Field> fieldsOf(CheckoutStep step) => [
     for (final field in Field.values)
-      if (field.step == step && (field != Field.giftNote || giftWrap)) field,
+      if (field.step == step &&
+          (field != Field.giftNote || giftWrap) &&
+          (field.step != CheckoutStep.payment || payBy == PayBy.card))
+        field,
   ];
 
   @override
@@ -89,18 +109,20 @@ final class CheckoutForm {
       other is CheckoutForm &&
       other.delivery == delivery &&
       other.giftWrap == giftWrap &&
+      other.payBy == payBy &&
       Field.values.every((field) => other[field] == this[field]);
 
   @override
   int get hashCode => Object.hash(
     delivery,
     giftWrap,
+    payBy,
     Object.hashAll(Field.values.map((f) => this[f])),
   );
 
   @override
   String toString() =>
-      'CheckoutForm(${delivery.name}, giftWrap: $giftWrap, $values)';
+      'CheckoutForm(${delivery.name}, giftWrap: $giftWrap, ${payBy.name}, $values)';
 }
 
 /// What is wrong with [value] in [field], in words for the person filling it in; null when it is
@@ -158,7 +180,7 @@ Map<Field, String> problemsOf(
     field: ?problemOf(field, form[field], today: today),
 };
 
-/// What the order costs in cents: the sack's toys, the delivery and the gift wrap.
+/// What the order costs in rupiah: the sack's toys, the delivery and the gift wrap.
 int totalOf(Cart cart, CheckoutForm form) =>
     cart.subtotal + form.delivery.price + (form.giftWrap ? giftWrapPrice : 0);
 
@@ -219,7 +241,10 @@ final class Checkout {
   /// The day a card's expiry is checked against.
   final DateTime today;
 
-  /// Whether the order is being placed.
+  /// Whether the order's QRIS code shows, waiting to be paid.
+  final bool scanning;
+
+  /// Whether the order is being placed: by card, or once its QRIS code is paid.
   final bool placing;
 
   /// The order's number once it is placed; null before.
@@ -230,6 +255,7 @@ final class Checkout {
     this.step = CheckoutStep.delivery,
     this.form = const CheckoutForm(),
     this.problems = const {},
+    this.scanning = false,
     this.placing = false,
     this.order,
   });
@@ -238,6 +264,7 @@ final class Checkout {
     CheckoutStep? step,
     CheckoutForm? form,
     Map<Field, String>? problems,
+    bool? scanning,
     bool? placing,
     String? order,
   }) => Checkout(
@@ -245,6 +272,7 @@ final class Checkout {
     step: step ?? this.step,
     form: form ?? this.form,
     problems: problems ?? this.problems,
+    scanning: scanning ?? this.scanning,
     placing: placing ?? this.placing,
     order: order ?? this.order,
   );
@@ -255,6 +283,7 @@ final class Checkout {
       other.step == step &&
       other.form == form &&
       other.today == today &&
+      other.scanning == scanning &&
       other.placing == placing &&
       other.order == order &&
       other.problems.length == problems.length &&
@@ -265,6 +294,7 @@ final class Checkout {
     step,
     form,
     today,
+    scanning,
     placing,
     order,
     Object.hashAllUnordered(problems.entries.map((e) => (e.key, e.value))),
@@ -272,5 +302,5 @@ final class Checkout {
 
   @override
   String toString() =>
-      'Checkout(${step.name}, $form, problems: $problems, placing: $placing, order: $order)';
+      'Checkout(${step.name}, $form, problems: $problems, scanning: $scanning, placing: $placing, order: $order)';
 }

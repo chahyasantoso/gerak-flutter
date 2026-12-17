@@ -37,11 +37,15 @@ RIM = 3.05
 t.reset()
 rand = random.Random(2026)
 
-red = t.material('red lacquer', 0xA51E2E, roughness=0.35)
-gold = t.material('gold', 0xE2B54A, roughness=0.3, metallic=0.8)
+LACQUER = 0xA51E2E
+GOLD = 0xE2B54A
+GREEN_FELT = 0x2E6B45
+
+red = t.material('red lacquer', LACQUER, roughness=0.35)
+gold = t.material('gold', GOLD, roughness=0.3, metallic=0.8)
 snow = t.material('snow', 0xF3F6FA, roughness=0.92)
 felt_red = t.material('red felt', 0xB3242F, roughness=0.95)
-felt_green = t.material('green felt', 0x2E6B45, roughness=0.95)
+felt_green = t.material('green felt', GREEN_FELT, roughness=0.95)
 pine = t.material('pine', 0x1E6B3C, roughness=0.75)
 pine_dark = t.material('pine dark', 0x15532E, roughness=0.75)
 bark = t.material('bark', 0x6B4428, roughness=0.8)
@@ -209,15 +213,20 @@ for i in range(SLOTS):
 t.join(drifts, 'drifts')
 
 # The turntable: a gold drum on a red lacquer foot, with a green felt top in a gold rim. Its top is
-# its origin, where a toy's base stands.
+# its origin, where a toy's base stands. Its materials are its own, not the shelf's: a product page
+# fades it in and out through its materials' alpha, which would fade the stand, the gold rims and
+# the green plates with it.
+table_lacquer = t.material('turntable lacquer', LACQUER, roughness=0.35)
+table_gold = t.material('turntable gold', GOLD, roughness=0.3, metallic=0.8)
+table_felt = t.material('turntable felt', GREEN_FELT, roughness=0.95)
 turntable = t.pivot('turntable', (0, 0, 0))
-t.cylinder('turntable foot', 0.8, 0.05, (0, 0, -0.155), red, parent=turntable, round=0.012,
+t.cylinder('turntable foot', 0.8, 0.05, (0, 0, -0.155), table_lacquer, parent=turntable,
+           round=0.012, vertices=64)
+t.cylinder('turntable drum', 0.74, 0.11, (0, 0, -0.075), table_gold, parent=turntable, round=0.01,
            vertices=64)
-t.cylinder('turntable drum', 0.74, 0.11, (0, 0, -0.075), gold, parent=turntable, round=0.01,
+t.cylinder('turntable felt', 0.72, 0.02, (0, 0, -0.01), table_felt, parent=turntable, round=0.004,
            vertices=64)
-t.cylinder('turntable felt', 0.72, 0.02, (0, 0, -0.01), felt_green, parent=turntable, round=0.004,
-           vertices=64)
-t.torus('turntable rim', 0.73, 0.022, (0, 0, -0.012), gold, parent=turntable, segments=64,
+t.torus('turntable rim', 0.73, 0.022, (0, 0, -0.012), table_gold, parent=turntable, segments=64,
         tube_segments=8)
 
 # One mesh per material, so a phone draws the shelf in a few calls. The nodes the app moves stay:

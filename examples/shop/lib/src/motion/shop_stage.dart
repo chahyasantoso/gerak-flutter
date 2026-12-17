@@ -125,7 +125,10 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   final bool reduced;
   final Future<void> Function() _initialize;
   final Scene Function() _newScene;
-  final Future<ShopModels> Function() _loadModels;
+  final Future<ShopModels> Function(void Function() loadedOne) _loadModels;
+
+  /// How many of the [shopModelCount] 3D models are in: the loading page lights a bulb for each.
+  final ValueNotifier<int> loadedModels = ValueNotifier(0);
   final double Function() _random;
 
   final WidgetWriter _widgets = WidgetWriter();
@@ -214,6 +217,10 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// The round shelf, turned by the motion; each toy's slot node is a child of it.
   final Node shelf = Node(name: 'shelf');
   final Map<String, Node> _slots = {};
+
+  /// Each toy's own place, in its slot, which its model stands in. The shop front moves the slot
+  /// (a topic chip sinks it), and the product page this place, so neither fights the other.
+  final Map<String, Node> _shelved = {};
   final Map<String, ToyModel> _toys = {};
   late final MotionInputs _front;
   MotionInputs? _lights;
@@ -254,10 +261,11 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     this._night = true,
     Future<void> Function()? initialize,
     Scene Function()? newScene,
-    Future<ShopModels> Function()? models,
+    Future<ShopModels> Function(void Function() loadedOne)? models,
     double seed = 2026,
   }) : _clock = clock ?? FrameClock(),
-       _loadModels = models ?? loadShopModels,
+       _loadModels =
+           models ?? ((loadedOne) => loadShopModels(loadedOne: loadedOne)),
        _initialize = initialize ?? Scene.initializeStaticResources,
        _newScene = newScene ?? Scene.new,
        _random = seeded(seed),
@@ -297,8 +305,10 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       final node = Node(name: 'toy ${toy.id}')
         ..position = vm.Vector3(slot.x, 0, slot.z)
         ..rotation = turnAbout(vm.Vector3(0, 1, 0), slot.rotateY);
+      final place = Node(name: 'shelved ${toy.id}');
       _slots[toy.id] = node;
-      shelf.add(node);
+      _shelved[toy.id] = place;
+      shelf.add(node..add(place));
     }
     product = ProductStage(
       engine: engine,
@@ -307,7 +317,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       blueprint: _blueprint,
       reduced: reduced,
       toyOf: (id) => _toys[id],
-      slotOf: (id) => _slots[id]!,
+      slotOf: (id) => _shelved[id]!,
       project: (world) => _place(world)?.at,
       view: () => _view,
     );
@@ -366,6 +376,11 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   Scene? get scene => _scene;
   bool get loaded => _scene != null;
 
+  /// The product page's turntable and the toy on it, in a 3D view of their own that shows over the
+  /// veil that dims the shelf; built with [scene].
+  Scene? get standScene => _standScene;
+  Scene? _standScene;
+
   /// Why the 3D view could not start, or null.
   Object? get loadError => _loadError;
 
@@ -375,13 +390,15 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     if (_scene != null || _loadError != null) return;
     try {
       await _initialize();
-      final models = await _loadModels();
+      final models = await _loadModels(() {
+        if (loadedModels.value < shopModelCount) loadedModels.value++;
+      });
       final model = models.shelf;
       shelf.add(model.root);
       for (final toy in catalogue) {
         final toyModel = models.toys[toy.id]!;
         _toys[toy.id] = toyModel;
-        _slots[toy.id]!.add(toyModel.root);
+        _shelved[toy.id]!.add(toyModel.root);
       }
       // The toys' parts get their wrappers for pulling apart before any motion writes them.
       product.attach(model, _toys);
@@ -396,9 +413,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           scene: _newScene(),
         );
       }
-      _scene = _newScene()
-        ..add(product.sink)
-        ..add(product.anchor);
+      _scene = _newScene()..add(product.sink);
+      _standScene = _newScene()..add(product.anchor);
       _shelfModel = model;
       _applyLook();
       final scene = motionScene<Object>(engine, _sceneNode);
@@ -411,6 +427,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         'robot': robotMarchWith<Object>(scene, calm: reduced),
       });
       _idleCentre();
+      loadedModels.value = shopModelCount;
     } catch (error) {
       _loadError = error;
     }
@@ -657,10 +674,22 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           _productUnder = true;
         }
         _sackUnder = sack.busy;
+      case PayChosen(:final payBy):
+        checkout
+          ..pickPay(payBy.index)
+          ..payShown();
+      case QrisShown():
+        checkout.qris(on: true);
+      case QrisPaidShown():
+        checkout.qrisPaid();
+      case QrisGone():
+        checkout.qris(on: false);
       case Placed(:final number):
-        // Its page comes over the checkout's sheet as the state shows it.
+        // Its page comes over the checkout's sheet as the state shows it, and the QRIS ticket, if
+        // any, drops away under it.
         final layout = checkout.layout;
         if (layout != null) order.placed(number, layout);
+        checkout.qris(on: false);
       case CheckoutClose() || StepTo() || Retotalled() || Placing():
         // The pages follow the state: the routes, the steps' pages and the totals.
         return;
@@ -684,6 +713,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// Shows the 3D shelf and the canvases in the look: brighter by day, its lights dimmer.
   void _applyLook() {
     _scene?.exposure = _night ? 1.0 : dayExposure;
+    _standScene?.exposure = _night ? 1.0 : dayExposure;
     present.twinScene?.exposure = _night ? 1.0 : dayExposure;
     for (final MapEntry(key: node, :value) in _glows.entries) {
       writeGlow(node, value * _glowShare);
@@ -971,6 +1001,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     orderThings.dispose();
     present.dispose();
     centre.dispose();
+    loadedModels.dispose();
     sign.dispose();
     for (final card in _cards.values) {
       card.dispose();
