@@ -89,6 +89,57 @@ void main() {
   });
 
   testWidgets(
+    "values a ticker sets after the engine's tick are drawn once, together, and show that frame",
+    (tester) async {
+      // As a page's route ticker that sets the route and then another value each frame.
+      var now = 0.0;
+      final clock = FrameClock(now: () => now);
+      final writer = _CountingWriter();
+      final engine = createEngine(clock: clock, writer: writer);
+      final route = engine.value(0);
+      final inside = engine.value(0);
+      final sheet = GerakNode(name: 'sheet');
+      final part = GerakNode(name: 'part');
+      engine
+          .element(sheet, const {'y': 0})
+          .run(_onValue, (double t) => {'y': 100 * t}, time: route);
+      engine
+          .element(part, const {'x': 0})
+          .run(_onValue, (double t) => {'x': 10 * t}, time: inside);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Stack(
+            children: [
+              Moved(node: sheet, child: const SizedBox.square(dimension: 10)),
+              Moved(node: part, child: const SizedBox.square(dimension: 10)),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      writer.flushes = 0;
+
+      // Scheduled after the engine has no tick waiting, so it runs alone in the next frame.
+      tester.binding.scheduleFrameCallback((_) {
+        route.set(0.5);
+        inside.set(0.5);
+        expect(sheet.pose['y'], isNot(50), reason: 'held until the tickers are done');
+      });
+      now += 16;
+      await tester.pump();
+
+      expect(writer.flushes, 1);
+      expect(sheet.pose['y'], 50);
+      expect(part.pose['x'], 5);
+      final shown = tester.widgetList<Transform>(find.byType(Transform)).first;
+      expect(shown.transform.getTranslation().y, 50);
+      engine.dispose();
+      clock.stop();
+    },
+  );
+
+  testWidgets(
     'a run a watcher starts in the tick is drawn there, not by a build later in the frame',
     (tester) async {
       // As in the shop when a present lands in the sack: a watcher the tick calls raises the count
@@ -144,6 +195,31 @@ void main() {
       clock.stop();
     },
   );
+}
+
+/// On a value: the pose `at` the value's number.
+final _onValue = Move<Pose Function(double t)>((t, _, at, _) => at(t));
+
+/// A [WidgetWriter] that counts the engine's draws that wrote something.
+final class _CountingWriter extends Writer<GerakNode> {
+  final WidgetWriter _inner = WidgetWriter();
+  int flushes = 0;
+
+  @override
+  void write(GerakNode node, Pose pose) => _inner.write(node, pose);
+
+  @override
+  void cut(GerakNode node) => _inner.cut(node);
+
+  @override
+  void detach(GerakNode node, {bool keep = false}) =>
+      _inner.detach(node, keep: keep);
+
+  @override
+  void flush() {
+    flushes += 1;
+    _inner.flush();
+  }
 }
 
 /// Rolls its node up from 30 px below whenever [value] changes, as a counter's new digit does.

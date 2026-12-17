@@ -1,3 +1,5 @@
+import 'dart:async' show scheduleMicrotask;
+
 import 'package:flutter/rendering.dart' show RenderObject;
 import 'package:flutter/scheduler.dart';
 import 'package:gerak/gerak.dart';
@@ -8,11 +10,13 @@ import 'package:gerak/gerak.dart';
 /// time, so engines that draw in one frame agree. While a frame is drawn ([midFrame]), a run
 /// started then (in `initState`, `didUpdateWidget`, a build, a route's ticker after the engine's
 /// tick, or a watcher the tick calls) is drawn at once, so that frame shows it instead of the old
-/// pose for a frame. Start runs in a build on nodes the building widget shows (its own or its
-/// children's): a write marks their [Moved] to build, and Flutter only allows that below the
+/// pose for a frame. Changes made while the frame's tickers run are drawn together once the
+/// tickers are done, before the frame builds, so a route's ticker that sets several values costs
+/// one draw, not one each. Start runs in a build on nodes the building widget shows (its own or
+/// its children's): a write marks their [Moved] to build, and Flutter only allows that below the
 /// widget being built. A run started while a frame paints waits for the next tick, as between
 /// frames.
-final class FrameClock implements FrameAwareClock {
+final class FrameClock implements HoldingFrameClock {
   final double Function() _now;
   final Set<void Function()> _waiting = {};
 
@@ -73,6 +77,21 @@ final class FrameClock implements FrameAwareClock {
       return false;
     }
     return _inFrame(_scheduler?.schedulerPhase);
+  }
+
+  /// While the frame's tickers run, or the microtasks Flutter runs after them, [draw] waits for a
+  /// microtask: those run before the frame builds, so the frame still shows the change.
+  @override
+  bool holdDraw(void Function() draw) {
+    if (!midFrame) return false;
+    switch (_scheduler?.schedulerPhase) {
+      case SchedulerPhase.transientCallbacks:
+      case SchedulerPhase.midFrameMicrotasks:
+        scheduleMicrotask(draw);
+        return true;
+      case _:
+        return false;
+    }
   }
 
   // While above zero, no clock draws mid-frame: see [holdMidFrameDraws].

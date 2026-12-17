@@ -138,10 +138,15 @@ class Moved extends StatelessWidget {
   /// colour.
   builder;
 
+  /// When true, skips wrapping [child] in an [Opacity] layer and lets [builder] or [child] apply
+  /// [node.opacity] directly, avoiding an offscreen `saveLayer` on full-screen surfaces.
+  final bool selfFade;
+
   const Moved({
     super.key,
     required this.node,
     this.alignment = Alignment.center,
+    this.selfFade = false,
     this.child,
     this.builder,
   });
@@ -160,7 +165,7 @@ class Moved extends StatelessWidget {
             ? (child ?? const SizedBox.shrink())
             : builder!(context, node.pose, child),
       );
-      if (node.pose.containsKey('opacity')) {
+      if (!selfFade && node.pose.containsKey('opacity')) {
         shown = Opacity(opacity: node.opacity, child: shown);
       }
       // Outermost, so a tap is tested where the node is drawn: a transform skips its own bounds.

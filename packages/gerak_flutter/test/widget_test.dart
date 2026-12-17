@@ -143,4 +143,31 @@ void main() {
       clock.stop();
     },
   );
+
+  testWidgets('selfFade skips Opacity layer while keeping node.opacity', (
+    tester,
+  ) async {
+    final clock = ManualClock(0);
+    final engine = createEngine(clock: clock, writer: WidgetWriter());
+    final node = GerakNode();
+    await tester.pumpWidget(
+      host(
+        Moved(
+          node: node,
+          selfFade: true,
+          builder: (context, pose, _) =>
+              Text('op ${node.opacity.toStringAsFixed(1)}'),
+        ),
+      ),
+    );
+    engine.element(node, const {'opacity': 1}).run(
+      easeTo,
+      const EaseToParams(to: {'opacity': 0.5}, ms: 100),
+    );
+    clock.to(200);
+    await tester.pump();
+    expect(node.opacity, closeTo(0.5, 1e-6));
+    expect(find.text('op 0.5'), findsOneWidget);
+    expect(find.byType(Opacity), findsNothing);
+  });
 }
