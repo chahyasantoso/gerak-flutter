@@ -586,6 +586,20 @@ The home screen reads as a magazine cover. Not committed until the user says so.
 - Checks: 104 shop tests and 80 package tests pass. Browse reels were rendered for the user (not kept as a test).
 - On a real phone, check that the toy pages read well over the shelf's foot; a soft fade behind them is the fallback if not.
 
+## After-order fix (2026-12-17; the user reported a hang after a purchase, "fix it on editorial")
+
+- Bug: "Back to the shop" takes the toy page, the sack page and the checkout away at once. The
+  Navigator plays only the top route (checkout) back; the routes under it are removed with no
+  animation, so their stages never heard "gone". From the toy page's sack: the toy stayed lifted
+  and the shop front stayed hidden. From the shelf's sack button: the sack stage stayed busy, so
+  the sack button didn't open again.
+- Fix (shop_stage.dart, OrderClose): the toy page closes and the sack page follow the checkout's
+  route as it plays back (CheckoutStage.onRoute), and are gone with it at 0, so the front comes
+  back with the sheet and nothing jumps.
+- test/after_order_test.dart covers both paths, with and without reduced motion; it loads the
+  app's fonts, since the test font's wide boxes overflow the masthead when the file runs alone.
+- Checks: 108 shop tests pass (`-x gpu`), analyze clean. GPU tests not run here.
+
 ## Next steps
 
 1. Done (2026-12-16): the payment walks are clean and the calm check passes; see Checks.

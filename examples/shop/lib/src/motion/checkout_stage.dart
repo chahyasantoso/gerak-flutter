@@ -172,7 +172,11 @@ final class CheckoutStage {
     _route = t;
     // Set during a frame, as by the route's ticker, it is drawn in that frame.
     _motion['route']!(t);
+    onRoute?.call(t);
   }
+
+  /// Called with the route's number as it moves, for the pages under this one to follow.
+  void Function(double t)? onRoute;
 
   /// The width of a step in the step bar.
   void stepWidth(double width) => _motion['size']!(width);
