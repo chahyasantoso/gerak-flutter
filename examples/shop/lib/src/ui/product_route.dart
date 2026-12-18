@@ -118,32 +118,34 @@ class ProductRoute extends GerakPageRoute<void> with HandSwipe<void> {
     }
   }
 
-  Widget _nameFlyer(BuildContext context) {
-    final look = ShopLook.of(context);
-    return FittedBox(
+  // The flyers are made as the flight starts, outside a build, so each reads the look in a
+  // Builder of its own: ShopLook.of selects, which only a build may do.
+  Widget _nameFlyer(BuildContext _) => Builder(
+    builder: (context) => FittedBox(
       fit: BoxFit.contain,
       alignment: Alignment.centerLeft,
       child: Text(
         _page.toy.name,
         maxLines: 1,
-        style: productNameStyle(look),
+        style: productNameStyle(ShopLook.of(context)),
       ),
-    );
-  }
+    ),
+  );
 
-  Widget _priceFlyer(BuildContext context) {
-    final look = ShopLook.of(context);
-    final size = context.read<ShopController>().state.sizeOf(_page.toy.id);
-    return FittedBox(
-      fit: BoxFit.contain,
-      alignment: Alignment.centerRight,
-      child: Text(
-        formatPrice(_page.toy.priceFor(size)),
-        maxLines: 1,
-        style: productPriceStyle(look),
-      ),
-    );
-  }
+  Widget _priceFlyer(BuildContext _) => Builder(
+    builder: (context) {
+      final size = context.read<ShopController>().state.sizeOf(_page.toy.id);
+      return FittedBox(
+        fit: BoxFit.contain,
+        alignment: Alignment.centerRight,
+        child: Text(
+          formatPrice(_page.toy.priceFor(size)),
+          maxLines: 1,
+          style: productPriceStyle(ShopLook.of(context)),
+        ),
+      );
+    },
+  );
 
   @override
   Widget buildPage(
