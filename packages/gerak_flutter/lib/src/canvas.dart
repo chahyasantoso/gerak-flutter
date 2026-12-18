@@ -16,6 +16,15 @@ final class _Entry<N> {
 double _finiteOr(double? value, double fallback) =>
     value != null && value.isFinite ? value : fallback;
 
+bool _samePose(Pose a, Pose b) {
+  if (a.length != b.length) return false;
+  for (final MapEntry(:key, :value) in b.entries) {
+    final prev = a[key];
+    if (prev == null || prev != value) return false;
+  }
+  return true;
+}
+
 /// A canvas writer: keeps each node's pose and, on a flush after a change, has its [GerakCanvas]
 /// paint them in `z` then first-write order, each moved by x and y, turned by `rotate` degrees,
 /// scaled and faded, then drawn by [draw].
@@ -31,6 +40,7 @@ final class CanvasWriter<N extends Object> extends Writer<N>
   final Map<N, _Entry<N>> _entries = {};
   final Map<N, int> _kept = {};
   final Expando<int> _cuts = Expando();
+  final Paint _fadePaint = Paint();
   int _nextOrder = 0;
   List<_Entry<N>>? _cachedOrder;
   bool _dirty = false;
@@ -52,6 +62,7 @@ final class CanvasWriter<N extends Object> extends Writer<N>
     if (_disposed) throw StateError('gerak: write after dispose');
     final existing = _entries[node];
     if (existing != null) {
+      if (_samePose(existing.pose, pose)) return;
       if (_finiteOr(existing.pose['z'], 0) != _finiteOr(pose['z'], 0)) {
         _cachedOrder = null;
       }
@@ -134,10 +145,8 @@ final class CanvasWriter<N extends Object> extends Writer<N>
       final scaleX = scale * _finiteOr(pose['scaleX'], 1);
       final scaleY = scale * _finiteOr(pose['scaleY'], 1);
       if (!selfFade && opacity < 1) {
-        canvas.saveLayer(
-          null,
-          Paint()..color = Color.fromRGBO(0, 0, 0, opacity),
-        );
+        _fadePaint.color = Color.fromRGBO(0, 0, 0, opacity);
+        canvas.saveLayer(null, _fadePaint);
       } else {
         canvas.save();
       }

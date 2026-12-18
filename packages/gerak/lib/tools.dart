@@ -5,4 +5,8 @@ export 'src/tools/jumps.dart' show JumpStep, jumpsIn;
 export 'src/tools/motion.dart';
 export 'src/tools/replay.dart';
 export 'src/tools/turn.dart'
-    show Quaternion, quaternionFromEuler3d, turnBetween;
+    show
+        Quaternion,
+        quaternionFromEuler3d,
+        quaternionFromEuler3dAngles,
+        turnBetween;

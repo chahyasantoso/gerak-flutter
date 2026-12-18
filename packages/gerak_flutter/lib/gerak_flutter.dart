@@ -10,6 +10,7 @@ export 'src/clock.dart' show FrameClock;
 export 'src/depth.dart' show DepthStack, Perspective;
 export 'src/flight.dart' show RouteFlight, RouteFlightState, FlightSpot;
 export 'src/eased.dart' show Eased;
+export 'src/fade.dart' show FadeScope, fadeColour;
 export 'src/combine.dart' show composeWriters, routeWriters;
 export 'src/route.dart' show GerakPageRoute, RouteValue, routeValue;
 export 'src/swipe.dart' show BackGesture, EdgeSwipe, HandSwipe;

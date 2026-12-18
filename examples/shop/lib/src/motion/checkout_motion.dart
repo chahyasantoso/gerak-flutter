@@ -40,12 +40,6 @@ const qrisShutterTravel = qrisCodeSize + 6;
 const qrisPrintMs = 1100.0;
 const qrisPrintDelayMs = 280.0;
 
-/// A pose as a function of a value's number: the value drives the run, so its `t` is the number.
-final _onValue = Move<Pose Function(double t)>(
-  (t, _, at, _) => at(t),
-  name: 'on value',
-);
-
 double _clamp(double t) => t < 0 ? 0 : (t > 1 ? 1 : t);
 
 double _span(double t, double from, double to) =>
@@ -190,7 +184,7 @@ MotionInputs checkoutWith<N>(
   Element<N>? note;
 
   void run(Element<N> element, Pose Function(double t) at, {Signal? time}) =>
-      element.run(_onValue, at, time: time ?? route);
+      element.run(onValue, at, time: time ?? route);
 
   run(scrim, (t) => {'opacity': _smooth(_span(t, 0, 0.7))});
   if (calm) {

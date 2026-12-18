@@ -21,12 +21,6 @@ const lineEnterMs = 460.0;
 const lineThrowMs = 520.0;
 const lineFadeMs = 160.0;
 
-/// A pose as a function of a value's number: the value drives the run, so its `t` is the number.
-final _onValue = Move<Pose Function(double t)>(
-  (t, _, at, _) => at(t),
-  name: 'on value',
-);
-
 double _clamp(double t) => t < 0 ? 0 : (t > 1 ? 1 : t);
 
 double _span(double t, double from, double to) =>
@@ -105,7 +99,7 @@ MotionInputs sackWith<N>(MotionScene<N> scene, {bool calm = false}) {
   final title = on('sack title');
 
   void run(Element<N> element, Pose Function(double t) at, {String? lane}) =>
-      element.run(_onValue, at, lane: lane, time: route);
+      element.run(onValue, at, lane: lane, time: route);
 
   run(scrim, (double t) => {'opacity': _smooth(_span(t, 0, 0.7))});
   if (calm) {

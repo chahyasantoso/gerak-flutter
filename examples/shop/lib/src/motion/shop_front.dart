@@ -27,13 +27,6 @@ const Pose _signIn = {'y': 0, 'opacity': 1};
 const Pose _hatAway = {'y': -40, 'rotate': -60, 'opacity': 0, 'scale': 0.5};
 const Pose _hatOn = {'y': 0, 'rotate': 0, 'opacity': 1, 'scale': 1};
 
-/// A move whose pose is its own time, under the key it is given: run on a value, the key follows
-/// the number.
-final valueAsPose = Move<String>(
-  (t, start, key, world) => {key: t},
-  name: 'valueAsPose',
-);
-
 /// The shop front's motion, for `dart run gerak_flutter:check`: see [shopFrontWith].
 MotionInputs shopFront<N>(MotionScene<N> scene) => shopFrontWith(scene);
 
