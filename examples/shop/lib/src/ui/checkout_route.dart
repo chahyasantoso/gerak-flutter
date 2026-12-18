@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
 import '../domain/checkout.dart';
@@ -8,7 +9,6 @@ import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'checkout_screen.dart';
 import 'page_swipe.dart';
-import 'stage_route.dart';
 
 /// The checkout in the screen's list of pages.
 class CheckoutRoutePage extends Page<void> {
@@ -25,7 +25,7 @@ class CheckoutRoutePage extends Page<void> {
 
 /// The checkout's route: owns a route-scoped [CheckoutStage] (and its [OrderStage]) claimed from
 /// [shop] and disposes it automatically once the route unmounts.
-class CheckoutRoute extends StageRoute {
+class CheckoutRoute extends GerakPageRoute<void> with HandSwipe<void> {
   final ShopStage shop;
   late final CheckoutStage stage;
 

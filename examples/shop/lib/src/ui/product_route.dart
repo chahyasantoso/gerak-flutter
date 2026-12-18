@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
 import '../domain/catalogue.dart';
@@ -7,7 +8,6 @@ import '../motion/product_stage.dart';
 import '../motion/shop_stage.dart';
 import 'page_swipe.dart';
 import 'product_screen.dart';
-import 'stage_route.dart';
 
 /// The product page of [toy] in the screen's list of pages.
 class ProductRoutePage extends Page<void> {
@@ -27,7 +27,7 @@ class ProductRoutePage extends Page<void> {
 /// The product page's route: its animation drives the toy's hop, the shelf's sink and the sheet's
 /// rise on [stage]. If removed without a reverse animation (e.g. under a closing checkout),
 /// [onRemoved] snaps the product stage straight back to the shelf.
-class ProductRoute extends StageRoute {
+class ProductRoute extends GerakPageRoute<void> with HandSwipe<void> {
   final ProductStage stage;
 
   ProductRoute({required ProductRoutePage page, required this.stage})

@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
 import '../motion/sack_motion.dart';
@@ -6,7 +7,6 @@ import '../motion/sack_stage.dart';
 import '../motion/shop_stage.dart';
 import 'page_swipe.dart';
 import 'sack_screen.dart';
-import 'stage_route.dart';
 
 /// The sack's page in the screen's list of pages.
 class SackRoutePage extends Page<void> {
@@ -23,7 +23,7 @@ class SackRoutePage extends Page<void> {
 
 /// The sack's page's route: owns a route-scoped [SackSheetStage] claimed from [shop] and disposes
 /// it automatically once the route unmounts.
-class SackRoute extends StageRoute {
+class SackRoute extends GerakPageRoute<void> with HandSwipe<void> {
   final ShopStage shop;
   late final SackSheetStage stage;
 
