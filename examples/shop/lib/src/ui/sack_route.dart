@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../motion/sack_motion.dart';
 import '../motion/sack_stage.dart';
 import '../motion/shop_stage.dart';
-import 'page_swipe.dart';
 import 'sack_screen.dart';
 
 /// The sack's page in the screen's list of pages.

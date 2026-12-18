@@ -49,9 +49,19 @@ class _ToyCarouselState extends State<ToyCarousel> {
 
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<ShopController>().state;
-    final shown = state.shown;
-    final filter = state.filter?.name ?? 'all';
+    final (:started, :filter, :picked) = context
+        .select<
+          ShopController,
+          ({bool started, ToyCategory? filter, String? picked})
+        >(
+          (c) => (
+            started: c.state.started,
+            filter: c.state.filter,
+            picked: c.state.picked,
+          ),
+        );
+    final shown = toysIn(filter);
+    final filterName = filter?.name ?? 'all';
     return SizedBox(
       height: carouselHeight,
       child: PageView.builder(
@@ -62,16 +72,16 @@ class _ToyCarouselState extends State<ToyCarousel> {
         // No item count: the pages go on without end, each showing the list's toys in turn.
         itemBuilder: (context, index) {
           // None before the shop opens, under the loading page: they come in as it opens.
-          if (!state.started) return const SizedBox.shrink();
+          if (!started) return const SizedBox.shrink();
           final page = index - carouselBase;
           final toy = shown[page % shown.length];
           return ToyTile(
             // A new filter makes new cards, which spring in.
-            key: ValueKey('$filter $page'),
-            filter: filter,
+            key: ValueKey('$filterName $page'),
+            filter: filterName,
             toy: toy,
             page: page,
-            picked: state.picked == toy.id,
+            picked: picked == toy.id,
           );
         },
       ),

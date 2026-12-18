@@ -14,7 +14,6 @@ import '../state/shop_controller.dart';
 import 'checkout_steps.dart';
 import 'look.dart';
 import 'order_panel.dart';
-import 'page_swipe.dart';
 import 'parts/back_button.dart';
 import 'parts/qris_ticket.dart';
 import 'parts/rolling_price.dart';
@@ -157,13 +156,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         Positioned.fill(
           child: Moved(
             node: _stage.scrim,
-            child: AbsorbPointer(
-              child: ColoredBox(
-                color: look.night
-                    ? const Color(0x99050818)
-                    : const Color(0x662B2A33),
-              ),
-            ),
+            selfFade: true,
+            builder: (context, _, _) {
+              final alpha = _stage.scrim.opacity;
+              if (alpha <= 0) return const SizedBox.shrink();
+              final base = look.night
+                  ? const Color(0x99050818)
+                  : const Color(0x662B2A33);
+              return AbsorbPointer(
+                child: ColoredBox(
+                  color: base.withValues(alpha: base.a * alpha),
+                ),
+              );
+            },
           ),
         ),
         Positioned(
@@ -343,13 +348,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       Positioned.fill(
         child: Moved(
           node: _stage.qrisVeil,
-          child: AbsorbPointer(
-            child: ColoredBox(
-              color: look.night
-                  ? const Color(0xD9050818)
-                  : const Color(0xB32B2A33),
-            ),
-          ),
+          selfFade: true,
+          builder: (context, _, _) {
+            final alpha = _stage.qrisVeil.opacity;
+            if (alpha <= 0) return const SizedBox.shrink();
+            final base = look.night
+                ? const Color(0xD9050818)
+                : const Color(0xB32B2A33);
+            return AbsorbPointer(
+              child: ColoredBox(
+                color: base.withValues(alpha: base.a * alpha),
+              ),
+            );
+          },
         ),
       ),
       Positioned.fill(

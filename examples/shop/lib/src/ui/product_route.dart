@@ -6,7 +6,6 @@ import '../domain/catalogue.dart';
 import '../motion/product_motion.dart';
 import '../motion/product_stage.dart';
 import '../motion/shop_stage.dart';
-import 'page_swipe.dart';
 import 'product_screen.dart';
 
 /// The product page of [toy] in the screen's list of pages.

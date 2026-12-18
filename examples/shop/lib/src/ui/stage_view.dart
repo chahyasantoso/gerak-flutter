@@ -167,8 +167,9 @@ class StageView extends StatelessWidget {
           child: Stack(
             children: [
               Positioned.fill(
-                child: Stack(
-                  children: [
+                child: RepaintBoundary(
+                  child: Stack(
+                    children: [
                     Positioned.fill(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
@@ -193,7 +194,8 @@ class StageView extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               // Behind the shelf, so the toy at the front stands over its letters.
@@ -268,13 +270,19 @@ class StageView extends StatelessWidget {
                       child: SizedBox(
                         width: skyWidth,
                         height: skyHeight,
-                        child: GerakCanvas(writer: stage.sky),
+                        child: RepaintBoundary(
+                          child: GerakCanvas(writer: stage.sky),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-              Positioned.fill(child: GerakCanvas(writer: stage.sparkles)),
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: GerakCanvas(writer: stage.sparkles),
+                ),
+              ),
               if (error != null)
                 Positioned(
                   left: 20,

@@ -8,7 +8,6 @@ import '../motion/checkout_stage.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'checkout_screen.dart';
-import 'page_swipe.dart';
 
 /// The checkout in the screen's list of pages.
 class CheckoutRoutePage extends Page<void> {

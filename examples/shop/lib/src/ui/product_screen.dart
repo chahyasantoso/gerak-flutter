@@ -12,7 +12,6 @@ import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'blueprint_painter.dart';
 import 'look.dart';
-import 'page_swipe.dart';
 import 'parts/back_button.dart';
 import 'parts/colour_dots.dart';
 import 'parts/rolling_price.dart';
@@ -237,9 +236,17 @@ class _ProductScreenState extends State<ProductScreen> {
     ShopController shop,
     MediaQueryData media,
   ) {
-    final state = context.watch<ShopController>().state;
-    final colourway = state.colourwayOf(_toy.id);
-    final size = state.sizeOf(_toy.id);
+    final (:colourway, :size, :selectedFeature) = context
+        .select<
+          ShopController,
+          ({int colourway, int size, int? selectedFeature})
+        >(
+          (c) => (
+            colourway: c.state.colourwayOf(_toy.id),
+            size: c.state.sizeOf(_toy.id),
+            selectedFeature: c.state.feature,
+          ),
+        );
     final price = formatPrice(_toy.priceFor(size));
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -335,7 +342,7 @@ class _ProductScreenState extends State<ProductScreen> {
                                 key: ValueKey<String>('feature $i'),
                                 number: i + 1,
                                 feature: feature,
-                                chosen: state.feature == i,
+                                chosen: selectedFeature == i,
                                 look: look,
                                 onTap: () => shop.showFeature(i),
                               ),

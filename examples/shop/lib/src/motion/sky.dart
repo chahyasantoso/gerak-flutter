@@ -45,15 +45,18 @@ MotionInputs sky<N>(MotionScene<N> scene) => skyWith(scene);
 /// inputs.
 ///
 /// With [calm] (reduced motion) the flakes hang still where they are, and the sleigh and the
-/// shooting stars stay away.
+/// shooting stars stay away. When [time] is given, every sky loop runs on it so the sky can pause
+/// while covered.
 MotionInputs skyWith<N>(
   MotionScene<N> scene, {
   bool calm = false,
   double seed = 1225,
+  Signal? time,
 }) {
   final engine = scene.engine;
   final random = seeded(seed);
-  final now = engine.time().current;
+  final clock = time ?? engine.time();
+  final now = clock.current;
 
   for (var i = 0; i < flakeCount; i++) {
     final x = random() * skyWidth;
@@ -75,6 +78,7 @@ MotionInputs skyWith<N>(
         ease: Eases.linear,
       ),
       at: now - height / skyHeight * fall,
+      time: clock,
     );
     flake
       ..lane('drift', mode: LaneMode.add, order: 1)
@@ -86,6 +90,7 @@ MotionInputs skyWith<N>(
           phase: random(),
         ),
         lane: 'drift',
+        time: clock,
       );
   }
 
@@ -101,6 +106,7 @@ MotionInputs skyWith<N>(
       loop(along, ms: sleighEveryMs),
       AlongParams(path: sleighPath, ms: sleighFlightMs, rotate: true),
       at: now + 3500,
+      time: clock,
     );
   }
   final star = engine.element(scene.node('shooting star'), {
@@ -147,6 +153,7 @@ MotionInputs skyWith<N>(
     star.run(
       loop(keyframes, ms: shootingEveryMs),
       KeyframesParams(stops: stops),
+      time: clock,
     );
   }
   return const {};

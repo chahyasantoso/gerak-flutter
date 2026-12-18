@@ -346,7 +346,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       project: _projectPoint,
       view: () => _view,
     )..onSceneState = _updateScenePacing;
-    product.snow.addListener(sky.redraw);
+    product.snow.addListener(_onSnowFade);
     product.dim.addListener(_syncDimVeil);
     product.sink.add(shelf);
     sack = SackBadge(reduced: reduced);
@@ -379,6 +379,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         },
       ),
       calm: reduced,
+      time: skyTime,
     );
     _melt = meltWith<Object>(
       motionScene(
@@ -594,11 +595,30 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       runAmbient ? ambient.resume() : ambient.pause();
     }
     _runIdleTimes();
+    _syncSkyTime();
     _syncDimVeil();
+  }
+
+  void _onSnowFade() {
+    _syncSkyTime();
+    sky.redraw();
+  }
+
+  void _syncSkyTime() {
+    // The sky shows on the loading curtain and on the shop front, and fades out as a product page
+    // opens; while a sheet covers the screen or the snow is fully faded, pause its loops.
+    final runSky =
+        _loadingCovered || (!sheetOver && product.snow.opacity > 0.001);
+    if (runSky != skyTime.running) {
+      runSky ? skyTime.resume() : skyTime.pause();
+    }
   }
 
   /// The time the tree's lights and star run on. It stops while no 3D view draws.
   late final PausableTime ambient = engine.pausableTime();
+
+  /// The time the 2D sky (snow, sleigh, shooting stars) runs on. It pauses while covered.
+  late final PausableTime skyTime = engine.pausableTime();
 
   /// The time toy [id]'s idle runs on. It runs while the toy idles at the front of the shelf, or
   /// fades out of it, and a 3D view draws; else it holds, so the toys nobody sees idling give a
@@ -1337,7 +1357,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     _carousel?.removeListener(_followCarousel);
     _widgets.dispose();
     _sheets.dispose();
-    product.snow.removeListener(sky.redraw);
+    product.snow.removeListener(_onSnowFade);
     product.dim.removeListener(_syncDimVeil);
     sparkles.dispose();
     sky.dispose();

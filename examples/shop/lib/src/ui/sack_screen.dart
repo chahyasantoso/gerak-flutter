@@ -12,7 +12,6 @@ import '../motion/sack_stage.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'look.dart';
-import 'page_swipe.dart';
 import 'parts/back_button.dart';
 import 'parts/rolling_price.dart';
 import 'parts/sack_button.dart';
@@ -168,16 +167,23 @@ class _SackScreenState extends State<SackScreen> {
         Positioned.fill(
           child: Moved(
             node: _sack.scrim,
-            child: GestureDetector(
-              key: const ValueKey<String>('sack scrim'),
-              behavior: HitTestBehavior.opaque,
-              onTap: shop.closeSack,
-              child: ColoredBox(
-                color: look.night
-                    ? const Color(0x99050818)
-                    : const Color(0x662B2A33),
-              ),
-            ),
+            selfFade: true,
+            builder: (context, _, _) {
+              final alpha = _sack.scrim.opacity;
+              final base = look.night
+                  ? const Color(0x99050818)
+                  : const Color(0x662B2A33);
+              return GestureDetector(
+                key: const ValueKey<String>('sack scrim'),
+                behavior: HitTestBehavior.opaque,
+                onTap: shop.closeSack,
+                child: alpha <= 0
+                    ? const SizedBox.expand()
+                    : ColoredBox(
+                        color: base.withValues(alpha: base.a * alpha),
+                      ),
+              );
+            },
           ),
         ),
         Positioned(
