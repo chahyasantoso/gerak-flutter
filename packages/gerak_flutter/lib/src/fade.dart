@@ -4,10 +4,14 @@ import 'package:flutter/widgets.dart';
 /// and fills can fade directly by colour alpha via [fadeColour] alongside `Moved(selfFade: true)`
 /// without allocating an offscreen `Canvas.saveLayer`.
 class FadeScope extends InheritedWidget {
+  /// How far the widgets below are faded: 1 drawn as they are, 0 not seen.
   final double opacity;
 
+  /// Fades [child]'s own colours by [opacity]; `Moved(fadeScope: true)` puts one in for you.
   const FadeScope({super.key, required this.opacity, required super.child});
 
+  /// The opacity of the nearest [FadeScope] above [context], or 1 when there is none. Reading
+  /// it rebuilds the widget when the opacity changes.
   static double of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FadeScope>()?.opacity ?? 1.0;
 

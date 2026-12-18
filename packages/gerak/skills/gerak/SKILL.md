@@ -12,8 +12,10 @@ the export is tested and is what the checks understand.
 
 Packages: `package:gerak/gerak.dart` (engine, values, timeline), `package:gerak/moves.dart` (springTo, easeTo, kick,
 keyframes, stagger, `along` a `path` and the rest), `package:gerak/rig.dart`, `package:gerak/tools.dart` (motion check), and
-`package:gerak_flutter/gerak_flutter.dart` (FrameClock, WidgetWriter, GerakNode, Moved, CanvasWriter, DepthStack,
-Perspective, SplitText, Scrubber, scrollValue, place, relayout), which also exports the core with its `Element` as `GerakElement`.
+`package:gerak_flutter/gerak_flutter.dart` (FrameClock, WidgetWriter, GerakNode, Moved, FadeScope, CanvasWriter, DepthStack,
+Perspective, SplitText, Scrubber, scrollValue, routeValue, GerakPageRoute, HandSwipe, EdgeSwipe, BackGesture, place,
+relayout), which also exports the core with its `Element` as `GerakElement`, and `package:gerak_scene/gerak_scene.dart`
+(SceneWriter, rigSkeleton, lensOf, pointOnPlane) for flutter_scene models.
 
 ## Workflow
 
@@ -51,6 +53,12 @@ Perspective, SplitText, Scrubber, scrollValue, place, relayout), which also expo
 - **A side effect that is not a pose** (repainting a canvas, playing a sound, telling the state machine an animation
   ended) goes in `engine.watch` or `engine.cross`, never in an invisible element or an `addPostFrameCallback`.
   `engine.time()` is the clock as a signal.
+- **A fade that plays often fades colours, not a layer.** `Moved` fades through an `Opacity`, which draws the child
+  offscreen first on every frame it is between 0 and 1. For chrome, labels and anything faded on a phone, use
+  `Moved(fadeScope: true)` and read `FadeScope.of(context)` with `fadeColour` and `fadeTextStyle` in the child, or
+  `Moved(selfFade: true, builder: ...)` for one widget, and `CanvasWriter(selfFade: true)` on a canvas.
+- **Many alike things are one element.** Snow, stars or a field of dots that follow one rule are one element whose move
+  gives the time, with the painter placing each from it. Keep an element each only for things that react on their own.
 - **Motion nobody sees pauses on a pausable time.** Run ambient loops with `time: engine.pausableTime()` and
   `pause()` it while they are hidden: they hold, let the engine sleep, and go on from there on `resume()`. Stopping
   and restarting a loop, or fading its lane, jumps.
@@ -70,6 +78,8 @@ Perspective, SplitText, Scrubber, scrollValue, place, relayout), which also expo
 | Cards or layers that turn in 3D: a helix, a flip, a depth stack | [references/depth.md](references/depth.md) |
 | 3D models with flutter_scene: glTF, lights, a skinned limb, a tap on a 3D floor | [references/3d.md](references/3d.md) |
 | Anything that follows the scroll: progress, a pinned scene, parallax, sections that reveal | [references/scroll.md](references/scroll.md) |
+| A page that opens, closes or is swiped back; motion that follows a route's animation | [references/routes.md](references/routes.md) |
+| Frames that drop or stutter on a phone; many moving things | the guide's "Keeping it smooth" section |
 | Many small things on one canvas: particles, crumbs, confetti | [references/particles.md](references/particles.md) |
 | A scene to play, loop, pause, seek or scrub, or a video reel | [references/timeline-reel.md](references/timeline-reel.md) |
 | Items that move to new places when the layout changes: a reorder, a shuffle, a filter, a grid that reflows | [references/lists.md](references/lists.md), Layout moves |

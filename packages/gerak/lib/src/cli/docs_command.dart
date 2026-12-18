@@ -12,7 +12,7 @@ Future<int> docsCommand(
   List<String> args, {
   required StringSink out,
   required StringSink err,
-  List<String> packages = const ['gerak', 'gerak_flutter'],
+  List<String> packages = const ['gerak', 'gerak_flutter', 'gerak_scene'],
 }) async {
   final CommandArgs parsed;
   try {

@@ -7,6 +7,11 @@ Many small things (crumbs, sparks, confetti) are cheaper as entries on one canva
   writer keeps the latest pose per node and repaints once per frame.
 - Route writers when one scene has both widgets and particles: `routeWriters` sends each node to the writer for its
   type, so one engine moves both and they share one clock.
+- Things that all follow one rule (snow, stars, drifting dots) are one element whose move gives the time
+  (`{'t': t}`), with the `draw` placing every one from it: far cheaper than an element each. Keep an element each
+  for things thrown or tapped on their own.
+- `CanvasWriter(selfFade: true)` fades by the paint's alpha instead of a layer per node: read `pose['opacity']` in
+  `draw`.
 - Scatter with `seeded(seed)`, never `Random()`, so the check sees the same burst at 60 and 30 fps.
 - Throw a particle with `kick` (a speed) or `arc` (a path that lands), and remove it with `removeWith` or at the end
   of its run, so the writer forgets it.

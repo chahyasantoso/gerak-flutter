@@ -68,11 +68,13 @@ mixin HandSwipe<T> on TransitionRoute<T> {
 /// phone's back gesture drags the page instead ([BackGesture]), and one swipe would otherwise do
 /// both.
 class EdgeSwipe extends StatelessWidget {
+  /// The route the swipe drags back.
   final HandSwipe<Object?> route;
 
   /// The strip's key, for tests.
   final Key? stripKey;
 
+  /// A strip that drags [route] back; put it in the page's `Stack`.
   const EdgeSwipe({super.key, required this.route, this.stripKey});
 
   @override
@@ -107,13 +109,17 @@ class EdgeSwipe extends StatelessWidget {
 /// finger lets go short. Only the page on top takes it. A back button has no finger to follow: it
 /// is left to the screen's [WidgetsBindingObserver.didPopRoute], which closes the page at once.
 class BackGesture extends StatefulWidget {
+  /// The route the gesture drags back.
   final HandSwipe<Object?> route;
+
+  /// The page.
   final Widget child;
 
   /// Whether the page takes a gesture now; always when null. A gesture it leaves is a plain
   /// back when the phone commits it, which the screen's `didPopRoute` gets.
   final bool Function()? takes;
 
+  /// Lets Android's back gesture drag [route] back over [child].
   const BackGesture({
     super.key,
     required this.route,
