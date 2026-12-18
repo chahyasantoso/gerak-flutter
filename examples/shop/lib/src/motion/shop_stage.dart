@@ -163,20 +163,6 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// The checkout: its page's motion, its steps, fields, card and choices.
   late final CheckoutStage checkout;
 
-  // Pages that went under the checkout's with no animation of their own, after an order.
-  bool _productUnder = false;
-  bool _sackUnder = false;
-
-  /// The checkout's route moved to [t]: the pages that went under it follow, and are gone at 0.
-  void _underRoute(double t) {
-    if (_productUnder) product.routeTo(t);
-    if (_sackUnder) sack.routeTo(t);
-    if (t > 0) return;
-    if (_productUnder) product.gone();
-    if (_sackUnder) sack.gone();
-    _productUnder = _sackUnder = false;
-  }
-
   /// The order page over the checkout once the order goes through.
   late final OrderStage order;
 
@@ -356,13 +342,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       ..onSceneState = _updateScenePacing;
     order = OrderStage(engine: engine, reduced: reduced);
     checkout = CheckoutStage(engine: engine, reduced: reduced)
-      ..onRoute = ((t) {
-        _underRoute(t);
-        _updateScenePacing();
-      })
+      ..onRoute = ((_) => _updateScenePacing())
       ..onGone = () {
         order.gone();
-        _underRoute(0);
         _updateScenePacing();
       };
     present = PresentStage(engine: engine, reduced: reduced, place: _place)
@@ -945,17 +927,17 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         final delay = step == from ? 0.0 : (reduced ? stepCalmMs / 2 : stepMs);
         checkout.shake(fields, delay: delay.toDouble());
       case OrderClose():
-        // The sack went with the sleigh: its buttons count none, and the pages follow the state.
+        // The sack went with the sleigh: its buttons count none, and any pages under the
+        // checkout snap straight back to the shop front so closing the checkout reveals it
+        // cleanly without flashing the product page behind it.
         sack.count(0);
-        // Only the checkout's page plays its route back: the toy's page and the sack's page
-        // under it go with no animation of their own, so their routes never say they are gone.
-        // They follow the checkout's route instead, else the toy stays lifted off its shelf and
-        // the sack button stays shut.
-        if (product.busy) {
-          product.close();
-          _productUnder = true;
+        if (product.busy) product.snapGone();
+        if (sack.busy) {
+          sack
+            ..routeTo(0)
+            ..gone();
         }
-        _sackUnder = sack.busy;
+        _updateScenePacing();
       case PayChosen(:final payBy):
         checkout
           ..pickPay(payBy.index)

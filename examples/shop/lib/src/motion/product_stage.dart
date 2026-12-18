@@ -381,6 +381,22 @@ final class ProductStage {
     engine.draw();
   }
 
+  /// Closes and resets the product page at once (e.g. under a closing checkout after an order),
+  /// returning the toy to its shelf slot and clearing any title/price flight immediately.
+  void snapGone() {
+    if (_open == null) return;
+    _closing = true;
+    tour
+      ..pause()
+      ..seek(0);
+    _route = 0;
+    _flightValue = 0;
+    _product['snap']!();
+    _clearFlight();
+    gone();
+    engine.draw();
+  }
+
   /// The route is gone: the toy goes back to its place on the shelf, where the carrier has just
   /// brought it.
   void gone() {

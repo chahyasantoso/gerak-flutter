@@ -453,5 +453,9 @@ MotionInputs productWith<N>(
     ),
     'shrink': (double s) => shrink.set(s),
     'reset': () => shrink.set(0),
+    'snap': () {
+      route.set(0, jump: true);
+      shrink.set(0, jump: true);
+    },
   };
 }
