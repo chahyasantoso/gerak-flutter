@@ -238,9 +238,8 @@ class _SackButtonState extends State<SackButton> with GerakOwner<SackButton> {
   }
 
   void _open() {
-    final sack = _stage.sack;
-    if (sack.busy) return;
-    sack.from = place(_node);
+    if (_stage.activeSack?.busy ?? false) return;
+    _stage.sack.from = place(_node);
     context.read<ShopController>().openSack();
   }
 

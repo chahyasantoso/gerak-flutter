@@ -4,6 +4,7 @@ import 'package:gerak_flutter/gerak_flutter.dart';
 
 import '../domain/checkout.dart';
 import 'checkout_motion.dart';
+import 'order_stage.dart';
 import 'sack_motion.dart' show lineFadeMs, lineShow;
 
 /// Where the checkout puts things on a screen: its sheet's top, and the right end of its total's
@@ -36,12 +37,14 @@ CheckoutLayout checkoutLayout(Size size, EdgeInsets padding) {
   );
 }
 
-/// The checkout: its page's motion on its route's number (`checkoutWith`), the steps' pages and
-/// the step bar that follows their scroll, the fields that shake, the card that turns over, the
-/// delivery's highlight and the gift note, the way to pay's highlight, and the QRIS ticket.
+/// Route-scoped stage for the checkout (`checkoutWith`) and its order confirmation (`orderWith`),
+/// owning a local [Engine] that is disposed automatically when the checkout route unmounts.
 final class CheckoutStage {
-  final Engine<Object> engine;
   final bool reduced;
+  final WidgetWriter _widgets = WidgetWriter();
+  late final CanvasWriter<OrderThing> orderThings;
+  late final Engine<Object> engine;
+  late final OrderStage order;
 
   /// The steps' pages. Their scroll drives the step bar (`scrollValue`).
   final PageController pages = PageController(keepPage: false);
@@ -109,17 +112,42 @@ final class CheckoutStage {
   late final GerakElement<Object> _delivery;
   late final List<GerakElement<Object>> _choices;
 
-  /// The page's layout on the screen as it is now; the screen sets it as it builds.
+  /// The page's layout on the screen as it is now.
   CheckoutLayout? layout;
 
-  /// The right end of the sack's subtotal's line, in global px: the total flies from there. Taken
-  /// by the next opening.
-  Offset? from;
+  /// Called with the route's number as it moves.
+  void Function(double t)? onRoute;
+
+  /// Called once the route is gone.
+  VoidCallback? onGone;
 
   bool _open = false;
   double _route = 0;
+  bool _disposed = false;
 
-  CheckoutStage({required this.engine, required this.reduced}) {
+  CheckoutStage({
+    required FrameClock clock,
+    required this.reduced,
+    required void Function(
+      Canvas canvas,
+      OrderThing thing,
+      Pose pose,
+      bool night,
+    )
+    drawOrder,
+    required bool Function() isNight,
+    this.onRoute,
+    this.onGone,
+  }) {
+    orderThings = CanvasWriter<OrderThing>(
+      selfFade: true,
+      draw: (canvas, thing, pose) => drawOrder(canvas, thing, pose, isNight()),
+    );
+    engine = createEngine(
+      clock: clock,
+      writer: routeWriters<GerakNode, Object>(_widgets, orderThings),
+    );
+    order = OrderStage(engine: engine, reduced: reduced);
     final nodes = {for (final node in _all) node.name: node};
     _steps = scrollValue(engine, pages);
     _motion = checkoutWith<Object>(
@@ -182,34 +210,45 @@ final class CheckoutStage {
   /// The route's number: 0 shut, 1 open.
   double get route => _route;
 
+  /// Whether this stage and its local engine have been disposed.
+  bool get disposed => _disposed;
+
   /// The page opens: its sheet off the screen's right edge, its total on the sack's subtotal.
-  void open() {
+  void open({CheckoutLayout? layout, Offset? from}) {
+    if (layout != null) this.layout = layout;
     _open = true;
-    final layout = this.layout;
-    if (layout == null) return;
-    final at = from ?? layout.total;
-    from = null;
-    final away = at - layout.total;
-    _motion['open']!(layout.width, away.dx, away.dy);
+    final current = this.layout;
+    if (current == null) return;
+    final at = from ?? current.total;
+    final away = at - current.total;
+    _motion['open']!(current.width, away.dx, away.dy);
   }
 
-  /// Called once the route is gone, after the card is turned back.
-  VoidCallback? onGone;
+  /// The order went through as [number]: start the order panel and drop any QRIS ticket.
+  void placed(String number) {
+    final current = layout;
+    if (current != null) order.placed(number, current);
+    qris(on: false);
+  }
 
-  /// The route is gone: the step bar and card reset for next time.
+  /// The route is gone.
   void gone() {
     _open = false;
     _route = 0;
-    onGone?.call();
-    _steps.reset();
-    _motion['flip']!(0.0);
+    if (!_disposed) {
+      order.gone();
+      _steps.reset();
+      _motion['flip']!(0.0);
+    }
     _cancelTicketDown?.call();
     _cancelTicketDown = null;
     ticketUp.value = false;
+    onGone?.call();
   }
 
   /// The route's number, as the page route's animation plays or a finger swipes it.
   void routeTo(double t) {
+    if (_disposed) return;
     // Leaving from fully open: the total goes with the sheet, not back over the fields. Both
     // agree at 1, so the switch doesn't jump.
     if (_route >= 0.999 && t < _route) _motion['leave']!(0.0);
@@ -218,9 +257,6 @@ final class CheckoutStage {
     _motion['route']!(t);
     onRoute?.call(t);
   }
-
-  /// Called with the route's number as it moves, for the pages under this one to follow.
-  void Function(double t)? onRoute;
 
   /// The width of a step in the step bar.
   void stepWidth(double width) => _motion['size']!(width);
@@ -295,7 +331,7 @@ final class CheckoutStage {
       (reduced ? qrisCalmGoneMs : qrisGoneMs).toDouble(),
       () {
         _cancelTicketDown = null;
-        ticketUp.value = false;
+        if (!_disposed) ticketUp.value = false;
       },
     );
   }
@@ -307,11 +343,18 @@ final class CheckoutStage {
   void noteShown() => _motion['note']!(2.0);
 
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _open = false;
+    _route = 0;
     _cancelTicketDown?.call();
     _cancelTicketDown = null;
     ticketUp.dispose();
     _steps.stop();
     pages.dispose();
+    order.dispose();
+    engine.dispose();
+    orderThings.dispose();
     for (final node in _all) {
       node.dispose();
     }

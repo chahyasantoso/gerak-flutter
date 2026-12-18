@@ -10,7 +10,6 @@ import '../domain/checkout.dart';
 import '../domain/qris.dart';
 import '../motion/checkout_motion.dart';
 import '../motion/checkout_stage.dart';
-import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'checkout_steps.dart';
 import 'look.dart';
@@ -30,16 +29,16 @@ import 'type.dart';
 /// the order goes through, and back takes it away.
 class CheckoutScreen extends StatefulWidget {
   final HandSwipe<void> route;
+  final CheckoutStage stage;
 
-  const CheckoutScreen({super.key, required this.route});
+  const CheckoutScreen({super.key, required this.route, required this.stage});
 
   @override
   State<CheckoutScreen> createState() => _CheckoutScreenState();
 }
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
-  late final ShopStage _shop = context.read<ShopStage>();
-  CheckoutStage get _stage => _shop.checkout;
+  CheckoutStage get _stage => widget.stage;
 
   late final Map<Field, TextEditingController> _text;
   final FocusNode _cvv = FocusNode();
@@ -275,8 +274,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       top: checkoutHeaderHeight,
                       bottom: 0,
                       child: OrderPanel(
-                        stage: _shop.order,
-                        things: _shop.orderThings,
+                        stage: _stage.order,
+                        things: _stage.orderThings,
                         checkout: checkout,
                         count: cart.count,
                         bottom: media.padding.bottom,

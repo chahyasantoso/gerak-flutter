@@ -71,13 +71,8 @@ void main() {
           0,
           reason: 'the product view let go of the shelf',
         );
-        expect(stage.sack.busy, isFalse);
-        expect(stage.checkout.busy, isFalse);
-        expect(
-          stage.checkout.steps.value.current,
-          0,
-          reason: 'the step bar reset to Delivery for the next checkout',
-        );
+        expect(stage.activeSack, isNull);
+        expect(stage.activeCheckout, isNull);
 
         // The shop front works again: the same toy's page opens once more.
         await tester.tap(key('look closer digger'));
@@ -134,14 +129,14 @@ void main() {
         await frames(tester, 1600);
 
         expect(shop.state.sack, isFalse);
-        expect(stage.sack.busy, isFalse, reason: 'the sack page went');
-        expect(stage.checkout.busy, isFalse);
+        expect(stage.activeSack, isNull, reason: 'the sack page went');
+        expect(stage.activeCheckout, isNull);
 
         // The sack button opens the (now empty) sack again.
         await tester.tap(key('sack button'));
         await frames(tester, 900);
         expect(shop.state.sack, isTrue);
-        expect(stage.sack.busy, isTrue);
+        expect(stage.activeSack?.busy, isTrue);
       },
     );
   }

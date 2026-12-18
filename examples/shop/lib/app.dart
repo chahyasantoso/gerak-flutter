@@ -174,8 +174,7 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
   bool _pagesCanPop = false;
 
   /// Whether a page is open or still closing.
-  bool get _pagesBusy =>
-      _stage.product.busy || _stage.sack.busy || _stage.checkout.busy;
+  bool get _pagesBusy => _stage.product.busy || _stage.sheetOver;
 
   /// Tells the phone whether back is the app's (the navigator's notice, passed on by
   /// [MaterialApp] to `SystemNavigator.setFrameworkHandlesBack`): while a page is open, and also
@@ -254,8 +253,8 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
     final size = MediaQuery.sizeOf(context);
     final padding = MediaQuery.paddingOf(context);
     _stage.product.layout = productLayout(size, padding);
-    _stage.sack.layout = sackLayout(size, padding);
-    _stage.checkout.layout = checkoutLayout(size, padding);
+    _stage.sackLayout = sackLayout(size, padding);
+    _stage.checkoutLayout = checkoutLayout(size, padding);
     final look = ShopLook.of(context);
     // The look's Material theme, at once: the melt shows the change. Text outside a Material
     // widget gets the shop's own style, not Material's warning style.

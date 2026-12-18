@@ -537,13 +537,17 @@ void main() {
         expect(find.text('Back to the shop'), findsWidgets);
 
         // Each letter drops from above and lands, then the number rolls in.
-        final first = stage.order.title.pieces.first.node;
+        final checkoutStage = stage.activeCheckout!;
+        final first = checkoutStage.order.title.pieces.first.node;
         expect(first.pose['y'], lessThan(0));
         await frames(tester, 2000);
-        expect(stage.orderThings.painted, contains(stage.order.sleigh));
+        expect(
+          checkoutStage.orderThings.painted,
+          contains(checkoutStage.order.sleigh),
+        );
         await frames(tester, 1500);
         expect(first.pose['y'], closeTo(0, 0.5));
-        final digits = stage.order.number!.pieces;
+        final digits = checkoutStage.order.number!.pieces;
         expect(digits, hasLength(orderNumberLength));
         expect(digits.last.node.pose['y'], closeTo(0, 0.5));
 
@@ -553,8 +557,8 @@ void main() {
         expect(shop.state.sack, isFalse);
         expect(shop.state.cart.isEmpty, isTrue);
         expect(find.text('Back to the shop'), findsNothing);
-        expect(stage.order.number, isNull);
-        expect(stage.orderThings.painted, isEmpty);
+        expect(stage.activeCheckout, isNull);
+        expect(checkoutStage.disposed, isTrue);
         // The top bar's sack button counts none again.
         expect(stage.sack.shown.value, 0);
         expect(find.bySemanticsLabel('Sack, empty'), findsWidgets);
@@ -589,40 +593,45 @@ void main() {
         await frames(tester, 900);
         await tester.tap(key('checkout'));
         await frames(tester, 800);
-        expect(stage.checkout.route, closeTo(1, 0.001));
+        expect(stage.activeCheckout!.route, closeTo(1, 0.001));
 
         await tester.tap(key('checkout back'));
         var seen = 0;
         for (var t = 0.0; t < 900; t += 1000 / 60) {
           await tester.pump(const Duration(microseconds: 16667));
-          if (!stage.checkout.busy || stage.checkout.route <= 0) break;
-          final total = stage.checkout.total.pose;
-          final sheet = stage.checkout.sheet.pose;
+          final active = stage.activeCheckout;
+          if (active == null || !active.busy || active.route <= 0) break;
+          final total = active.total.pose;
+          final sheet = active.sheet.pose;
           expect(
             total['y'] ?? 0.0,
             closeTo(0, 0.01),
-            reason: 'at ${stage.checkout.route}',
+            reason: 'at ${active.route}',
           );
           expect(
             total['x'] ?? 0.0,
             closeTo(sheet['x'] ?? 0.0, 0.5),
-            reason: 'at ${stage.checkout.route}',
+            reason: 'at ${active.route}',
           );
           seen++;
         }
         expect(seen, greaterThan(5));
         await frames(tester, 600);
         expect(shop.state.checkout, isNull);
+        expect(stage.activeCheckout, isNull);
 
         // Opened again, it arcs up from the sack's subtotal as before.
         await tester.tap(key('checkout'));
         var lowest = 0.0;
         for (var t = 0.0; t < 800; t += 1000 / 60) {
           await tester.pump(const Duration(microseconds: 16667));
-          lowest = math.max(lowest, stage.checkout.total.pose['y'] ?? 0.0);
+          final active = stage.activeCheckout;
+          if (active != null) {
+            lowest = math.max(lowest, active.total.pose['y'] ?? 0.0);
+          }
         }
         expect(lowest, greaterThan(100));
-        expect(stage.checkout.total.pose['y'] ?? 0.0, closeTo(0, 0.5));
+        expect(stage.activeCheckout!.total.pose['y'] ?? 0.0, closeTo(0, 0.5));
       },
     );
 
@@ -703,17 +712,17 @@ void main() {
         await tester.tap(key('next'));
         await frames(tester, 700);
         expect(shop.state.checkout?.step, CheckoutStep.payment);
-        expect(stage.checkout.pages.page, closeTo(1, 0.01));
+        expect(stage.activeCheckout!.pages.page, closeTo(1, 0.01));
 
         // The card turns over while its CVV is typed.
         await tester.tap(key('field cvv'));
         await frames(tester, 900);
-        expect(stage.checkout.front.pose['rotateY'], closeTo(180, 2));
+        expect(stage.activeCheckout!.front.pose['rotateY'], closeTo(180, 2));
         await type(Field.cvv, '123');
         await type(Field.cardNumber, '4242424242424242');
         expect(find.text('4242 4242 4242 4242'), findsWidgets);
         await frames(tester, 900);
-        expect(stage.checkout.front.pose['rotateY'], closeTo(0, 2));
+        expect(stage.activeCheckout!.front.pose['rotateY'], closeTo(0, 2));
         await type(Field.expiry, '1240');
         expect(find.text('12/40'), findsWidgets);
         await type(Field.cardName, 'Ada Snow');
