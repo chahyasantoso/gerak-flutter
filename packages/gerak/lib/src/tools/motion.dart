@@ -506,6 +506,10 @@ final class _KeepingEngine<N> implements Engine<N> {
   Signal time() => _engine.time();
 
   @override
+  PausableTime pausableTime({bool running = true}) =>
+      _engine.pausableTime(running: running);
+
+  @override
   void Function() after(double ms, void Function() fn) =>
       _engine.after(ms, fn);
 

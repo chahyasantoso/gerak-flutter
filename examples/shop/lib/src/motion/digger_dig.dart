@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:gerak/gerak.dart' show Signal;
 import 'package:gerak/moves.dart';
 import 'package:gerak/rig.dart';
 import 'package:gerak/tools.dart' show MotionInputs, MotionScene;
@@ -54,8 +55,13 @@ MotionInputs diggerDig<N>(MotionScene<N> scene) => diggerDigWith(scene);
 /// - `dig(angle, distance)`: the same, at a spot on the floor, given from the slew axis as a
 ///   direction in degrees (0 along the arm at rest, -90 towards the toy's front) and a distance.
 ///
-/// Both do nothing while a dig runs. With [calm] (reduced motion) the bucket only nods.
-MotionInputs diggerDigWith<N>(MotionScene<N> scene, {bool calm = false}) {
+/// Both do nothing while a dig runs. With [calm] (reduced motion) the bucket only nods. The idle
+/// runs on [time] when given, else on the clock.
+MotionInputs diggerDigWith<N>(
+  MotionScene<N> scene, {
+  bool calm = false,
+  Signal? time,
+}) {
   final engine = scene.engine;
   final restPin = _pinAtRest();
   final body = engine.element(scene.node('digger body'), const {'rotateY': 0});
@@ -112,7 +118,7 @@ MotionInputs diggerDigWith<N>(MotionScene<N> scene, {bool calm = false}) {
       : idleOn(engine, [
           (driver, const OscillateParams(by: {'bucket': 7}, ms: 2600)),
           (body, const OscillateParams(by: {'rotateY': 5}, ms: 5200)),
-        ]);
+        ], time: time);
 
   void scoop(double angle, double distance, {required bool fromHeap}) {
     final now = engine.time().current;

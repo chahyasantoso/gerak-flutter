@@ -83,8 +83,13 @@ MotionInputs topSpinMotion<N>(MotionScene<N> scene) => topSpinWith(scene);
 ///
 /// - `idle(on)`: 1 while the toy is at the front of the shelf, where it idles; 0 when it leaves.
 ///
-/// With [calm] (reduced motion) it only turns once, slowly, upright.
-MotionInputs topSpinWith<N>(MotionScene<N> scene, {bool calm = false}) {
+/// With [calm] (reduced motion) it only turns once, slowly, upright. The idle runs on [time] when
+/// given, else on the clock.
+MotionInputs topSpinWith<N>(
+  MotionScene<N> scene, {
+  bool calm = false,
+  Signal? time,
+}) {
   final engine = scene.engine;
   final body = engine.element(scene.node('top body'), const {
     'rotateY': 0,
@@ -104,7 +109,7 @@ MotionInputs topSpinWith<N>(MotionScene<N> scene, {bool calm = false}) {
             body,
             const OscillateParams(by: {'rotateX': 2.5}, ms: 3200, phase: 0.25),
           ),
-        ]);
+        ], time: time);
 
   return {
     'idle': (double on) => idle(on > 0.5),

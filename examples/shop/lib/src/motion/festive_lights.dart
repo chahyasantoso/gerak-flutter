@@ -46,8 +46,13 @@ MotionInputs festiveLights<N>(MotionScene<N> scene) => festiveLightsWith(scene);
 ///   round the shelf.
 ///
 /// With [calm] (reduced motion) the lights shine steadily and the star stands still; `cheer` does
-/// nothing, and `shake` only flashes the lights.
-MotionInputs festiveLightsWith<N>(MotionScene<N> scene, {bool calm = false}) {
+/// nothing, and `shake` only flashes the lights. The chase and the star's slow turn and glint run
+/// on [time] when given, else on the clock.
+MotionInputs festiveLightsWith<N>(
+  MotionScene<N> scene, {
+  bool calm = false,
+  Signal? time,
+}) {
   final engine = scene.engine;
   final bulbs = [
     for (var i = 0; i < lightGroups; i++)
@@ -80,16 +85,19 @@ MotionInputs festiveLightsWith<N>(MotionScene<N> scene, {bool calm = false}) {
           ms: chaseMs,
           phase: i / lightGroups,
         ),
+        time: time,
       );
     }
     star.run(
       loop(easeTo, ms: 9000),
       const EaseToParams(to: {'rotateY': 360}, ms: 9000, ease: Eases.linear),
+      time: time,
     );
     star.run(
       oscillate,
       const OscillateParams(by: {'glow': 0.5}, ms: 1700),
       lane: 'cheer',
+      time: time,
     );
   }
 

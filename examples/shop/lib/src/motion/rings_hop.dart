@@ -135,8 +135,13 @@ MotionInputs ringsHop<N>(MotionScene<N> scene) => ringsHopWith(scene);
 ///
 /// - `idle(on)`: 1 while the toy is at the front of the shelf, where it idles; 0 when it leaves.
 ///
-/// With [calm] (reduced motion) only the cap hops and wobbles.
-MotionInputs ringsHopWith<N>(MotionScene<N> scene, {bool calm = false}) {
+/// With [calm] (reduced motion) only the cap hops and wobbles. The idle runs on [time] when given,
+/// else on the clock.
+MotionInputs ringsHopWith<N>(
+  MotionScene<N> scene, {
+  bool calm = false,
+  Signal? time,
+}) {
   final engine = scene.engine;
   final rings = [
     for (var i = 0; i < ringHeights.length; i++)
@@ -167,7 +172,7 @@ MotionInputs ringsHopWith<N>(MotionScene<N> scene, {bool calm = false}) {
                 phase: i / 5,
               ),
             ),
-        ]);
+        ], time: time);
 
   void wobble(double at) => cap.run(
     kick,

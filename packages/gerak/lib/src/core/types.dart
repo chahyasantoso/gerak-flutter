@@ -130,6 +130,20 @@ abstract interface class Value implements Signal {
   void set(double n, {bool jump = false});
 }
 
+/// A time the app can pause: the ms that have passed on the engine's clock while it ran, from 0
+/// where [Engine.pausableTime] made it. A run on it moves only while it runs, so a paused run holds
+/// its pose and goes on from there, at the speed it had, when the time resumes.
+abstract interface class PausableTime implements Signal {
+  /// Whether the time runs now.
+  bool get running;
+
+  /// Stops the time now, holding every run on it where it is. Does nothing when it is paused.
+  void pause();
+
+  /// Starts the time again now, from what it read when it was paused. Does nothing when it runs.
+  void resume();
+}
+
 /// A move running on an element: change its params, or stop it.
 abstract interface class Run<P> {
   /// Changes the run's params from now on; the move picks up from where and how fast it is.
@@ -185,6 +199,9 @@ abstract interface class Element<N> implements Identified {
   void release(String name, {required double ms, double? at});
 
   /// Starts [move] in [lane] (default main), at [at] or now, on the clock or on [time].
+  ///
+  /// On a [Value] or a smoothed value, the move's `t` is the number. On a [PausableTime], `t` is
+  /// the ms that time has run since the run started, so the move holds while it is paused.
   ///
   /// On a fresh element not yet drawn whose target lane is still empty, a clock run with [at] in
   /// the past starts at [at], so its first frame shows it already part-way through; once drawn or
@@ -263,6 +280,11 @@ abstract interface class Engine<N> {
 
   /// The clock's time in ms as a signal; the same object on every call. Not a run's `time` or a lane's weight.
   Signal time();
+
+  /// A time of its own, at 0 now and running unless [running] is false, that the app pauses and
+  /// resumes: a run's `time` for motion that should stop where it is while nobody sees it and
+  /// carry on from there. Not a lane's weight or a smooth source.
+  PausableTime pausableTime({bool running = true});
 
   /// Calls [fn] once after [ms] on this engine's clock; returns a function that cancels it.
   /// Pending callbacks do not run after [dispose].
@@ -485,6 +507,26 @@ final class SetCall<N> extends Call<N> {
   /// Whether it jumped rather than letting followers spring.
   final bool jump;
   const SetCall(super.time, this.value, this.n, this.jump);
+}
+
+/// [Engine.pausableTime] made a pausable time.
+final class PausableTimeCall<N> extends Call<N> {
+  /// The new time's id, as runs on it name it.
+  final int value;
+
+  /// Whether it began running.
+  final bool running;
+  const PausableTimeCall(super.time, this.value, this.running);
+}
+
+/// [PausableTime.pause] or [PausableTime.resume] was called.
+final class PauseCall<N> extends Call<N> {
+  /// The time's id.
+  final int value;
+
+  /// Whether it was resumed rather than paused.
+  final bool running;
+  const PauseCall(super.time, this.value, this.running);
 }
 
 /// [Element] by a name that does not clash with Flutter's own `Element`.

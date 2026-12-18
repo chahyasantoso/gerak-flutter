@@ -157,11 +157,13 @@ MotionInputs productWith<N>(
   MotionScene<N> scene, {
   bool calm = false,
   List<String> shelved = const [],
+  void Function(double f)? onFlight,
 }) {
   final engine = scene.engine;
   final route = engine.value(0);
   // The flights trail the route a little, as on a stiff spring that does not ring.
   final flight = engine.smooth(route, stiffness: 320, damping: 36);
+  if (onFlight != null) engine.watch(flight, onFlight);
   final shrink = engine.value(0);
   final shrunk = engine.smooth(shrink, stiffness: 300, damping: 15);
 

@@ -46,6 +46,7 @@ void replay<N>(
   final runs = <int, Run<Object?>>{};
   final values = <int, Value>{};
   final signals = <int, Signal>{};
+  final pausables = <int, PausableTime>{};
 
   void apply(Call<N> call) {
     switch (call) {
@@ -121,6 +122,17 @@ void replay<N>(
         );
       case SetCall<N>(:final value, :final n, :final jump):
         _known(values, value, 'value').set(n, jump: jump);
+      case PausableTimeCall<N>(:final value, :final running):
+        final created = engine.pausableTime(running: running);
+        pausables[value] = created;
+        signals[value] = created;
+      case PauseCall<N>(:final value, :final running):
+        final time = _known(pausables, value, 'pausable time');
+        if (running) {
+          time.resume();
+        } else {
+          time.pause();
+        }
     }
   }
 

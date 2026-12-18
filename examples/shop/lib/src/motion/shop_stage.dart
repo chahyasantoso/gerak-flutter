@@ -16,12 +16,14 @@ import '../models/materials.dart';
 import '../models/shelf_model.dart';
 import '../models/toy_model.dart';
 import '../models/shop_models.dart';
+import '../ui/look.dart';
 import '../ui/present_layer.dart' show twinCamera;
 import '../ui/stage_view.dart' show shelfCamera;
 import 'checkout_motion.dart' show stepCalmMs, stepMs;
 import 'checkout_stage.dart';
 import 'digger_dig.dart';
 import 'festive_lights.dart';
+import 'idle.dart' show idleFadeMs;
 import 'melt.dart';
 import 'order_stage.dart';
 import 'page_turn.dart' as page_turn;
@@ -134,10 +136,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// How many of the [shopModelCount] 3D models are in: the loading page lights a bulb for each.
   final ValueNotifier<int> loadedModels = ValueNotifier(0);
 
-  /// Scene ticking/pacing gates so hidden or secondary 3D views sleep or throttle cleanly.
+  /// Scene ticking/pacing gates so hidden 3D views sleep or throttle cleanly.
   final ValueNotifier<bool> shelfTicking = ValueNotifier(true);
   final ValueNotifier<double?> shelfMaxFps = ValueNotifier(null);
-  final ValueNotifier<bool> standTicking = ValueNotifier(false);
   bool _loadingCovered = false;
   final double Function() _random;
 
@@ -349,6 +350,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       view: () => _view,
     )..onSceneState = _updateScenePacing;
     product.snow.addListener(sky.redraw);
+    product.dim.addListener(_syncDimVeil);
     product.sink.add(shelf);
     sack = SackStage(engine: engine, reduced: reduced)
       ..onSceneState = _updateScenePacing;
@@ -406,14 +408,17 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// Whether the shop shows its night (dark mode) rather than its snowy day (light mode).
   bool get night => _night;
 
-  /// The 3D scene once [load] has built it; null before, or when the 3D view could not start.
+  /// The unified 3D scene (shelf, dim veil, and product turntable) once [load] has built it; null
+  /// before, or when the 3D view could not start.
   Scene? get scene => _scene;
   bool get loaded => _scene != null;
 
-  /// The product page's turntable and the toy on it, in a 3D view of their own that shows over the
-  /// veil that dims the shelf; built with [scene].
-  Scene? get standScene => _standScene;
-  Scene? _standScene;
+  /// Whether the 3D scene draws the dimming veil behind the turntable (so [StageView] skips the
+  /// 2D fallback veil and avoids double-dimming the sky).
+  bool get has3dDimVeil => _dimVeil != null;
+
+  Node? _dimVeil;
+  UnlitMaterial? _dimMaterial;
 
   /// Why the 3D view could not start, or null.
   Object? get loadError => _loadError;
@@ -449,25 +454,38 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           scene: twinScene,
         );
       }
-      _scene = _newScene()..add(product.sink);
-      _standScene = _newScene()..add(product.anchor);
+      product.anchor.visible = product.showing.value;
+      _scene = _newScene()
+        ..add(product.sink)
+        ..add(product.anchor);
+      if (_useDefaultInit) {
+        final veilMaterial = UnlitMaterial()..alphaMode = AlphaMode.blend;
+        final veilNode = Node(
+          name: 'dim veil',
+          mesh: Mesh(PlaneGeometry(width: 1, depth: 1), veilMaterial),
+        );
+        _dimMaterial = veilMaterial;
+        _dimVeil = veilNode;
+        _scene!.add(veilNode);
+      }
       _configureScene(_scene!);
-      _configureScene(_standScene!);
       _shelfModel = model;
       _applyLook();
       if (_useDefaultInit) {
         const budget = Duration(milliseconds: 16);
         final warmCamera = _view?.camera ?? shelfCamera(const Size(412, 915));
+        // Keep the turntable and veil visible during warmUp so their shader pipelines compile
+        // under the loading curtain rather than on the first product page open.
+        final wasShowing = product.anchor.visible;
+        product.anchor.visible = true;
+        _dimVeil?.visible = true;
         await _scene!.warmUp(
           [RenderView(camera: warmCamera)],
           includeOffscreen: true,
           sliceBudget: budget,
         );
-        await _standScene!.warmUp(
-          [RenderView(camera: warmCamera)],
-          includeOffscreen: true,
-          sliceBudget: budget,
-        );
+        product.anchor.visible = wasShowing;
+        _syncDimVeil();
         if (present.twinScene case final twinScene?) {
           await twinScene.warmUp(
             [RenderView(camera: twinCamera())],
@@ -477,13 +495,33 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         }
       }
       final scene = motionScene<Object>(engine, _sceneNode);
-      _lights = festiveLightsWith<Object>(scene, calm: reduced);
+      _lights = festiveLightsWith<Object>(scene, calm: reduced, time: ambient);
       _moves.addAll({
-        'digger': diggerDigWith<Object>(scene, calm: reduced),
-        'train': trainRunWith<Object>(scene, calm: reduced),
-        'top': topSpinWith<Object>(scene, calm: reduced),
-        'rings': ringsHopWith<Object>(scene, calm: reduced),
-        'robot': robotMarchWith<Object>(scene, calm: reduced),
+        'digger': diggerDigWith<Object>(
+          scene,
+          calm: reduced,
+          time: idleTimeOf('digger'),
+        ),
+        'train': trainRunWith<Object>(
+          scene,
+          calm: reduced,
+          time: idleTimeOf('train'),
+        ),
+        'top': topSpinWith<Object>(
+          scene,
+          calm: reduced,
+          time: idleTimeOf('top'),
+        ),
+        'rings': ringsHopWith<Object>(
+          scene,
+          calm: reduced,
+          time: idleTimeOf('rings'),
+        ),
+        'robot': robotMarchWith<Object>(
+          scene,
+          calm: reduced,
+          time: idleTimeOf('robot'),
+        ),
       });
       _idleCentre();
       loadedModels.value = shopModelCount;
@@ -561,44 +599,136 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   }
 
   void _updateScenePacing() {
+    _paceScenes();
+    // With no 3D view drawing, the lights and the toys' idles hold where they are, so they go on
+    // from there, with no jump, when the view draws again.
+    final shown = shelfTicking.value;
+    if (shown != ambient.running) {
+      shown ? ambient.resume() : ambient.pause();
+    }
+    _runIdleTimes();
+    _syncDimVeil();
+  }
+
+  /// The time the tree's lights and star run on. It stops while no 3D view draws.
+  late final PausableTime ambient = engine.pausableTime();
+
+  /// The time toy [id]'s idle runs on. It runs while the toy idles at the front of the shelf, or
+  /// fades out of it, and a 3D view draws; else it holds, so the toys nobody sees idling give a
+  /// frame no work.
+  PausableTime idleTimeOf(String id) => _idleTimes[id]!;
+
+  late final Map<String, PausableTime> _idleTimes = {
+    for (final toy in catalogue) toy.id: engine.pausableTime(running: false),
+  };
+
+  // The toy that idles at the front, and, for each toy that left the front, the clock time its
+  // idle has faded out by.
+  String? _idleFront;
+  final Map<String, double> _idleFadesUntil = {};
+
+  void _runIdleTimes() {
+    final now = _clock.now();
+    for (final MapEntry(key: id, value: time) in _idleTimes.entries) {
+      final idles = id == _idleFront || now < (_idleFadesUntil[id] ?? 0);
+      final run = ambient.running && idles;
+      if (run != time.running) run ? time.resume() : time.pause();
+    }
+  }
+
+  void _paceScenes() {
+    product.anchor.visible = product.showing.value;
     if (!_pauseHiddenScenes) {
       shelfTicking.value = true;
       shelfMaxFps.value = null;
-      standTicking.value = true;
       return;
     }
-    if (_loadingCovered) {
+    if (_loadingCovered || sheetOver) {
       shelfTicking.value = false;
-      standTicking.value = false;
-      return;
-    }
-    if (sack.route >= 0.99 || checkout.route >= 0.99) {
-      shelfTicking.value = false;
-      standTicking.value = false;
       return;
     }
     if (reduced) {
       shelfTicking.value = true;
       shelfMaxFps.value = 1.0;
-      standTicking.value = product.busy;
-      return;
-    }
-    if (product.route >= 0.99) {
-      shelfTicking.value = false;
-      shelfMaxFps.value = null;
-      standTicking.value = true;
       return;
     }
     shelfTicking.value = true;
-    // While a product page opens or closes, the shelf, dimming behind it, renders every other
-    // frame. Both 3D views at full rate were more than a Poco X6's GPU draws in a frame: the
-    // turntable's toy, in front, then showed its last picture again for some frames.
-    shelfMaxFps.value = product.busy ? _shelfFpsUnderPage : null;
-    standTicking.value = product.busy;
+    shelfMaxFps.value = null;
   }
 
-  /// The shelf's frame rate while a product page opens or closes over it.
-  static const double _shelfFpsUnderPage = 30;
+  /// Whether the sack's sheet or the checkout's is over the shop: from the page's opening until it
+  /// has gone.
+  bool get sheetOver => sack.busy || checkout.busy;
+
+  /// Places the 3D dimming veil behind the turntable (and in front of the sinking tree) sized to
+  /// cover the full camera frustum, with the active look's backdrop colour and `product.dim`'s
+  /// opacity.
+  void _syncDimVeil() {
+    final veil = _dimVeil;
+    final material = _dimMaterial;
+    if (veil == null || material == null) return;
+    final a = product.dim.opacity;
+    if (a <= 0.001) {
+      veil.visible = false;
+      return;
+    }
+    final look = _night ? ShopLook.starryNight : ShopLook.snowyDay;
+    final c = look.backdrop;
+    material.baseColorFactor = vm.Vector4(
+      _toLinear(c.r),
+      _toLinear(c.g),
+      _toLinear(c.b),
+      c.a * a,
+    );
+    final view = _view;
+    if (view == null || view.size.isEmpty) {
+      veil.visible = false;
+      return;
+    }
+    final cam = view.camera;
+    if (cam is! PerspectiveCamera) {
+      veil.visible = false;
+      return;
+    }
+    final forward = (cam.target - cam.position)..normalize();
+    final right = cam.up.cross(forward)..normalize();
+    final up = forward.cross(right)..normalize();
+    final anchorPos = product.anchor.localTransform.getTranslation();
+    final anchorDepth = anchorPos.length2 > 1e-6
+        ? (anchorPos - cam.position).dot(forward)
+        : 7.4;
+    // Sit behind the turntable and toy (~0.65 radius) yet in front of the sinking Christmas tree.
+    final veilDepth = anchorDepth + 0.85;
+    final halfTan = math.tan(cam.fovRadiansY / 2);
+    final aspect = view.size.width / math.max(view.size.height, 1.0);
+    final fullH = 2.3 * veilDepth * halfTan;
+    final fullW = fullH * aspect;
+    final center = cam.position + forward * veilDepth;
+    // PlaneGeometry lies in XZ facing +Y: map X->right, Y->-forward (at camera), Z->up (det=+1).
+    veil.localTransform = vm.Matrix4(
+      right.x * fullW,
+      right.y * fullW,
+      right.z * fullW,
+      0,
+      -forward.x,
+      -forward.y,
+      -forward.z,
+      0,
+      up.x * fullH,
+      up.y * fullH,
+      up.z * fullH,
+      0,
+      center.x,
+      center.y,
+      center.z,
+      1,
+    );
+    veil.visible = true;
+  }
+
+  static double _toLinear(double srgb) => srgb <= 0.04045
+      ? srgb / 12.92
+      : math.pow((srgb + 0.055) / 1.055, 2.4).toDouble();
 
   SpeckPlace? _place(vm.Vector3 world) {
     final lens = _cachedLens;
@@ -642,6 +772,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     if (old == null || old.size != view.size) {
       _cachedStage3d = Stage3d(view.size.width, view.size.height);
     }
+    _syncDimVeil();
   }
 
   /// Where toy [id]'s middle shows in the shelf view, in its px, or null when it is out of sight
@@ -794,6 +925,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         if (!present.drop(rgb: rgb, to: sack.landing)) sack.land();
       case SackOpen():
         sack.open();
+        _updateScenePacing();
       case SackClose():
         // The page's route closes it.
         return;
@@ -805,6 +937,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           ..unbag(key, index);
       case CheckoutOpen():
         checkout.open();
+        _updateScenePacing();
       case Shaken(:final step, :final from, :final fields):
         // On another step, they shake once its page has come.
         final delay = step == from ? 0.0 : (reduced ? stepCalmMs / 2 : stepMs);
@@ -860,11 +993,11 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// Shows the 3D shelf and the canvases in the look: brighter by day, its lights dimmer.
   void _applyLook() {
     _scene?.exposure = _night ? 1.0 : dayExposure;
-    _standScene?.exposure = _night ? 1.0 : dayExposure;
     present.twinScene?.exposure = _night ? 1.0 : dayExposure;
     for (final MapEntry(key: node, :value) in _glows.entries) {
       writeGlow(node, value * _glowShare);
     }
+    _syncDimVeil();
     sky.redraw();
     sparkles.redraw();
   }
@@ -972,6 +1105,17 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// Lets the toy at the front idle, and the one that was there stop.
   void _idleCentre() {
     final centre = _opened ? centreToy : null;
+    if (centre != _idleFront) {
+      // The toy that leaves the front fades out of its idle on the idle's own time, which then
+      // holds.
+      final was = _idleFront;
+      if (was != null) {
+        _idleFadesUntil[was] = _clock.now() + idleFadeMs;
+        engine.after(idleFadeMs, _runIdleTimes);
+      }
+      _idleFront = centre;
+      _runIdleTimes();
+    }
     if (centre == _idling) return;
     final was = _idling;
     if (was != null) _moves[was]?['idle']!(0.0);
@@ -1136,6 +1280,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     _widgets.dispose();
     _sheets.dispose();
     product.snow.removeListener(sky.redraw);
+    product.dim.removeListener(_syncDimVeil);
     sparkles.dispose();
     sky.dispose();
     hat.dispose();
@@ -1150,7 +1295,6 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     present.dispose();
     shelfTicking.dispose();
     shelfMaxFps.dispose();
-    standTicking.dispose();
     centre.dispose();
     loadedModels.dispose();
     sign.dispose();

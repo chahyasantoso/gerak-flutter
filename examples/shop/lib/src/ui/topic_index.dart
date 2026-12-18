@@ -80,6 +80,7 @@ class _TopicIndexState extends State<TopicIndex> {
     final controller = context.watch<ShopController>();
     final filter = controller.state.filter;
     final look = ShopLook.of(context);
+    final fade = FadeScope.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     _underline(filter, scaler);
     final stage = context.read<ShopStage>();
@@ -97,7 +98,10 @@ class _TopicIndexState extends State<TopicIndex> {
                     SizedBox(
                       width: _gap,
                       child: Center(
-                        child: Text('·', style: _topicStyle(look.dim)),
+                        child: Text(
+                          '·',
+                          style: _topicStyle(fadeColour(look.dim, fade)),
+                        ),
                       ),
                     ),
                   _Topic(
@@ -118,7 +122,7 @@ class _TopicIndexState extends State<TopicIndex> {
                 child: SizedBox(
                   width: indexLineWidth,
                   height: 2,
-                  child: ColoredBox(color: look.accent),
+                  child: ColoredBox(color: fadeColour(look.accent, fade)),
                 ),
               ),
             ),
@@ -144,6 +148,7 @@ class _Topic extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = ShopLook.of(context);
+    final fade = FadeScope.of(context);
     return Semantics(
       button: true,
       selected: on,
@@ -154,7 +159,10 @@ class _Topic extends StatelessWidget {
           height: TopicIndex.height,
           child: Center(
             widthFactor: 1,
-            child: Text(label, style: _topicStyle(on ? look.ink : look.dim)),
+            child: Text(
+              label,
+              style: _topicStyle(fadeColour(on ? look.ink : look.dim, fade)),
+            ),
           ),
         ),
       ),

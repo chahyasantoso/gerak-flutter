@@ -6,6 +6,7 @@ import '../domain/catalogue.dart';
 import '../motion/shelf_layout.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
+import 'look.dart';
 import 'parts/toy_card.dart';
 
 /// The carousel's height, its cards' shadows included.
@@ -148,6 +149,11 @@ class _ToyTileState extends State<ToyTile> {
     padding: const EdgeInsets.fromLTRB(6, 4, 6, 16),
     child: Moved(
       node: _node,
+      selfFade: true,
+      builder: (context, _, child) => FadeScope(
+        opacity: FadeScope.of(context) * _node.opacity,
+        child: child!,
+      ),
       child: Semantics(
         button: true,
         label: widget.toy.name,

@@ -167,5 +167,8 @@ t.hotspot('Soft rings', (0, -RING_RADII[2] - RING_TUBES[2], heights[2]), ring2)
 t.hotspot('Weighted base', (0, -BASE_RADIUS - 0.005, 0.06), peg)
 
 t.merge_part_meshes([peg, cap])
+# The parts the app moves (lib/src/models/rings.dart): each one's meshes but its paint in one.
+t.palette_join('rings palette',
+               groups=['peg', 'ring 0', 'ring 1', 'ring 2', 'ring 3', 'ring 4', 'cap'])
 print('ring heights', [round(z, 4) for z in heights], 'cap', round(cap_z, 4))
 t.export('rings')

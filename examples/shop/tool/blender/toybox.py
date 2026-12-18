@@ -77,6 +77,11 @@ def material(name, hex_rgb, roughness=0.5, metallic=0.0, glow=0.0):
     if glow > 0:
         bsdf.inputs['Emission Color'].default_value = colour(hex_rgb)
         bsdf.inputs['Emission Strength'].default_value = glow
+    # What palette_join writes into a material's pixel.
+    made['rgb'] = hex_rgb
+    made['roughness'] = roughness
+    made['metallic'] = metallic
+    made['glow'] = glow
     _materials[name] = made
     return made
 
@@ -297,6 +302,123 @@ def join_by_material(keep=(), groups=()):
                 and obj.name not in groups and not obj.name.startswith('hotspot '):
             bpy.data.objects.remove(obj)
 
+#: The UV map a palette's pixels are read through.
+PALETTE_UV = 'UVMap'
+
+
+def _palette_material(name, mats):
+    """A material named [name] whose colour, roughness and metalness come from a palette: a row of
+    pixels, one per material in [mats] in that order, in two images, the colour, and the surface
+    with roughness in green and metalness in blue, as glTF reads them."""
+    count = len(mats)
+    colours = bpy.data.images.new(f'{name} colour', count, 1, alpha=False)
+    colours.colorspace_settings.name = 'sRGB'
+    surface = bpy.data.images.new(f'{name} surface', count, 1, alpha=False)
+    surface.colorspace_settings.name = 'Non-Color'
+    colour_pixels, surface_pixels = [], []
+    for mat in mats:
+        rgb = int(mat['rgb'])
+        # A byte image takes these as they are: the swatch's sRGB, as a glTF colour texture holds it.
+        colour_pixels += [((rgb >> 16) & 0xFF) / 255, ((rgb >> 8) & 0xFF) / 255,
+                          (rgb & 0xFF) / 255, 1.0]
+        surface_pixels += [0.0, float(mat['roughness']), float(mat['metallic']), 1.0]
+    colours.pixels = colour_pixels
+    surface.pixels = surface_pixels
+    colours.pack()
+    surface.pack()
+
+    made = bpy.data.materials.new(name)
+    try:
+        made.use_nodes = True
+    except AttributeError:
+        pass
+    nodes = made.node_tree.nodes
+    links = made.node_tree.links
+    bsdf = nodes.get('Principled BSDF')
+    colour_node = nodes.new('ShaderNodeTexImage')
+    colour_node.image = colours
+    colour_node.interpolation = 'Closest'
+    surface_node = nodes.new('ShaderNodeTexImage')
+    surface_node.image = surface
+    surface_node.interpolation = 'Closest'
+    split = nodes.new('ShaderNodeSeparateColor')
+    links.new(colour_node.outputs['Color'], bsdf.inputs['Base Color'])
+    links.new(surface_node.outputs['Color'], split.inputs['Color'])
+    links.new(split.outputs['Green'], bsdf.inputs['Roughness'])
+    links.new(split.outputs['Blue'], bsdf.inputs['Metallic'])
+    return made
+
+
+def _point_uvs_at(obj, u):
+    """Gives every corner of [obj]'s faces the one UV (u, 0.5), its pixel's middle."""
+    mesh = obj.data
+    while mesh.uv_layers:
+        mesh.uv_layers.remove(mesh.uv_layers[0])
+    layer = mesh.uv_layers.new(name=PALETTE_UV)
+    layer.data.foreach_set('uv', [u, 0.5] * len(layer.data))
+
+
+def palette_join(name, groups=(), keep=(), rest=None, skip_paint=True):
+    """Joins meshes of different plain materials into one mesh, for fewer draw calls, with no
+    change to how they look: each material becomes a pixel of a palette, a small texture of their
+    colours, roughness and metalness, and every mesh reads its own pixel through its UVs.
+
+    Meshes under an empty named in [groups] (the nearest one above them) are joined among
+    themselves into '<group> <name>' under that empty, so the group still moves as one. The rest
+    are joined into one mesh named [rest], or left as they are when [rest] is None. Left out are
+    objects named in [keep] and everything under them, meshes with several materials, materials
+    that glow (the app changes their glow) or that `material` did not make, and with [skip_paint]
+    meshes named 'paint ...', whose material the app recolours. One palette, a material named
+    [name], serves every joined mesh."""
+    def kept(obj):
+        while obj is not None:
+            if obj.name in keep:
+                return True
+            obj = obj.parent
+        return False
+
+    def group_of(obj):
+        above = obj.parent
+        while above is not None:
+            if above.name in groups:
+                return above.name
+            above = above.parent
+        return None
+
+    buckets = {}
+    for obj in list(bpy.context.scene.objects):
+        if obj.type != 'MESH' or kept(obj) or len(obj.data.materials) != 1:
+            continue
+        mat = obj.data.materials[0]
+        if mat is None or 'rgb' not in mat or float(mat.get('glow', 0)) > 0:
+            continue
+        if skip_paint and obj.name.startswith('paint'):
+            continue
+        group = group_of(obj)
+        if group is None and rest is None:
+            continue
+        buckets.setdefault(group, []).append(obj)
+    buckets = {group: objs for group, objs in buckets.items() if len(objs) > 1}
+    if not buckets:
+        return []
+    mats = sorted({obj.data.materials[0] for objs in buckets.values() for obj in objs},
+                  key=lambda m: m.name)
+    palette = _palette_material(name, mats)
+    joined = []
+    for group, objs in buckets.items():
+        for obj in objs:
+            _apply_modifiers(obj)
+            _point_uvs_at(obj, (mats.index(obj.data.materials[0]) + 0.5) / len(mats))
+            obj.data.materials.clear()
+            obj.data.materials.append(palette)
+        mesh = join(objs, f'{group} {name}' if group else rest)
+        world = mesh.matrix_world.copy()
+        mesh.parent = bpy.data.objects[group] if group else None
+        mesh.matrix_world = world
+        joined.append(mesh)
+    return joined
+
+
 def split_by_height(obj, bands, mats, names):
     """Splits a mesh by face height (world Z) into one object per material: faces whose centre
     lies below bands[0] take mats[0], and so on, with mats[-1] above the last height. A material
@@ -381,6 +503,20 @@ def export(toy_id, toy=True, budget=TRIANGLE_BUDGET):
             problems.append(f'{obj.name} has no part above it')
     if problems:
         raise SystemExit(f'{toy_id}: ' + '; '.join(problems))
+    # Only meshes that read a palette keep their UVs; the rest export without, as before.
+    texcoords = False
+    for obj in bpy.context.scene.objects:
+        if obj.type != 'MESH':
+            continue
+        if any(m is not None and m.node_tree is not None
+               and any(n.type == 'TEX_IMAGE' for n in m.node_tree.nodes)
+               for m in obj.data.materials):
+            texcoords = True
+        elif obj.data.uv_layers:
+            # A modifier left on would make its UVs again as the export applies it.
+            _apply_modifiers(obj)
+            while obj.data.uv_layers:
+                obj.data.uv_layers.remove(obj.data.uv_layers[0])
     os.makedirs(MODELS, exist_ok=True)
     out = os.path.join(MODELS, toy_id + '.glb')
     bpy.ops.export_scene.gltf(
@@ -388,7 +524,7 @@ def export(toy_id, toy=True, budget=TRIANGLE_BUDGET):
         export_format='GLB',
         export_apply=True,
         export_yup=True,
-        export_texcoords=False,
+        export_texcoords=texcoords,
         export_normals=True,
         export_cameras=False,
         export_lights=False,

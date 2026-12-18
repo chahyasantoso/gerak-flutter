@@ -232,6 +232,11 @@ t.torus('turntable rim', 0.73, 0.022, (0, 0, -0.012), table_gold, parent=turntab
 # One mesh per material, so a phone draws the shelf in a few calls. The nodes the app moves stay:
 # the star and the lights as they are, the tree and each present joined within themselves.
 present_names = [f'present {i} {kind}' for i in range(SLOTS) for kind in ('big', 'small', 'under')]
-t.join_by_material(keep={'star', 'bulbs 0', 'bulbs 1', 'bulbs 2', 'bulbs 3'},
-                   groups={'tree', 'turntable', *present_names})
+lights = {'star', 'bulbs 0', 'bulbs 1', 'bulbs 2', 'bulbs 3'}
+t.join_by_material(keep=lights, groups={'tree', 'turntable', *present_names})
+# Then one mesh for each thing that moves as one, whatever its materials: the stand with its snow,
+# plates and rims ('shelf'), the tree without the lights and star, which glow on their own, and
+# each present. The turntable keeps its own materials, which a product page fades.
+t.palette_join('shelf palette', groups=['tree', *present_names], keep={*lights, 'turntable'},
+               rest='shelf')
 t.export('shelf', toy=False, budget=60000)

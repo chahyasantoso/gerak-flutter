@@ -69,6 +69,21 @@ class ShopPage extends StatelessWidget {
               height: panel,
               child: Moved(
                 node: product.panel,
+                selfFade: true,
+                // Keep the widget tree shape invariant across alpha == 0 and alpha > 0 so
+                // ToyCarousel's PageController never unmounts when the panel fades out.
+                // Opacity is strictly 0 (skip paint) or 1 (passthrough, no saveLayer), while
+                // FadeScope fades the flat print directly by colour alpha.
+                builder: (context, _, child) {
+                  final alpha = product.panel.opacity;
+                  return IgnorePointer(
+                    ignoring: alpha <= 0,
+                    child: Opacity(
+                      opacity: alpha <= 0 ? 0.0 : 1.0,
+                      child: FadeScope(opacity: alpha, child: child!),
+                    ),
+                  );
+                },
                 // No panel behind them: the toy pages stand on the sky, as print on a cover.
                 child: RepaintBoundary(
                   child: Padding(

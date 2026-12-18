@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:gerak/gerak.dart' show Signal;
 import 'package:gerak/moves.dart';
 import 'package:gerak/tools.dart' show MotionInputs, MotionScene;
 
@@ -38,8 +39,13 @@ MotionInputs trainRun<N>(MotionScene<N> scene) => trainRunWith(scene);
 ///
 /// - `idle(on)`: 1 while the toy is at the front of the shelf, where it idles; 0 when it leaves.
 ///
-/// With [calm] (reduced motion) the train only gives one puff, where it stands.
-MotionInputs trainRunWith<N>(MotionScene<N> scene, {bool calm = false}) {
+/// With [calm] (reduced motion) the train only gives one puff, where it stands. The idle runs on
+/// [time] when given, else on the clock.
+MotionInputs trainRunWith<N>(
+  MotionScene<N> scene, {
+  bool calm = false,
+  Signal? time,
+}) {
   final engine = scene.engine;
   final train = engine.element(scene.node('train engine'), const {
     'x': 0,
@@ -57,7 +63,7 @@ MotionInputs trainRunWith<N>(MotionScene<N> scene, {bool calm = false}) {
       : idleOn(engine, [
           (train, const OscillateParams(by: {'rotateX': 1.2}, ms: 1700)),
           (chimney, const OscillateParams(by: {'scaleY': 0.05}, ms: 1100)),
-        ]);
+        ], time: time);
 
   void puff(double at, {double size = 1}) {
     chimney.run(

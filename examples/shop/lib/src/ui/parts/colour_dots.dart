@@ -13,6 +13,7 @@ class ColourDots extends StatelessWidget {
   final List<Colourway> colourways;
   final double size;
   final int? chosen;
+  final double opacity;
   final ValueChanged<int>? onChoose;
 
   const ColourDots({
@@ -20,6 +21,7 @@ class ColourDots extends StatelessWidget {
     required this.colourways,
     this.size = 18,
     this.chosen,
+    this.opacity = 1.0,
     this.onChoose,
   });
 
@@ -47,10 +49,13 @@ class ColourDots extends StatelessWidget {
       dimension: size,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: Color(0xFF000000 | colourway.rgb),
+          color: fadeColour(Color(0xFF000000 | colourway.rgb), opacity),
           shape: BoxShape.circle,
           border: Border.all(
-            color: picked ? look.accent : const Color(0x22000000),
+            color: fadeColour(
+              picked ? look.accent : const Color(0x22000000),
+              opacity,
+            ),
             width: picked ? ring : 1,
           ),
         ),
@@ -60,7 +65,10 @@ class ColourDots extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: look.page, width: ring),
+                    border: Border.all(
+                      color: fadeColour(look.page, opacity),
+                      width: ring,
+                    ),
                   ),
                 ),
               )

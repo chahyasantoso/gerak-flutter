@@ -304,4 +304,6 @@ t.hotspot('Waddling legs', _at((-LEG_X, 0.0, HIP_Z), 0, -0.065, -0.12), bpy.data
 
 t.merge_part_meshes([body, head, key, bpy.data.objects['armL'], bpy.data.objects['armR'],
                      bpy.data.objects['legL'], bpy.data.objects['legR']])
+# The parts the app moves (lib/src/models/robot.dart): each one's meshes but its paint in one.
+t.palette_join('robot palette', groups=['body', 'head', 'armL', 'armR', 'legL', 'legR', 'key'])
 t.export('robot')

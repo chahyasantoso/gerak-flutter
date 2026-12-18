@@ -68,4 +68,6 @@ t.hotspot('Painted beech', (0, -0.41, 0.47), body)
 t.hotspot('Steel tip', (0, -0.06, 0.08), tip)
 
 t.merge_part_meshes([body, tip, stem])
+# The parts the app moves (lib/src/models/top.dart): each one's meshes but its paint in one.
+t.palette_join('top palette', groups=['body', 'tip', 'stem'])
 t.export('top')

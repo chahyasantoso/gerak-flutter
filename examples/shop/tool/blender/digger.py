@@ -447,4 +447,6 @@ hang(t.pivot('hotspot Tracks', (TRACK_SPAN / 2 + TRACK_R * 0.7, -TRACK_Y - TRACK
                                 TRACK_R * 1.3)), tracks)
 
 t.merge_part_meshes([tracks, body, boom, stick, bucket])
+# The parts the app moves (lib/src/models/digger.dart): each one's meshes but its paint in one.
+t.palette_join('digger palette', groups=['tracks', 'body', 'arm', 'boom', 'stick', 'bucket', 'snow'])
 t.export('digger')

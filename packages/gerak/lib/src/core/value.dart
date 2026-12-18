@@ -34,6 +34,63 @@ final class SetValueState extends ValueState {
     : history = [SetEntry(double.negativeInfinity, initial, false)];
 }
 
+/// From [at] on, a pausable time read [reading] ms and was [running] or paused.
+final class TimeEntry {
+  final double at;
+  final double reading;
+  final bool running;
+  const TimeEntry(this.at, this.reading, this.running);
+}
+
+/// A time the app pauses and resumes: the ms that have passed while it ran, kept as the clock
+/// times it was paused and resumed at so a past time reads what it read then.
+final class PausableTimeState extends ValueState {
+  List<TimeEntry> history;
+  PausableTimeState(super.id, double at, bool running)
+    : history = [TimeEntry(at, 0, running)];
+}
+
+/// What the pausable time [value] read at clock [time]: 0 before it was made.
+double readingAt(PausableTimeState value, double time) {
+  final history = value.history;
+  for (var i = history.length - 1; i >= 0; i -= 1) {
+    final entry = history[i];
+    if (entry.at <= time) {
+      return entry.running ? entry.reading + (time - entry.at) : entry.reading;
+    }
+  }
+  return history[0].reading;
+}
+
+/// Whether the pausable time [value] was running at clock [time].
+bool runningAt(PausableTimeState value, double time) {
+  final history = value.history;
+  for (var i = history.length - 1; i >= 0; i -= 1) {
+    if (history[i].at <= time) return history[i].running;
+  }
+  return false;
+}
+
+/// Pauses or resumes [value] at [at], forgetting what no time from [keepFrom] on reads.
+void setRunning(
+  PausableTimeState value,
+  double at,
+  bool running,
+  double keepFrom,
+) {
+  final reading = readingAt(value, at);
+  if (value.history.length > 1 && value.history.last.at == at) {
+    value.history.removeLast();
+  }
+  value.history.add(TimeEntry(at, reading, running));
+  // The last entry before keepFrom still says what times from keepFrom read.
+  var first = 0;
+  for (var i = 0; i < value.history.length; i += 1) {
+    if (value.history[i].at <= keepFrom) first = i;
+  }
+  if (first > 0) value.history = value.history.sublist(first);
+}
+
 /// A read-only number that springs after its source value's sets.
 final class SmoothValueState extends ValueState {
   final SetValueState source;
@@ -91,6 +148,8 @@ double valueAt(ValueState value, double time) {
       return history.isEmpty ? 0 : history[0].n;
     case SmoothValueState():
       return _smoothStateAt(value, time).n;
+    case PausableTimeState():
+      return readingAt(value, time);
   }
 }
 
@@ -126,16 +185,21 @@ double speedAt(ValueState value, double time) {
       return 0;
     case SmoothValueState():
       return _smoothStateAt(value, time).speed;
+    case PausableTimeState():
+      return runningAt(value, time) ? 1000 : 0;
   }
 }
 
-/// Whether a smoothed value has not yet landed at [time]. A set value is never settling.
+/// Whether the value is still changing by itself at [time]: a smoothed value that has not yet
+/// landed, or a pausable time that runs. A set value is never settling.
 bool settling(ValueState value, double time) {
   switch (value) {
     case SetValueState():
       return false;
     case SmoothValueState():
       return time < _smoothSegmentAt(value, time).lands;
+    case PausableTimeState():
+      return runningAt(value, time);
   }
 }
 

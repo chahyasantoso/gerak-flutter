@@ -271,6 +271,7 @@ final class _Engine<N> implements Engine<N> {
     switch (time) {
       case null:
       case SetValueState():
+      case PausableTimeState():
         return step;
       case SmoothValueState():
         return (t, start) {
@@ -331,6 +332,14 @@ final class _Engine<N> implements Engine<N> {
     final state = _values[value];
     if (state == null) {
       throw ArgumentError('gerak: this value was not made by this engine');
+    }
+    return state;
+  }
+
+  ValueState _weightState(Signal value) {
+    final state = _stateOf(value);
+    if (state is PausableTimeState) {
+      throw ArgumentError("gerak: a pausable time cannot be a lane's weight");
     }
     return state;
   }
@@ -647,6 +656,7 @@ final class _Engine<N> implements Engine<N> {
           entries.remove(entry);
         };
       case SmoothValueState():
+      case PausableTimeState():
         return _crossWatched(
           signal,
           _WatchedValue(state),
@@ -1022,6 +1032,45 @@ final class _Engine<N> implements Engine<N> {
   Signal time() => _timeSignal;
 
   @override
+  PausableTime pausableTime({bool running = true}) {
+    final now = _clock.now();
+    final state = PausableTimeState(_ids++, now, running);
+    final handle = _PausableTimeHandle<N>(this, state);
+    _values[handle] = state;
+    _emit(PausableTimeCall(now, state.id, running));
+    return handle;
+  }
+
+  void _setRunning(PausableTimeState state, bool running) {
+    _failed = null;
+    final now = _clock.now();
+    _emit(PauseCall(now, state.id, running));
+    if (runningAt(state, now) == running) return;
+    _Caught? caught;
+    void onError(Object error, StackTrace stack) {
+      caught ??= _Caught(error, stack);
+    }
+
+    _recover(now, _settleBefore, onError);
+    final using = _users[state] ?? <ElementState<N>>{};
+    // The time forgets what it read long ago, so each run on it keeps what it read as it began.
+    for (final element in using) {
+      fixBases(element, state, now);
+    }
+    setRunning(state, now, running, now - 200);
+    // Asleep while it was paused, they move again; paused, they are drawn once more and sleep.
+    for (final element in using) {
+      _wake(element);
+    }
+    for (final reader in _readers) {
+      reader.awake = true;
+    }
+    _recover(now, () => _relearn(now, {...using, ..._readers}), onError);
+    _schedule();
+    caught?.rethrowIt();
+  }
+
+  @override
   void Function() after(double ms, void Function() fn) {
     if (!ms.isFinite || ms < 0) {
       throw RangeError('gerak: after delay must be finite and at least 0');
@@ -1071,6 +1120,27 @@ final class _ValueHandle<N> implements Value {
   void set(double n, {bool jump = false}) => _engine._set(_state, n, jump);
 }
 
+final class _PausableTimeHandle<N> implements PausableTime {
+  final _Engine<N> _engine;
+  final PausableTimeState _state;
+  const _PausableTimeHandle(this._engine, this._state);
+
+  @override
+  double get current => readingAt(_state, _engine._clock.now());
+
+  @override
+  double get speed => speedAt(_state, _engine._clock.now());
+
+  @override
+  bool get running => runningAt(_state, _engine._clock.now());
+
+  @override
+  void pause() => _engine._setRunning(_state, false);
+
+  @override
+  void resume() => _engine._setRunning(_state, true);
+}
+
 final class _ElementHandle<N> implements Element<N> {
   final _Engine<N> _engine;
   final ElementState<N> _state;
@@ -1104,7 +1174,7 @@ final class _ElementHandle<N> implements Element<N> {
     final LaneWeight? laneWeight = weight != null
         ? FixedLaneWeight(weight)
         : weightBy != null
-        ? ValueLaneWeight(engine._stateOf(weightBy))
+        ? ValueLaneWeight(engine._weightState(weightBy))
         : null;
     engine._emit(
       LaneCall(

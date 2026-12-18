@@ -355,4 +355,6 @@ for _, px, py, h in DENSE:
 print(f'track: path {LENGTH:.3f} long, bed at least {worst:.3f} inside the board')
 
 t.merge_part_meshes([base, track, engine, chimney])
+# The parts the app moves (lib/src/models/train.dart): each one's meshes but its paint in one.
+t.palette_join('train palette', groups=['base', 'track', 'engine', 'chimney', 'chimney mouth'])
 t.export('train')

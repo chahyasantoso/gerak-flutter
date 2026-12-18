@@ -21,7 +21,8 @@ is [`doc/guide.md`](doc/guide.md).
   is a pure function of time, so you can write your own with `Move`.
 - **Values:** `engine.value` for input such as a slider or the pointer, `engine.smooth` to follow
   it on a spring, `watch` and `cross` to react to it, and `derive` for an element whose pose comes
-  from other elements.
+  from other elements. `engine.pausableTime` is a time to run ambient motion on, which pauses
+  where it is and goes on from there.
 - **Timeline:** `createTimeline` builds a scene once and plays, pauses, seeks and loops it, giving
   the same frame at a time however it was reached.
 - **Rig:** `package:gerak/rig.dart` chains joints with forward kinematics and two-bone IK.

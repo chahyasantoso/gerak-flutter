@@ -46,7 +46,12 @@ class ToyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = ShopLook.of(context);
-    final dots = ColourDots(colourways: toy.colourways, size: 14);
+    final fade = FadeScope.of(context);
+    final dots = ColourDots(
+      colourways: toy.colourways,
+      size: 14,
+      opacity: fade,
+    );
     final flight = dotsFlight;
     final lookCloser = onLookCloser;
     return Padding(
@@ -57,13 +62,15 @@ class ToyCard extends StatelessWidget {
           // The headline rises from behind a mask at its foot; it may drift sideways past it.
           ClipRect(
             clipper: const _BelowOnly(),
-            child: _moved(
+            child: _movedFade(
               headline,
-              Align(
+              fade,
+              (headlineFade) => Align(
                 alignment: Alignment.centerLeft,
-                child: _moved(
+                child: _movedFade(
                   nameNode,
-                  Text(
+                  headlineFade,
+                  (nameFade) => Text(
                     toy.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -73,7 +80,7 @@ class ToyCard extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                       letterSpacing: -0.4,
                       height: 1.15,
-                      color: look.ink,
+                      color: fadeColour(look.ink, nameFade),
                     ),
                   ),
                 ),
@@ -85,23 +92,28 @@ class ToyCard extends StatelessWidget {
             toy.blurb,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13.5, color: look.dim, height: 1.4),
+            style: TextStyle(
+              fontSize: 13.5,
+              color: fadeColour(look.dim, fade),
+              height: 1.4,
+            ),
           ),
           const Spacer(),
-          SizedBox(height: 1, child: ColoredBox(color: look.line)),
+          SizedBox(height: 1, child: ColoredBox(color: fadeColour(look.line, fade))),
           const SizedBox(height: 10),
           Row(
             children: [
-              _moved(
+              _movedFade(
                 priceNode,
-                Text(
+                fade,
+                (priceFade) => Text(
                   formatPrice(toy.priceFor(size)),
                   style: TextStyle(
                     fontFamily: serif,
                     fontSize: cardPriceSize,
                     fontWeight: FontWeight.w600,
                     height: 1.15,
-                    color: look.ink,
+                    color: fadeColour(look.ink, priceFade),
                   ),
                 ),
               ),
@@ -117,7 +129,7 @@ class ToyCard extends StatelessWidget {
                 ),
               const Spacer(),
               if (lookCloser != null)
-                _LookCloser(toy: toy, look: look, onTap: lookCloser),
+                _LookCloser(toy: toy, look: look, fade: fade, onTap: lookCloser),
             ],
           ),
         ],
@@ -125,13 +137,19 @@ class ToyCard extends StatelessWidget {
     );
   }
 
-  Widget _moved(
+  Widget _movedFade(
     GerakNode? node,
-    Widget child, {
+    double parentFade,
+    Widget Function(double fade) build, {
     Alignment alignment = Alignment.center,
   }) => node == null
-      ? child
-      : Moved(node: node, alignment: alignment, child: child);
+      ? build(parentFade)
+      : Moved(
+          node: node,
+          alignment: alignment,
+          selfFade: true,
+          builder: (context, _, _) => build(parentFade * node.opacity),
+        );
 }
 
 /// Clips only below the box, so a headline rising from under it is hidden there, while its drift
@@ -151,11 +169,13 @@ class _BelowOnly extends CustomClipper<Rect> {
 class _LookCloser extends StatelessWidget {
   final Toy toy;
   final ShopLook look;
+  final double fade;
   final VoidCallback onTap;
 
   const _LookCloser({
     required this.toy,
     required this.look,
+    required this.fade,
     required this.onTap,
   });
 
@@ -170,7 +190,7 @@ class _LookCloser extends StatelessWidget {
       onTap: onTap,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: look.accent,
+          color: fadeColour(look.accent, fade),
           borderRadius: BorderRadius.circular(15),
         ),
         child: Padding(
@@ -180,7 +200,7 @@ class _LookCloser extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w800,
-              color: look.onAccent,
+              color: fadeColour(look.onAccent, fade),
             ),
           ),
         ),

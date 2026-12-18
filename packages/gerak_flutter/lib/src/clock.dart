@@ -1,4 +1,5 @@
 import 'dart:async' show scheduleMicrotask;
+import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart' show RenderObject;
 import 'package:flutter/scheduler.dart';
@@ -17,20 +18,18 @@ import 'package:gerak/gerak.dart';
 /// widget being built. A run started while a frame paints waits for the next tick, as between
 /// frames.
 final class FrameClock implements HoldingFrameClock {
-  final double Function() _now;
+  final double Function()? _customNow;
+  final Stopwatch? _watch;
   final Set<void Function()> _waiting = {};
 
   /// The binding that runs frames; the app's own when null.
   final SchedulerBinding? binding;
 
-  /// With [now], time comes from it instead of a stopwatch, as in a test that moves its own time.
+  /// With [now], time comes from it instead of the frame's vsync timestamp and stopwatch, as in a
+  /// test that moves its own time.
   FrameClock({double Function()? now, this.binding})
-    : _now = now ?? _stopwatch();
-
-  static double Function() _stopwatch() {
-    final watch = Stopwatch()..start();
-    return () => watch.elapsedMicroseconds / 1000;
-  }
+    : _customNow = now,
+      _watch = now == null ? (Stopwatch()..start()) : null;
 
   /// When set, every [FrameClock] reads its time from it instead, as the scene check and reel
   /// render do so an app that makes its own clock runs on the test's fake time. Tests only.
@@ -41,14 +40,37 @@ final class FrameClock implements HoldingFrameClock {
     final override = debugNowOverride;
     if (override != null) return override();
     final scheduler = _scheduler;
-    if (scheduler == null || !_inFrame(scheduler.schedulerPhase)) return _now();
+    if (scheduler == null || !_inFrame(scheduler.schedulerPhase)) {
+      return _readIdle();
+    }
     if (!_latched) {
       _latched = true;
-      _frameNow = _now();
+      _frameNow = _readFrame(scheduler);
       // Post-frame callbacks run at this frame's end, so the next frame reads afresh.
       scheduler.addPostFrameCallback((_) => _latched = false);
     }
     return _frameNow;
+  }
+
+  double _readIdle() {
+    final custom = _customNow;
+    if (custom != null) return custom();
+    final t = math.max(_lastNow, _watch!.elapsedMicroseconds / 1000);
+    _lastNow = t;
+    return t;
+  }
+
+  double _readFrame(SchedulerBinding scheduler) {
+    final custom = _customNow;
+    if (custom != null) return custom();
+    final vsyncMs = scheduler.currentFrameTimeStamp.inMicroseconds / 1000;
+    // Anchor the binding's monotonic vsync timeline onto this clock's stopwatch timeline on the
+    // first frame, so animated frames advance in exact vsync steps (matching AnimationController /
+    // Ticker) rather than jittering with UI thread wakeup latency.
+    _vsyncToClock ??= (_watch!.elapsedMicroseconds / 1000) - vsyncMs;
+    final t = math.max(_lastNow, vsyncMs + _vsyncToClock!);
+    _lastNow = t;
+    return t;
   }
 
   static bool _inFrame(SchedulerPhase? phase) => switch (phase) {
@@ -61,6 +83,8 @@ final class FrameClock implements HoldingFrameClock {
   // Whether `now` is holding still for the frame being drawn, and the time it holds.
   bool _latched = false;
   double _frameNow = 0;
+  double? _vsyncToClock;
+  double _lastNow = 0;
 
   SchedulerBinding? get _scheduler {
     if (binding case final binding?) return binding;

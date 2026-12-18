@@ -16,6 +16,8 @@ String kindOf<N>(Call<N> call) => switch (call) {
   ValueCall() => 'value',
   SmoothCall() => 'smooth',
   SetCall() => 'set',
+  PausableTimeCall() => 'pausable time',
+  PauseCall() => 'pause',
 };
 
 void main() {

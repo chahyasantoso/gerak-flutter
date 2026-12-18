@@ -137,6 +137,7 @@ final class ProductStage {
   Toy? _open;
   bool _closing = false;
   double _route = 0;
+  double _flightValue = 0;
   double _dragFrom = 0, _dragPx = 0;
   void Function()? _stopSpots;
   Toy? _spotsToy;
@@ -145,6 +146,8 @@ final class ProductStage {
       const [];
   final List<({double dx, double dy, double shown, double lift})?> _lastSpots =
       List.filled(labelCount, null);
+  bool _spotsHidden = false;
+  double _lastExplode = 0;
   final Map<String, Node> _paint = {};
   final Map<String, ({Color from, Color to})> _tints = {};
   final Map<String, Color> _shownPaint = {};
@@ -203,6 +206,7 @@ final class ProductStage {
       scene,
       calm: reduced,
       shelved: [for (final toy in catalogue) 'shelved ${toy.id}'],
+      onFlight: _onFlight,
     );
     _labels = labelsWith<Object>(scene);
     tour = createTimeline<Node>(
@@ -329,6 +333,8 @@ final class ProductStage {
     _spotsModel = null;
     _resolvedSpots = const [];
     _lastSpots.fillRange(0, _lastSpots.length, null);
+    _spotsHidden = false;
+    _lastExplode = 0;
     _stopSpots ??= engine.watch(engine.time(), (_) => _placeSpots());
     onSceneState?.call();
   }
@@ -383,6 +389,7 @@ final class ProductStage {
     _spotsModel = null;
     _resolvedSpots = const [];
     _lastSpots.fillRange(0, _lastSpots.length, null);
+    _spotsHidden = false;
     final model = _toyOf(toy.id);
     if (model != null && identical(model.root.parent, pack)) {
       pack.remove(model.root);
@@ -390,14 +397,33 @@ final class ProductStage {
     }
     blueprint.watch(null);
     _inside = 0;
-    _explodes[toy.id]?['inside']!(0.0);
+    if (_lastExplode != 0) {
+      _lastExplode = 0;
+      _explodes[toy.id]?['inside']!(0.0);
+    }
     _product['reset']!();
     _open = null;
     _closing = false;
     showing.value = false;
+    // The name and price flight trails the route on a spring: keep FlightLayer alive after route
+    // dismissal until the spring actually lands at the card (f <= 0.001), so the flyers never
+    // vanish mid-air while the card's own text is still hidden.
+    if (_flightValue <= 0.001 || _route > 0.001) {
+      _clearFlight();
+    }
+    onSceneState?.call();
+  }
+
+  void _onFlight(double f) {
+    _flightValue = f;
+    if (_open == null && flight.value != null && f <= 0.001) {
+      _clearFlight();
+    }
+  }
+
+  void _clearFlight() {
     _cardName = _cardPrice = null;
     flight.value = null;
-    onSceneState?.call();
   }
 
   /// The route's number, as the page route's animation plays or a finger swipes it.
@@ -427,7 +453,11 @@ final class ProductStage {
   /// the route as the page closes, so it is whole again on the shelf.
   void _explode() {
     final id = _open?.id;
-    if (id != null) _explodes[id]?['inside']!(_inside * _route.clamp(0.0, 1.0));
+    if (id == null) return;
+    final next = _inside * _route.clamp(0.0, 1.0);
+    if (next == _lastExplode) return;
+    _lastExplode = next;
+    _explodes[id]?['inside']!(next);
   }
 
   /// Whether the open toy is wrapped as a present now: its labels hide meanwhile.
@@ -581,15 +611,32 @@ final class ProductStage {
     if (toy == null || view == null) return;
     final model = _toyOf(toy.id);
     if (model == null) return;
+    // While the toy is wrapped as a present and flown into the sack, or below route 0.82 during
+    // open/close, all feature labels are hidden: zero them once and skip 3D projection after.
+    final shownByRoute = wrapped?.call() == true
+        ? 0.0
+        : _smooth(((_route - 0.82) / 0.18).clamp(0.0, 1.0));
+    if (shownByRoute <= 0) {
+      if (_spotsHidden) return;
+      _ensureSpots(toy, model);
+      for (final entry in _resolvedSpots) {
+        final last = _lastSpots[entry.i];
+        if (last != null && last.shown == 0) continue;
+        final dx = last?.dx ?? 0;
+        final dy = last?.dy ?? 0;
+        final lift = last?.lift ?? 0;
+        _lastSpots[entry.i] = (dx: dx, dy: dy, shown: 0, lift: lift);
+        _labels['spot']!(dx, dy, 0.0, entry.i.toDouble(), lift);
+      }
+      _spotsHidden = true;
+      return;
+    }
+    _spotsHidden = false;
     _ensureSpots(toy, model);
     final eye = view.camera.position;
     final centre = model.root.globalTransform.transformed3(
       vm.Vector3(0, 0.5, 0),
     );
-    // While the toy is wrapped as a present and flown into the sack, its labels make way.
-    final shownByRoute = wrapped?.call() == true
-        ? 0.0
-        : _smooth(((_route - 0.82) / 0.18).clamp(0.0, 1.0));
     final placed = <({int i, Offset at, double shown, double width})>[];
     for (final entry in _resolvedSpots) {
       final world = entry.part.globalTransform.transformed3(entry.spot.at);

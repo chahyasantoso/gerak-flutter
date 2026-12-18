@@ -88,6 +88,23 @@ void main() {
     expect(clock.now(), 5);
   });
 
+  testWidgets('default now tracks monotonic vsync timestamps across frames', (
+    tester,
+  ) async {
+    final clock = FrameClock();
+    addTearDown(clock.stop);
+    final reads = <double>[];
+    for (var i = 0; i < 3; i++) {
+      tester.binding.scheduleFrameCallback((_) => reads.add(clock.now()));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(reads, hasLength(3));
+    expect(reads[1] - reads[0], closeTo(16, 1e-6));
+    expect(reads[2] - reads[1], closeTo(16, 1e-6));
+    // Between frames, idle reads never move backward.
+    expect(clock.now(), greaterThanOrEqualTo(reads.last));
+  });
+
   testWidgets(
     "values a ticker sets after the engine's tick are drawn once, together, and show that frame",
     (tester) async {

@@ -216,9 +216,9 @@ class StageView extends StatelessWidget {
                     ),
                   ),
                 ),
-              // Each 3D view sits in a layer of its own. A SceneView renders its scene again
-              // whenever it paints, so without the boundary a paused shelf would render on every
-              // frame that anything beside it, such as the turntable, repaints.
+              // A single 3D view draws the shelf, the dimming veil behind the turntable, and the
+              // turntable itself in one pass. Wrapping it in a RepaintBoundary keeps a paused
+              // scene from re-rendering when 2D overlays repaint.
               if (scene != null)
                 Positioned.fill(
                   child: RepaintBoundary(
@@ -238,48 +238,23 @@ class StageView extends StatelessWidget {
                     ),
                   ),
                 ),
-              // While a product page is open, a veil dims the shelf and the sky, and the toy on its
-              // turntable shows over it in a 3D view of its own, through the same camera.
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: Moved(
-                    node: stage.product.dim,
-                    selfFade: true,
-                    builder: (context, _, _) {
-                      final a = stage.product.dim.opacity;
-                      if (a <= 0) return const SizedBox.shrink();
-                      return ColoredBox(
-                        color: look.backdrop.withValues(
-                          alpha: look.backdrop.a * a,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-              if (stage.standScene case final stand?)
+              // Non-GPU fallback: when no 3D dimming veil is attached, dim the sky in 2D.
+              if (!stage.has3dDimVeil)
                 Positioned.fill(
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: stage.product.showing,
-                    builder: (context, showing, _) => showing
-                        ? IgnorePointer(
-                            child: RepaintBoundary(
-                              child: ValueListenableBuilder<bool>(
-                                valueListenable: stage.standTicking,
-                                builder: (context, ticking, _) => SceneView(
-                                  stand,
-                                  camera: camera,
-                                  pixelRatio: dpr,
-                                  autoTick: ticking,
-                                  maxFrameRate: stage.reduced &&
-                                          stage.pauseHiddenScenes
-                                      ? 1.0
-                                      : null,
-                                ),
-                              ),
-                            ),
-                          )
-                        : const SizedBox.shrink(),
+                  child: IgnorePointer(
+                    child: Moved(
+                      node: stage.product.dim,
+                      selfFade: true,
+                      builder: (context, _, _) {
+                        final a = stage.product.dim.opacity;
+                        if (a <= 0) return const SizedBox.shrink();
+                        return ColoredBox(
+                          color: look.backdrop.withValues(
+                            alpha: look.backdrop.a * a,
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
               // The snow and the sleigh, in the sky's own space, filling the stage.

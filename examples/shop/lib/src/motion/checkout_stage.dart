@@ -195,9 +195,9 @@ final class CheckoutStage {
 
   /// The route is gone: the card shows its front again for next time.
   void gone() {
-    onGone?.call();
     _open = false;
     _route = 0;
+    onGone?.call();
     _motion['flip']!(0.0);
     _cancelTicketDown?.call();
     _cancelTicketDown = null;

@@ -29,8 +29,13 @@ MotionInputs robotMarch<N>(MotionScene<N> scene) => robotMarchWith(scene);
 ///
 /// - `idle(on)`: 1 while the toy is at the front of the shelf, where it idles; 0 when it leaves.
 ///
-/// With [calm] (reduced motion) it only winds its key a little and nods.
-MotionInputs robotMarchWith<N>(MotionScene<N> scene, {bool calm = false}) {
+/// With [calm] (reduced motion) it only winds its key a little and nods. The idle runs on [time]
+/// when given, else on the clock.
+MotionInputs robotMarchWith<N>(
+  MotionScene<N> scene, {
+  bool calm = false,
+  Signal? time,
+}) {
   final engine = scene.engine;
   final robot = engine.element(scene.node('robot'), const {
     'y': 0,
@@ -66,7 +71,7 @@ MotionInputs robotMarchWith<N>(MotionScene<N> scene, {bool calm = false}) {
             const OscillateParams(by: {'rotate': 4}, ms: 2400, phase: 0.5),
           ),
           (body, const OscillateParams(by: {'y': 0.006}, ms: 1200)),
-        ]);
+        ], time: time);
 
   void routine() {
     final now = engine.time().current;

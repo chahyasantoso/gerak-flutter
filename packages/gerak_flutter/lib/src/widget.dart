@@ -50,6 +50,9 @@ class GerakNode extends ChangeNotifier {
   int get writes => _writes;
 
   void _write(Pose given) {
+    if (_writes > 0 && _state == NodeState.placed && _samePose(_pose, given)) {
+      return;
+    }
     var allFinite = true;
     for (final value in given.values) {
       if (!value.isFinite) {
@@ -67,6 +70,16 @@ class GerakNode extends ChangeNotifier {
     _writes += 1;
     _state = NodeState.placed;
     notifyListeners();
+  }
+
+  static bool _samePose(Pose a, Pose b) {
+    if (a.length != b.length) return false;
+    for (final MapEntry(:key, :value) in b.entries) {
+      if (!value.isFinite) return false;
+      final prev = a[key];
+      if (prev == null || prev != value) return false;
+    }
+    return true;
   }
 
   void _keep() {

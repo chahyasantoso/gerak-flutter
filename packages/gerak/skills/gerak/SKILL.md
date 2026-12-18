@@ -51,6 +51,9 @@ Perspective, SplitText, Scrubber, scrollValue, place, relayout), which also expo
 - **A side effect that is not a pose** (repainting a canvas, playing a sound, telling the state machine an animation
   ended) goes in `engine.watch` or `engine.cross`, never in an invisible element or an `addPostFrameCallback`.
   `engine.time()` is the clock as a signal.
+- **Motion nobody sees pauses on a pausable time.** Run ambient loops with `time: engine.pausableTime()` and
+  `pause()` it while they are hidden: they hold, let the engine sleep, and go on from there on `resume()`. Stopping
+  and restarting a loop, or fading its lane, jumps.
 - **Input is a value.** A scroll offset, a drag or a slider is `engine.value(0)` set from the listener
   (`scrollController.addListener(() => offset.set(controller.offset))`). Smooth one source once with
   `engine.smooth` and share the signal; every run reading it then agrees.

@@ -276,6 +276,10 @@ drag.set(details.localPosition.dx / width - 0.5);
   same tick. It is how a shadow follows a card, or a rig joint follows its parent. Remove it before its inputs.
 - `engine.time()` is the clock's time in ms as a `Signal`, the same object every call, for `watch` and `cross`. It
   cannot drive a run or weight a lane.
+- `engine.pausableTime()` is a time of its own, from 0, that the app can `pause()` and `resume()`. A run on it
+  (`run(move, params, time: ambient)`) takes its `t` from the ms that time has run since the run started, so a loop
+  holds where it is while paused, lets the engine sleep, and goes on from there when resumed, with no jump. Use it for
+  ambient motion nobody sees for a while, such as a scene under a sheet. It cannot weight a lane.
 - A run started while Flutter builds a frame (in `build`, `didUpdateWidget`, a listener the build calls) is drawn in
   that same frame, so its first pose shows with the new layout. A run started between frames, as from a tap, is drawn
   at the next frame. `engine.draw()` composes and writes every element now; it is rarely needed by hand.

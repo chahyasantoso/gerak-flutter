@@ -86,11 +86,6 @@ class _PerfHudState extends State<PerfHud> {
     final shelfStats = shelf?.renderStats.latest;
     final shelfCounters = shelfStats?.counters;
     final shelfTris = shelfCounters == null ? 0 : shelfCounters.vertices ~/ 3;
-    final stand = stage.standScene;
-    final standStats = stage.standTicking.value
-        ? stand?.renderStats.latest
-        : null;
-    final standCounters = standStats?.counters;
 
     final fpsLabel = _fps > 0 ? _fps.toStringAsFixed(0) : '--';
     final rateLabel = displayHz > 0
@@ -116,16 +111,6 @@ class _PerfHudState extends State<PerfHud> {
         '  x${shelf.adaptiveRenderScale.toStringAsFixed(2)}'
         '  ${shelf.effectiveAntiAliasingMode.name}'
         '  pace:${shelf.pacedFrameCount} ($pacing)',
-      );
-    }
-    if (stage.standTicking.value && stand != null) {
-      final standCpuMs = (standStats?.cpuMicros ?? 0) / 1000.0;
-      buffer.write(
-        '\nStand:${standCounters?.draws ?? 0}d'
-        '  cpu:${standCpuMs.toStringAsFixed(1)}ms'
-        '  x${stand.adaptiveRenderScale.toStringAsFixed(2)}'
-        '  ${stand.effectiveAntiAliasingMode.name}'
-        '  pace:${stand.pacedFrameCount}',
       );
     }
 

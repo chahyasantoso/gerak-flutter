@@ -54,6 +54,10 @@ sealed class Segment {
 final class MoveSegment extends Segment {
   final Step step;
   Learned? learned;
+
+  /// On a pausable time, what it read at [from], once the engine has fixed it: the time may
+  /// forget so far back.
+  double? base;
   MoveSegment(super.from, this.step);
 }
 
@@ -261,6 +265,29 @@ Set<String> claims<N>(
   return names;
 }
 
+/// The move's own time at clock [time]: since the segment began, on the clock or, for a run on a
+/// pausable time, on that time.
+double _moveTime<N>(RunState<N> run, MoveSegment segment, double time) {
+  final on = run.time;
+  if (on is! PausableTimeState) return time - segment.from;
+  return readingAt(on, time) - (segment.base ?? readingAt(on, segment.from));
+}
+
+/// Fixes what [value] read at the start of each started segment of [element]'s runs on it, before
+/// it forgets the times they began at.
+void fixBases<N>(ElementState<N> element, PausableTimeState value, double now) {
+  for (final lane in lanesInOrder(element)) {
+    for (final run in lane.runs) {
+      if (!identical(run.time, value)) continue;
+      for (final segment in run.segments) {
+        if (segment is MoveSegment && segment.from <= now) {
+          segment.base ??= readingAt(value, segment.from);
+        }
+      }
+    }
+  }
+}
+
 int _segmentAt<N>(RunState<N> run, double time, int limit) {
   for (var i = math.min(limit, run.segments.length) - 1; i >= 0; i -= 1) {
     if (run.segments[i].from <= time) return i;
@@ -283,14 +310,17 @@ Pose? runPose<N>(
       return segment.frozen ??= runPose(element, run, segment.from, i) ?? {};
     case MoveSegment():
       final learned = learn(element, run, i);
+      // A pausable time is a clock of the run's own, not a number the move maps.
+      final on = run.time;
+      final timed = on == null || on is PausableTimeState;
       final (pose, isMoving) = _movePose(
         segment.step,
         learned,
-        run.time,
-        time - segment.from,
+        timed ? null : on,
+        _moveTime(run, segment, time),
         time,
       );
-      if (run.time == null &&
+      if (timed &&
           !identical(run.lane, element.exit) &&
           (limit == null || limit == run.segments.length)) {
         run.lastEvalTime = time;
@@ -323,8 +353,8 @@ Pose? runPose<N>(
   return (learned.rest ?? _pick(learned.start.pose, learned.props), false);
 }
 
-/// Whether the run's segment at [time] is still moving: started, on the clock and not yet null,
-/// or on a smoothed value that has not yet landed.
+/// Whether the run's segment at [time] is still moving: started, on the clock or on a running
+/// pausable time and not yet null, or on a smoothed value that has not yet landed.
 bool moving<N>(ElementState<N> element, RunState<N> run, double time) {
   final i = _segmentAt(run, time, run.segments.length);
   if (i < 0) return false;
@@ -334,12 +364,16 @@ bool moving<N>(ElementState<N> element, RunState<N> run, double time) {
       return false;
     case MoveSegment():
       final on = run.time;
-      if (on != null) return settling(on, time);
+      if (on is PausableTimeState) {
+        if (!runningAt(on, time)) return false;
+      } else if (on != null) {
+        return settling(on, time);
+      }
       if (run.lastEvalTime == time && run.lastEvalSegment == i) {
         return run.lastEvalMoving;
       }
       final learned = learn(element, run, i);
-      return segment.step(time - segment.from, learned.start) != null;
+      return segment.step(_moveTime(run, segment, time), learned.start) != null;
   }
 }
 
@@ -353,10 +387,11 @@ RunStatus runStatus<N>(ElementState<N> element, RunState<N> run, double time) {
       return RunStatus.stopped;
     case MoveSegment():
       final learned = learn(element, run, i);
-      if (run.time != null) {
+      final on = run.time;
+      if (on != null && on is! PausableTimeState) {
         return _ended(learned, time) ? RunStatus.ended : RunStatus.running;
       }
-      return segment.step(time - segment.from, learned.start) == null
+      return segment.step(_moveTime(run, segment, time), learned.start) == null
           ? RunStatus.ended
           : RunStatus.running;
   }
@@ -504,7 +539,10 @@ Learned _learnMove<N>(
       mode: mode,
     );
     final on = run.time;
-    final done = on != null && segment.step(readValue(on, at), begun) == null;
+    final done =
+        on != null &&
+        on is! PausableTimeState &&
+        segment.step(readValue(on, at), begun) == null;
     final learned = Learned(
       start: begun,
       props: props,
