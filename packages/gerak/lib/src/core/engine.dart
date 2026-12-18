@@ -123,10 +123,12 @@ const _redrawLimit = 4;
 
 bool _samePose(Pose a, Pose? b) {
   if (b == null || a.length != b.length) return false;
-  for (final MapEntry(key: name, :value) in a.entries) {
-    if (b[name] != value) return false;
-  }
-  return true;
+  // Every element is compared every frame: forEach reads the entries without building one each.
+  var same = true;
+  a.forEach((name, value) {
+    if (same && b[name] != value) same = false;
+  });
+  return same;
 }
 
 void _drop<N>(RunState<N> run) {
@@ -372,10 +374,13 @@ final class _Engine<N> implements Engine<N> {
   bool _active(ElementState<N> element, double now) {
     if (element.written == null || element.removeAt != null) return true;
     for (final lane in lanesInOrder(element)) {
-      if (_weightSettling(lane.weight, now) ||
-          envelopeAt(lane.events, now, lane.epoch).fading ||
-          lane.events.any((event) => event.at > now)) {
-        return true;
+      if (_weightSettling(lane.weight, now)) return true;
+      final events = lane.events;
+      if (events.isNotEmpty) {
+        if (envelopeAt(events, now, lane.epoch).fading) return true;
+        for (final event in events) {
+          if (event.at > now) return true;
+        }
       }
       for (final run in lane.runs) {
         if (run.startAt > now || moving(element, run, now)) return true;
@@ -508,23 +513,35 @@ final class _Engine<N> implements Engine<N> {
       try {
         return work();
       } catch (error, stack) {
-        var bad = _takeFailed();
-        // A dropped run never runs again, so its mark here would only repeat the same throw.
+        _dropFailed(error, stack, now, onError);
+      }
+    }
+  }
+
+  /// After [error] from a move: reports it, drops the run it is blamed on and relearns every
+  /// element. Throws it again when no run that can still run is blamed. The draw calls this from
+  /// its own catch, so the work it does for each element every frame makes no closure.
+  void _dropFailed(
+    Object error,
+    StackTrace stack,
+    double now,
+    _OnError onError,
+  ) {
+    var bad = _takeFailed();
+    // A dropped run never runs again, so its mark here would only repeat the same throw.
+    if (bad == null || bad.dropped) Error.throwWithStackTrace(error, stack);
+    onError(error, stack);
+    for (final el in _elements) {
+      el.awake = true;
+    }
+    while (bad != null) {
+      _drop(bad);
+      try {
+        _relearn(now);
+        break;
+      } catch (_) {
+        bad = _takeFailed();
         if (bad == null || bad.dropped) rethrow;
-        onError(error, stack);
-        for (final el in _elements) {
-          el.awake = true;
-        }
-        while (bad != null) {
-          _drop(bad);
-          try {
-            _relearn(now);
-            break;
-          } catch (_) {
-            bad = _takeFailed();
-            if (bad == null || bad.dropped) rethrow;
-          }
-        }
       }
     }
   }
@@ -714,6 +731,8 @@ final class _Engine<N> implements Engine<N> {
 
     final leaving = <ElementState<N>>[];
     final candidates = <ElementState<N>>[];
+    // The elements drawn and staying, pruned after: every awake one, unless a throw woke them all.
+    final staying = <ElementState<N>>[];
     for (final element in [..._elements]) {
       if (!element.awake) continue;
       final isCreating = identical(element, _creating);
@@ -722,7 +741,16 @@ final class _Engine<N> implements Engine<N> {
         leaving.add(element);
         continue;
       }
-      final pose = _recover(now, () => compose(element, now), onError);
+      // Each step tries once in place and only on a throw goes through _recover, so a frame makes
+      // no closure per element.
+      Pose pose;
+      _failed = null;
+      try {
+        pose = compose(element, now);
+      } catch (error, stack) {
+        _dropFailed(error, stack, now, onError);
+        pose = _recover(now, () => compose(element, now), onError);
+      }
       final cut = _pendingCuts.contains(element);
       if (element.written == null || cut || !_samePose(pose, element.written)) {
         if (cut) _writer.cut(element.node);
@@ -730,29 +758,46 @@ final class _Engine<N> implements Engine<N> {
         element.written = pose;
         _dirty = true;
       }
-      bool exitMoving() {
-        if (element.exit.runs.isEmpty) return false;
-        return moving(element, element.exit.runs[0], now);
-      }
+      if (_removedBy(element, now)) {
+        bool exitMoving() {
+          if (element.exit.runs.isEmpty) return false;
+          return moving(element, element.exit.runs[0], now);
+        }
 
-      if (_removedBy(element, now) && !_recover(now, exitMoving, onError)) {
-        leaving.add(element);
-        continue;
+        if (!_recover(now, exitMoving, onError)) {
+          leaving.add(element);
+          continue;
+        }
       }
-      if (_recover(now, () => _active(element, now), onError)) {
+      bool active;
+      _failed = null;
+      try {
+        active = _active(element, now);
+      } catch (error, stack) {
+        _dropFailed(error, stack, now, onError);
+        active = _recover(now, () => _active(element, now), onError);
+      }
+      if (active) {
         again = true;
       } else if (!isCreating &&
           element.removeAt == null &&
           !_readers.contains(element)) {
         candidates.add(element);
       }
+      staying.add(element);
     }
     for (final element in leaving) {
       _detach(element);
     }
-    for (final element in [..._elements]) {
-      if (!element.awake) continue;
-      _recover(now, () => prune(element, now - 1), onError);
+    for (final element in caught != null ? [..._elements] : staying) {
+      if (!element.awake || !_elements.contains(element)) continue;
+      _failed = null;
+      try {
+        prune(element, now - 1);
+      } catch (error, stack) {
+        _dropFailed(error, stack, now, onError);
+        _recover(now, () => prune(element, now - 1), onError);
+      }
     }
     if (caught == null) {
       for (final element in candidates) {

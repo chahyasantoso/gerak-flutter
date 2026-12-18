@@ -7,8 +7,12 @@ void checkMs(String name, double ms) {
 
 /// Throws unless every number given is finite, so a bad param fails loudly instead of drawing NaN.
 void checkFinite(String name, Map<String, double> numbers) {
-  for (final MapEntry(:key, :value) in numbers.entries) {
-    checkNumber(name, key, value);
+  // Moves check their params every frame: the values are read without building an entry each.
+  for (final value in numbers.values) {
+    if (value.isFinite) continue;
+    for (final MapEntry(:key, :value) in numbers.entries) {
+      checkNumber(name, key, value);
+    }
   }
 }
 

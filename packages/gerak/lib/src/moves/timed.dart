@@ -75,10 +75,12 @@ final easeTo = Move<EaseToParams>((t, start, params, _) {
   if (u == null) return null;
   if (u == 1) return Pose.of(params.to);
   final eased = (params.ease ?? Eases.cubicInOut)(u);
-  return {
-    for (final MapEntry(key: name, value: target) in params.to.entries)
-      name: mix(start.pose[name] ?? identity(name), target, eased),
-  };
+  final from = start.pose;
+  final Pose pose = {};
+  params.to.forEach((name, target) {
+    pose[name] = mix(from[name] ?? identity(name), target, eased);
+  });
+  return pose;
 }, name: 'easeTo');
 
 /// Travels to `to` over `ms` along a path lifted by `height`, leaving at the speed it had and arriving

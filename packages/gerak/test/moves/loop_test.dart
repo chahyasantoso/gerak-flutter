@@ -167,6 +167,29 @@ void main() {
       );
     });
 
+    test('finds where the inner move ended once, then holds it without calling the move', () {
+      var calls = 0;
+      final counted = Move<EaseToParams>((t, start, params, world) {
+        calls += 1;
+        return easeTo(t, start, params, world);
+      });
+      final shortLoop = loop(counted, ms: 2000);
+      const short = EaseToParams(to: {'x': 100}, ms: 400);
+      final held = at(shortLoop, 450, from, short);
+      expect(held['x'], closeTo(100, 1e-6));
+      calls = 0;
+      for (var t = 450.0; t < 2000; t += 1000 / 60) {
+        expect(at(shortLoop, t, from, short), same(held));
+      }
+      expect(calls, isZero);
+      // A new round moves again, and its wait holds the same pose.
+      expect(at(shortLoop, 2200, from, short)['x'], lessThan(100));
+      expect(at(shortLoop, 2450, from, short), same(held));
+      // Another start finds its own end.
+      final other = start({'x': 50});
+      expect(at(shortLoop, 450, other, short), isNot(same(held)));
+    });
+
     test('refuses ms that is not above 0', () {
       expect(() => loop(easeTo, ms: 0), throwsRangeError);
       expect(() => loop(easeTo, ms: -10), throwsRangeError);

@@ -164,25 +164,37 @@ double _weightAt<N>(LaneState<N> lane, double time) {
 
 /// The element's pose at [time]: every lane below [stop] composed over the rest pose.
 Pose compose<N>(ElementState<N> element, double time, [LaneState<N>? stop]) {
-  // Each lane applied makes a new pose, so the rest is copied only if none applies.
+  // The first lane applied copies the rest pose and the lanes after it write into that copy, so
+  // composing makes one new pose however many lanes apply.
   var pose = element.rest;
+  var owned = false;
   for (final lane in lanesInOrder(element)) {
     if (identical(lane, stop)) break;
     // A lane with no runs has no pose of its own.
     if (lane.runs.isEmpty) continue;
-    final envelope = envelopeAt(lane.events, time, lane.epoch);
-    final own = lanePose(element, lane, time, null, envelope.epoch);
-    if (own.isNotEmpty) {
-      pose = applyLane(
-        pose,
-        own,
-        lane.mode,
-        _weightAt(lane, time) * envelope.weight,
-      );
+    // A lane with no releases or starts to fade is at its whole weight and its own epoch.
+    var fade = 1.0;
+    var epoch = lane.epoch;
+    if (lane.events.isNotEmpty) {
+      final envelope = envelopeAt(lane.events, time, lane.epoch);
+      fade = envelope.weight;
+      epoch = envelope.epoch;
+    }
+    final own = lanePose(element, lane, time, null, epoch);
+    if (own.isEmpty) continue;
+    final weight = _weightAt(lane, time) * fade;
+    if (owned) {
+      applyLaneInto(pose, own, lane.mode, weight);
+    } else {
+      pose = applyLane(pose, own, lane.mode, weight);
+      owned = true;
     }
   }
-  return identical(pose, element.rest) ? Pose.of(pose) : pose;
+  return owned ? pose : Pose.of(pose);
 }
+
+/// The pose of a lane or run with nothing to say; poses are read, never changed.
+const Pose _none = {};
 
 final class LaneCut<N> {
   final RunState<N> run;
@@ -206,7 +218,9 @@ Pose lanePose<N>(
   var onlyLimit = 0;
   var count = 0;
   for (final run in lane.runs) {
-    final cutBefore = cut != null && identical(run, cut.run) ? cut.before : null;
+    final cutBefore = cut != null && identical(run, cut.run)
+        ? cut.before
+        : null;
     if (run.startAt <= time && run.startAt >= epoch) {
       only = run;
       onlyLimit = cutBefore ?? run.segments.length;
@@ -214,8 +228,8 @@ Pose lanePose<N>(
     }
     if (cutBefore != null || count > 1) break;
   }
-  if (count == 1) return runPose(element, only!, time, onlyLimit) ?? {};
-  if (count == 0) return {};
+  if (count == 1) return runPose(element, only!, time, onlyLimit) ?? _none;
+  if (count == 0) return _none;
   final counted = <(RunState<N>, int)>[];
   for (final run in lane.runs) {
     if (cut != null && identical(run, cut.run)) {
@@ -663,7 +677,7 @@ void prune<N>(ElementState<N> element, double time) {
       final gone =
           run.startAt < epoch ||
           (run.startAt <= time &&
-              !run.segments.any((s) => s.from > time) &&
+              _allBegun(run, time) &&
               !_hasAnyClaim(element, run, time));
       if (gone) {
         run.dropped = true;
@@ -687,6 +701,14 @@ void prune<N>(ElementState<N> element, double time) {
       _fold(element, run, time);
     }
   }
+}
+
+/// Whether every segment of [run] has begun by [time].
+bool _allBegun<N>(RunState<N> run, double time) {
+  for (final segment in run.segments) {
+    if (segment.from > time) return false;
+  }
+  return true;
 }
 
 void _fold<N>(ElementState<N> element, RunState<N> run, double time) {

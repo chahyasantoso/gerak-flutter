@@ -45,10 +45,12 @@ final oscillate = Move<OscillateParams>((t, start, params, _) {
         math.sin(2 * math.pi * wrap(phase * params.ms, params.ms) / params.ms) *
         (1 - blend);
   }
-  return {
-    for (final MapEntry(key: name, value: amplitude) in params.by.entries)
-      name: (start.pose[name] ?? identity(name)) + amplitude * factor,
-  };
+  final from = start.pose;
+  final Pose pose = {};
+  params.by.forEach((name, amplitude) {
+    pose[name] = (from[name] ?? identity(name)) + amplitude * factor;
+  });
+  return pose;
 }, name: 'oscillate');
 
 /// Repeats [move] every [ms] (in the run's time units) from the run's start; never ends. When
@@ -56,12 +58,22 @@ final oscillate = Move<OscillateParams>((t, start, params, _) {
 /// short move with a wait after it is one loop.
 Move<P> loop<P>(Move<P> move, {required double ms}) {
   checkMs('loop', ms);
+  // Where a run's move ends and the pose it holds, found once per start and params: the halving
+  // takes some 40 calls, and a long wait would pay them on every frame of it.
+  final ends = Expando<_LoopEnd<P>>();
   return Move<P>((t, start, params, world) {
     final u = wrap(t, ms);
+    final end = ends[start];
+    if (end != null && identical(end.params, params) && u > end.at) {
+      return end.pose;
+    }
     final pose = move(u, start, params, world);
     if (pose != null) return pose;
     // Ended before ms: find where by halving the round, and hold that pose.
-    if (move(0, start, params, world) == null) return start.pose;
+    if (move(0, start, params, world) == null) {
+      ends[start] = _LoopEnd(params, double.negativeInfinity, start.pose);
+      return start.pose;
+    }
     var lo = 0.0;
     var hi = u;
     for (var i = 0; i < 40 && hi - lo > 1e-9; i += 1) {
@@ -72,6 +84,16 @@ Move<P> loop<P>(Move<P> move, {required double ms}) {
         lo = mid;
       }
     }
-    return move(lo, start, params, world)!;
+    final held = move(lo, start, params, world)!;
+    ends[start] = _LoopEnd(params, lo, held);
+    return held;
   }, name: move.name);
+}
+
+/// Where a looped move ended for one run: after [at] in each round it holds [pose].
+final class _LoopEnd<P> {
+  final P params;
+  final double at;
+  final Pose pose;
+  const _LoopEnd(this.params, this.at, this.pose);
 }
