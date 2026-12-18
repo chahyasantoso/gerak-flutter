@@ -190,6 +190,9 @@ class _ProductScreenState extends State<ProductScreen> {
                 child: Moved(
                   node: _product.labels[i],
                   alignment: Alignment.bottomCenter,
+                  // Labels facing away rest part faded while the toy turns: they fade their own
+                  // colours, so none costs an offscreen layer on every frame.
+                  fadeScope: true,
                   child: _Label(
                     _toy.features[i].label,
                     look: look,
@@ -552,9 +555,7 @@ class _Label extends StatefulWidget {
 }
 
 class _LabelState extends State<_Label> {
-  late final ValueNotifier<double> _lift = ValueNotifier(
-    _liftOf(widget.node),
-  );
+  late final ValueNotifier<double> _lift = ValueNotifier(_liftOf(widget.node));
 
   static double _liftOf(GerakNode node) =>
       math.max(node.pose['lift'] ?? 0, 0.0);
@@ -590,48 +591,52 @@ class _LabelState extends State<_Label> {
   }
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    foregroundPainter: _Stem(
-      lift: _lift,
-      baseLength: _Label.below - 5,
-      stem: widget.look.card,
-      pin: widget.look.accent,
-    ),
-    child: RepaintBoundary(
-      child: SizedBox(
-        height: _Label.room.height,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: widget.look.card,
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: widget.look.line),
-            boxShadow: [
-              BoxShadow(
-                color: widget.look.shadow,
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Center(
-              widthFactor: 1,
-              child: Text(
-                widget.text,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: widget.look.ink,
+  Widget build(BuildContext context) {
+    final look = widget.look;
+    final fade = FadeScope.of(context);
+    return CustomPaint(
+      foregroundPainter: _Stem(
+        lift: _lift,
+        baseLength: _Label.below - 5,
+        stem: fadeColour(look.card, fade),
+        pin: fadeColour(look.accent, fade),
+      ),
+      child: RepaintBoundary(
+        child: SizedBox(
+          height: _Label.room.height,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: fadeColour(look.card, fade),
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: fadeColour(look.line, fade)),
+              boxShadow: [
+                BoxShadow(
+                  color: fadeColour(look.shadow, fade),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  widget.text,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: fadeColour(look.ink, fade),
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A label's stem, [baseLength] px plus any [lift] down from the middle of the bottom of its chip,

@@ -16,7 +16,10 @@ import 'rolling_price.dart';
 class SackPainter extends CustomPainter {
   final double fill;
 
-  const SackPainter({this.fill = 1});
+  /// How faded it is drawn, for a [FadeScope].
+  final double opacity;
+
+  const SackPainter({this.fill = 1, this.opacity = 1});
 
   static const _red = Color(0xFFD13A3F);
   static const _shade = Color(0xFF9C2430);
@@ -60,14 +63,15 @@ class SackPainter extends CustomPainter {
         p(0, neckY).dy,
       )
       ..close();
-    canvas.drawPath(body, Paint()..color = _red);
+    Color c(Color colour) => fadeColour(colour, opacity);
+    canvas.drawPath(body, Paint()..color = c(_red));
     // A shade down its left side, and a shine on its right.
     canvas
       ..save()
       ..clipPath(body)
       ..drawOval(
         Rect.fromLTWH(-0.3 * w, 0.2 * h, 0.62 * w, 0.95 * h),
-        Paint()..color = _shade.withValues(alpha: 0.55),
+        Paint()..color = c(_shade.withValues(alpha: 0.55)),
       )
       ..drawOval(
         Rect.fromCenter(
@@ -75,7 +79,7 @@ class SackPainter extends CustomPainter {
           width: 0.14 * w,
           height: 0.2 * h,
         ),
-        Paint()..color = const Color(0x40FFFFFF),
+        Paint()..color = c(const Color(0x40FFFFFF)),
       )
       ..restore();
 
@@ -101,11 +105,11 @@ class SackPainter extends CustomPainter {
         p(0, neckY).dy,
       )
       ..close();
-    canvas.drawPath(mouth, Paint()..color = _shade);
+    canvas.drawPath(mouth, Paint()..color = c(_shade));
 
     // The drawstring round the neck, and its bow with two loops and two tails.
     final cord = Paint()
-      ..color = _gold
+      ..color = c(_gold)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.07 * w
       ..strokeCap = StrokeCap.round;
@@ -116,7 +120,7 @@ class SackPainter extends CustomPainter {
       cord,
     );
     final loop = Paint()
-      ..color = _gold
+      ..color = c(_gold)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.055 * w
       ..strokeJoin = StrokeJoin.round;
@@ -141,11 +145,12 @@ class SackPainter extends CustomPainter {
           cord..strokeWidth = 0.05 * w,
         );
     }
-    canvas.drawCircle(knot, 0.05 * w, Paint()..color = _goldDark);
+    canvas.drawCircle(knot, 0.05 * w, Paint()..color = c(_goldDark));
   }
 
   @override
-  bool shouldRepaint(SackPainter old) => old.fill != fill;
+  bool shouldRepaint(SackPainter old) =>
+      old.fill != fill || old.opacity != opacity;
 }
 
 /// A sack, drawn as full as [full] says, easing between full and empty.
@@ -246,6 +251,7 @@ class _SackButtonState extends State<SackButton> with GerakOwner<SackButton> {
   @override
   Widget build(BuildContext context) {
     final look = ShopLook.of(context);
+    final fade = FadeScope.of(context);
     return ValueListenableBuilder<int>(
       valueListenable: _stage.sack.shown,
       builder: (context, count, _) => Semantics(
@@ -267,22 +273,22 @@ class _SackButtonState extends State<SackButton> with GerakOwner<SackButton> {
                   dimension: 48,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: look.button,
+                      color: fadeColour(look.button, fade),
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: look.shadow,
+                          color: fadeColour(look.shadow, fade),
                           blurRadius: 8,
                           offset: const Offset(0, 2),
                         ),
                       ],
                     ),
-                    child: const Center(
+                    child: Center(
                       child: Padding(
-                        padding: EdgeInsets.only(bottom: 2),
+                        padding: const EdgeInsets.only(bottom: 2),
                         child: CustomPaint(
-                          size: Size.square(sackButtonSize),
-                          painter: SackPainter(),
+                          size: const Size.square(sackButtonSize),
+                          painter: SackPainter(opacity: fade),
                         ),
                       ),
                     ),
@@ -320,18 +326,19 @@ class _Badge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fade = FadeScope.of(context);
     final style = TextStyle(
       fontSize: 11,
       fontWeight: FontWeight.w800,
-      color: look.onAccent,
+      color: fadeColour(look.onAccent, fade),
       height: 1,
     );
     return DecoratedBox(
       key: const ValueKey<String>('sack count'),
       decoration: BoxDecoration(
-        color: look.accent,
+        color: fadeColour(look.accent, fade),
         borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: look.button, width: 2),
+        border: Border.all(color: fadeColour(look.button, fade), width: 2),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 22, minHeight: 22),

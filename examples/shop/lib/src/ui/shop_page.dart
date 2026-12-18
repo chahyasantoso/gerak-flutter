@@ -59,6 +59,8 @@ class ShopPage extends StatelessWidget {
               top: insets.top,
               child: Moved(
                 node: product.topBar,
+                // It fades as a product page opens: by its own colours, not a layer.
+                fadeScope: true,
                 child: const RepaintBoundary(child: TopBar()),
               ),
             ),
