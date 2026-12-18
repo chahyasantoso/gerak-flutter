@@ -152,7 +152,6 @@ class _ToyTileState extends State<ToyTile> {
     final product = _stage.product;
     final shop = context.read<ShopController>();
     if (product.busy || shop.state.open != null) return;
-    product.flyFrom(toy: widget.toy, name: _text.name, price: _text.price);
     shop.openProduct(widget.toy.id);
   }
 

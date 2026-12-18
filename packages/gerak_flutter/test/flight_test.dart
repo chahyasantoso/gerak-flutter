@@ -154,4 +154,90 @@ void main() {
     );
     expect(album, const Offset(200, 240));
   });
+
+  testWidgets('animation-driven flight tracks route progress and lands cleanly', (
+    tester,
+  ) async {
+    final binding = tester.binding;
+    FrameClock.debugNowOverride = () =>
+        binding.currentSystemFrameTimeStamp.inMicroseconds / 1000;
+    addTearDown(() => FrameClock.debugNowOverride = null);
+    final navKey = GlobalKey<NavigatorState>();
+    final controller = AnimationController(
+      vsync: tester,
+      duration: const Duration(milliseconds: 300),
+    );
+    addTearDown(controller.dispose);
+    final writer = WidgetWriter();
+    final engine = createEngine<GerakNode>(clock: FrameClock(), writer: writer);
+    addTearDown(engine.dispose);
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(size: Size(800, 600)),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: RouteFlight(
+            engine: engine,
+            child: Navigator(
+              key: navKey,
+              onGenerateRoute: (_) => PageRouteBuilder<void>(
+                transitionDuration: Duration.zero,
+                pageBuilder: (_, _, _) => const Stack(
+                  children: [
+                    Positioned(
+                      left: 20,
+                      top: 20,
+                      child: FlightSpot(
+                        tag: 'badge',
+                        child: SizedBox(width: 40, height: 40),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    RouteFlight.of(navKey.currentContext!).fly(
+      'badge',
+      animation: controller,
+      arcHeight: 20,
+    );
+    navKey.currentState!.push<void>(
+      PageRouteBuilder<void>(
+        transitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => const Stack(
+          children: [
+            Positioned(
+              left: 220,
+              top: 20,
+              child: FlightSpot(
+                tag: 'badge',
+                child: SizedBox(width: 80, height: 80),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(Moved), findsOneWidget);
+
+    controller.value = 0.5;
+    await tester.pump(const Duration(milliseconds: 16));
+    final mid = tester.widget<Moved>(find.byType(Moved));
+    expect(mid.node.pose['x'], closeTo(100, 1.0));
+    expect(mid.node.pose['y'], lessThan(0));
+
+    controller.value = 1.0;
+    await controller.forward(from: 1.0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.byType(Moved), findsNothing);
+  });
 }

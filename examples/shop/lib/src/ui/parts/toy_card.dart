@@ -70,19 +70,24 @@ class ToyCard extends StatelessWidget {
                 child: _movedFade(
                   nameNode,
                   headlineFade,
-                  (nameFade) => Text(
-                    toy.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: serif,
-                      fontSize: cardNameSize,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.4,
-                      height: 1.15,
-                      color: fadeColour(look.ink, nameFade),
-                    ),
-                  ),
+                  (nameFade) {
+                    final text = Text(
+                      toy.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: serif,
+                        fontSize: cardNameSize,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.4,
+                        height: 1.15,
+                        color: fadeColour(look.ink, nameFade),
+                      ),
+                    );
+                    return nameNode == null
+                        ? text
+                        : FlightSpot(tag: 'name ${toy.id}', child: text);
+                  },
                 ),
               ),
             ),
@@ -106,16 +111,21 @@ class ToyCard extends StatelessWidget {
               _movedFade(
                 priceNode,
                 fade,
-                (priceFade) => Text(
-                  formatPrice(toy.priceFor(size)),
-                  style: TextStyle(
-                    fontFamily: serif,
-                    fontSize: cardPriceSize,
-                    fontWeight: FontWeight.w600,
-                    height: 1.15,
-                    color: fadeColour(look.ink, priceFade),
-                  ),
-                ),
+                (priceFade) {
+                  final text = Text(
+                    formatPrice(toy.priceFor(size)),
+                    style: TextStyle(
+                      fontFamily: serif,
+                      fontSize: cardPriceSize,
+                      fontWeight: FontWeight.w600,
+                      height: 1.15,
+                      color: fadeColour(look.ink, priceFade),
+                    ),
+                  );
+                  return priceNode == null
+                      ? text
+                      : FlightSpot(tag: 'price ${toy.id}', child: text);
+                },
               ),
               const SizedBox(width: 14),
               if (flight == null)

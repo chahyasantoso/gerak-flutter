@@ -54,6 +54,39 @@ class ProductRoute extends GerakPageRoute<void> with HandSwipe<void> {
   void onRemoved() => stage.snapGone();
 
   @override
+  TickerFuture didPush() {
+    final future = super.didPush();
+    if (!_page.calm) _flyText(reverse: false);
+    return future;
+  }
+
+  @override
+  bool didPop(void result) {
+    final popped = super.didPop(result);
+    if (popped && !_page.calm) _flyText(reverse: true);
+    return popped;
+  }
+
+  void _flyText({required bool reverse}) {
+    final navContext = navigator?.context;
+    final anim = animation;
+    if (navContext == null || anim == null) return;
+    final flights = RouteFlight.of(navContext);
+    flights.fly(
+      'name ${_page.toy.id}',
+      animation: anim,
+      reverse: reverse,
+      arcHeight: 16,
+    );
+    flights.fly(
+      'price ${_page.toy.id}',
+      animation: anim,
+      reverse: reverse,
+      arcHeight: 16,
+    );
+  }
+
+  @override
   Widget buildPage(
     BuildContext context,
     Animation<double> animation,

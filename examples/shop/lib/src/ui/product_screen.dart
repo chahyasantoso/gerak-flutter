@@ -482,10 +482,14 @@ class _Header extends SliverPersistentHeaderDelegate {
                           child: Moved(
                             node: product.headerName,
                             alignment: Alignment.centerLeft,
-                            child: Text(
-                              toy.name,
-                              maxLines: 1,
-                              style: productNameStyle(look),
+                            selfFade: true,
+                            child: FlightSpot(
+                              tag: 'name ${toy.id}',
+                              child: Text(
+                                toy.name,
+                                maxLines: 1,
+                                style: productNameStyle(look),
+                              ),
                             ),
                           ),
                         ),
@@ -494,9 +498,13 @@ class _Header extends SliverPersistentHeaderDelegate {
                       Moved(
                         node: product.headerPrice,
                         alignment: Alignment.centerRight,
-                        child: RollingPrice(
-                          price,
-                          style: productPriceStyle(look),
+                        selfFade: true,
+                        child: FlightSpot(
+                          tag: 'price ${toy.id}',
+                          child: RollingPrice(
+                            price,
+                            style: productPriceStyle(look),
+                          ),
                         ),
                       ),
                     ],

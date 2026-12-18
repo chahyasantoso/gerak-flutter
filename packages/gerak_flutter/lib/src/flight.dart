@@ -21,6 +21,10 @@ import 'widget.dart';
 /// Navigator.of(context).push(albumRoute(3));
 /// ```
 ///
+/// Pass a route's [Animation] (with `reverse: true` when popping) to scrub the flight by route
+/// progress instead of elapsed time, so edge swipes and predictive back drive the flight directly
+/// with the finger.
+///
 /// The flyer leaves from where the spot on the page you are on is drawn, and lands where the spot
 /// on the new page is drawn, following it as the page slides in. Both spots hide their child while
 /// it flies, so it is seen once, and show it again the frame after it lands.
@@ -55,18 +59,22 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
   bool isFlying(Object tag) => _flights.containsKey(tag);
 
   /// Flies the child of the [FlightSpot] tagged [tag] on the page you are on to the spot of the
-  /// same tag on the page that is current after your push or pop, over [ms], along an arc
-  /// [arcHeight] px high (0 for a straight line). [flyer] builds what flies, the destination
+  /// same tag on the page that is current after your push or pop, either over [ms] or scrubbed by
+  /// [animation] (`reverse: true` when popping so `1 -> 0` maps to `0 -> 1` progress), along an
+  /// arc [arcHeight] px high (0 for a straight line). [flyer] builds what flies, the destination
   /// spot's child when null. Completes when it has landed, at once when no spot fits.
   Future<void> fly(
     Object tag, {
     double ms = 450,
     double arcHeight = 0,
     Ease? ease,
+    Animation<double>? animation,
+    bool reverse = false,
     WidgetBuilder? flyer,
   }) async {
     _flights.remove(tag)?.land();
-    final from = _spot(tag, current: true);
+    final from = _spot(tag, current: true) ??
+        (animation != null ? _spot(tag, current: false) : null);
     final layerBox = context.findRenderObject() as RenderBox?;
     final fromRect = from == null || layerBox == null
         ? null
@@ -100,13 +108,58 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     }
     final land = to;
     if (flyer == null) setState(() => flight.child = land.widget.child);
+
+    Rect? readTo() {
+      if (!mounted || !land.mounted) return null;
+      final box = context.findRenderObject() as RenderBox?;
+      return box == null ? null : land.rectIn(box);
+    }
+
+    if (animation != null) {
+      double progressOf(double v) =>
+          (reverse ? 1.0 - v : v).clamp(0.0, 1.0);
+      final initial = progressOf(animation.value);
+      final signal = widget.engine.value(initial);
+      final params = _FlightParams(
+        from: fromRect,
+        to: readTo,
+        ms: 1.0,
+        arcHeight: arcHeight,
+        ease: ease,
+        onEnd: () {},
+      );
+      element.run(_scrubFlightMove, params, time: signal);
+
+      void onTick() {
+        if (flight.done.isCompleted) return;
+        signal.set(progressOf(animation.value));
+      }
+
+      void onStatus(AnimationStatus status) {
+        if (status == AnimationStatus.completed ||
+            status == AnimationStatus.dismissed) {
+          flight.land();
+        }
+      }
+
+      flight.detach = () {
+        animation
+          ..removeListener(onTick)
+          ..removeStatusListener(onStatus);
+      };
+      animation
+        ..addListener(onTick)
+        ..addStatusListener(onStatus);
+      if (animation.status == AnimationStatus.completed ||
+          animation.status == AnimationStatus.dismissed) {
+        flight.land();
+      }
+      return flight.done.future;
+    }
+
     final params = _FlightParams(
       from: fromRect,
-      to: () {
-        if (!mounted || !land.mounted) return null;
-        final box = context.findRenderObject() as RenderBox?;
-        return box == null ? null : land.rectIn(box);
-      },
+      to: readTo,
       ms: ms,
       arcHeight: arcHeight,
       ease: ease,
@@ -119,6 +172,8 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
   void _landed(Object tag) {
     final flight = _flights.remove(tag);
     if (flight == null) return;
+    flight.detach?.call();
+    flight.detach = null;
     flight.element.remove();
     if (mounted) setState(() {});
     _notifySpots(tag);
@@ -151,6 +206,15 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
   }
 
   @override
+  void dispose() {
+    for (final flight in _flights.values) {
+      flight.detach?.call();
+      flight.detach = null;
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
@@ -176,6 +240,7 @@ final class _Flight {
   Widget child;
   final void Function() onLanded;
   final done = Completer<void>();
+  void Function()? detach;
   _Flight({
     required this.element,
     required this.from,
@@ -186,6 +251,8 @@ final class _Flight {
   void land() {
     if (done.isCompleted) return;
     done.complete();
+    detach?.call();
+    detach = null;
     // After this frame is drawn, so the flyer is seen at the spot until the spot shows itself.
     SchedulerBinding.instance.addPostFrameCallback((_) => onLanded());
     SchedulerBinding.instance.scheduleFrame();
@@ -211,14 +278,9 @@ final class _FlightParams {
   });
 }
 
-/// From the source rect to where the destination is drawn now, as an offset and scale of a box
-/// laid out at the source rect, so it follows a page that is still sliding in.
-final _flightMove = Move<_FlightParams>((t, _, p, _) {
-  if (t >= p.ms) p.onEnd();
-  if (t > p.ms + 1) return null;
+Pose? _poseAt(double u, _FlightParams p) {
   final to = p.to();
   if (to == null) return null;
-  final u = (t / p.ms).clamp(0.0, 1.0);
   final e = p.ease?.call(u) ?? _cubicInOut(u);
   final r = Rect.lerp(p.from, to, e)!;
   final lift = p.arcHeight * math.sin(math.pi * u);
@@ -228,7 +290,21 @@ final _flightMove = Move<_FlightParams>((t, _, p, _) {
     'scaleX': p.from.width == 0 ? 1 : r.width / p.from.width,
     'scaleY': p.from.height == 0 ? 1 : r.height / p.from.height,
   };
+}
+
+/// From the source rect to where the destination is drawn now, as an offset and scale of a box
+/// laid out at the source rect, so it follows a page that is still sliding in.
+final _flightMove = Move<_FlightParams>((t, _, p, _) {
+  if (t >= p.ms) p.onEnd();
+  if (t > p.ms + 1) return null;
+  return _poseAt((t / p.ms).clamp(0.0, 1.0), p);
 }, name: 'flight');
+
+/// Scrubbed variant driven directly by a route's [Animation] value in `[0, 1]`.
+final _scrubFlightMove = Move<_FlightParams>(
+  (t, _, p, _) => _poseAt(t.clamp(0.0, 1.0), p),
+  name: 'flight',
+);
 
 double _cubicInOut(double u) =>
     u < 0.5 ? 4 * u * u * u : 1 - math.pow(-2 * u + 2, 3) / 2;
