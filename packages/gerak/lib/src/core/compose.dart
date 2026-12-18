@@ -1,6 +1,13 @@
 import 'types.dart';
 
-const _multiplied = {'scale', 'scaleX', 'scaleY', 'scaleZ', 'opacity'};
+const _multiplied = {
+  'scale',
+  'scaleX',
+  'scaleY',
+  'scaleZ',
+  'opacity',
+  'visible',
+};
 
 /// Whether an `add` lane multiplies this property rather than adding to it.
 bool multiplies(String name) => _multiplied.contains(name);

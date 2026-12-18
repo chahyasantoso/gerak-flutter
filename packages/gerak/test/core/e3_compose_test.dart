@@ -33,6 +33,21 @@ void main() {
       expect(read(b.writer, node, 'opacity', 50, rest), closeTo(0.4, 5e-13));
     });
 
+    test(
+      'an add lane multiplies visible, which is 1 where no pose gives it',
+      () {
+        final b = bench();
+        final node = Node('hidden');
+        final el = b.engine.element(node, rest);
+        el.lane('hide', mode: LaneMode.add);
+        el.run(hold, <String, double>{'visible': 0}, lane: 'hide');
+        drive(b.clock, ms);
+
+        expect(identity('visible'), 1);
+        expect(read(b.writer, node, 'visible', 50, rest), 0);
+      },
+    );
+
     test('an add lane multiplies scale, scaleX, scaleY and scaleZ, over the rest pose where main writes none', () {
       final b = bench();
       final node = Node('pulsed');

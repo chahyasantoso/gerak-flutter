@@ -80,8 +80,11 @@ final class _NodeState {
   double lastSy = 1;
   double lastSz = 1;
   double opacity = 1;
+  // Hidden by an opacity of 0, and by a `visible` of 0 or less.
   bool hidden = false;
-  bool foundVisible = true;
+  bool off = false;
+  // The node's own visibility from before the writer hid it, while it is hidden.
+  bool? found;
 
   _NodeState(Node node, this.order)
     : position = node.position,
@@ -99,6 +102,12 @@ final class _NodeState {
 /// - opacity onto the base colour alpha of the node's own physically based and unlit materials, down
 ///   to nodes the writer moves itself. Opacity 0 hides the node. The materials change in place,
 ///   so a material shared with a node that should not fade needs a copy.
+/// - `visible`: the node is hidden while it is 0 or less and shown above 0, its materials untouched.
+///   For something out of sight, such as a model sunk inside another: it stops drawing, where
+///   opacity would turn its materials to blending first. It multiplies in an `add` lane and is 1
+///   where no pose gives it, so a move can carry it from 1 to 0 with the rest of the pose.
+///
+/// A node the writer hid shows again, as the app last had it, when neither hides it any more.
 ///
 /// [custom] writes other pose keys. Detach takes the node out of its parent; with `keep` a
 /// placeholder holds its place until the next write puts it back.
@@ -115,6 +124,7 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
   @override
   bool get disposed => _disposed;
 
+  /// A writer for flutter_scene nodes; [custom] maps a pose key to how it writes that key on a node.
   SceneWriter({this.custom = const {}});
 
   /// How many writes of [node] were cuts.
@@ -217,6 +227,11 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
     }
 
     _writeOpacity(node, state, pose['opacity']);
+    if (!custom.containsKey('visible')) {
+      final visible = pose['visible'];
+      state.off = visible != null && visible.isFinite && visible <= 0;
+    }
+    _syncVisible(node, state);
     _writeCustoms(node, state);
     _dirty = true;
   }
@@ -227,7 +242,7 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
       if (u == 1) {
         state.opacity = 1;
         if (state.faded.isNotEmpty) _restoreMaterials(state);
-        if (state.hidden) _showAgain(node, state);
+        state.hidden = false;
         return;
       }
       if (u == state.opacity) return;
@@ -240,19 +255,11 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
         );
         _setAlpha(material, found.alpha * u, AlphaMode.blend);
       }
-      if (u == 0) {
-        if (!state.hidden) {
-          state.foundVisible = node.visible;
-          state.hidden = true;
-          node.visible = false;
-        }
-      } else {
-        _showAgain(node, state);
-      }
+      state.hidden = u == 0;
     } else {
       state.opacity = 1;
       if (state.faded.isNotEmpty) _restoreMaterials(state);
-      if (state.hidden) _showAgain(node, state);
+      state.hidden = false;
     }
   }
 
@@ -304,10 +311,23 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
     state.faded.clear();
   }
 
+  // Hides the node while an opacity of 0 or a `visible` of 0 hides it, and gives it back its own
+  // visibility once neither does.
+  void _syncVisible(Node node, _NodeState state) {
+    if (state.hidden || state.off) {
+      state.found ??= node.visible;
+      if (node.visible) node.visible = false;
+    } else if (state.found case final found?) {
+      state.found = null;
+      if (node.visible != found) node.visible = found;
+    }
+  }
+
   void _showAgain(Node node, _NodeState state) {
-    if (!state.hidden) return;
-    state.hidden = false;
-    if (!node.visible) node.visible = state.foundVisible;
+    state
+      ..hidden = false
+      ..off = false;
+    _syncVisible(node, state);
   }
 
   void _insertAt(Node parent, Node child, int index) {
