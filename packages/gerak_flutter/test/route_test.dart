@@ -64,17 +64,16 @@ void main() {
           ),
         );
 
-        navKey.currentState!.push<void>(
-          MaterialPageRoute<void>(
-            builder: (_) => _RouteProbe(
-              engine: engine,
-              onReady: (rv) {
-                pageOne = rv;
-                rv.cross(0.5, crossings.add);
-              },
-            ),
+        final routeOne = MaterialPageRoute<void>(
+          builder: (_) => _RouteProbe(
+            engine: engine,
+            onReady: (rv) {
+              pageOne = rv;
+              rv.cross(0.5, crossings.add);
+            },
           ),
         );
+        navKey.currentState!.push<void>(routeOne);
         await tester.pump();
         expect(pageOne, isNotNull);
         expect(pageOne!.value.current, 0);
@@ -101,10 +100,12 @@ void main() {
         clock.step(16);
         expect(pageOne!.secondary.current, 0);
 
-        // Pop pageOne: step mid-transition so the crossing fires before dispose calls stop().
+        // Pop pageOne: step three quarters into its reverse transition, past the crossing at 0.5
+        // and before dispose calls stop(). The theme sets the length (800 ms with Android's fade
+        // forwards), so read it from the route rather than assume one.
         navKey.currentState!.pop();
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pump(routeOne.reverseTransitionDuration * 0.75);
         clock.step(16);
         expect(crossings, [Direction.forward, Direction.back]);
 
