@@ -58,15 +58,14 @@ class _RollingCountState extends State<RollingCount> {
   // How many characters followed the sign when last built, so a new one knows it is new.
   int? _shown;
 
-  // The widest digit's width, for the style and text scale it was measured with.
-  (TextStyle, TextScaler, double)? _digitWidth;
+  // The widest digit's width for each style and text scale measured, shared by every count: a
+  // page that opens with a price would otherwise lay out ten digits again each time.
+  static final Map<(TextStyle, TextScaler), double> _digitWidths = {};
 
   double? _widestDigit(TextStyle style, TextScaler scaler) {
     if (!widget.steadyWidth) return null;
-    final known = _digitWidth;
-    if (known != null && known.$1 == style && known.$2 == scaler) {
-      return known.$3;
-    }
+    final known = _digitWidths[(style, scaler)];
+    if (known != null) return known;
     var widest = 0.0;
     for (final digit in '0123456789'.split('')) {
       final painter = TextPainter(
@@ -77,7 +76,8 @@ class _RollingCountState extends State<RollingCount> {
       widest = math.max(widest, painter.width);
       painter.dispose();
     }
-    _digitWidth = (style, scaler, widest);
+    if (_digitWidths.length >= 32) _digitWidths.clear();
+    _digitWidths[(style, scaler)] = widest;
     return widest;
   }
 

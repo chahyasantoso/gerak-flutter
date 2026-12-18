@@ -66,6 +66,21 @@ class _ProductScreenState extends State<ProductScreen> {
   ProductStage get _product => _stage.product;
   Toy get _toy => widget.toy;
 
+  // How many more of the sheet's sections show: 0 on the frame the page opens, which lays out
+  // only the header and the colours (the name and price fly to the header, the dots to the
+  // colours); the size and features come the frame after, and the rest the one after that, while
+  // the sheet is still rising from below the screen. So the opening frame lays out a third of
+  // the sheet's text.
+  int _later = 0;
+
+  void _showLater() {
+    if (!mounted || _later >= 2) return;
+    setState(() => _later += 1);
+    if (_later < 2) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showLater());
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -80,7 +95,10 @@ class _ProductScreenState extends State<ProductScreen> {
     _scroll.addListener(_scrolled);
     _product.onLeaving = _aimBack;
     // Once laid out, the name and price aim at where the header shows them.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _aim());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _aim();
+      _showLater();
+    });
   }
 
   @override
@@ -313,95 +331,104 @@ class _ProductScreenState extends State<ProductScreen> {
                         ),
                       ),
                     ),
-                    _section(
-                      look,
-                      'Size',
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          for (final (i, choice) in _toy.sizes.indexed)
-                            _Choice(
-                              key: ValueKey<String>('size $i'),
-                              label: choice.extra == 0
-                                  ? choice.name
-                                  : '${choice.name} +${formatPrice(choice.extra)}',
-                              chosen: i == size,
-                              look: look,
-                              onTap: () => shop.chooseSize(i),
-                            ),
-                        ],
-                      ),
-                    ),
-                    _section(
-                      look,
-                      'What it does',
-                      Column(
-                        children: [
-                          for (final (i, feature) in _toy.features.indexed)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: _FeatureCard(
-                                key: ValueKey<String>('feature $i'),
-                                number: i + 1,
-                                feature: feature,
-                                chosen: selectedFeature == i,
+                    if (_later >= 1) ...[
+                      _section(
+                        look,
+                        'Size',
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            for (final (i, choice) in _toy.sizes.indexed)
+                              _Choice(
+                                key: ValueKey<String>('size $i'),
+                                label: choice.extra == 0
+                                    ? choice.name
+                                    : '${choice.name} +${formatPrice(choice.extra)}',
+                                chosen: i == size,
                                 look: look,
-                                onTap: () => shop.showFeature(i),
+                                onTap: () => shop.chooseSize(i),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: KeyedSubtree(
-                        key: _insideKey,
-                        child: _sectionBox(
-                          look,
-                          'Inside',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Scroll on, and its parts come apart on the turntable.',
-                                style: TextStyle(fontSize: 13, color: look.dim),
+                      _section(
+                        look,
+                        'What it does',
+                        Column(
+                          children: [
+                            for (final (i, feature) in _toy.features.indexed)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: _FeatureCard(
+                                  key: ValueKey<String>('feature $i'),
+                                  number: i + 1,
+                                  feature: feature,
+                                  chosen: selectedFeature == i,
+                                  look: look,
+                                  onTap: () => shop.showFeature(i),
+                                ),
                               ),
-                              const SizedBox(height: 10),
-                              SizedBox(
-                                height: 220,
-                                width: double.infinity,
-                                child: RepaintBoundary(
-                                  child: CustomPaint(
-                                    painter: BlueprintPainter(
-                                      _product.blueprint,
-                                      night: look.night,
-                                      text: DefaultTextStyle.of(context).style,
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (_later >= 2) ...[
+                      SliverToBoxAdapter(
+                        child: KeyedSubtree(
+                          key: _insideKey,
+                          child: _sectionBox(
+                            look,
+                            'Inside',
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Scroll on, and its parts come apart on the turntable.',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: look.dim,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  height: 220,
+                                  width: double.infinity,
+                                  child: RepaintBoundary(
+                                    child: CustomPaint(
+                                      painter: BlueprintPainter(
+                                        _product.blueprint,
+                                        night: look.night,
+                                        text: DefaultTextStyle.of(context)
+                                            .style,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    _section(
-                      look,
-                      'Take a turn',
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Play it once round on its turntable, or scrub through the turn.',
-                            style: TextStyle(fontSize: 13, color: look.dim),
-                          ),
-                          const SizedBox(height: 10),
-                          TourBar(timeline: _product.tour, look: look),
-                        ],
+                      _section(
+                        look,
+                        'Take a turn',
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Play it once round on its turntable, or scrub through the turn.',
+                              style: TextStyle(fontSize: 13, color: look.dim),
+                            ),
+                            const SizedBox(height: 10),
+                            TourBar(timeline: _product.tour, look: look),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                     // Room to scroll the last section up past the middle.
                     SliverToBoxAdapter(
+                      key: const ValueKey<String>('sheet end'),
                       child: SizedBox(height: media.size.height * 0.25),
                     ),
                   ],
