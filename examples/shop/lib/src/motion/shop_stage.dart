@@ -153,6 +153,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     custom: {
       'glow': _writeGlow,
       'tint': (node, v) => product.writeTint(node, v),
+      // A toy sunk all the way into the shelf is out of sight: it draws nothing.
+      'sunk': (node, v) => node.visible = v < 1,
     },
   );
   final BlueprintWriter _blueprint = BlueprintWriter();

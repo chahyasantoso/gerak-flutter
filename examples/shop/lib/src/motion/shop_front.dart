@@ -14,11 +14,13 @@ final int signLetters = signText.replaceAll(' ', '').length;
 /// How high a toy starts above the shelf before it drops on.
 const dropHeight = 2.6;
 
-/// Where a toy the filter hides goes: down inside the shelf, and small.
-const Pose sunk = {'y': -1.25, 'scale': 0.35};
+/// Where a toy the filter hides goes: down inside the shelf, and small. Its `sunk` is how far
+/// it has gone, from 0 standing to 1 here: the app stops drawing a toy from 1 on, out of sight
+/// inside the shelf.
+const Pose sunk = {'y': -1.25, 'scale': 0.35, 'sunk': 1};
 
 /// Where a shown toy stands.
-const Pose standing = {'y': 0, 'scale': 1};
+const Pose standing = {'y': 0, 'scale': 1, 'sunk': 0};
 
 // Each letter waits below the masthead's mask, and rises into place.
 const Pose _signAway = {'y': 90, 'opacity': 0};
