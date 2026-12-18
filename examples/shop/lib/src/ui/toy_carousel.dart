@@ -26,16 +26,18 @@ class ToyCarousel extends StatefulWidget {
 }
 
 class _ToyCarouselState extends State<ToyCarousel> {
-  final _carousel = PageController(
-    viewportFraction: cardShare,
-    initialPage: carouselBase,
-  );
   late final ShopStage _stage;
+  late final PageController _carousel;
 
   @override
   void initState() {
     super.initState();
-    _stage = context.read<ShopStage>()..follow(_carousel);
+    _stage = context.read<ShopStage>();
+    _carousel = PageController(
+      viewportFraction: cardShare,
+      initialPage: carouselBase + _stage.centrePage,
+    );
+    _stage.follow(_carousel);
   }
 
   @override
