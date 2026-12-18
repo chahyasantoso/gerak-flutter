@@ -18,9 +18,9 @@ double _finiteOr(double? value, double fallback) =>
 
 bool _samePose(Pose a, Pose b) {
   if (a.length != b.length) return false;
-  for (final MapEntry(:key, :value) in b.entries) {
+  for (final key in b.keys) {
     final prev = a[key];
-    if (prev == null || prev != value) return false;
+    if (prev == null || prev != b[key]) return false;
   }
   return true;
 }

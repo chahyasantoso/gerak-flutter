@@ -43,8 +43,13 @@ import 'train_run.dart';
 /// Something in the night sky, drawn on the sky's canvas; each one is its own node.
 sealed class SkyThing {}
 
-/// A snowflake.
-final class Flake extends SkyThing {}
+/// The snow: every flake, each drawn where its way has it at the pose's `t` (see `sky.dart`).
+final class Snow extends SkyThing {
+  /// Each flake's way down the sky.
+  final List<FlakeWay> flakes;
+
+  Snow(this.flakes);
+}
 
 /// Santa's sleigh and reindeer.
 final class Sleigh extends SkyThing {}
@@ -372,10 +377,11 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     skyWith<Object>(
       motionScene(
         engine,
-        (name, _) => switch (name) {
+        (name, props) => switch (name) {
           'sleigh' => Sleigh(),
           'shooting star' => ShootingStar(),
-          _ => Flake(),
+          'snow' => Snow(props!['flakes']! as List<FlakeWay>),
+          _ => throw ArgumentError('shop stage: no sky node named "$name"'),
         },
       ),
       calm: reduced,

@@ -8,8 +8,78 @@ import 'package:gerak/tools.dart' show MotionInputs, MotionScene;
 const skyWidth = 400.0;
 const skyHeight = 900.0;
 
-/// How many snowflakes fall: `flake 0` and on.
+/// How many snowflakes fall.
 const flakeCount = 48;
+
+/// One snowflake's way down the sky, in the sky's px and ms: it falls the sky's height in
+/// [fallMs], from just above its top to just below its bottom, then starts again at the top,
+/// drifting from side to side as it goes.
+final class FlakeWay {
+  /// Where across the sky it falls, before its drift.
+  final double x;
+
+  /// How big it is: the nearer flakes are bigger, and fall faster.
+  final double scale;
+
+  /// How long it takes to fall the sky's height.
+  final double fallMs;
+
+  /// How far down the sky it is as the snow starts, from 0 to 1.
+  final double from;
+
+  /// How far it drifts to either side, how long one drift there and back takes, and where in
+  /// the drift it starts, from 0 to 1.
+  final double driftBy, driftMs, driftPhase;
+
+  const FlakeWay({
+    required this.x,
+    required this.scale,
+    required this.fallMs,
+    required this.from,
+    required this.driftBy,
+    required this.driftMs,
+    required this.driftPhase,
+  });
+
+  /// Where it is across the sky [t] ms after the snow started.
+  double xAt(double t) =>
+      x + driftBy * math.sin(2 * math.pi * (t / driftMs + driftPhase));
+
+  /// Where it is down the sky [t] ms after the snow started.
+  double yAt(double t) {
+    final u = (t / fallMs + from) % 1;
+    return -12 + (skyHeight + 24) * u;
+  }
+}
+
+/// The [flakeCount] snowflakes the sky drawn from [seed]: each where it falls, how big and how
+/// fast, and how it drifts.
+List<FlakeWay> snowfall({double seed = 1225}) {
+  final random = seeded(seed);
+  final flakes = <FlakeWay>[];
+  for (var i = 0; i < flakeCount; i++) {
+    final x = random() * skyWidth;
+    final near = random();
+    final height = random() * skyHeight;
+    final driftMs = 2800 + random() * 3200;
+    flakes.add(
+      FlakeWay(
+        x: x,
+        scale: 0.45 + near * 0.9,
+        fallMs: 7000 + (1 - near) * 9000,
+        // Already part of the way down, so the sky is full of snow from the first frame.
+        from: height / skyHeight,
+        driftBy: 6 + near * 12,
+        driftMs: driftMs,
+        driftPhase: random(),
+      ),
+    );
+  }
+  return flakes;
+}
+
+/// The snow's one move: its pose's `t` is how long it has fallen, in ms, and never ends.
+final _snowing = Move<Object?>((t, _, _, _) => {'t': t}, name: 'snowing');
 
 /// How often the sleigh crosses the sky, and how long one crossing takes, in ms.
 const sleighEveryMs = 20000.0;
@@ -37,12 +107,17 @@ const _streaks = [
 /// The sky, for `dart run gerak_flutter:check`: see [skyWith].
 MotionInputs sky<N>(MotionScene<N> scene) => skyWith(scene);
 
-/// The night sky over the shelf, in [skyWidth] by [skyHeight] px: snow falls without end, each
-/// flake (`flake 0` and on) at its own pace, the nearer and bigger ones faster, drifting from side
-/// to side; every [sleighEveryMs] the sleigh (`sleigh`) flies across along [sleighPath],
+/// The night sky over the shelf, in [skyWidth] by [skyHeight] px: snow (`snow`) falls without
+/// end, each flake at its own pace, the nearer and bigger ones faster, drifting from side to side;
+/// every [sleighEveryMs] the sleigh (`sleigh`) flies across along [sleighPath],
 /// turning with it; and now and then a shooting star (`shooting star`) streaks across the top of
 /// the sky, its `tail` (0 to 1) growing behind it as it goes and its `rotate` its heading. No
 /// inputs.
+///
+/// The snow is one node, whose props' `flakes` are its [FlakeWay]s and whose pose's `t` is how
+/// long it has fallen, in ms: the app draws every flake where its way has it then. One node and
+/// one move for the whole snow, where a node for each flake had the engine pose and write
+/// [flakeCount] of them every frame.
 ///
 /// With [calm] (reduced motion) the flakes hang still where they are, and the sleigh and the
 /// shooting stars stay away. When [time] is given, every sky loop runs on it so the sky can pause
@@ -54,45 +129,14 @@ MotionInputs skyWith<N>(
   Signal? time,
 }) {
   final engine = scene.engine;
-  final random = seeded(seed);
   final clock = time ?? engine.time();
   final now = clock.current;
 
-  for (var i = 0; i < flakeCount; i++) {
-    final x = random() * skyWidth;
-    final near = random();
-    final fall = 7000 + (1 - near) * 9000;
-    final height = random() * skyHeight;
-    final flake = engine.element(scene.node('flake $i'), {
-      'x': x,
-      'y': calm ? height : -12,
-      'scale': 0.45 + near * 0.9,
-    });
-    if (calm) continue;
-    // Already part of the way down at the start, so the sky is full of snow from the first frame.
-    flake.run(
-      loop(easeTo, ms: fall),
-      EaseToParams(
-        to: const {'y': skyHeight + 12},
-        ms: fall,
-        ease: Eases.linear,
-      ),
-      at: now - height / skyHeight * fall,
-      time: clock,
-    );
-    flake
-      ..lane('drift', mode: LaneMode.add, order: 1)
-      ..run(
-        oscillate,
-        OscillateParams(
-          by: {'x': 6 + near * 12},
-          ms: 2800 + random() * 3200,
-          phase: random(),
-        ),
-        lane: 'drift',
-        time: clock,
-      );
-  }
+  final snow = engine.element(
+    scene.node('snow', {'flakes': snowfall(seed: seed)}),
+    const {'t': 0},
+  );
+  if (!calm) snow.run(_snowing, null, time: clock);
 
   final sleigh = engine.element(scene.node('sleigh'), const {
     'x': -100,
