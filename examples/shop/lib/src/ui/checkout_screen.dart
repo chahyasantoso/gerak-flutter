@@ -207,34 +207,37 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         Expanded(
                           child: Moved(
                             node: _stage.pagesNode,
-                            child: NotificationListener<ScrollEndNotification>(
-                              onNotification: _settled,
-                              child: PageView(
-                                key: const ValueKey<String>('checkout pages'),
-                                controller: _stage.pages,
-                                children: [
-                                  DeliveryStep(
-                                    stage: _stage,
-                                    checkout: checkout,
-                                    text: _text,
-                                    shop: shop,
-                                    look: look,
-                                  ),
-                                  PaymentStep(
-                                    stage: _stage,
-                                    checkout: checkout,
-                                    text: _text,
-                                    cvv: _cvv,
-                                    shop: shop,
-                                    look: look,
-                                  ),
-                                  ReviewStep(
-                                    checkout: checkout,
-                                    cart: cart,
-                                    shop: shop,
-                                    look: look,
-                                  ),
-                                ],
+                            child: ScrollValueRefresh(
+                              scroll: [_stage.steps],
+                              child: NotificationListener<ScrollEndNotification>(
+                                onNotification: _settled,
+                                child: PageView(
+                                  key: const ValueKey<String>('checkout pages'),
+                                  controller: _stage.pages,
+                                  children: [
+                                    DeliveryStep(
+                                      stage: _stage,
+                                      checkout: checkout,
+                                      text: _text,
+                                      shop: shop,
+                                      look: look,
+                                    ),
+                                    PaymentStep(
+                                      stage: _stage,
+                                      checkout: checkout,
+                                      text: _text,
+                                      cvv: _cvv,
+                                      shop: shop,
+                                      look: look,
+                                    ),
+                                    ReviewStep(
+                                      checkout: checkout,
+                                      cart: cart,
+                                      shop: shop,
+                                      look: look,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),

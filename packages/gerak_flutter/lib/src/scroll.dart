@@ -78,6 +78,14 @@ final class ScrollValue {
     value.set(next);
   }
 
+  /// Resets [value] to [to] immediately (jumping any smoothing), for when the scroll view
+  /// detaches and will reattach at another position next time.
+  void reset([double to = 0]) {
+    if (_stopped) return;
+    _current = to;
+    value.set(to, jump: true);
+  }
+
   /// Calls [listener] with [Direction.forward] when the number goes from below [at] to [at] or
   /// above, and [Direction.back] the other way; never at creation. Returns its unsubscribe.
   void Function() cross(

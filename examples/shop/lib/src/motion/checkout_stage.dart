@@ -47,6 +47,9 @@ final class CheckoutStage {
   final PageController pages = PageController(keepPage: false);
   late final ScrollValue _steps;
 
+  /// The pages' scroll progress in [0, 1], for [ScrollValueRefresh] round the [PageView].
+  ScrollValue get steps => _steps;
+
   final GerakNode scrim = GerakNode(name: 'checkout scrim');
   final GerakNode sheet = GerakNode(name: 'checkout sheet');
   final GerakNode back = GerakNode(name: 'checkout back');
@@ -193,11 +196,12 @@ final class CheckoutStage {
   /// Called once the route is gone, after the card is turned back.
   VoidCallback? onGone;
 
-  /// The route is gone: the card shows its front again for next time.
+  /// The route is gone: the step bar and card reset for next time.
   void gone() {
     _open = false;
     _route = 0;
     onGone?.call();
+    _steps.reset();
     _motion['flip']!(0.0);
     _cancelTicketDown?.call();
     _cancelTicketDown = null;

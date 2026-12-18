@@ -73,6 +73,11 @@ void main() {
         );
         expect(stage.sack.busy, isFalse);
         expect(stage.checkout.busy, isFalse);
+        expect(
+          stage.checkout.steps.value.current,
+          0,
+          reason: 'the step bar reset to Delivery for the next checkout',
+        );
 
         // The shop front works again: the same toy's page opens once more.
         await tester.tap(key('look closer digger'));
