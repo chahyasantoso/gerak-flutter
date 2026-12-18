@@ -6,7 +6,6 @@ import '../domain/catalogue.dart';
 import '../motion/shelf_layout.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
-import 'look.dart';
 import 'parts/toy_card.dart';
 
 /// The carousel's height, its cards' shadows included.
