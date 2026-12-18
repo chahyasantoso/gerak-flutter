@@ -3,8 +3,7 @@ import 'package:flutter/widgets.dart';
 
 /// A page route that a finger drags back by hand: a swipe from the screen's left edge
 /// ([EdgeSwipe]), or Android's back gesture ([BackGesture]). Let go past halfway, or with a flick,
-/// and the page closes; let go short and it springs open again. The product page and the sack's
-/// page both take it.
+/// and the page closes; let go short and it springs open again.
 mixin HandSwipe<T> on TransitionRoute<T> {
   /// A drag back by hand starts. False when the page is not the one on top, as while it closes or
   /// while another page is over it.

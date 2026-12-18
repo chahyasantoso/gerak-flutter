@@ -12,7 +12,6 @@ import '../motion/sack_stage.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'look.dart';
-import 'page_swipe.dart';
 import 'parts/back_button.dart';
 import 'parts/rolling_price.dart';
 import 'parts/sack_button.dart';
@@ -31,8 +30,9 @@ String thumbAsset(String id, int colourway) =>
 /// hangs limp, with a button to go and find a toy.
 class SackScreen extends StatefulWidget {
   final HandSwipe<void> route;
+  final SackSheetStage stage;
 
-  const SackScreen({super.key, required this.route});
+  const SackScreen({super.key, required this.route, required this.stage});
 
   @override
   State<SackScreen> createState() => _SackScreenState();
@@ -53,7 +53,7 @@ class _SackScreenState extends State<SackScreen> {
   void _checkout(ShopController shop) {
     final box = _subtotal.currentContext?.findRenderObject();
     if (box is RenderBox && box.hasSize) {
-      _stage.checkout.from = box.localToGlobal(
+      _stage.checkoutFrom = box.localToGlobal(
         box.size.centerRight(Offset.zero),
       );
     }
@@ -65,7 +65,7 @@ class _SackScreenState extends State<SackScreen> {
   final List<_Ghost> _ghosts = [];
   final GlobalKey _box = GlobalKey();
 
-  SackStage get _sack => _stage.sack;
+  SackSheetStage get _sack => widget.stage;
 
   @override
   void initState() {
@@ -85,15 +85,17 @@ class _SackScreenState extends State<SackScreen> {
   void dispose() {
     if (_sack.onUnbag == _throw) _sack.onUnbag = null;
     // Each node goes as its element does.
-    for (final element in [..._elements.values]) {
-      element.remove();
+    if (!_sack.engine.disposed) {
+      for (final element in [..._elements.values]) {
+        element.remove();
+      }
     }
     super.dispose();
   }
 
   GerakElement<Object> _elementOf(String key) => _elements.putIfAbsent(
     key,
-    () => _stage.engine.element(_nodeOf(key), const {}),
+    () => _sack.engine.element(_nodeOf(key), const {}),
   );
 
   GerakNode _nodeOf(String key) => _nodes.putIfAbsent(
@@ -127,7 +129,7 @@ class _SackScreenState extends State<SackScreen> {
       final at = page.globalToLocal(box.localToGlobal(Offset.zero)) & box.size;
       // The twin starts as the line shows now, mid-slide or not.
       final ghost = GerakNode(name: 'thrown $key', onRemoved: _gone);
-      final thrown = _stage.engine.element(ghost, Pose.of(node.pose));
+      final thrown = _sack.engine.element(ghost, Pose.of(node.pose));
       if (_stage.reduced) {
         thrown.removeWith(lineFade, lineFadeMs);
       } else {
@@ -165,16 +167,23 @@ class _SackScreenState extends State<SackScreen> {
         Positioned.fill(
           child: Moved(
             node: _sack.scrim,
-            child: GestureDetector(
-              key: const ValueKey<String>('sack scrim'),
-              behavior: HitTestBehavior.opaque,
-              onTap: shop.closeSack,
-              child: ColoredBox(
-                color: look.night
-                    ? const Color(0x99050818)
-                    : const Color(0x662B2A33),
-              ),
-            ),
+            selfFade: true,
+            builder: (context, _, _) {
+              final alpha = _sack.scrim.opacity;
+              final base = look.night
+                  ? const Color(0x99050818)
+                  : const Color(0x662B2A33);
+              return GestureDetector(
+                key: const ValueKey<String>('sack scrim'),
+                behavior: HitTestBehavior.opaque,
+                onTap: shop.closeSack,
+                child: alpha <= 0
+                    ? const SizedBox.expand()
+                    : ColoredBox(
+                        color: base.withValues(alpha: base.a * alpha),
+                      ),
+              );
+            },
           ),
         ),
         Positioned(

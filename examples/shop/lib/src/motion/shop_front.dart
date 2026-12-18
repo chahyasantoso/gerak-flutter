@@ -14,11 +14,13 @@ final int signLetters = signText.replaceAll(' ', '').length;
 /// How high a toy starts above the shelf before it drops on.
 const dropHeight = 2.6;
 
-/// Where a toy the filter hides goes: down inside the shelf, and small.
-const Pose sunk = {'y': -1.25, 'scale': 0.35};
+/// Where a toy the filter hides goes: down inside the shelf, and small. Its `sunk` is how far
+/// it has gone, from 0 standing to 1 here: the app stops drawing a toy from 1 on, out of sight
+/// inside the shelf.
+const Pose sunk = {'y': -1.25, 'scale': 0.35, 'sunk': 1};
 
 /// Where a shown toy stands.
-const Pose standing = {'y': 0, 'scale': 1};
+const Pose standing = {'y': 0, 'scale': 1, 'sunk': 0};
 
 // Each letter waits below the masthead's mask, and rises into place.
 const Pose _signAway = {'y': 90, 'opacity': 0};
@@ -26,13 +28,6 @@ const Pose _signIn = {'y': 0, 'opacity': 1};
 
 const Pose _hatAway = {'y': -40, 'rotate': -60, 'opacity': 0, 'scale': 0.5};
 const Pose _hatOn = {'y': 0, 'rotate': 0, 'opacity': 1, 'scale': 1};
-
-/// A move whose pose is its own time, under the key it is given: run on a value, the key follows
-/// the number.
-final valueAsPose = Move<String>(
-  (t, start, key, world) => {key: t},
-  name: 'valueAsPose',
-);
 
 /// The shop front's motion, for `dart run gerak_flutter:check`: see [shopFrontWith].
 MotionInputs shopFront<N>(MotionScene<N> scene) => shopFrontWith(scene);
@@ -51,7 +46,11 @@ MotionInputs shopFront<N>(MotionScene<N> scene) => shopFrontWith(scene);
 ///
 /// With [calm] (reduced motion) everything starts in place, `open` does nothing and the shelf
 /// turns at once.
-MotionInputs shopFrontWith<N>(MotionScene<N> scene, {bool calm = false}) {
+MotionInputs shopFrontWith<N>(
+  MotionScene<N> scene, {
+  bool calm = false,
+  Signal? time,
+}) {
   final engine = scene.engine;
   final count = catalogue.length;
 
@@ -68,6 +67,7 @@ MotionInputs shopFrontWith<N>(MotionScene<N> scene, {bool calm = false}) {
       oscillate,
       const OscillateParams(by: {'rotateY': 4}, ms: 9000),
       lane: 'sway',
+      time: time,
     );
   }
 

@@ -102,6 +102,59 @@ class _AlbumsState extends State<_Albums> {
   );
 }
 
+class _SpringRoute extends GerakPageRoute<void> {
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 240);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 240);
+
+  @override
+  TickerFuture didPush() {
+    final future = super.didPush();
+    _fly(reverse: false);
+    return future;
+  }
+
+  @override
+  bool didPop(void result) {
+    final popped = super.didPop(result);
+    if (popped) _fly(reverse: true);
+    return popped;
+  }
+
+  void _fly({required bool reverse}) {
+    final nav = navigator?.context;
+    if (nav == null) return;
+    RouteFlight.of(nav).fly(
+      'spring-badge',
+      route: this,
+      reverse: reverse,
+      arcHeight: 60,
+      stiffness: 320,
+      damping: 36,
+    );
+  }
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => const Stack(
+    children: [
+      Positioned(
+        left: 220,
+        top: 200,
+        child: FlightSpot(
+          tag: 'spring-badge',
+          child: SizedBox(width: 80, height: 80),
+        ),
+      ),
+    ],
+  );
+}
+
 void main() {
   testWidgets(
     'a cover flies to its page and back, and the check finds no fault',
@@ -153,5 +206,164 @@ void main() {
       find.byType(FlightSpot, skipOffstage: false).last,
     );
     expect(album, const Offset(200, 240));
+  });
+
+  testWidgets('animation-driven flight tracks route progress and lands cleanly', (
+    tester,
+  ) async {
+    final binding = tester.binding;
+    FrameClock.debugNowOverride = () =>
+        binding.currentSystemFrameTimeStamp.inMicroseconds / 1000;
+    addTearDown(() => FrameClock.debugNowOverride = null);
+    final navKey = GlobalKey<NavigatorState>();
+    final controller = AnimationController(
+      vsync: tester,
+      duration: const Duration(milliseconds: 300),
+    );
+    addTearDown(controller.dispose);
+    final writer = WidgetWriter();
+    final engine = createEngine<GerakNode>(clock: FrameClock(), writer: writer);
+    addTearDown(engine.dispose);
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(size: Size(800, 600)),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: RouteFlight(
+            engine: engine,
+            child: Navigator(
+              key: navKey,
+              onGenerateRoute: (_) => PageRouteBuilder<void>(
+                transitionDuration: Duration.zero,
+                pageBuilder: (_, _, _) => const Stack(
+                  children: [
+                    Positioned(
+                      left: 20,
+                      top: 20,
+                      child: FlightSpot(
+                        tag: 'badge',
+                        child: SizedBox(width: 40, height: 40),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    RouteFlight.of(navKey.currentContext!).fly(
+      'badge',
+      animation: controller,
+      arcHeight: 20,
+    );
+    navKey.currentState!.push<void>(
+      PageRouteBuilder<void>(
+        transitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => const Stack(
+          children: [
+            Positioned(
+              left: 220,
+              top: 20,
+              child: FlightSpot(
+                tag: 'badge',
+                child: SizedBox(width: 80, height: 80),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(Moved), findsOneWidget);
+
+    controller.value = 0.5;
+    await tester.pump(const Duration(milliseconds: 16));
+    final mid = tester.widget<Moved>(find.byType(Moved));
+    expect(mid.node.pose['x'], closeTo(100, 1.0));
+    expect(mid.node.pose['y'], lessThan(0));
+
+    controller.value = 1.0;
+    await controller.forward(from: 1.0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.byType(Moved), findsNothing);
+  });
+
+  testWidgets('route-bound spring flight flies both on didPush and didPop', (
+    tester,
+  ) async {
+    final binding = tester.binding;
+    FrameClock.debugNowOverride = () =>
+        binding.currentSystemFrameTimeStamp.inMicroseconds / 1000;
+    addTearDown(() => FrameClock.debugNowOverride = null);
+    final navKey = GlobalKey<NavigatorState>();
+    final writer = WidgetWriter();
+    final engine = createEngine<GerakNode>(clock: FrameClock(), writer: writer);
+    addTearDown(engine.dispose);
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(size: Size(800, 600)),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: RouteFlight(
+            engine: engine,
+            child: Navigator(
+              key: navKey,
+              onGenerateRoute: (_) => PageRouteBuilder<void>(
+                transitionDuration: Duration.zero,
+                pageBuilder: (_, _, _) => const Stack(
+                  children: [
+                    Positioned(
+                      left: 20,
+                      top: 200,
+                      child: FlightSpot(
+                        tag: 'spring-badge',
+                        child: SizedBox(width: 40, height: 40),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Push: flies right (+x) along arc (-y) and lands after spring settles.
+    navKey.currentState!.push<void>(_SpringRoute());
+    for (var i = 0; i < 8; i += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byType(Moved), findsOneWidget);
+    final pushMid = tester.widget<Moved>(find.byType(Moved));
+    expect(pushMid.node.pose['x'], greaterThan(10));
+    expect(pushMid.node.pose['y'], lessThan(-5));
+
+    for (var i = 0; i < 40; i += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byType(Moved), findsNothing);
+
+    // Pop: flies left (-x) from pushed route back to home along arc (-y).
+    navKey.currentState!.pop();
+    for (var i = 0; i < 8; i += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byType(Moved), findsOneWidget);
+    final popMid = tester.widget<Moved>(find.byType(Moved));
+    expect(popMid.node.pose['x'], lessThan(-10));
+    expect(popMid.node.pose['y'], lessThan(-5));
+
+    for (var i = 0; i < 40; i += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byType(Moved), findsNothing);
   });
 }

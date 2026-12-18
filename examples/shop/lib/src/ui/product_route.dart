@@ -1,11 +1,13 @@
 import 'package:flutter/widgets.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
 import '../domain/catalogue.dart';
 import '../motion/product_motion.dart';
 import '../motion/product_stage.dart';
 import '../motion/shop_stage.dart';
-import 'page_swipe.dart';
+import '../state/shop_controller.dart';
+import 'look.dart';
 import 'product_screen.dart';
 
 /// The product page of [toy] in the screen's list of pages.
@@ -23,32 +25,16 @@ class ProductRoutePage extends Page<void> {
       ProductRoute(page: this, stage: context.read<ShopStage>().product);
 }
 
-/// The product page's route. It draws no transition of its own: its animation is the gerak value
-/// `route` the stage moves everything by, the toy's hop, the shelf's sink and the sheet's rise. It
-/// is see-through, so the shop and its 3D stage show behind it.
-///
-/// A finger drags it back by hand ([HandSwipe]): a swipe from the screen's left edge, or on a
-/// phone that keeps that edge for its own back gesture, as Android's gesture navigation does, that
-/// gesture ([BackGesture]).
-class ProductRoute extends PageRoute<void> with HandSwipe<void> {
+/// The product page's route: its animation drives the toy's hop, the shelf's sink and the sheet's
+/// rise on [stage]. If removed without a reverse animation (e.g. under a closing checkout),
+/// [onRemoved] snaps the product stage straight back to the shelf.
+class ProductRoute extends GerakPageRoute<void> with HandSwipe<void> {
   final ProductStage stage;
 
   ProductRoute({required ProductRoutePage page, required this.stage})
     : super(settings: page);
 
   ProductRoutePage get _page => settings as ProductRoutePage;
-
-  @override
-  bool get opaque => false;
-
-  @override
-  Color? get barrierColor => null;
-
-  @override
-  String? get barrierLabel => null;
-
-  @override
-  bool get maintainState => true;
 
   @override
   Duration get transitionDuration => Duration(
@@ -61,30 +47,105 @@ class ProductRoute extends PageRoute<void> with HandSwipe<void> {
   );
 
   @override
-  void install() {
-    super.install();
-    animation!
-      ..addListener(_moved)
-      ..addStatusListener(_status);
-  }
+  void onRoute(double t) => stage.routeTo(t);
 
-  // While offstage, Hero measures the new page with the animation at 1 for a frame: not where the
-  // page is, so the stage keeps the last real value.
-  void _moved() {
-    if (!offstage) stage.routeTo(animation!.value);
-  }
+  @override
+  void onGone() => stage.gone();
 
-  void _status(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed) stage.gone();
+  @override
+  void onRemoved() => stage.snapGone();
+
+  @override
+  TickerFuture didPush() {
+    final future = super.didPush();
+    if (!_page.calm) _flyText(reverse: false);
+    return future;
   }
 
   @override
-  void dispose() {
-    animation
-      ?..removeListener(_moved)
-      ..removeStatusListener(_status);
-    super.dispose();
+  void swipeBy(double share) {
+    super.swipeBy(share);
+    if (!_page.calm && (animation?.value ?? 1) < 1) {
+      _flyText(reverse: true, skipIfFlying: true);
+    }
   }
+
+  @override
+  void swipeTo(double progress) {
+    super.swipeTo(progress);
+    if (!_page.calm && (animation?.value ?? 1) < 1) {
+      _flyText(reverse: true, skipIfFlying: true);
+    }
+  }
+
+  @override
+  bool didPop(void result) {
+    final popped = super.didPop(result);
+    if (popped && !_page.calm) _flyText(reverse: true, skipIfFlying: true);
+    return popped;
+  }
+
+  void _flyText({required bool reverse, bool skipIfFlying = false}) {
+    final navContext = navigator?.context;
+    final anim = animation;
+    if (navContext == null || anim == null) return;
+    final flights = RouteFlight.of(navContext);
+    final nameTag = 'name ${_page.toy.id}';
+    final priceTag = 'price ${_page.toy.id}';
+    if (!skipIfFlying || !flights.isFlying(nameTag)) {
+      flights.fly(
+        nameTag,
+        animation: anim,
+        route: this,
+        reverse: reverse,
+        arcHeight: 60,
+        stiffness: 320,
+        damping: 36,
+        flyer: _nameFlyer,
+      );
+    }
+    if (!skipIfFlying || !flights.isFlying(priceTag)) {
+      flights.fly(
+        priceTag,
+        animation: anim,
+        route: this,
+        reverse: reverse,
+        arcHeight: 90,
+        stiffness: 320,
+        damping: 36,
+        flyer: _priceFlyer,
+      );
+    }
+  }
+
+  // The flyers are made as the flight starts, outside a build, so each reads the look in a
+  // Builder of its own: ShopLook.of selects, which only a build may do.
+  Widget _nameFlyer(BuildContext _) => Builder(
+    builder: (context) => FittedBox(
+      fit: BoxFit.contain,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        _page.toy.name,
+        maxLines: 1,
+        style: productNameStyle(ShopLook.of(context)),
+      ),
+    ),
+  );
+
+  Widget _priceFlyer(BuildContext _) => Builder(
+    builder: (context) {
+      final size = context.read<ShopController>().state.sizeOf(_page.toy.id);
+      return FittedBox(
+        fit: BoxFit.contain,
+        alignment: Alignment.centerRight,
+        child: Text(
+          formatPrice(_page.toy.priceFor(size)),
+          maxLines: 1,
+          style: productPriceStyle(ShopLook.of(context)),
+        ),
+      );
+    },
+  );
 
   @override
   Widget buildPage(
@@ -95,12 +156,4 @@ class ProductRoute extends PageRoute<void> with HandSwipe<void> {
     route: this,
     child: ProductScreen(toy: _page.toy, route: this),
   );
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) => child;
 }

@@ -85,6 +85,8 @@ final class ProductStage {
   final Node anchor = Node(name: 'product anchor');
   final Node _turn = Node(name: 'turn');
   final Node _tour = Node(name: 'tour');
+  final Node _turntableTurn = Node(name: 'turntable turn');
+  final Node _turntableTour = Node(name: 'turntable tour');
   final Node _turntable = Node(name: 'turntable');
   final Node _carrier = Node(name: 'carrier');
   final Node _grow = Node(name: 'grow');
@@ -163,13 +165,12 @@ final class ProductStage {
     required this._project,
     required this._view,
   }) {
-    anchor.add(
-      _turn..add(
-        _tour
-          ..add(_turntable)
-          ..add(_carrier..add(_grow..add(pack))),
-      ),
-    );
+    // Keep _carrier directly under anchor so the hop trajectory (dx, dy, dz) stays in anchor's
+    // unrotated space even while _turn unwinds from a user spin. The turntable mirrors _turn and
+    // _tour so the disc spins in lockstep with the toy.
+    anchor
+      ..add(_turntableTurn..add(_turntableTour..add(_turntable)))
+      ..add(_carrier..add(_turn..add(_tour..add(_grow..add(pack)))));
     final nodes = <String, Object>{
       'shelf sink': sink,
       'turntable': _turntable,
@@ -211,7 +212,7 @@ final class ProductStage {
     _labels = labelsWith<Object>(scene);
     tour = createTimeline<Node>(
       clock: _clock,
-      writer: _KeepWriter(_models),
+      writer: _KeepWriter(_models, mirror: _turntableTour),
       ms: tourMs,
       loop: true,
       build: (engine) => engine
@@ -335,6 +336,8 @@ final class ProductStage {
     _lastSpots.fillRange(0, _lastSpots.length, null);
     _spotsHidden = false;
     _lastExplode = 0;
+    _turntableTurn.localTransform = vm.Matrix4.identity();
+    _turntableTour.localTransform = vm.Matrix4.identity();
     _stopSpots ??= engine.watch(engine.time(), (_) => _placeSpots());
     onSceneState?.call();
   }
@@ -375,6 +378,22 @@ final class ProductStage {
       ..seek(0);
     _product['absorb']!(toured);
     _product['close']!();
+    engine.draw();
+  }
+
+  /// Closes and resets the product page at once (e.g. under a closing checkout after an order),
+  /// returning the toy to its shelf slot and clearing any title/price flight immediately.
+  void snapGone() {
+    if (_open == null) return;
+    _closing = true;
+    tour
+      ..pause()
+      ..seek(0);
+    _route = 0;
+    _flightValue = 0;
+    _product['snap']!();
+    _clearFlight();
+    gone();
     engine.draw();
   }
 
@@ -606,6 +625,7 @@ final class ProductStage {
   /// Moves each label's spot to where its feature shows, and how much it faces the camera. A label
   /// whose chip would cover one lower down stands on a longer stem.
   void _placeSpots() {
+    _turntableTurn.localTransform = _turn.localTransform.clone();
     final toy = _open;
     final view = _view();
     if (toy == null || view == null) return;
@@ -736,20 +756,29 @@ final _fadeTint = Move<double>((t, _, ms, _) {
 /// the tour's start instead.
 final class _KeepWriter extends Writer<Node> {
   final SceneWriter _models;
-  _KeepWriter(this._models);
+  final Node? mirror;
+  _KeepWriter(this._models, {this.mirror});
 
   @override
-  void write(Node node, Pose pose) => _models.write(node, pose);
+  void write(Node node, Pose pose) {
+    _models.write(node, pose);
+    if (mirror case final other?) _models.write(other, pose);
+  }
 
   @override
-  void cut(Node node) => _models.cut(node);
+  void cut(Node node) {
+    _models.cut(node);
+    if (mirror case final other?) _models.cut(other);
+  }
 
   // A seek back builds the tour again, which writes nothing at its start: the timeline lets go of
   // the node it wrote. The node stays in the scene, and goes back to where the tour starts, so a
   // tour that stopped part way leaves no turn behind it.
   @override
-  void detach(Node node, {bool keep = false}) =>
-      _models.write(node, const {'rotateY': 0.0});
+  void detach(Node node, {bool keep = false}) {
+    _models.write(node, const {'rotateY': 0.0});
+    if (mirror case final other?) _models.write(other, const {'rotateY': 0.0});
+  }
 
   @override
   void flush() => _models.flush();

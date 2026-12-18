@@ -77,8 +77,9 @@ class _TopicIndexState extends State<TopicIndex> {
 
   @override
   Widget build(BuildContext context) {
-    final controller = context.watch<ShopController>();
-    final filter = controller.state.filter;
+    final filter = context.select<ShopController, ToyCategory?>(
+      (c) => c.state.filter,
+    );
     final look = ShopLook.of(context);
     final fade = FadeScope.of(context);
     final scaler = MediaQuery.textScalerOf(context);
@@ -108,7 +109,7 @@ class _TopicIndexState extends State<TopicIndex> {
                     key: ValueKey<String>('chip ${category?.name ?? 'all'}'),
                     label: label,
                     on: filter == category,
-                    onTap: () => controller.choose(category),
+                    onTap: () => context.read<ShopController>().choose(category),
                   ),
                 ],
               ],

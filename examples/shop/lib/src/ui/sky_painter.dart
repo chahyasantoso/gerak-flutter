@@ -71,7 +71,7 @@ Paint _fade(Paint base, Paint scratch, double opacity) {
     ..strokeCap = base.strokeCap;
 }
 
-/// Draws a snowflake as a soft dot, the sleigh as a silhouette facing +x, or, at night, a shooting
+/// Draws the snow, each flake a soft dot where its way has it at the pose's `t`, the sleigh as a silhouette facing +x, or, at night, a shooting
 /// star heading along +x with its tail behind it, as long as its pose's `tail` says, faded by
 /// [opacity]. By day the flakes are blue-grey and the sleigh dark, and no shooting star shows.
 void drawSky(
@@ -85,18 +85,16 @@ void drawSky(
   if (alpha <= 0) return;
   final paints = night ? _night : _day;
   switch (thing) {
-    case Flake():
-      canvas
-        ..drawCircle(
-          Offset.zero,
-          3.4,
-          _fade(paints.flakeHalo, _scratchFill1, alpha),
-        )
-        ..drawCircle(
-          Offset.zero,
-          2.0,
-          _fade(paints.flake, _scratchFill2, alpha),
-        );
+    case Snow(:final flakes):
+      final t = pose['t'] ?? 0;
+      final halo = _fade(paints.flakeHalo, _scratchFill1, alpha);
+      final core = _fade(paints.flake, _scratchFill2, alpha);
+      for (final flake in flakes) {
+        final at = Offset(flake.xAt(t), flake.yAt(t));
+        canvas
+          ..drawCircle(at, 3.4 * flake.scale, halo)
+          ..drawCircle(at, 2.0 * flake.scale, core);
+      }
     case Sleigh():
       _drawSleigh(canvas, paints, alpha);
     case ShootingStar():

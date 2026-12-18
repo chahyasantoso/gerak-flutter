@@ -10,12 +10,10 @@ import '../domain/checkout.dart';
 import '../domain/qris.dart';
 import '../motion/checkout_motion.dart';
 import '../motion/checkout_stage.dart';
-import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'checkout_steps.dart';
 import 'look.dart';
 import 'order_panel.dart';
-import 'page_swipe.dart';
 import 'parts/back_button.dart';
 import 'parts/qris_ticket.dart';
 import 'parts/rolling_price.dart';
@@ -30,16 +28,16 @@ import 'type.dart';
 /// the order goes through, and back takes it away.
 class CheckoutScreen extends StatefulWidget {
   final HandSwipe<void> route;
+  final CheckoutStage stage;
 
-  const CheckoutScreen({super.key, required this.route});
+  const CheckoutScreen({super.key, required this.route, required this.stage});
 
   @override
   State<CheckoutScreen> createState() => _CheckoutScreenState();
 }
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
-  late final ShopStage _shop = context.read<ShopStage>();
-  CheckoutStage get _stage => _shop.checkout;
+  CheckoutStage get _stage => widget.stage;
 
   late final Map<Field, TextEditingController> _text;
   final FocusNode _cvv = FocusNode();
@@ -158,13 +156,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         Positioned.fill(
           child: Moved(
             node: _stage.scrim,
-            child: AbsorbPointer(
-              child: ColoredBox(
-                color: look.night
-                    ? const Color(0x99050818)
-                    : const Color(0x662B2A33),
-              ),
-            ),
+            selfFade: true,
+            builder: (context, _, _) {
+              final alpha = _stage.scrim.opacity;
+              if (alpha <= 0) return const SizedBox.shrink();
+              final base = look.night
+                  ? const Color(0x99050818)
+                  : const Color(0x662B2A33);
+              return AbsorbPointer(
+                child: ColoredBox(
+                  color: base.withValues(alpha: base.a * alpha),
+                ),
+              );
+            },
           ),
         ),
         Positioned(
@@ -207,34 +211,37 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         Expanded(
                           child: Moved(
                             node: _stage.pagesNode,
-                            child: NotificationListener<ScrollEndNotification>(
-                              onNotification: _settled,
-                              child: PageView(
-                                key: const ValueKey<String>('checkout pages'),
-                                controller: _stage.pages,
-                                children: [
-                                  DeliveryStep(
-                                    stage: _stage,
-                                    checkout: checkout,
-                                    text: _text,
-                                    shop: shop,
-                                    look: look,
-                                  ),
-                                  PaymentStep(
-                                    stage: _stage,
-                                    checkout: checkout,
-                                    text: _text,
-                                    cvv: _cvv,
-                                    shop: shop,
-                                    look: look,
-                                  ),
-                                  ReviewStep(
-                                    checkout: checkout,
-                                    cart: cart,
-                                    shop: shop,
-                                    look: look,
-                                  ),
-                                ],
+                            child: ScrollValueRefresh(
+                              scroll: [_stage.steps],
+                              child: NotificationListener<ScrollEndNotification>(
+                                onNotification: _settled,
+                                child: PageView(
+                                  key: const ValueKey<String>('checkout pages'),
+                                  controller: _stage.pages,
+                                  children: [
+                                    DeliveryStep(
+                                      stage: _stage,
+                                      checkout: checkout,
+                                      text: _text,
+                                      shop: shop,
+                                      look: look,
+                                    ),
+                                    PaymentStep(
+                                      stage: _stage,
+                                      checkout: checkout,
+                                      text: _text,
+                                      cvv: _cvv,
+                                      shop: shop,
+                                      look: look,
+                                    ),
+                                    ReviewStep(
+                                      checkout: checkout,
+                                      cart: cart,
+                                      shop: shop,
+                                      look: look,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -272,8 +279,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       top: checkoutHeaderHeight,
                       bottom: 0,
                       child: OrderPanel(
-                        stage: _shop.order,
-                        things: _shop.orderThings,
+                        stage: _stage.order,
+                        things: _stage.orderThings,
                         checkout: checkout,
                         count: cart.count,
                         bottom: media.padding.bottom,
@@ -341,13 +348,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       Positioned.fill(
         child: Moved(
           node: _stage.qrisVeil,
-          child: AbsorbPointer(
-            child: ColoredBox(
-              color: look.night
-                  ? const Color(0xD9050818)
-                  : const Color(0xB32B2A33),
-            ),
-          ),
+          selfFade: true,
+          builder: (context, _, _) {
+            final alpha = _stage.qrisVeil.opacity;
+            if (alpha <= 0) return const SizedBox.shrink();
+            final base = look.night
+                ? const Color(0xD9050818)
+                : const Color(0xB32B2A33);
+            return AbsorbPointer(
+              child: ColoredBox(
+                color: base.withValues(alpha: base.a * alpha),
+              ),
+            );
+          },
         ),
       ),
       Positioned.fill(

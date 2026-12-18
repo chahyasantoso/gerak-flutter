@@ -8,11 +8,16 @@ typedef Quaternion = ({double w, double x, double y, double z});
 double _radiansOf(double degrees) =>
     degrees.isFinite ? (degrees.remainder(360) * math.pi) / 180 : 0;
 
-/// Unit quaternion of a Z-X-Y Euler triple (`rotate`, `rotateX`, `rotateY` in degrees).
-Quaternion quaternionFromEuler3d(Pose pose) {
-  final z = _radiansOf(pose['rotate'] ?? 0) / 2;
-  final x = _radiansOf(pose['rotateX'] ?? 0) / 2;
-  final y = _radiansOf(pose['rotateY'] ?? 0) / 2;
+/// Unit quaternion of a Z-X-Y Euler triple ([rotate], [rotateX], [rotateY] in degrees) without
+/// allocating a [Pose] map.
+Quaternion quaternionFromEuler3dAngles({
+  double rotate = 0,
+  double rotateX = 0,
+  double rotateY = 0,
+}) {
+  final z = _radiansOf(rotate) / 2;
+  final x = _radiansOf(rotateX) / 2;
+  final y = _radiansOf(rotateY) / 2;
   final cz = math.cos(z);
   final sz = math.sin(z);
   final cx = math.cos(x);
@@ -30,6 +35,13 @@ Quaternion quaternionFromEuler3d(Pose pose) {
     z: k * cy + i * sy,
   );
 }
+
+/// Unit quaternion of a Z-X-Y Euler triple (`rotate`, `rotateX`, `rotateY` in degrees).
+Quaternion quaternionFromEuler3d(Pose pose) => quaternionFromEuler3dAngles(
+  rotate: pose['rotate'] ?? 0,
+  rotateX: pose['rotateX'] ?? 0,
+  rotateY: pose['rotateY'] ?? 0,
+);
 
 /// Degrees of the one rotation between two poses' turns, the short way round; missing keys count as 0.
 double turnBetween(Pose a, Pose b) {

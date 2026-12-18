@@ -4,12 +4,6 @@ import 'package:gerak/tools.dart' show MotionInputs, MotionScene;
 
 import 'product_motion.dart';
 
-/// A pose as a function of a value's number.
-final _onValue = Move<Pose Function(double t)>(
-  (t, _, at, _) => at(t),
-  name: 'on value',
-);
-
 double _clamp(double t) => t < 0 ? 0 : (t > 1 ? 1 : t);
 
 double _smooth(double u) => u * u * (3 - 2 * u);
@@ -33,7 +27,7 @@ MotionInputs explodeWith<N>(
   final engine = scene.engine;
   final inside = engine.value(0);
   for (final MapEntry(key: part, value: offset) in exploded.entries) {
-    engine.element(scene.node('explode $part'), const {}).run(_onValue, (
+    engine.element(scene.node('explode $part'), const {}).run(onValue, (
       double t,
     ) {
       final apart = insideApart(t);
@@ -75,11 +69,11 @@ MotionInputs labelsWith<N>(MotionScene<N> scene) {
     spots.add(values);
     final spot = engine.element(scene.node('spot $i'), const {});
     spot
-      ..run(_onValue, (double t) => {'x': t}, lane: 'x', time: placedX)
-      ..run(_onValue, (double t) => {'y': t}, lane: 'y', time: placedY)
-      ..run(_onValue, (double t) => {'lift': t}, lane: 'lift', time: lifted)
+      ..run(onValue, (double t) => {'x': t}, lane: 'x', time: placedX)
+      ..run(onValue, (double t) => {'y': t}, lane: 'y', time: placedY)
+      ..run(onValue, (double t) => {'lift': t}, lane: 'lift', time: lifted)
       ..run(
-        _onValue,
+        onValue,
         (double t) => {'opacity': _clamp(t)},
         lane: 'shown',
         time: shown,

@@ -43,8 +43,13 @@ import 'train_run.dart';
 /// Something in the night sky, drawn on the sky's canvas; each one is its own node.
 sealed class SkyThing {}
 
-/// A snowflake.
-final class Flake extends SkyThing {}
+/// The snow: every flake, each drawn where its way has it at the pose's `t` (see `sky.dart`).
+final class Snow extends SkyThing {
+  /// Each flake's way down the sky.
+  final List<FlakeWay> flakes;
+
+  Snow(this.flakes);
+}
 
 /// Santa's sleigh and reindeer.
 final class Sleigh extends SkyThing {}
@@ -140,6 +145,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   final ValueNotifier<bool> shelfTicking = ValueNotifier(true);
   final ValueNotifier<double?> shelfMaxFps = ValueNotifier(null);
   bool _loadingCovered = false;
+  bool _refreshShelfOnce = false;
   final double Function() _random;
 
   final WidgetWriter _widgets = WidgetWriter();
@@ -147,6 +153,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     custom: {
       'glow': _writeGlow,
       'tint': (node, v) => product.writeTint(node, v),
+      // A toy sunk all the way into the shelf is out of sight: it draws nothing.
+      'sunk': (node, v) => node.visible = v < 1,
     },
   );
   final BlueprintWriter _blueprint = BlueprintWriter();
@@ -154,31 +162,36 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// The product page's side of the stage: the toy's hop to the turntable and the page's motion.
   late final ProductStage product;
 
-  /// The sack: its count, its buttons' bump and its page's motion.
-  late final SackStage sack;
+  /// The app-wide sack badge state shared by the shop front and product page buttons.
+  late final SackBadge sack;
 
   /// A toy wrapped as a present and flown into the sack.
   late final PresentStage present;
 
-  /// The checkout: its page's motion, its steps, fields, card and choices.
-  late final CheckoutStage checkout;
+  final LookDraw<OrderThing> _drawOrder;
+  SackSheetStage? _activeSack;
+  CheckoutStage? _activeCheckout;
+  SackLayout? _sackLayout;
+  CheckoutLayout? _checkoutLayout;
 
-  // Pages that went under the checkout's with no animation of their own, after an order.
-  bool _productUnder = false;
-  bool _sackUnder = false;
+  /// The right end of the sack's subtotal line, in global px, for the next checkout total flight.
+  Offset? checkoutFrom;
 
-  /// The checkout's route moved to [t]: the pages that went under it follow, and are gone at 0.
-  void _underRoute(double t) {
-    if (_productUnder) product.routeTo(t);
-    if (_sackUnder) sack.routeTo(t);
-    if (t > 0) return;
-    if (_productUnder) product.gone();
-    if (_sackUnder) sack.gone();
-    _productUnder = _sackUnder = false;
+  /// The currently open (or closing) route-scoped sack sheet stage, if any.
+  SackSheetStage? get activeSack => _activeSack;
+
+  /// The currently open (or closing) route-scoped checkout stage (owning its [OrderStage]), if any.
+  CheckoutStage? get activeCheckout => _activeCheckout;
+
+  set sackLayout(SackLayout? value) {
+    _sackLayout = value;
+    _activeSack?.layout = value;
   }
 
-  /// The order page over the checkout once the order goes through.
-  late final OrderStage order;
+  set checkoutLayout(CheckoutLayout? value) {
+    _checkoutLayout = value;
+    _activeCheckout?.layout = value;
+  }
 
   /// The carousel's page in the middle, counted from [carouselBase], for the cards to show which
   /// one is there.
@@ -189,9 +202,6 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
 
   /// The snow and the sleigh, for the sky's canvas, in the sky's own space (see `sky.dart`).
   late final CanvasWriter<SkyThing> sky;
-
-  /// The order page's sparks, sack and sleigh, for its own canvas.
-  late final CanvasWriter<OrderThing> orderThings;
 
   /// The old look melting off the screen, for a canvas over the whole screen.
   final CanvasWriter<MeltSheet> melt;
@@ -292,6 +302,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
        _initialize =
            initialize ?? (() => Scene.preload(physicalMaterials: false)),
        _newScene = newScene ?? Scene.new,
+       _drawOrder = drawOrder,
        _random = seeded(seed),
        melt = CanvasWriter<MeltSheet>(draw: drawMelt) {
     sparkles = CanvasWriter<Sparkle>(
@@ -304,10 +315,6 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       draw: (canvas, thing, pose) =>
           drawSky(canvas, thing, pose, _night, opacity: product.snow.opacity),
     );
-    orderThings = CanvasWriter<OrderThing>(
-      selfFade: true,
-      draw: (canvas, thing, pose) => drawOrder(canvas, thing, pose, _night),
-    );
     engine = createEngine(
       clock: _clock,
       writer: routeWriters<GerakNode, Object>(
@@ -316,13 +323,10 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           _sheets,
           routeWriters<Sparkle, Object>(
             sparkles,
-            routeWriters<OrderThing, Object>(
-              orderThings,
-              // The blueprint of a product page's toy draws the very poses the 3D toy shows.
-              routeWriters<SkyThing, Node>(
-                sky,
-                composeWriters<Node>([_models, _blueprint]),
-              ),
+            // The blueprint of a product page's toy draws the very poses the 3D toy shows.
+            routeWriters<SkyThing, Node>(
+              sky,
+              composeWriters<Node>([_models, _blueprint]),
             ),
           ),
         ),
@@ -349,22 +353,10 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       project: _projectPoint,
       view: () => _view,
     )..onSceneState = _updateScenePacing;
-    product.snow.addListener(sky.redraw);
+    product.snow.addListener(_onSnowFade);
     product.dim.addListener(_syncDimVeil);
     product.sink.add(shelf);
-    sack = SackStage(engine: engine, reduced: reduced)
-      ..onSceneState = _updateScenePacing;
-    order = OrderStage(engine: engine, reduced: reduced);
-    checkout = CheckoutStage(engine: engine, reduced: reduced)
-      ..onRoute = ((t) {
-        _underRoute(t);
-        _updateScenePacing();
-      })
-      ..onGone = () {
-        order.gone();
-        _underRoute(0);
-        _updateScenePacing();
-      };
+    sack = SackBadge(reduced: reduced);
     present = PresentStage(engine: engine, reduced: reduced, place: _place)
       ..onLanded = sack.land;
     product.wrapped = () => present.flying;
@@ -382,17 +374,20 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         throw ArgumentError('shop stage: no node named "$name"');
       }),
       calm: reduced,
+      time: ambient,
     );
     skyWith<Object>(
       motionScene(
         engine,
-        (name, _) => switch (name) {
+        (name, props) => switch (name) {
           'sleigh' => Sleigh(),
           'shooting star' => ShootingStar(),
-          _ => Flake(),
+          'snow' => Snow(props!['flakes']! as List<FlakeWay>),
+          _ => throw ArgumentError('shop stage: no sky node named "$name"'),
         },
       ),
       calm: reduced,
+      time: skyTime,
     );
     _melt = meltWith<Object>(
       motionScene(
@@ -600,18 +595,38 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
 
   void _updateScenePacing() {
     _paceScenes();
-    // With no 3D view drawing, the lights and the toys' idles hold where they are, so they go on
-    // from there, with no jump, when the view draws again.
-    final shown = shelfTicking.value;
-    if (shown != ambient.running) {
-      shown ? ambient.resume() : ambient.pause();
+    // With no 3D view drawing, or while a product page is open or closing over the shelf, the
+    // shelf's sway, the tree's lights and the toys' idles hold where they are, so they go on from
+    // there, with no jump, once the shop front is back.
+    final runAmbient = shelfTicking.value && !product.busy;
+    if (runAmbient != ambient.running) {
+      runAmbient ? ambient.resume() : ambient.pause();
     }
     _runIdleTimes();
+    _syncSkyTime();
     _syncDimVeil();
+  }
+
+  void _onSnowFade() {
+    _syncSkyTime();
+    sky.redraw();
+  }
+
+  void _syncSkyTime() {
+    // The sky shows on the loading curtain and on the shop front, and fades out as a product page
+    // opens; while a sheet covers the screen or the snow is fully faded, pause its loops.
+    final runSky =
+        _loadingCovered || (!sheetOver && product.snow.opacity > 0.001);
+    if (runSky != skyTime.running) {
+      runSky ? skyTime.resume() : skyTime.pause();
+    }
   }
 
   /// The time the tree's lights and star run on. It stops while no 3D view draws.
   late final PausableTime ambient = engine.pausableTime();
+
+  /// The time the 2D sky (snow, sleigh, shooting stars) runs on. It pauses while covered.
+  late final PausableTime skyTime = engine.pausableTime();
 
   /// The time toy [id]'s idle runs on. It runs while the toy idles at the front of the shelf, or
   /// fades out of it, and a 3D view draws; else it holds, so the toys nobody sees idling give a
@@ -643,7 +658,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       shelfMaxFps.value = null;
       return;
     }
-    if (_loadingCovered || sheetOver) {
+    if (_loadingCovered || (sheetOver && !_refreshShelfOnce)) {
       shelfTicking.value = false;
       return;
     }
@@ -658,7 +673,75 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
 
   /// Whether the sack's sheet or the checkout's is over the shop: from the page's opening until it
   /// has gone.
-  bool get sheetOver => sack.busy || checkout.busy;
+  bool get sheetOver =>
+      (_activeSack?.busy ?? false) || (_activeCheckout?.busy ?? false);
+
+  /// Claims (or creates) the route-scoped [SackSheetStage] for an opening [SackRoute].
+  SackSheetStage claimSack() {
+    final existing = _activeSack;
+    if (existing != null && !existing.disposed && existing.busy) {
+      return existing;
+    }
+    existing?.dispose();
+    final stage = SackSheetStage(
+      clock: _clock,
+      reduced: reduced,
+      onSceneState: _updateScenePacing,
+    )..open(layout: _sackLayout, from: sack.takeFrom());
+    _activeSack = stage;
+    _updateScenePacing();
+    return stage;
+  }
+
+  /// Marks [stage] as no longer busy once its route has dismissed or been removed.
+  void markSackGone(SackSheetStage stage) {
+    if (identical(_activeSack, stage)) _activeSack = null;
+    stage.gone();
+    _updateScenePacing();
+  }
+
+  /// Disposes [stage] after its [SackRoute] has unmounted its widgets.
+  void disposeSack(SackSheetStage stage) {
+    if (identical(_activeSack, stage)) _activeSack = null;
+    stage.dispose();
+    _updateScenePacing();
+  }
+
+  /// Claims (or creates) the route-scoped [CheckoutStage] for an opening [CheckoutRoute].
+  CheckoutStage claimCheckout() {
+    final existing = _activeCheckout;
+    if (existing != null && !existing.disposed && existing.busy) {
+      return existing;
+    }
+    existing?.dispose();
+    final from = checkoutFrom;
+    checkoutFrom = null;
+    final stage = CheckoutStage(
+      clock: _clock,
+      reduced: reduced,
+      drawOrder: _drawOrder,
+      isNight: () => _night,
+      onRoute: (_) => _updateScenePacing(),
+      onGone: _updateScenePacing,
+    )..open(layout: _checkoutLayout, from: from);
+    _activeCheckout = stage;
+    _updateScenePacing();
+    return stage;
+  }
+
+  /// Marks [stage] as no longer busy once its route has dismissed or been removed.
+  void markCheckoutGone(CheckoutStage stage) {
+    if (identical(_activeCheckout, stage)) _activeCheckout = null;
+    stage.gone();
+    _updateScenePacing();
+  }
+
+  /// Disposes [stage] (and its [OrderStage] and local engine) after [CheckoutRoute] unmounts.
+  void disposeCheckout(CheckoutStage stage) {
+    if (identical(_activeCheckout, stage)) _activeCheckout = null;
+    stage.dispose();
+    _updateScenePacing();
+  }
 
   /// Places the 3D dimming veil behind the turntable (and in front of the sinking tree) sized to
   /// cover the full camera frustum, with the active look's backdrop colour and `product.dim`'s
@@ -924,52 +1007,55 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         sack.count(count, shown: false);
         if (!present.drop(rgb: rgb, to: sack.landing)) sack.land();
       case SackOpen():
-        sack.open();
-        _updateScenePacing();
+        claimSack();
       case SackClose():
         // The page's route closes it.
         return;
       case Recounted(:final count):
         sack.count(count);
       case Unbagged(:final key, :final index, :final count):
-        sack
-          ..count(count)
-          ..unbag(key, index);
+        sack.count(count);
+        _activeSack?.unbag(key, index);
       case CheckoutOpen():
-        checkout.open();
-        _updateScenePacing();
+        claimCheckout();
       case Shaken(:final step, :final from, :final fields):
         // On another step, they shake once its page has come.
         final delay = step == from ? 0.0 : (reduced ? stepCalmMs / 2 : stepMs);
-        checkout.shake(fields, delay: delay.toDouble());
+        _activeCheckout?.shake(fields, delay: delay.toDouble());
       case OrderClose():
-        // The sack went with the sleigh: its buttons count none, and the pages follow the state.
+        // The sack went with the sleigh: its buttons count none, and any pages under the
+        // checkout snap straight back to the shop front so closing the checkout reveals it
+        // cleanly without flashing the product page behind it.
         sack.count(0);
-        // Only the checkout's page plays its route back: the toy's page and the sack's page
-        // under it go with no animation of their own, so their routes never say they are gone.
-        // They follow the checkout's route instead, else the toy stays lifted off its shelf and
-        // the sack button stays shut.
-        if (product.busy) {
-          product.close();
-          _productUnder = true;
+        final snappedProduct = product.busy;
+        if (snappedProduct) product.snapGone();
+        if (_activeSack case final sheet?) markSackGone(sheet);
+        if (snappedProduct) {
+          // SceneView is paused inside a RepaintBoundary while sheetOver is true, holding the
+          // last rendered Product Page 3D frame. Allow a single tick so it paints the restored
+          // shelf before pausing again for the rest of the checkout slide-out.
+          _refreshShelfOnce = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (engine.disposed) return;
+            _refreshShelfOnce = false;
+            _updateScenePacing();
+          });
         }
-        _sackUnder = sack.busy;
+        _updateScenePacing();
       case PayChosen(:final payBy):
-        checkout
-          ..pickPay(payBy.index)
+        _activeCheckout
+          ?..pickPay(payBy.index)
           ..payShown();
       case QrisShown():
-        checkout.qris(on: true);
+        _activeCheckout?.qris(on: true);
       case QrisPaidShown():
-        checkout.qrisPaid();
+        _activeCheckout?.qrisPaid();
       case QrisGone():
-        checkout.qris(on: false);
+        _activeCheckout?.qris(on: false);
       case Placed(:final number):
         // Its page comes over the checkout's sheet as the state shows it, and the QRIS ticket, if
         // any, drops away under it.
-        final layout = checkout.layout;
-        if (layout != null) order.placed(number, layout);
-        checkout.qris(on: false);
+        _activeCheckout?.placed(number);
       case CheckoutClose() || StepTo() || Retotalled() || Placing():
         // The pages follow the state: the routes, the steps' pages and the totals.
         return;
@@ -1279,7 +1365,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     _carousel?.removeListener(_followCarousel);
     _widgets.dispose();
     _sheets.dispose();
-    product.snow.removeListener(sky.redraw);
+    product.snow.removeListener(_onSnowFade);
     product.dim.removeListener(_syncDimVeil);
     sparkles.dispose();
     sky.dispose();
@@ -1288,10 +1374,11 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     _models.dispose();
     _blueprint.dispose();
     product.dispose();
+    _activeSack?.dispose();
+    _activeSack = null;
+    _activeCheckout?.dispose();
+    _activeCheckout = null;
     sack.dispose();
-    checkout.dispose();
-    order.dispose();
-    orderThings.dispose();
     present.dispose();
     shelfTicking.dispose();
     shelfMaxFps.dispose();

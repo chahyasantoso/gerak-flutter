@@ -78,16 +78,17 @@ class Masthead extends StatelessWidget {
 
   /// The title's type size: [fontSize], or as much smaller as fits it in [titleWidth]. Its
   /// letter spacing goes with the size, so its width does too.
-  double _titleSize(ShopLook look) => _titleSizeCache.putIfAbsent(titleWidth, () {
-    if (_titleSizeCache.length >= 16) _titleSizeCache.clear();
-    final painter = TextPainter(
-      text: TextSpan(text: signText, style: _titleStyle(fontSize, look)),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final width = painter.width;
-    painter.dispose();
-    return width <= titleWidth ? fontSize : fontSize * titleWidth / width;
-  });
+  double _titleSize(ShopLook look) =>
+      _titleSizeCache.putIfAbsent(titleWidth, () {
+        if (_titleSizeCache.length >= 16) _titleSizeCache.clear();
+        final painter = TextPainter(
+          text: TextSpan(text: signText, style: _titleStyle(fontSize, look)),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final width = painter.width;
+        painter.dispose();
+        return width <= titleWidth ? fontSize : fontSize * titleWidth / width;
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +96,7 @@ class Masthead extends StatelessWidget {
     final look = ShopLook.of(context);
     final size = _titleSize(look);
     final scale = size / _givenAt;
+    final fade = FadeScope.of(context);
     return IgnorePointer(
       child: Transform.translate(
         offset: Offset(0, -capInset * scale),
@@ -107,7 +109,10 @@ class Masthead extends StatelessWidget {
               children: [
                 // The mask: a letter below the masthead's line is out of sight.
                 ClipRect(
-                  child: SplitText(stage.sign, style: _titleStyle(size, look)),
+                  child: SplitText(
+                    stage.sign,
+                    style: fadeTextStyle(_titleStyle(size, look), fade),
+                  ),
                 ),
                 Positioned(
                   left: -8 * scale,
@@ -118,7 +123,7 @@ class Masthead extends StatelessWidget {
                     child: RepaintBoundary(
                       child: CustomPaint(
                         size: Size(41 * scale, 34 * scale),
-                        painter: const SantaHatPainter(),
+                        painter: SantaHatPainter(opacity: fade),
                       ),
                     ),
                   ),
@@ -132,17 +137,20 @@ class Masthead extends StatelessWidget {
                 SizedBox(
                   width: 24,
                   height: 1,
-                  child: ColoredBox(color: look.signInk),
+                  child: ColoredBox(color: fadeColour(look.signInk, fade)),
                 ),
                 const SizedBox(width: 10),
                 Text(
                   'Christmas toys that move',
-                  style: TextStyle(
-                    fontFamily: serif,
-                    fontStyle: FontStyle.italic,
-                    fontSize: 15,
-                    color: look.signInk,
-                    shadows: [Shadow(color: look.signShadow, blurRadius: 4)],
+                  style: fadeTextStyle(
+                    TextStyle(
+                      fontFamily: serif,
+                      fontStyle: FontStyle.italic,
+                      fontSize: 15,
+                      color: look.signInk,
+                      shadows: [Shadow(color: look.signShadow, blurRadius: 4)],
+                    ),
+                    fade,
                   ),
                 ),
               ],
@@ -156,11 +164,14 @@ class Masthead extends StatelessWidget {
 
 /// A Santa hat, its fur band at the bottom left and its pompom drooping to the right.
 class SantaHatPainter extends CustomPainter {
-  const SantaHatPainter();
+  /// How faded it is drawn, for a [FadeScope].
+  final double opacity;
+
+  const SantaHatPainter({this.opacity = 1});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final white = Paint()..color = const Color(0xFFFFFFFF);
+    final white = Paint()..color = fadeColour(const Color(0xFFFFFFFF), opacity);
     // Drawn on a 34 by 28 grid, scaled to the size it is given.
     canvas.scale(size.width / 34, size.height / 28);
     canvas
@@ -171,7 +182,7 @@ class SantaHatPainter extends CustomPainter {
           ..lineTo(24, 12)
           ..cubicTo(22, 16, 24, 19, 27, 22)
           ..close(),
-        Paint()..color = const Color(0xFFD62839),
+        Paint()..color = fadeColour(const Color(0xFFD62839), opacity),
       )
       ..drawRRect(
         RRect.fromLTRBR(2, 18, 30, 27, const Radius.circular(4.5)),
@@ -181,7 +192,8 @@ class SantaHatPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(SantaHatPainter oldDelegate) => false;
+  bool shouldRepaint(SantaHatPainter oldDelegate) =>
+      oldDelegate.opacity != opacity;
 }
 
 /// A round button in the top bar, drawn by [painter] in the look's ink.
@@ -193,15 +205,16 @@ class _RoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = ShopLook.of(context);
+    final fade = FadeScope.of(context);
     return SizedBox.square(
       dimension: 48,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: look.button,
+          color: fadeColour(look.button, fade),
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: look.shadow,
+              color: fadeColour(look.shadow, fade),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
@@ -229,7 +242,10 @@ class LookButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: () => context.read<ShopController>().toggleLook(),
         child: _RoundButton(
-          painter: _SunMoonPainter(sun: look.night, ink: look.buttonInk),
+          painter: _SunMoonPainter(
+            sun: look.night,
+            ink: fadeColour(look.buttonInk, FadeScope.of(context)),
+          ),
         ),
       ),
     );

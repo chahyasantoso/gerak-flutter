@@ -5,6 +5,7 @@ import 'package:gerak/gerak.dart' hide Element;
 import 'package:gerak/moves.dart' show ShiftParams, shift;
 
 import 'clock.dart' show holdMidFrameDraws;
+import 'fade.dart';
 import 'transform.dart';
 
 part 'layout.dart';
@@ -155,11 +156,19 @@ class Moved extends StatelessWidget {
   /// [node.opacity] directly, avoiding an offscreen `saveLayer` on full-screen surfaces.
   final bool selfFade;
 
+  /// When true, fades through a [FadeScope] instead of a layer: the child reads
+  /// `FadeScope.of(context)`, [node.opacity] times any scope above, and fades its own colours by it
+  /// (see [fadeColour] and [fadeTextStyle]). The child is painted whole or, at 0, not at all, so no
+  /// fade costs an offscreen `saveLayer`. Where its parts overlap, they show through each other
+  /// as they fade, which a layer would hide.
+  final bool fadeScope;
+
   const Moved({
     super.key,
     required this.node,
     this.alignment = Alignment.center,
     this.selfFade = false,
+    this.fadeScope = false,
     this.child,
     this.builder,
   });
@@ -167,6 +176,8 @@ class Moved extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       _LayoutProbe(node: node, child: _build());
+
+  static final Matrix4 _identity = Matrix4.identity();
 
   Widget _build() => ListenableBuilder(
     listenable: node,
@@ -178,14 +189,27 @@ class Moved extends StatelessWidget {
             ? (child ?? const SizedBox.shrink())
             : builder!(context, node.pose, child),
       );
-      if (!selfFade && node.pose.containsKey('opacity')) {
+      if (fadeScope) {
+        final opacity = node.opacity;
+        // An opacity layer at 1 needs no offscreen pass; at 0 it skips painting. Either way the
+        // tree keeps its shape, so a child's state lives through a fade to nothing.
+        shown = Opacity(
+          opacity: opacity <= 0 ? 0 : 1,
+          child: FadeScope(
+            opacity: FadeScope.of(context) * opacity,
+            child: shown,
+          ),
+        );
+      } else if (!selfFade) {
         shown = Opacity(opacity: node.opacity, child: shown);
       }
       // Outermost, so a tap is tested where the node is drawn: a transform skips its own bounds.
-      final transform = node.transform;
-      return transform == null
-          ? shown
-          : Transform(transform: transform, alignment: alignment, child: shown);
+      // Keep the wrapper tree shape invariant across poses so stateful children never unmount.
+      return Transform(
+        transform: node.transform ?? _identity,
+        alignment: alignment,
+        child: shown,
+      );
     },
   );
 }

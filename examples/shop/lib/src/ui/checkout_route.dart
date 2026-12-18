@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
 import '../domain/checkout.dart';
@@ -7,7 +8,6 @@ import '../motion/checkout_stage.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'checkout_screen.dart';
-import 'page_swipe.dart';
 
 /// The checkout in the screen's list of pages.
 class CheckoutRoutePage extends Page<void> {
@@ -19,32 +19,21 @@ class CheckoutRoutePage extends Page<void> {
 
   @override
   Route<void> createRoute(BuildContext context) =>
-      CheckoutRoute(page: this, stage: context.read<ShopStage>().checkout);
+      CheckoutRoute(page: this, shop: context.read<ShopStage>());
 }
 
-/// The checkout's route. As the sack's, it draws no transition of its own: its animation is the
-/// gerak value `route` the checkout moves by. It is see-through, over the sack's page. A finger
-/// drags it back by hand from its first step ([HandSwipe]); on a later step the phone's back
-/// gesture is a back, a step back.
-class CheckoutRoute extends PageRoute<void> with HandSwipe<void> {
-  final CheckoutStage stage;
+/// The checkout's route: owns a route-scoped [CheckoutStage] (and its [OrderStage]) claimed from
+/// [shop] and disposes it automatically once the route unmounts.
+class CheckoutRoute extends GerakPageRoute<void> with HandSwipe<void> {
+  final ShopStage shop;
+  late final CheckoutStage stage;
 
-  CheckoutRoute({required CheckoutRoutePage page, required this.stage})
-    : super(settings: page);
+  CheckoutRoute({required CheckoutRoutePage page, required this.shop})
+    : super(settings: page) {
+    stage = shop.claimCheckout();
+  }
 
   CheckoutRoutePage get _page => settings as CheckoutRoutePage;
-
-  @override
-  bool get opaque => false;
-
-  @override
-  Color? get barrierColor => null;
-
-  @override
-  String? get barrierLabel => null;
-
-  @override
-  bool get maintainState => true;
 
   @override
   Duration get transitionDuration =>
@@ -55,30 +44,13 @@ class CheckoutRoute extends PageRoute<void> with HandSwipe<void> {
       Duration(milliseconds: _page.calm ? checkoutCalmMs : checkoutCloseMs);
 
   @override
-  void install() {
-    super.install();
-    animation!
-      ..addListener(_moved)
-      ..addStatusListener(_status);
-  }
-
-  // While offstage, Hero measures the new page with the animation at 1 for a frame: not where the
-  // page is, so the stage keeps the last real value.
-  void _moved() {
-    if (!offstage) stage.routeTo(animation!.value);
-  }
-
-  void _status(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed) stage.gone();
-  }
+  void onRoute(double t) => stage.routeTo(t);
 
   @override
-  void dispose() {
-    animation
-      ?..removeListener(_moved)
-      ..removeStatusListener(_status);
-    super.dispose();
-  }
+  void onGone() => shop.markCheckoutGone(stage);
+
+  @override
+  void onDispose() => shop.disposeCheckout(stage);
 
   @override
   Widget buildPage(
@@ -95,14 +67,6 @@ class CheckoutRoute extends PageRoute<void> with HandSwipe<void> {
           !checkout.placing &&
           checkout.order == null;
     },
-    child: CheckoutScreen(route: this),
+    child: CheckoutScreen(route: this, stage: stage),
   );
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) => child;
 }

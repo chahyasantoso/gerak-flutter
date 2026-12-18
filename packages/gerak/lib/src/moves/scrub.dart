@@ -12,3 +12,17 @@ Move<P> scrub<P>(Move<P> move, {required double ms}) {
     return pose;
   }, name: move.name);
 }
+
+/// A pose as a function of a value's number: run on a value (such as `routeValue`, `scrollValue`,
+/// or `engine.smooth`), its `t` is the value's current number.
+final onValue = Move<Pose Function(double t)>(
+  (t, _, at, _) => at(t),
+  name: 'onValue',
+);
+
+/// A move whose pose is its own time under the key it is given: run on a value, the key follows
+/// the number.
+final valueAsPose = Move<String>(
+  (t, _, key, _) => {key: t},
+  name: 'valueAsPose',
+);

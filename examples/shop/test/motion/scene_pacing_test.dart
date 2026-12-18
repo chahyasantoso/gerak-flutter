@@ -36,14 +36,14 @@ void main() {
         expect(stage.ambient.running, isFalse);
 
         for (final t in [0.2, 0.7, 1.0, 0.9, 0.3]) {
-          stage.sack.routeTo(t);
+          stage.activeSack!.routeTo(t);
           expect(stage.shelfTicking.value, isFalse, reason: 'at $t');
           expect(stage.ambient.running, isFalse, reason: 'at $t');
         }
 
         // The sheet has gone: the shelf draws again, and its lights and idle go on from where they
         // stopped.
-        stage.sack.gone();
+        stage.activeSack!.gone();
         expect(stage.shelfTicking.value, isTrue);
         expect(stage.ambient.running, isTrue);
       },
@@ -55,10 +55,10 @@ void main() {
         final stage = _stage();
         addTearDown(stage.dispose);
         stage.play(const SackOpen(overProduct: false));
-        stage.sack.routeTo(1);
+        stage.activeSack!.routeTo(1);
 
         for (final t in [0.8, 0.95, 1.0]) {
-          stage.sack.routeTo(t);
+          stage.activeSack!.routeTo(t);
           expect(stage.shelfTicking.value, isFalse, reason: 'at $t');
         }
       },
@@ -70,21 +70,21 @@ void main() {
         final stage = _stage();
         addTearDown(stage.dispose);
         stage.play(const SackOpen(overProduct: false));
-        stage.sack.routeTo(1);
+        stage.activeSack!.routeTo(1);
         stage.play(const CheckoutOpen(total: 349000));
-        stage.checkout.routeTo(0.5);
-        stage.checkout.routeTo(1);
+        stage.activeCheckout!.routeTo(0.5);
+        stage.activeCheckout!.routeTo(1);
         expect(stage.shelfTicking.value, isFalse);
 
         // Back to the sack, which is still open over the shop.
-        stage.checkout.routeTo(0.4);
-        stage.checkout.gone();
+        stage.activeCheckout!.routeTo(0.4);
+        stage.activeCheckout!.gone();
         expect(stage.shelfTicking.value, isFalse);
         expect(stage.ambient.running, isFalse);
 
-        stage.sack.routeTo(0.6);
+        stage.activeSack!.routeTo(0.6);
         expect(stage.shelfTicking.value, isFalse);
-        stage.sack.gone();
+        stage.activeSack!.gone();
         expect(stage.shelfTicking.value, isTrue);
         expect(stage.ambient.running, isTrue);
       },
@@ -99,20 +99,52 @@ void main() {
         stage.product.routeTo(1);
         expect(stage.shelfTicking.value, isTrue);
         expect(stage.product.anchor.visible, isTrue);
-        // The turntable draws in the unified scene, and its toy idles on.
-        expect(stage.ambient.running, isTrue);
+        // The turntable draws in the unified scene while the shelf's sway, lights and idle hold.
+        expect(stage.ambient.running, isFalse);
 
         stage.play(const SackOpen(overProduct: true));
         expect(stage.shelfTicking.value, isFalse);
         expect(stage.ambient.running, isFalse);
-        stage.sack.routeTo(1);
-        stage.sack.routeTo(0.7);
+        stage.activeSack!.routeTo(1);
+        stage.activeSack!.routeTo(0.7);
         expect(stage.shelfTicking.value, isFalse);
 
-        stage.sack.gone();
+        stage.activeSack!.gone();
         expect(stage.shelfTicking.value, isTrue);
         expect(stage.product.anchor.visible, isTrue);
+        expect(stage.ambient.running, isFalse);
+      },
+    );
+
+    testWidgets(
+      'pause shelf sway, lights and toy idles while a product page opens, stays open and closes',
+      (tester) async {
+        final stage = _stage();
+        addTearDown(stage.dispose);
+        stage.play(const Opened(catalogue, reduced: false));
         expect(stage.ambient.running, isTrue);
+        expect(stage.idleTimeOf('digger').running, isTrue);
+
+        stage.play(const ProductOpen('digger', colourway: 0, size: 0));
+        expect(stage.shelfTicking.value, isTrue);
+        expect(stage.ambient.running, isFalse);
+        expect(stage.idleTimeOf('digger').running, isFalse);
+
+        for (final t in [0.3, 1.0, 0.5, 0.05]) {
+          stage.product.routeTo(t);
+          expect(stage.shelfTicking.value, isTrue, reason: 'at $t');
+          expect(stage.ambient.running, isFalse, reason: 'at $t');
+          expect(stage.idleTimeOf('digger').running, isFalse, reason: 'at $t');
+        }
+
+        stage.product.close();
+        stage.product.routeTo(0);
+        expect(stage.ambient.running, isFalse);
+
+        stage.product.gone();
+        expect(stage.shelfTicking.value, isTrue);
+        expect(stage.ambient.running, isTrue);
+        expect(stage.idleTimeOf('digger').running, isTrue);
       },
     );
   });
@@ -167,7 +199,7 @@ void main() {
       stage.play(const SackOpen(overProduct: false));
       expect(running(stage).values, everyElement(isFalse));
 
-      stage.sack.gone();
+      stage.activeSack!.gone();
       expect(running(stage)['digger'], isTrue);
     });
   });

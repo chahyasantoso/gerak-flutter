@@ -6,7 +6,6 @@ import '../domain/catalogue.dart';
 import '../motion/shelf_layout.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
-import 'look.dart';
 import 'parts/toy_card.dart';
 
 /// The carousel's height, its cards' shadows included.
@@ -26,16 +25,18 @@ class ToyCarousel extends StatefulWidget {
 }
 
 class _ToyCarouselState extends State<ToyCarousel> {
-  final _carousel = PageController(
-    viewportFraction: cardShare,
-    initialPage: carouselBase,
-  );
   late final ShopStage _stage;
+  late final PageController _carousel;
 
   @override
   void initState() {
     super.initState();
-    _stage = context.read<ShopStage>()..follow(_carousel);
+    _stage = context.read<ShopStage>();
+    _carousel = PageController(
+      viewportFraction: cardShare,
+      initialPage: carouselBase + _stage.centrePage,
+    );
+    _stage.follow(_carousel);
   }
 
   @override
@@ -47,9 +48,19 @@ class _ToyCarouselState extends State<ToyCarousel> {
 
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<ShopController>().state;
-    final shown = state.shown;
-    final filter = state.filter?.name ?? 'all';
+    final (:started, :filter, :picked) = context
+        .select<
+          ShopController,
+          ({bool started, ToyCategory? filter, String? picked})
+        >(
+          (c) => (
+            started: c.state.started,
+            filter: c.state.filter,
+            picked: c.state.picked,
+          ),
+        );
+    final shown = toysIn(filter);
+    final filterName = filter?.name ?? 'all';
     return SizedBox(
       height: carouselHeight,
       child: PageView.builder(
@@ -60,16 +71,16 @@ class _ToyCarouselState extends State<ToyCarousel> {
         // No item count: the pages go on without end, each showing the list's toys in turn.
         itemBuilder: (context, index) {
           // None before the shop opens, under the loading page: they come in as it opens.
-          if (!state.started) return const SizedBox.shrink();
+          if (!started) return const SizedBox.shrink();
           final page = index - carouselBase;
           final toy = shown[page % shown.length];
           return ToyTile(
             // A new filter makes new cards, which spring in.
-            key: ValueKey('$filter $page'),
-            filter: filter,
+            key: ValueKey('$filterName $page'),
+            filter: filterName,
             toy: toy,
             page: page,
-            picked: state.picked == toy.id,
+            picked: picked == toy.id,
           );
         },
       ),
@@ -140,7 +151,6 @@ class _ToyTileState extends State<ToyTile> {
     final product = _stage.product;
     final shop = context.read<ShopController>();
     if (product.busy || shop.state.open != null) return;
-    product.flyFrom(toy: widget.toy, name: _text.name, price: _text.price);
     shop.openProduct(widget.toy.id);
   }
 

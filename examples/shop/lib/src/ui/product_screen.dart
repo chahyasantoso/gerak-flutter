@@ -12,7 +12,6 @@ import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'blueprint_painter.dart';
 import 'look.dart';
-import 'page_swipe.dart';
 import 'parts/back_button.dart';
 import 'parts/colour_dots.dart';
 import 'parts/rolling_price.dart';
@@ -67,6 +66,21 @@ class _ProductScreenState extends State<ProductScreen> {
   ProductStage get _product => _stage.product;
   Toy get _toy => widget.toy;
 
+  // How many more of the sheet's sections show: 0 on the frame the page opens, which lays out
+  // only the header and the colours (the name and price fly to the header, the dots to the
+  // colours); the size and features come the frame after, and the rest the one after that, while
+  // the sheet is still rising from below the screen. So the opening frame lays out a third of
+  // the sheet's text.
+  int _later = 0;
+
+  void _showLater() {
+    if (!mounted || _later >= 2) return;
+    setState(() => _later += 1);
+    if (_later < 2) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showLater());
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -81,7 +95,10 @@ class _ProductScreenState extends State<ProductScreen> {
     _scroll.addListener(_scrolled);
     _product.onLeaving = _aimBack;
     // Once laid out, the name and price aim at where the header shows them.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _aim());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _aim();
+      _showLater();
+    });
   }
 
   @override
@@ -191,6 +208,9 @@ class _ProductScreenState extends State<ProductScreen> {
                 child: Moved(
                   node: _product.labels[i],
                   alignment: Alignment.bottomCenter,
+                  // Labels facing away rest part faded while the toy turns: they fade their own
+                  // colours, so none costs an offscreen layer on every frame.
+                  fadeScope: true,
                   child: _Label(
                     _toy.features[i].label,
                     look: look,
@@ -237,9 +257,17 @@ class _ProductScreenState extends State<ProductScreen> {
     ShopController shop,
     MediaQueryData media,
   ) {
-    final state = context.watch<ShopController>().state;
-    final colourway = state.colourwayOf(_toy.id);
-    final size = state.sizeOf(_toy.id);
+    final (:colourway, :size, :selectedFeature) = context
+        .select<
+          ShopController,
+          ({int colourway, int size, int? selectedFeature})
+        >(
+          (c) => (
+            colourway: c.state.colourwayOf(_toy.id),
+            size: c.state.sizeOf(_toy.id),
+            selectedFeature: c.state.feature,
+          ),
+        );
     final price = formatPrice(_toy.priceFor(size));
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -303,95 +331,104 @@ class _ProductScreenState extends State<ProductScreen> {
                         ),
                       ),
                     ),
-                    _section(
-                      look,
-                      'Size',
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          for (final (i, choice) in _toy.sizes.indexed)
-                            _Choice(
-                              key: ValueKey<String>('size $i'),
-                              label: choice.extra == 0
-                                  ? choice.name
-                                  : '${choice.name} +${formatPrice(choice.extra)}',
-                              chosen: i == size,
-                              look: look,
-                              onTap: () => shop.chooseSize(i),
-                            ),
-                        ],
-                      ),
-                    ),
-                    _section(
-                      look,
-                      'What it does',
-                      Column(
-                        children: [
-                          for (final (i, feature) in _toy.features.indexed)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: _FeatureCard(
-                                key: ValueKey<String>('feature $i'),
-                                number: i + 1,
-                                feature: feature,
-                                chosen: state.feature == i,
+                    if (_later >= 1) ...[
+                      _section(
+                        look,
+                        'Size',
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            for (final (i, choice) in _toy.sizes.indexed)
+                              _Choice(
+                                key: ValueKey<String>('size $i'),
+                                label: choice.extra == 0
+                                    ? choice.name
+                                    : '${choice.name} +${formatPrice(choice.extra)}',
+                                chosen: i == size,
                                 look: look,
-                                onTap: () => shop.showFeature(i),
+                                onTap: () => shop.chooseSize(i),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: KeyedSubtree(
-                        key: _insideKey,
-                        child: _sectionBox(
-                          look,
-                          'Inside',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Scroll on, and its parts come apart on the turntable.',
-                                style: TextStyle(fontSize: 13, color: look.dim),
+                      _section(
+                        look,
+                        'What it does',
+                        Column(
+                          children: [
+                            for (final (i, feature) in _toy.features.indexed)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: _FeatureCard(
+                                  key: ValueKey<String>('feature $i'),
+                                  number: i + 1,
+                                  feature: feature,
+                                  chosen: selectedFeature == i,
+                                  look: look,
+                                  onTap: () => shop.showFeature(i),
+                                ),
                               ),
-                              const SizedBox(height: 10),
-                              SizedBox(
-                                height: 220,
-                                width: double.infinity,
-                                child: RepaintBoundary(
-                                  child: CustomPaint(
-                                    painter: BlueprintPainter(
-                                      _product.blueprint,
-                                      night: look.night,
-                                      text: DefaultTextStyle.of(context).style,
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (_later >= 2) ...[
+                      SliverToBoxAdapter(
+                        child: KeyedSubtree(
+                          key: _insideKey,
+                          child: _sectionBox(
+                            look,
+                            'Inside',
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Scroll on, and its parts come apart on the turntable.',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: look.dim,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  height: 220,
+                                  width: double.infinity,
+                                  child: RepaintBoundary(
+                                    child: CustomPaint(
+                                      painter: BlueprintPainter(
+                                        _product.blueprint,
+                                        night: look.night,
+                                        text: DefaultTextStyle.of(context)
+                                            .style,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    _section(
-                      look,
-                      'Take a turn',
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Play it once round on its turntable, or scrub through the turn.',
-                            style: TextStyle(fontSize: 13, color: look.dim),
-                          ),
-                          const SizedBox(height: 10),
-                          TourBar(timeline: _product.tour, look: look),
-                        ],
+                      _section(
+                        look,
+                        'Take a turn',
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Play it once round on its turntable, or scrub through the turn.',
+                              style: TextStyle(fontSize: 13, color: look.dim),
+                            ),
+                            const SizedBox(height: 10),
+                            TourBar(timeline: _product.tour, look: look),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                     // Room to scroll the last section up past the middle.
                     SliverToBoxAdapter(
+                      key: const ValueKey<String>('sheet end'),
                       child: SizedBox(height: media.size.height * 0.25),
                     ),
                   ],
@@ -475,10 +512,14 @@ class _Header extends SliverPersistentHeaderDelegate {
                           child: Moved(
                             node: product.headerName,
                             alignment: Alignment.centerLeft,
-                            child: Text(
-                              toy.name,
-                              maxLines: 1,
-                              style: productNameStyle(look),
+                            selfFade: true,
+                            child: FlightSpot(
+                              tag: 'name ${toy.id}',
+                              child: Text(
+                                toy.name,
+                                maxLines: 1,
+                                style: productNameStyle(look),
+                              ),
                             ),
                           ),
                         ),
@@ -487,9 +528,13 @@ class _Header extends SliverPersistentHeaderDelegate {
                       Moved(
                         node: product.headerPrice,
                         alignment: Alignment.centerRight,
-                        child: RollingPrice(
-                          price,
-                          style: productPriceStyle(look),
+                        selfFade: true,
+                        child: FlightSpot(
+                          tag: 'price ${toy.id}',
+                          child: RollingPrice(
+                            price,
+                            style: productPriceStyle(look),
+                          ),
                         ),
                       ),
                     ],
@@ -537,9 +582,7 @@ class _Label extends StatefulWidget {
 }
 
 class _LabelState extends State<_Label> {
-  late final ValueNotifier<double> _lift = ValueNotifier(
-    _liftOf(widget.node),
-  );
+  late final ValueNotifier<double> _lift = ValueNotifier(_liftOf(widget.node));
 
   static double _liftOf(GerakNode node) =>
       math.max(node.pose['lift'] ?? 0, 0.0);
@@ -575,48 +618,52 @@ class _LabelState extends State<_Label> {
   }
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    foregroundPainter: _Stem(
-      lift: _lift,
-      baseLength: _Label.below - 5,
-      stem: widget.look.card,
-      pin: widget.look.accent,
-    ),
-    child: RepaintBoundary(
-      child: SizedBox(
-        height: _Label.room.height,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: widget.look.card,
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: widget.look.line),
-            boxShadow: [
-              BoxShadow(
-                color: widget.look.shadow,
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Center(
-              widthFactor: 1,
-              child: Text(
-                widget.text,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: widget.look.ink,
+  Widget build(BuildContext context) {
+    final look = widget.look;
+    final fade = FadeScope.of(context);
+    return CustomPaint(
+      foregroundPainter: _Stem(
+        lift: _lift,
+        baseLength: _Label.below - 5,
+        stem: fadeColour(look.card, fade),
+        pin: fadeColour(look.accent, fade),
+      ),
+      child: RepaintBoundary(
+        child: SizedBox(
+          height: _Label.room.height,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: fadeColour(look.card, fade),
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: fadeColour(look.line, fade)),
+              boxShadow: [
+                BoxShadow(
+                  color: fadeColour(look.shadow, fade),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  widget.text,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: fadeColour(look.ink, fade),
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A label's stem, [baseLength] px plus any [lift] down from the middle of the bottom of its chip,

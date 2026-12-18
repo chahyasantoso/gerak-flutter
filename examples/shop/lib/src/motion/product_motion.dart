@@ -22,12 +22,6 @@ const sizeScales = [1.0, 1.14];
 const headerNameShrink = 0.28;
 const headerPriceShrink = 0.18;
 
-/// A pose as a function of a value's number: the value drives the run, so its `t` is the number.
-final _onValue = Move<Pose Function(double t)>(
-  (t, _, at, _) => at(t),
-  name: 'on value',
-);
-
 /// Unwinds a turn and a size with the route as it closes: from where they are at the route's
 /// number [from] to none at 0. A turn goes to the nearest whole turn, so it never spins back.
 final _unwind = Move<double>((t, start, from, _) {
@@ -108,6 +102,7 @@ const _sinkSpan = 0.5;
 Pose _sinking(double share) => {
   'y': standing['y']! + (sunk['y']! - standing['y']!) * share,
   'scale': standing['scale']! + (sunk['scale']! - standing['scale']!) * share,
+  'sunk': share,
 };
 
 /// The product page's motion, on the page route's number: 0 on the shop front, 1 with the page
@@ -197,7 +192,7 @@ MotionInputs productWith<N>(
   var drop = 900.0;
 
   void run(Element<N> element, Pose Function(double t) at, {String? lane}) =>
-      element.run(_onValue, at, lane: lane, time: route);
+      element.run(onValue, at, lane: lane, time: route);
 
   if (calm) {
     run(turntable, (double t) => {'opacity': _span(t, 0.4, 1)});
@@ -256,7 +251,7 @@ MotionInputs productWith<N>(
   } else {
     for (final element in [headerName, headerPrice]) {
       element.run(
-        _onValue,
+        onValue,
         (double f) => {'opacity': landed(f)},
         lane: 'flight',
         time: flight,
@@ -264,7 +259,7 @@ MotionInputs productWith<N>(
     }
     for (final flyer in [flyerName, flyerPrice]) {
       flyer.run(
-        _onValue,
+        onValue,
         (double f) => {'opacity': leaving(f) * (1 - landed(f))},
         lane: 'shown',
         time: flight,
@@ -274,19 +269,19 @@ MotionInputs productWith<N>(
 
   // The header shrinks as the sheet scrolls up under it, on a spring that rings a little.
   headerName.run(
-    _onValue,
+    onValue,
     (double t) => {'scale': 1 - headerNameShrink * t},
     lane: 'shrink',
     time: shrunk,
   );
   headerPrice.run(
-    _onValue,
+    onValue,
     (double t) => {'scale': 1 - headerPriceShrink * t},
     lane: 'shrink',
     time: shrunk,
   );
   subtitle.run(
-    _onValue,
+    onValue,
     (double t) => {'opacity': _clamp(1 - 1.6 * t), 'y': -6 * t},
     time: shrunk,
   );
@@ -385,7 +380,7 @@ MotionInputs productWith<N>(
       flown = leaving;
       for (final element in leaving) {
         element.run(
-          _onValue,
+          onValue,
           (double f) => {'opacity': 1 - _smooth(_span(f, 0, 0.03))},
           lane: 'flight',
           time: flight,
@@ -409,7 +404,7 @@ MotionInputs productWith<N>(
             (flyerPrice, priceDx, priceDy, 90.0, priceFrom, priceTo),
           ]) {
             flyer.run(
-              _onValue,
+              onValue,
               (double t) {
                 final e = _clamp(t);
                 return {
@@ -453,5 +448,9 @@ MotionInputs productWith<N>(
     ),
     'shrink': (double s) => shrink.set(s),
     'reset': () => shrink.set(0),
+    'snap': () {
+      route.set(0, jump: true);
+      shrink.set(0, jump: true);
+    },
   };
 }

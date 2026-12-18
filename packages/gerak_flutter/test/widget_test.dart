@@ -108,7 +108,10 @@ void main() {
     clock.to(200);
     await tester.pump();
     expect(find.text('hue 120'), findsOneWidget);
-    expect(find.byType(Transform), findsNothing);
+    expect(
+      tester.widget<Transform>(find.byType(Transform)).transform.isIdentity(),
+      isTrue,
+    );
   });
 
   test('a write after dispose throws', () {
@@ -160,14 +163,117 @@ void main() {
         ),
       ),
     );
-    engine.element(node, const {'opacity': 1}).run(
-      easeTo,
-      const EaseToParams(to: {'opacity': 0.5}, ms: 100),
-    );
+    engine
+        .element(node, const {'opacity': 1})
+        .run(easeTo, const EaseToParams(to: {'opacity': 0.5}, ms: 100));
     clock.to(200);
     await tester.pump();
     expect(node.opacity, closeTo(0.5, 1e-6));
     expect(find.text('op 0.5'), findsOneWidget);
     expect(find.byType(Opacity), findsNothing);
   });
+
+  testWidgets(
+    'fadeScope fades through FadeScope with no layer between 0 and 1, and keeps the child',
+    (tester) async {
+      final clock = ManualClock(0);
+      final engine = createEngine(clock: clock, writer: WidgetWriter());
+      final node = GerakNode();
+      var mounts = 0;
+      await tester.pumpWidget(
+        host(
+          FadeScope(
+            opacity: 0.5,
+            child: Moved(
+              node: node,
+              fadeScope: true,
+              child: Builder(
+                builder: (context) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('scope ${FadeScope.of(context)}'),
+                    _MountCounter(onMount: () => mounts++),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final el = engine.element(node, const {'opacity': 1});
+      el.set(const {'opacity': 0.5});
+      clock.to(16);
+      await tester.pump();
+      expect(find.text('scope 0.25'), findsOneWidget);
+      final partial = tester
+          .widgetList<Opacity>(find.byType(Opacity))
+          .where((o) => o.opacity > 0 && o.opacity < 1);
+      expect(partial, isEmpty);
+
+      el.set(const {'opacity': 0});
+      clock.to(32);
+      await tester.pump();
+      expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0);
+      el.set(const {'opacity': 1});
+      clock.to(48);
+      await tester.pump();
+      expect(find.text('scope 0.5'), findsOneWidget);
+      expect(mounts, 1);
+    },
+  );
+
+  test('fadeTextStyle fades the colour and the shadows, and leaves a full fade alone', () {
+    const style = TextStyle(
+      color: Color(0xFF102030),
+      shadows: [Shadow(color: Color(0x80000000), blurRadius: 4)],
+    );
+    expect(identical(fadeTextStyle(style, 1), style), isTrue);
+    final half = fadeTextStyle(style, 0.5);
+    expect(half.color!.a, closeTo(0.5, 1e-3));
+    expect(half.shadows!.single.color.a, closeTo(0.25, 1e-2));
+    expect(half.shadows!.single.blurRadius, 4);
+  });
+
+  testWidgets('Moved keeps child state when transform or opacity keys appear', (
+    tester,
+  ) async {
+    final clock = ManualClock(0);
+    final engine = createEngine(clock: clock, writer: WidgetWriter());
+    final node = GerakNode();
+    var mounts = 0;
+    await tester.pumpWidget(
+      host(
+        Moved(
+          node: node,
+          child: _MountCounter(onMount: () => mounts++),
+        ),
+      ),
+    );
+    expect(mounts, 1);
+    final el = engine.element(node, const {});
+    await tester.pump();
+    el.set(const {'x': 12, 'opacity': 0.5});
+    clock.to(16);
+    await tester.pump();
+    expect(mounts, 1);
+  });
+}
+
+class _MountCounter extends StatefulWidget {
+  final VoidCallback onMount;
+  const _MountCounter({required this.onMount});
+
+  @override
+  State<_MountCounter> createState() => _MountCounterState();
+}
+
+class _MountCounterState extends State<_MountCounter> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMount();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

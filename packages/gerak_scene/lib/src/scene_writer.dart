@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:gerak/gerak.dart';
-import 'package:gerak/tools.dart' show quaternionFromEuler3d;
+import 'package:gerak/tools.dart' show quaternionFromEuler3dAngles;
 import 'package:vector_math/vector_math.dart' as vm;
 
 /// Writes one custom pose key's finite value onto a node, such as a morph weight or a light's
@@ -10,6 +10,15 @@ typedef ScenePropertyWriter = void Function(Node node, double value);
 
 double _finiteOr(double? value, double fallback) =>
     value != null && value.isFinite ? value : fallback;
+
+bool _samePose(Pose a, Pose b) {
+  if (a.length != b.length) return false;
+  for (final MapEntry(:key, :value) in b.entries) {
+    final prev = a[key];
+    if (prev == null || prev != value) return false;
+  }
+  return true;
+}
 
 /// The alpha a material had before the writer faded it, and its alpha mode.
 final class _Faded {
@@ -148,7 +157,13 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
       }
     }
 
-    final state = _states[node] ??= _NodeState(node, ++_writes);
+    final existing = _states[node];
+    if (placeholder == null &&
+        existing != null &&
+        _samePose(existing.pose, pose)) {
+      return;
+    }
+    final state = existing ?? (_states[node] = _NodeState(node, ++_writes));
     state.pose = Pose.of(pose);
 
     final x = _finiteOr(pose['x'], 0);
@@ -176,11 +191,11 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
       if (rx == 0 && ry == 0 && rz == 0) {
         node.rotation = state.rotation.clone();
       } else {
-        final q = quaternionFromEuler3d({
-          'rotate': rz,
-          'rotateX': rx,
-          'rotateY': ry,
-        });
+        final q = quaternionFromEuler3dAngles(
+          rotate: rz,
+          rotateX: rx,
+          rotateY: ry,
+        );
         node.rotation = state.rotation * vm.Quaternion(q.x, q.y, q.z, q.w);
       }
     }
@@ -209,12 +224,13 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
   void _writeOpacity(Node node, _NodeState state, double? opacity) {
     if (opacity != null && opacity.isFinite) {
       final u = opacity.clamp(0.0, 1.0);
-      if (u == 1 &&
-          state.opacity == 1 &&
-          state.faded.isEmpty &&
-          !state.hidden) {
+      if (u == 1) {
+        state.opacity = 1;
+        if (state.faded.isNotEmpty) _restoreMaterials(state);
+        if (state.hidden) _showAgain(node, state);
         return;
       }
+      if (u == state.opacity) return;
       state.opacity = u;
       for (final material in _ownMaterials(node)) {
         final found = state.faded[material] ??= _Faded(
@@ -222,11 +238,7 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
           _colorOf(material)!.a,
           _alphaModeOf(material)!,
         );
-        _setAlpha(
-          material,
-          found.alpha * u,
-          u < 1 ? AlphaMode.blend : found.mode,
-        );
+        _setAlpha(material, found.alpha * u, AlphaMode.blend);
       }
       if (u == 0) {
         if (!state.hidden) {

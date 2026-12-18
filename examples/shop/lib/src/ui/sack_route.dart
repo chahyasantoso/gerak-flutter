@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
 import '../motion/sack_motion.dart';
 import '../motion/sack_stage.dart';
 import '../motion/shop_stage.dart';
-import 'page_swipe.dart';
 import 'sack_screen.dart';
 
 /// The sack's page in the screen's list of pages.
@@ -17,31 +17,21 @@ class SackRoutePage extends Page<void> {
 
   @override
   Route<void> createRoute(BuildContext context) =>
-      SackRoute(page: this, stage: context.read<ShopStage>().sack);
+      SackRoute(page: this, shop: context.read<ShopStage>());
 }
 
-/// The sack's page's route. As the product page's, it draws no transition of its own: its
-/// animation is the gerak value `route` the sack's page moves by. It is see-through, over the
-/// shop or the product page, which dims behind it. A finger drags it back by hand ([HandSwipe]).
-class SackRoute extends PageRoute<void> with HandSwipe<void> {
-  final SackStage stage;
+/// The sack's page's route: owns a route-scoped [SackSheetStage] claimed from [shop] and disposes
+/// it automatically once the route unmounts.
+class SackRoute extends GerakPageRoute<void> with HandSwipe<void> {
+  final ShopStage shop;
+  late final SackSheetStage stage;
 
-  SackRoute({required SackRoutePage page, required this.stage})
-    : super(settings: page);
+  SackRoute({required SackRoutePage page, required this.shop})
+    : super(settings: page) {
+    stage = shop.claimSack();
+  }
 
   SackRoutePage get _page => settings as SackRoutePage;
-
-  @override
-  bool get opaque => false;
-
-  @override
-  Color? get barrierColor => null;
-
-  @override
-  String? get barrierLabel => null;
-
-  @override
-  bool get maintainState => true;
 
   @override
   Duration get transitionDuration =>
@@ -52,30 +42,13 @@ class SackRoute extends PageRoute<void> with HandSwipe<void> {
       Duration(milliseconds: _page.calm ? sackCalmMs : sackCloseMs);
 
   @override
-  void install() {
-    super.install();
-    animation!
-      ..addListener(_moved)
-      ..addStatusListener(_status);
-  }
-
-  // While offstage, Hero measures the new page with the animation at 1 for a frame: not where the
-  // page is, so the stage keeps the last real value.
-  void _moved() {
-    if (!offstage) stage.routeTo(animation!.value);
-  }
-
-  void _status(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed) stage.gone();
-  }
+  void onRoute(double t) => stage.routeTo(t);
 
   @override
-  void dispose() {
-    animation
-      ?..removeListener(_moved)
-      ..removeStatusListener(_status);
-    super.dispose();
-  }
+  void onGone() => shop.markSackGone(stage);
+
+  @override
+  void onDispose() => shop.disposeSack(stage);
 
   @override
   Widget buildPage(
@@ -84,14 +57,6 @@ class SackRoute extends PageRoute<void> with HandSwipe<void> {
     Animation<double> secondaryAnimation,
   ) => BackGesture(
     route: this,
-    child: SackScreen(route: this),
+    child: SackScreen(route: this, stage: stage),
   );
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) => child;
 }

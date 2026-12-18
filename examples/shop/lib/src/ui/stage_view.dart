@@ -167,33 +167,35 @@ class StageView extends StatelessWidget {
           child: Stack(
             children: [
               Positioned.fill(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [look.skyTop, look.skyBottom],
+                child: RepaintBoundary(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [look.skyTop, look.skyBottom],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    // The moon or sun, clear of the masthead's letters when there is one.
-                    Positioned(
-                      right: 18,
-                      top: mastheadTop == null
-                          ? topInset - 6
-                          : mastheadTop! + Masthead.height + 14,
-                      child: SizedBox.square(
-                        dimension: 64,
-                        child: CustomPaint(
-                          painter: SkyLightPainter(night: look.night),
+                      // The moon or sun, clear of the masthead's letters when there is one.
+                      Positioned(
+                        right: 18,
+                        top: mastheadTop == null
+                            ? topInset - 6
+                            : mastheadTop! + Masthead.height + 14,
+                        child: SizedBox.square(
+                          dimension: 64,
+                          child: CustomPaint(
+                            painter: SkyLightPainter(night: look.night),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               // Behind the shelf, so the toy at the front stands over its letters.
@@ -204,6 +206,8 @@ class StageView extends StatelessWidget {
                   top: top,
                   child: Moved(
                     node: stage.product.masthead,
+                    // It fades as a product page opens: by its own colours, not a layer.
+                    fadeScope: true,
                     child: RepaintBoundary(
                       child: Align(
                         alignment: Alignment.topLeft,
@@ -226,15 +230,15 @@ class StageView extends StatelessWidget {
                       valueListenable: stage.shelfTicking,
                       builder: (context, ticking, _) =>
                           ValueListenableBuilder<double?>(
-                        valueListenable: stage.shelfMaxFps,
-                        builder: (context, maxFps, _) => SceneView(
-                          scene,
-                          camera: camera,
-                          pixelRatio: dpr,
-                          autoTick: ticking,
-                          maxFrameRate: maxFps,
-                        ),
-                      ),
+                            valueListenable: stage.shelfMaxFps,
+                            builder: (context, maxFps, _) => SceneView(
+                              scene,
+                              camera: camera,
+                              pixelRatio: dpr,
+                              autoTick: ticking,
+                              maxFrameRate: maxFps,
+                            ),
+                          ),
                     ),
                   ),
                 ),
@@ -268,13 +272,19 @@ class StageView extends StatelessWidget {
                       child: SizedBox(
                         width: skyWidth,
                         height: skyHeight,
-                        child: GerakCanvas(writer: stage.sky),
+                        child: RepaintBoundary(
+                          child: GerakCanvas(writer: stage.sky),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-              Positioned.fill(child: GerakCanvas(writer: stage.sparkles)),
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: GerakCanvas(writer: stage.sparkles),
+                ),
+              ),
               if (error != null)
                 Positioned(
                   left: 20,

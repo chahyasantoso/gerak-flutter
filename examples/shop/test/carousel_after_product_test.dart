@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gerak_flutter/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shop/app.dart';
 import 'package:shop/src/motion/shop_stage.dart';
@@ -18,6 +19,8 @@ void main() {
         ..physicalSize = const Size(412, 915)
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      // The app's own fonts: the test font's wide boxes overflow the card's price row.
+      await loadSdkFonts(tester);
       Finder key(String name) => find.byKey(ValueKey<String>(name));
 
       await tester.pumpWidget(
