@@ -1,0 +1,232 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
+
+class _RouteProbe extends StatefulWidget {
+  final Engine<Object?> engine;
+  final void Function(RouteValue rv) onReady;
+
+  const _RouteProbe({required this.engine, required this.onReady});
+
+  @override
+  State<_RouteProbe> createState() => _RouteProbeState();
+}
+
+class _RouteProbeState extends State<_RouteProbe> {
+  RouteValue? _rv;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_rv != null) return;
+    final route = ModalRoute.of(context);
+    if (route == null) return;
+    _rv = routeValue(widget.engine, route);
+    widget.onReady(_rv!);
+  }
+
+  @override
+  void dispose() {
+    _rv?.stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
+}
+
+void main() {
+  late ManualClock clock;
+  late Engine<Object> engine;
+
+  setUp(() {
+    clock = ManualClock();
+    engine = createEngine(
+      clock: clock,
+      writer: CollectingWriter<Object>(clock),
+    );
+  });
+
+  tearDown(() => engine.dispose());
+
+  group('routeValue', () {
+    testWidgets(
+      'tracks MaterialPageRoute animation, secondaryAnimation, and crossings',
+      (tester) async {
+        final navKey = GlobalKey<NavigatorState>();
+        RouteValue? pageOne;
+        final crossings = <Direction>[];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: navKey,
+            home: const Scaffold(body: Text('home')),
+          ),
+        );
+
+        navKey.currentState!.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => _RouteProbe(
+              engine: engine,
+              onReady: (rv) {
+                pageOne = rv;
+                rv.cross(0.5, crossings.add);
+              },
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(pageOne, isNotNull);
+        expect(pageOne!.value.current, 0);
+        expect(pageOne!.secondary.current, 0);
+
+        await tester.pumpAndSettle();
+        clock.step(16);
+        expect(pageOne!.value.current, 1);
+        expect(crossings, [Direction.forward]);
+
+        // Push a second MaterialPageRoute over pageOne: secondaryAnimation goes 0 -> 1.
+        navKey.currentState!.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('two')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        clock.step(16);
+        expect(pageOne!.secondary.current, 1);
+
+        // Pop second route: secondaryAnimation returns to 0.
+        navKey.currentState!.pop();
+        await tester.pumpAndSettle();
+        clock.step(16);
+        expect(pageOne!.secondary.current, 0);
+
+        // Pop pageOne: step mid-transition so the crossing fires before dispose calls stop().
+        navKey.currentState!.pop();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        clock.step(16);
+        expect(crossings, [Direction.forward, Direction.back]);
+
+        await tester.pumpAndSettle();
+        clock.step(16);
+        expect(pageOne!.value.current, 0);
+      },
+    );
+
+    testWidgets('tracks showModalBottomSheet animation cleanly', (
+      tester,
+    ) async {
+      RouteValue? sheetRv;
+      late BuildContext homeContext;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                homeContext = context;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      );
+
+      showModalBottomSheet<void>(
+        context: homeContext,
+        builder: (_) => SizedBox(
+          height: 200,
+          child: _RouteProbe(engine: engine, onReady: (rv) => sheetRv = rv),
+        ),
+      );
+      await tester.pump();
+      expect(sheetRv, isNotNull);
+      expect(sheetRv!.value.current, lessThan(1));
+
+      await tester.pumpAndSettle();
+      clock.step(16);
+      expect(sheetRv!.value.current, 1);
+
+      Navigator.of(homeContext).pop();
+      await tester.pumpAndSettle();
+      clock.step(16);
+      expect(sheetRv!.value.current, 0);
+    });
+  });
+
+  group('GerakPageRoute', () {
+    testWidgets('calls onRoute, onGone, and onDispose on push and pop', (
+      tester,
+    ) async {
+      final navKey = GlobalKey<NavigatorState>();
+      final values = <double>[];
+      var goneCount = 0;
+      var removedCount = 0;
+      var disposeCount = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navKey,
+          home: const Scaffold(body: Text('home')),
+        ),
+      );
+
+      navKey.currentState!.push<void>(
+        GerakPageRoute<void>(
+          transitionDuration: const Duration(milliseconds: 200),
+          onRoute: values.add,
+          onGone: () => goneCount++,
+          onRemoved: () => removedCount++,
+          onDispose: () => disposeCount++,
+          builder: (_) => const SizedBox.expand(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(values, isNotEmpty);
+      expect(values.last, 1.0);
+      expect(goneCount, 0);
+      expect(disposeCount, 0);
+
+      navKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(values.last, 0.0);
+      expect(goneCount, 1);
+      expect(removedCount, 0);
+      expect(disposeCount, 1);
+    });
+
+    testWidgets(
+      'calls onRemoved instead of onGone when removed without reverse animation',
+      (tester) async {
+        final navKey = GlobalKey<NavigatorState>();
+        var goneCount = 0;
+        var removedCount = 0;
+        var disposeCount = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: navKey,
+            home: const Scaffold(body: Text('home')),
+          ),
+        );
+
+        final route = GerakPageRoute<void>(
+          transitionDuration: const Duration(milliseconds: 200),
+          onGone: () => goneCount++,
+          onRemoved: () => removedCount++,
+          onDispose: () => disposeCount++,
+          builder: (_) => const SizedBox.expand(),
+        );
+        navKey.currentState!.push<void>(route);
+        await tester.pumpAndSettle();
+
+        navKey.currentState!.removeRoute(route);
+        await tester.pump();
+        expect(goneCount, 0);
+        expect(removedCount, 1);
+        expect(disposeCount, 1);
+      },
+    );
+  });
+}

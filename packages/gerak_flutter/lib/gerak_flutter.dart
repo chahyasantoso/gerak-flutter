@@ -1,5 +1,5 @@
 /// Flutter for gerak: a frame clock, a widget writer, a canvas writer, ways to combine
-/// writers, depth order and perspective for 3D scenes, text split into letters or words, scroll-driven values, and a scrubber for timelines.
+/// writers, depth order and perspective for 3D scenes, text split into letters or words, scroll-driven values, route-driven values, and a scrubber for timelines.
 /// It exports gerak's core too, with its `Element` as [GerakElement] so Flutter's own keeps its name.
 library;
 
@@ -11,6 +11,7 @@ export 'src/depth.dart' show DepthStack, Perspective;
 export 'src/flight.dart' show RouteFlight, RouteFlightState, FlightSpot;
 export 'src/eased.dart' show Eased;
 export 'src/combine.dart' show composeWriters, routeWriters;
+export 'src/route.dart' show GerakPageRoute, RouteValue, routeValue;
 export 'src/scroll.dart'
     show
         ScrollSpan,

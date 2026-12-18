@@ -140,6 +140,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   final ValueNotifier<bool> shelfTicking = ValueNotifier(true);
   final ValueNotifier<double?> shelfMaxFps = ValueNotifier(null);
   bool _loadingCovered = false;
+  bool _refreshShelfOnce = false;
   final double Function() _random;
 
   final WidgetWriter _widgets = WidgetWriter();
@@ -629,7 +630,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       shelfMaxFps.value = null;
       return;
     }
-    if (_loadingCovered || sheetOver) {
+    if (_loadingCovered || (sheetOver && !_refreshShelfOnce)) {
       shelfTicking.value = false;
       return;
     }
@@ -998,8 +999,20 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         // checkout snap straight back to the shop front so closing the checkout reveals it
         // cleanly without flashing the product page behind it.
         sack.count(0);
-        if (product.busy) product.snapGone();
+        final snappedProduct = product.busy;
+        if (snappedProduct) product.snapGone();
         if (_activeSack case final sheet?) markSackGone(sheet);
+        if (snappedProduct) {
+          // SceneView is paused inside a RepaintBoundary while sheetOver is true, holding the
+          // last rendered Product Page 3D frame. Allow a single tick so it paints the restored
+          // shelf before pausing again for the rest of the checkout slide-out.
+          _refreshShelfOnce = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (engine.disposed) return;
+            _refreshShelfOnce = false;
+            _updateScenePacing();
+          });
+        }
         _updateScenePacing();
       case PayChosen(:final payBy):
         _activeCheckout
