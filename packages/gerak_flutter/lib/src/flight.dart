@@ -59,6 +59,21 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
   /// Whether a flight with [tag] is under way.
   bool isFlying(Object tag) => _flights.containsKey(tag);
 
+  // A route's didPush and didPop run while a Navigator with pages builds, and this widget is
+  // above it, not under it: it may not be marked to build then. So, as Hero does, show the change
+  // once that frame is done; the spot stays drawn where it is until the flyer shows.
+  void _whenNotBuilding(VoidCallback show) {
+    final binding = SchedulerBinding.instance;
+    if (binding.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+      show();
+      return;
+    }
+    binding.addPostFrameCallback((_) {
+      if (mounted) show();
+    });
+    binding.ensureVisualUpdate();
+  }
+
   /// Flies the child of the [FlightSpot] tagged [tag] on the page you are on to the spot of the
   /// same tag on the page that is current after your push or pop, either over [ms] or scrubbed by
   /// [animation] (or [route]'s animation, with `reverse: true` when popping/swiping back so
@@ -110,8 +125,11 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
       child: flyer?.call(from!.context) ?? from!.widget.child,
       onLanded: () => _landed(tag),
     );
-    setState(() => _flights[tag] = flight);
-    _notifySpots(tag);
+    _flights[tag] = flight;
+    _whenNotBuilding(() {
+      setState(() {});
+      _notifySpots(tag);
+    });
 
     // On pop/swipe the destination spot is already mounted; on push it builds a frame later.
     var to = _findTo(
@@ -137,7 +155,10 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
       return flight.done.future;
     }
     final land = to;
-    if (flyer == null) setState(() => flight.child = land.widget.child);
+    if (flyer == null) {
+      flight.child = land.widget.child;
+      _whenNotBuilding(() => setState(() {}));
+    }
 
     var lastTo = fromRect;
     Rect readTo() {
@@ -150,8 +171,7 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     }
 
     if (anim != null) {
-      double progressOf(double v) =>
-          (reverse ? 1.0 - v : v).clamp(0.0, 1.0);
+      double progressOf(double v) => (reverse ? 1.0 - v : v).clamp(0.0, 1.0);
       final initial = progressOf(anim.value);
       final raw = widget.engine.value(initial);
       final smoothed = stiffness != null || damping != null;
