@@ -168,6 +168,8 @@ class Moved extends StatelessWidget {
   Widget build(BuildContext context) =>
       _LayoutProbe(node: node, child: _build());
 
+  static final Matrix4 _identity = Matrix4.identity();
+
   Widget _build() => ListenableBuilder(
     listenable: node,
     child: child,
@@ -178,14 +180,16 @@ class Moved extends StatelessWidget {
             ? (child ?? const SizedBox.shrink())
             : builder!(context, node.pose, child),
       );
-      if (!selfFade && node.pose.containsKey('opacity')) {
+      if (!selfFade) {
         shown = Opacity(opacity: node.opacity, child: shown);
       }
       // Outermost, so a tap is tested where the node is drawn: a transform skips its own bounds.
-      final transform = node.transform;
-      return transform == null
-          ? shown
-          : Transform(transform: transform, alignment: alignment, child: shown);
+      // Keep the wrapper tree shape invariant across poses so stateful children never unmount.
+      return Transform(
+        transform: node.transform ?? _identity,
+        alignment: alignment,
+        child: shown,
+      );
     },
   );
 }

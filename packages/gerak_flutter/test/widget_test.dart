@@ -108,7 +108,7 @@ void main() {
     clock.to(200);
     await tester.pump();
     expect(find.text('hue 120'), findsOneWidget);
-    expect(find.byType(Transform), findsNothing);
+    expect(tester.widget<Transform>(find.byType(Transform)).transform.isIdentity(), isTrue);
   });
 
   test('a write after dispose throws', () {
@@ -170,4 +170,47 @@ void main() {
     expect(find.text('op 0.5'), findsOneWidget);
     expect(find.byType(Opacity), findsNothing);
   });
+
+  testWidgets('Moved keeps child state when transform or opacity keys appear', (
+    tester,
+  ) async {
+    final clock = ManualClock(0);
+    final engine = createEngine(clock: clock, writer: WidgetWriter());
+    final node = GerakNode();
+    var mounts = 0;
+    await tester.pumpWidget(
+      host(
+        Moved(
+          node: node,
+          child: _MountCounter(onMount: () => mounts++),
+        ),
+      ),
+    );
+    expect(mounts, 1);
+    final el = engine.element(node, const {});
+    await tester.pump();
+    el.set(const {'x': 12, 'opacity': 0.5});
+    clock.to(16);
+    await tester.pump();
+    expect(mounts, 1);
+  });
+}
+
+class _MountCounter extends StatefulWidget {
+  final VoidCallback onMount;
+  const _MountCounter({required this.onMount});
+
+  @override
+  State<_MountCounter> createState() => _MountCounterState();
+}
+
+class _MountCounterState extends State<_MountCounter> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMount();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
