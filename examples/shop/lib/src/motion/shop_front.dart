@@ -51,7 +51,11 @@ MotionInputs shopFront<N>(MotionScene<N> scene) => shopFrontWith(scene);
 ///
 /// With [calm] (reduced motion) everything starts in place, `open` does nothing and the shelf
 /// turns at once.
-MotionInputs shopFrontWith<N>(MotionScene<N> scene, {bool calm = false}) {
+MotionInputs shopFrontWith<N>(
+  MotionScene<N> scene, {
+  bool calm = false,
+  Signal? time,
+}) {
   final engine = scene.engine;
   final count = catalogue.length;
 
@@ -68,6 +72,7 @@ MotionInputs shopFrontWith<N>(MotionScene<N> scene, {bool calm = false}) {
       oscillate,
       const OscillateParams(by: {'rotateY': 4}, ms: 9000),
       lane: 'sway',
+      time: time,
     );
   }
 

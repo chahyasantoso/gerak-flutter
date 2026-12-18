@@ -382,6 +382,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         throw ArgumentError('shop stage: no node named "$name"');
       }),
       calm: reduced,
+      time: ambient,
     );
     skyWith<Object>(
       motionScene(
@@ -600,11 +601,12 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
 
   void _updateScenePacing() {
     _paceScenes();
-    // With no 3D view drawing, the lights and the toys' idles hold where they are, so they go on
-    // from there, with no jump, when the view draws again.
-    final shown = shelfTicking.value;
-    if (shown != ambient.running) {
-      shown ? ambient.resume() : ambient.pause();
+    // With no 3D view drawing, or while a product page is open or closing over the shelf, the
+    // shelf's sway, the tree's lights and the toys' idles hold where they are, so they go on from
+    // there, with no jump, once the shop front is back.
+    final runAmbient = shelfTicking.value && !product.busy;
+    if (runAmbient != ambient.running) {
+      runAmbient ? ambient.resume() : ambient.pause();
     }
     _runIdleTimes();
     _syncDimVeil();

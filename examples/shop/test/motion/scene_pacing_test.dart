@@ -99,8 +99,8 @@ void main() {
         stage.product.routeTo(1);
         expect(stage.shelfTicking.value, isTrue);
         expect(stage.product.anchor.visible, isTrue);
-        // The turntable draws in the unified scene, and its toy idles on.
-        expect(stage.ambient.running, isTrue);
+        // The turntable draws in the unified scene while the shelf's sway, lights and idle hold.
+        expect(stage.ambient.running, isFalse);
 
         stage.play(const SackOpen(overProduct: true));
         expect(stage.shelfTicking.value, isFalse);
@@ -112,7 +112,39 @@ void main() {
         stage.sack.gone();
         expect(stage.shelfTicking.value, isTrue);
         expect(stage.product.anchor.visible, isTrue);
+        expect(stage.ambient.running, isFalse);
+      },
+    );
+
+    testWidgets(
+      'pause shelf sway, lights and toy idles while a product page opens, stays open and closes',
+      (tester) async {
+        final stage = _stage();
+        addTearDown(stage.dispose);
+        stage.play(const Opened(catalogue, reduced: false));
         expect(stage.ambient.running, isTrue);
+        expect(stage.idleTimeOf('digger').running, isTrue);
+
+        stage.play(const ProductOpen('digger', colourway: 0, size: 0));
+        expect(stage.shelfTicking.value, isTrue);
+        expect(stage.ambient.running, isFalse);
+        expect(stage.idleTimeOf('digger').running, isFalse);
+
+        for (final t in [0.3, 1.0, 0.5, 0.05]) {
+          stage.product.routeTo(t);
+          expect(stage.shelfTicking.value, isTrue, reason: 'at $t');
+          expect(stage.ambient.running, isFalse, reason: 'at $t');
+          expect(stage.idleTimeOf('digger').running, isFalse, reason: 'at $t');
+        }
+
+        stage.product.close();
+        stage.product.routeTo(0);
+        expect(stage.ambient.running, isFalse);
+
+        stage.product.gone();
+        expect(stage.shelfTicking.value, isTrue);
+        expect(stage.ambient.running, isTrue);
+        expect(stage.idleTimeOf('digger').running, isTrue);
       },
     );
   });
