@@ -140,6 +140,11 @@ class GerakPageRoute<T> extends PageRoute<T> {
   final VoidCallback? _onDispose;
   bool _gone = false;
 
+  /// A route that draws [builder]'s page with no transition of its own, for gerak to move.
+  /// [transitionDuration] is how long the route's animation takes to open, and
+  /// [reverseTransitionDuration], the same by default, to close. [opaque] false keeps the page
+  /// under it drawn. The callbacks are those of the methods with the same names; a subclass
+  /// overrides the methods instead.
   GerakPageRoute({
     super.settings,
     WidgetBuilder? builder,

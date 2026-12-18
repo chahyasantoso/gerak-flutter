@@ -102,7 +102,7 @@ const _sinkSpan = 0.5;
 Pose _sinking(double share) => {
   'y': standing['y']! + (sunk['y']! - standing['y']!) * share,
   'scale': standing['scale']! + (sunk['scale']! - standing['scale']!) * share,
-  'sunk': share,
+  'visible': 1 - share,
 };
 
 /// The product page's motion, on the page route's number: 0 on the shop front, 1 with the page

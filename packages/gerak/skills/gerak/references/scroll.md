@@ -25,6 +25,7 @@ engine the one owner of every pose: the motion starts and stops continuously, co
 | Something that fires once at a point | `scroll.cross(at, listener)`: called with `Direction.forward` or `Direction.back`; `engine.cross` does the same on any signal |
 | Smooth, lagging scroll | `engine.smooth(scroll.value)` once, shared |
 | A jump on a smoothed value (back to top) | `value.set(n, jump: true)` on the source: followers land at once and their elements are cut |
+| A scroll view that goes away and comes back at another place | `scroll.reset(to)`: jumps the value past any smoothing |
 | Each list item's tilt, scale or fade from its distance to the view's centre | a cover flow: `references/lists.md` |
 | The platform asks for less motion | `reducedMotion(context)`, read in build; the app decides what to leave out |
 | The pure share for given numbers (a test, a custom scroll) | `scrollShare` |

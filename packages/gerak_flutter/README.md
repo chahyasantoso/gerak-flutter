@@ -13,12 +13,19 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
 - **Widgets:** `GerakNode` holds a pose, and `Moved` paints its child with that pose's transform
   and opacity, without touching layout. `WidgetWriter` writes the poses, and `FrameClock` ticks
   the engine once a frame.
+- **Fades without a layer:** `Moved(selfFade: true)` leaves the fade to the child, and
+  `Moved(fadeScope: true)` passes it down in a `FadeScope` for the child's own colours to read,
+  with `fadeColour` and `fadeTextStyle`. Either keeps a fade from drawing offscreen first. See
+  [Keeping it smooth](../gerak/doc/guide.md#keeping-it-smooth).
 - **Canvas:** `CanvasWriter` and `GerakCanvas` draw many things, such as particles, in one painter.
   `composeWriters` and `routeWriters` send poses to more than one writer.
 - **Text:** `splitText` cuts text into letters or words, each with a node, and `SplitText` lays the
   whole text out once and places each piece at its measured box.
 - **Timelines:** the `Scrubber` widget plays, pauses and drags through a gerak `Timeline`.
 - **Scroll:** `scrollValue` turns a `ScrollController` into a 0 to 1 value that motion can follow.
+- **Routes and swipe-back:** `GerakPageRoute` is a page route that gerak moves, and `routeValue` puts
+  any route's animation on the engine. `HandSwipe` with `EdgeSwipe` and `BackGesture` lets a finger
+  drag a page back, by the screen's edge or Android's predictive back gesture.
 - **Layout moves:** `place` and `relayout` let widgets glide from their old layout spot to the new
   one, such as on a reorder.
 - **Depth:** `Perspective` gives a 3D camera, and `DepthStack` paints children back to front.

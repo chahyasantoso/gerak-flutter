@@ -15,6 +15,7 @@ engine.element(cube).run(springTo, {'to': {'y': 1.0, 'rotateY': 90.0}});
 | `rotate`, `rotateX`, `rotateY` | turns it in degrees, Z then X then Y, after its rest turn |
 | `scale`, `scaleX`, `scaleY`, `scaleZ` | multiplies its rest size |
 | `opacity` | fades the node's own materials (not other written nodes below it), hides it at 0 |
+| `visible` | hides the node at 0 or less, its materials untouched: for a model out of sight |
 
 Rest place, turn and scale are read on the first write. A key that leaves the pose puts the node
 back. `custom` takes your own keys. `detach(keep: true)` leaves a placeholder at the node's index.

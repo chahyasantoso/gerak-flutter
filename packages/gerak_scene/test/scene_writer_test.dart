@@ -170,6 +170,59 @@ void main() {
     });
   });
 
+  group('SceneWriter visible', () {
+    test(
+      'hides at 0 or less without touching the materials, shows above 0',
+      () {
+        final writer = SceneWriter();
+        final material = UnlitMaterial()
+          ..baseColorFactor = vm.Vector4(1, 1, 1, 1);
+        final node = Node(
+          mesh: Mesh(CuboidGeometry(vm.Vector3.all(1)), material),
+        );
+        writer.write(node, {'visible': 0});
+        expect(node.visible, isFalse);
+        expect(material.alphaMode, AlphaMode.opaque);
+        expect(material.baseColorFactor.a, 1);
+        writer.write(node, {'visible': -0.2});
+        expect(node.visible, isFalse);
+        writer.write(node, {'visible': 0.01});
+        expect(node.visible, isTrue);
+        writer.write(node, {'visible': 0});
+        writer.write(node, {});
+        expect(node.visible, isTrue);
+      },
+    );
+
+    test('shows only when neither it nor opacity hides, keeping a hide the app made', () {
+      final writer = SceneWriter();
+      final node = Node();
+      writer.write(node, {'visible': 0, 'opacity': 0});
+      writer.write(node, {'visible': 1, 'opacity': 0});
+      expect(node.visible, isFalse);
+      writer.write(node, {'visible': 0, 'opacity': 1});
+      expect(node.visible, isFalse);
+      writer.write(node, {'visible': 1, 'opacity': 1});
+      expect(node.visible, isTrue);
+
+      final hiddenByApp = Node()..visible = false;
+      writer.write(hiddenByApp, {'visible': 0});
+      writer.write(hiddenByApp, {'visible': 1});
+      expect(hiddenByApp.visible, isFalse);
+    });
+
+    test('a custom visible key takes it over', () {
+      final seen = <double>[];
+      final writer = SceneWriter(
+        custom: {'visible': (node, value) => seen.add(value)},
+      );
+      final node = Node();
+      writer.write(node, {'visible': 0});
+      expect(node.visible, isTrue);
+      expect(seen, [0]);
+    });
+  });
+
   group('SceneWriter places, customs and cuts', () {
     test('detach with keep holds the place for the next write', () {
       final writer = SceneWriter();

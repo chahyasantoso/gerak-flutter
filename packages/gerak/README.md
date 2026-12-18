@@ -112,6 +112,14 @@ dart pub get
 dart test
 ```
 
+`benchmark/draw_benchmark.dart` times a frame of a shop-like page: snow, cards on a smoothed value and
+loops that wait. Compile it to measure what an app's release build pays:
+
+```sh
+dart compile exe benchmark/draw_benchmark.dart -o draw_benchmark.exe
+./draw_benchmark.exe
+```
+
 ## License
 
 MIT. A port of [gerak](https://github.com/chahyasantoso/gerak).

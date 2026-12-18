@@ -182,8 +182,8 @@ card.run(oscillate, const OscillateParams(by: {'rotate': 4}, ms: 1200), lane: 'w
 ```
 
 - `element.lane(name, mode:, order:, weight:, weightBy:)` declares a lane. `LaneMode.replace` blends over what is below
-  (`below + (lane - below) * weight`); `LaneMode.add` combines into it, multiplying the scales and `opacity` and adding
-  everything else. A run naming an undeclared lane makes an add lane.
+  (`below + (lane - below) * weight`); `LaneMode.add` combines into it, multiplying the scales, `opacity` and `visible` and
+  adding everything else. A run naming an undeclared lane makes an add lane.
 - Lanes compose from the lowest `order` up over the rest pose. `main` is replace at order 0; a lane declared without an
   order goes above those before it.
 - `weight` is a number from 0 to 1 (default 1); `weightBy` takes a `Signal` instead, such as a smoothed value.
@@ -263,6 +263,10 @@ drag.set(details.localPosition.dx / width - 0.5);
   every smoothed follower lands on `n` at once and every element using it is cut for that tick.
 - `run(move, params, time: value)` drives a move by the number instead of the clock: `t` is the number. Every `ms` and
   `at` of such a run is in the number's units. Wrap a timed move in `scrub` so it plays backwards and never ends.
+- `onValue` and `valueAsPose` save writing a `Move` for a pose that is a function of the number:
+  `run(onValue, (t) => {'rotateY': t * 20}, time: smooth)` gives the pose for each number, and
+  `run(valueAsPose, 'rotateY', time: turn)` puts the number itself under one key. Neither ends, so neither needs
+  `scrub`.
 - `engine.smooth(value, stiffness:, damping:)` is a read-only `Signal` that springs after `value`, the same spring as
   `springTo`. It is worked out from the sets and the time, so it reads the same at any frame rate and in a replay.
   Many elements can share one.
@@ -276,7 +280,7 @@ drag.set(details.localPosition.dx / width - 0.5);
   same tick. It is how a shadow follows a card, or a rig joint follows its parent. Remove it before its inputs.
 - `engine.time()` is the clock's time in ms as a `Signal`, the same object every call, for `watch` and `cross`. It
   cannot drive a run or weight a lane.
-- `engine.pausableTime()` is a time of its own, from 0, that the app can `pause()` and `resume()`. A run on it
+- `engine.pausableTime()` is a `PausableTime`: a time of its own, from 0, that the app can `pause()` and `resume()`. A run on it
   (`run(move, params, time: ambient)`) takes its `t` from the ms that time has run since the run started, so a loop
   holds where it is while paused, lets the engine sleep, and goes on from there when resumed, with no jump. Use it for
   ambient motion nobody sees for a while, such as a scene under a sheet. It cannot weight a lane.
@@ -371,13 +375,58 @@ ScrollValueRefresh(scroll: [progress, section], child: ListView(controller: cont
 - `scrollValue(engine, controller, section:, span:)` turns a `ScrollController` into a 0 to 1 `ScrollValue`. Without a
   section it follows the whole list; with a `GlobalKey` it follows that widget, either as it passes through the
   viewport (`ScrollSpan.pass`) or while it is pinned at the top (`ScrollSpan.pin`). It works out the axis by itself.
-- `ScrollValue` has `value` (an engine `Value` to drive runs, weight lanes or smooth), `cross(at, fn)`, `refresh()`
-  and `stop()`. Wrap the scroll view in `ScrollValueRefresh(scroll: [...], child:)` so its values are measured again
+- `ScrollValue` has `value` (an engine `Value` to drive runs, weight lanes or smooth), `cross(at, fn)`, `refresh()`,
+  `reset(to)` and `stop()`. `reset` jumps the value to `to` (0 by default) past any smoothing, for a scroll view
+  that goes away and comes back at another place, such as a sheet's list that opens at the top again. Wrap the scroll view in `ScrollValueRefresh(scroll: [...], child:)` so its values are measured again
   when the view's size or content changes.
 - Drive scroll-linked runs by `time: value` and wrap timed moves in `scrub`, so scrolling back plays them backwards.
   Smooth the value with `engine.smooth` for a softer follow.
 - `reducedMotion(context)` is true when the platform asks for less motion; jump to the end pose instead of moving.
   `scrollShare(position)` is the 0 to 1 share of a `ScrollPosition`, for custom wiring.
+
+## Routes and swipe-back
+
+A page that opens is motion like any other: its route's animation goes from 0 to 1 as it opens and back as it closes.
+Put that number on the engine and the page's motion follows it, whether the route plays, a finger drags it back, or it
+turns round half way.
+
+```dart
+final open = engine.value(0);
+sheet.run(onValue, (t) => {'y': 600 * (1 - Eases.cubicOut(t))}, time: open);
+backdrop.run(onValue, (t) => {'opacity': t}, time: open);
+
+Navigator.of(context).push(GerakPageRoute<void>(
+  transitionDuration: const Duration(milliseconds: 450),
+  onRoute: open.set,
+  builder: (context) => Moved(node: sheetNode, child: const SheetPage()),
+));
+```
+
+- `GerakPageRoute(builder:, transitionDuration:, reverseTransitionDuration:, opaque:, onRoute:, onSecondary:, onGone:,
+  onRemoved:, onDispose:)` is a page route with no transition of its own: it draws the page as it is, and gerak moves
+  it. `onRoute(t)` gets the animation's number every frame it changes, except the frame Flutter's `Hero` lays the
+  page out offstage. `onSecondary(t)` gets 0 to 1 as another page covers it. `onGone` runs once the page has closed,
+  `onRemoved` if the navigator took it away without closing it (`popUntil`, a list of pages), and `onDispose` once
+  its widgets are gone. Subclass it to keep a page's motion with its route: override `onRoute`, `onGone`,
+  `onDispose` and `buildPage`. The animation runs at an even pace, so ease inside the moves.
+- `routeValue(engine, ModalRoute.of(context)!)` puts any route's animation on the engine, `MaterialPageRoute` and
+  bottom sheets included: a `RouteValue` with `value` (0 shut, 1 open), `secondary` (0 uncovered, 1 covered),
+  `cross(at, fn)`, `crossSecondary(at, fn)` and `stop()`. Make it in `didChangeDependencies` and stop it in
+  `dispose`.
+- `HandSwipe`, mixed into the route (`class SheetRoute extends GerakPageRoute<void> with HandSwipe<void>`), lets a
+  finger drag the route's own animation: `swipeStart()`, `swipeBy(share)` of the screen's width, `swipeTo(progress)`,
+  `swipeEnd(speed)` and `swipeSettle(close:)`. Let go past half way, or with a flick, and the page closes from
+  there; let go short and it springs open again. Since `onRoute` follows the animation, the motion follows the
+  finger.
+- `EdgeSwipe(route:)`, in the page's `Stack`, is a strip down the left edge that drags the page back. It leaves
+  itself out where the phone keeps the edge for its own back gesture.
+- `BackGesture(route:, child:, takes:)` around the page lets Android's predictive back gesture drag it (Android 14
+  and later, with `android:enableOnBackInvokedCallback="true"` in the manifest), and close it when the phone commits.
+  `takes` says whether the page takes a gesture now. The back button has no finger to follow: handle it in
+  `didPopRoute`.
+
+The shop example builds every page on these: `examples/shop/lib/src/ui/product_route.dart`, `sack_route.dart` and
+`checkout_route.dart`.
 
 ## Layout moves
 
@@ -433,8 +482,44 @@ block.run(springTo, const SpringToParams(to: {'y': 2, 'rotateY': 90}));
   view's size in px.
 - `lensOf(camera)` turns a flutter_scene `PerspectiveCamera` into a `Lens3d`, and `pointOnPlane(camera, screen,
   viewSize, origin:, normal:)` finds where a tap lands on a plane in the scene.
+- `package:gerak/tools.dart` turns poses into quaternions in the same Z-X-Y order: `quaternionFromEuler3d(pose)`,
+  and `quaternionFromEuler3dAngles(rotate:, rotateX:, rotateY:)` without a pose map, for a writer that runs every
+  frame. `turnBetween(a, b)` is the angle in degrees between two poses' turns, the short way round.
+- `visible` hides a node while it is 0 or less and leaves its materials alone, where `opacity` 0 hides it only after
+  fading them, which turns them to blending. Use it for a model out of sight, such as a toy sunk into a shelf: carry it
+  from 1 to 0 in the same move that sinks it, and the node stops drawing once it is there.
 - Widget tests that draw the scene need `flutter test --enable-impeller --enable-flutter-gpu`; pure pose tests read
   `sceneWriter.poseOf(node)` and need no GPU.
+
+## Keeping it smooth
+
+Most frames cost little in gerak itself; what costs is what the writers ask Flutter and the GPU to do. On a phone, these
+are what made the difference in the shop example.
+
+- **A fade costs a layer.** `Moved` fades its child through an `Opacity`, and anything between 0 and 1 draws the child
+  into an offscreen layer first (`saveLayer`), which on a phone's tiled GPU breaks the frame into extra passes. Two ways
+  round it:
+  - `Moved(selfFade: true, builder: ...)` for a widget that fades its own colour from `node.opacity`, such as a filled
+    box or a veil.
+  - `Moved(fadeScope: true, child: ...)` for a whole piece of chrome, a header or a button: it passes the opacity down
+    in a `FadeScope`, and the widgets inside read `FadeScope.of(context)` and fade their colours with `fadeColour` and
+    `fadeTextStyle`. Where the parts overlap, they show through each other while they fade, which a layer would hide.
+
+  `CanvasWriter(selfFade: true)` does the same for a canvas: `draw` fades its paints by `pose['opacity']` instead of a
+  layer per node.
+- **Many alike things are one element.** Each element costs its lanes and runs every frame it is awake. Things that all
+  follow one rule, such as snow, are best as one element whose move gives the time (`{'t': t}`), with the painter
+  placing every flake from it: 48 flake elements became one. Keep an element each for things that react on their own,
+  such as sparks thrown from a tap.
+- **Stop what nobody sees.** Run ambient motion (a sway, twinkling lights, an idle) on `engine.pausableTime()` and pause
+  it while it is covered or off screen. A paused run costs nothing and carries on from where it stopped.
+- **Don't draw 3D that is out of sight.** Give a model sunk into another or behind a wall `visible: 0` (see
+  [3D with flutter_scene](#3d-with-flutter_scene)): every mesh in it stops drawing.
+- **A page's first frame builds only what that frame shows.** On a page that slides in, build the places flights and
+  heroes land on in the first frame, and add the rest over the next frames while the page is still below the screen.
+- **Measure on the phone.** Run a profile build on the slowest device you target, and judge by the frames the screen
+  shows. Compare two builds by running them in turn, A B A B, since a phone that warms up slows down by more than most
+  changes save.
 
 ## Same calls, same frames
 
@@ -561,7 +646,7 @@ final report = await renderReel(tester, () => const ShopApp(), script: trip, fps
 | Command | Does |
 | --- | --- |
 | `dart run gerak:check motion.dart script.json --name <function>` | The motion check as JSON on stdout (`--text` for a summary); exit 1 when it finds something, 2 when it can't run. |
-| `dart run gerak:docs <name>` | Prints the doc comment and signature of an export, such as `springTo` or `Engine.watch`; with no name, lists them all. |
+| `dart run gerak:docs <name>` | Prints the doc comment and signature of an export of gerak, gerak_flutter or gerak_scene (the ones the app depends on), such as `springTo` or `Engine.watch`; with no name, lists them all. |
 | `dart run gerak:skills` | Installs the gerak and gerak-check agent skills into `.claude/skills` (`--dir` for another folder); `--check` lists files that are missing or differ. |
 
 An app that depends only on gerak_flutter runs the same commands as `dart run gerak_flutter:<command>`.
