@@ -21,9 +21,10 @@ import 'widget.dart';
 /// Navigator.of(context).push(albumRoute(3));
 /// ```
 ///
-/// Pass a route's [Animation] (with `reverse: true` when popping) to scrub the flight by route
-/// progress instead of elapsed time, so edge swipes and predictive back drive the flight directly
-/// with the finger.
+/// Pass a route's [Animation] (or [ModalRoute] via `route`, with `reverse: true` when popping or
+/// swiping back) to scrub the flight by route progress instead of elapsed time, so edge swipes and
+/// predictive back drive the flight directly with the finger. Add [stiffness] and/or [damping] to
+/// trail the route animation on a spring and wait for the spring to settle before landing.
 ///
 /// The flyer leaves from where the spot on the page you are on is drawn, and lands where the spot
 /// on the new page is drawn, following it as the page slides in. Both spots hide their child while
@@ -60,21 +61,38 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
 
   /// Flies the child of the [FlightSpot] tagged [tag] on the page you are on to the spot of the
   /// same tag on the page that is current after your push or pop, either over [ms] or scrubbed by
-  /// [animation] (`reverse: true` when popping so `1 -> 0` maps to `0 -> 1` progress), along an
-  /// arc [arcHeight] px high (0 for a straight line). [flyer] builds what flies, the destination
-  /// spot's child when null. Completes when it has landed, at once when no spot fits.
+  /// [animation] (or [route]'s animation, with `reverse: true` when popping/swiping back so
+  /// `1 -> 0` maps to `0 -> 1` progress), along an arc [arcHeight] px high (0 for a straight line).
+  ///
+  /// Passing [route] identifies the pushing (`reverse: false`) or popping/swiping (`reverse: true`)
+  /// route unambiguously regardless of when `Navigator` flips `ModalRoute.isCurrent`.
+  ///
+  /// When [animation] (or [route]) is set and [stiffness] or [damping] is given, the route
+  /// progress is smoothed through `engine.smooth`, and the flight waits for the spring to settle
+  /// after the route finishes before landing.
+  ///
+  /// [flyer] builds what flies, the destination spot's child when null. Completes when it has
+  /// landed, at once when no spot fits.
   Future<void> fly(
     Object tag, {
     double ms = 450,
     double arcHeight = 0,
     Ease? ease,
     Animation<double>? animation,
+    ModalRoute<dynamic>? route,
     bool reverse = false,
+    double? stiffness,
+    double? damping,
     WidgetBuilder? flyer,
   }) async {
     _flights.remove(tag)?.land();
-    final from = _spot(tag, current: true) ??
-        (animation != null ? _spot(tag, current: false) : null);
+    final anim = animation ?? route?.animation;
+    final from = _findFrom(
+      tag,
+      animation: anim,
+      route: route,
+      reverse: reverse,
+    );
     final layerBox = context.findRenderObject() as RenderBox?;
     final fromRect = from == null || layerBox == null
         ? null
@@ -95,12 +113,24 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     setState(() => _flights[tag] = flight);
     _notifySpots(tag);
 
-    // The page to land on is built a frame or two after the push or pop.
-    _FlightSpotState? to;
+    // On pop/swipe the destination spot is already mounted; on push it builds a frame later.
+    var to = _findTo(
+      tag,
+      from: from!,
+      animation: anim,
+      route: route,
+      reverse: reverse,
+    );
     for (var frame = 0; frame < 30 && mounted && to == null; frame += 1) {
       await SchedulerBinding.instance.endOfFrame;
       if (!identical(_flights[tag], flight)) return flight.done.future;
-      to = _spot(tag, current: true, other: from);
+      to = _findTo(
+        tag,
+        from: from,
+        animation: anim,
+        route: route,
+        reverse: reverse,
+      );
     }
     if (to == null || !mounted) {
       flight.land();
@@ -115,44 +145,90 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
       return box == null ? null : land.rectIn(box);
     }
 
-    if (animation != null) {
+    if (anim != null) {
       double progressOf(double v) =>
           (reverse ? 1.0 - v : v).clamp(0.0, 1.0);
-      final initial = progressOf(animation.value);
-      final signal = widget.engine.value(initial);
+      final initial = progressOf(anim.value);
+      final raw = widget.engine.value(initial);
+      final smoothed = stiffness != null || damping != null;
+      final Signal signal = smoothed
+          ? widget.engine.smooth(raw, stiffness: stiffness, damping: damping)
+          : raw;
       final params = _FlightParams(
         from: fromRect,
         to: readTo,
         ms: 1.0,
         arcHeight: arcHeight,
         ease: ease,
+        smoothed: smoothed,
         onEnd: () {},
       );
       element.run(_scrubFlightMove, params, time: signal);
 
+      var routeDone = false;
+      var target = initial;
+      var prev = initial;
+      void Function()? stopWatch;
+
+      void maybeLand() {
+        if (flight.done.isCompleted) return;
+        if (!smoothed) {
+          flight.land();
+          return;
+        }
+        final current = signal.current;
+        if ((current - target).abs() < 0.002 &&
+            (current - prev).abs() < 0.001) {
+          flight.land();
+        }
+      }
+
+      if (smoothed) {
+        stopWatch = widget.engine.watch(signal, (value) {
+          final settled =
+              (value - target).abs() < 0.002 && (value - prev).abs() < 0.001;
+          prev = value;
+          if (routeDone && settled) flight.land();
+        });
+      }
+
       void onTick() {
         if (flight.done.isCompleted) return;
-        signal.set(progressOf(animation.value));
+        final next = progressOf(anim.value);
+        target = next;
+        raw.set(next);
       }
 
       void onStatus(AnimationStatus status) {
         if (status == AnimationStatus.completed ||
             status == AnimationStatus.dismissed) {
-          flight.land();
+          target = progressOf(anim.value);
+          raw.set(target);
+          routeDone = true;
+          maybeLand();
+        } else {
+          routeDone = false;
         }
       }
 
       flight.detach = () {
-        animation
+        stopWatch?.call();
+        stopWatch = null;
+        anim
           ..removeListener(onTick)
           ..removeStatusListener(onStatus);
       };
-      animation
+      anim
         ..addListener(onTick)
         ..addStatusListener(onStatus);
-      if (animation.status == AnimationStatus.completed ||
-          animation.status == AnimationStatus.dismissed) {
-        flight.land();
+      final alreadyDone = reverse
+          ? anim.status == AnimationStatus.dismissed
+          : anim.status == AnimationStatus.completed;
+      if (alreadyDone) {
+        routeDone = true;
+        target = progressOf(anim.value);
+        raw.set(target);
+        maybeLand();
       }
       return flight.done.future;
     }
@@ -163,6 +239,7 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
       ms: ms,
       arcHeight: arcHeight,
       ease: ease,
+      smoothed: false,
       onEnd: flight.land,
     );
     element.run(_flightMove, params);
@@ -179,24 +256,60 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     _notifySpots(tag);
   }
 
-  _FlightSpotState? _spot(
+  _FlightSpotState? _findFrom(
     Object tag, {
-    required bool current,
+    required Animation<double>? animation,
+    required ModalRoute<dynamic>? route,
+    required bool reverse,
+  }) {
+    if (route != null) {
+      return _spotWhere(
+        tag,
+        (r) => reverse ? identical(r, route) : !identical(r, route),
+      );
+    }
+    if (animation != null) {
+      return _spotWhere(tag, (r) => r != null && !r.isCurrent) ??
+          _spotWhere(tag, (r) => r == null || r.isCurrent);
+    }
+    return _spotWhere(tag, (r) => r == null || r.isCurrent);
+  }
+
+  _FlightSpotState? _findTo(
+    Object tag, {
+    required _FlightSpotState from,
+    required Animation<double>? animation,
+    required ModalRoute<dynamic>? route,
+    required bool reverse,
+  }) {
+    if (route != null) {
+      return _spotWhere(
+        tag,
+        (r) => reverse ? !identical(r, route) : identical(r, route),
+        other: from,
+      );
+    }
+    return _spotWhere(tag, (r) => r == null || r.isCurrent, other: from) ??
+        (animation != null && reverse
+            ? _spotWhere(tag, (_) => true, other: from)
+            : null);
+  }
+
+  _FlightSpotState? _spotWhere(
+    Object tag,
+    bool Function(ModalRoute<dynamic>? route) match, {
     _FlightSpotState? other,
   }) {
-    _FlightSpotState? found;
     for (final spot in _spots.reversed) {
       if (spot.widget.tag != tag || identical(spot, other) || !spot.mounted) {
         continue;
       }
       final box = spot.context.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) continue;
-      final route = ModalRoute.of(spot.context);
-      if (current && route != null && !route.isCurrent) continue;
-      found = spot;
-      break;
+      if (!match(ModalRoute.of(spot.context))) continue;
+      return spot;
     }
-    return found;
+    return null;
   }
 
   void _notifySpots(Object tag) {
@@ -267,6 +380,7 @@ final class _FlightParams {
   final double ms;
   final double arcHeight;
   final Ease? ease;
+  final bool smoothed;
   final void Function() onEnd;
   const _FlightParams({
     required this.from,
@@ -274,6 +388,7 @@ final class _FlightParams {
     required this.ms,
     required this.arcHeight,
     required this.ease,
+    required this.smoothed,
     required this.onEnd,
   });
 }
@@ -281,14 +396,14 @@ final class _FlightParams {
 Pose? _poseAt(double u, _FlightParams p) {
   final to = p.to();
   if (to == null) return null;
-  final e = p.ease?.call(u) ?? _cubicInOut(u);
+  final e = p.ease?.call(u) ?? (p.smoothed ? u : _cubicInOut(u));
   final r = Rect.lerp(p.from, to, e)!;
-  final lift = p.arcHeight * math.sin(math.pi * u);
+  final lift = p.arcHeight * math.sin(math.pi * u.clamp(0.0, 1.0));
   return {
     'x': r.left - p.from.left,
     'y': r.top - p.from.top - lift,
-    'scaleX': p.from.width == 0 ? 1 : r.width / p.from.width,
-    'scaleY': p.from.height == 0 ? 1 : r.height / p.from.height,
+    'scaleX': p.from.width == 0 ? 1 : math.max(0.01, r.width / p.from.width),
+    'scaleY': p.from.height == 0 ? 1 : math.max(0.01, r.height / p.from.height),
   };
 }
 
@@ -300,9 +415,9 @@ final _flightMove = Move<_FlightParams>((t, _, p, _) {
   return _poseAt((t / p.ms).clamp(0.0, 1.0), p);
 }, name: 'flight');
 
-/// Scrubbed variant driven directly by a route's [Animation] value in `[0, 1]`.
+/// Scrubbed variant driven directly by a route's [Animation] (or spring-smoothed signal).
 final _scrubFlightMove = Move<_FlightParams>(
-  (t, _, p, _) => _poseAt(t.clamp(0.0, 1.0), p),
+  (t, _, p, _) => _poseAt(p.smoothed ? t : t.clamp(0.0, 1.0), p),
   name: 'flight',
 );
 

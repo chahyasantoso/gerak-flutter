@@ -6,6 +6,8 @@ import '../domain/catalogue.dart';
 import '../motion/product_motion.dart';
 import '../motion/product_stage.dart';
 import '../motion/shop_stage.dart';
+import '../state/shop_controller.dart';
+import 'look.dart';
 import 'product_screen.dart';
 
 /// The product page of [toy] in the screen's list of pages.
@@ -61,28 +63,85 @@ class ProductRoute extends GerakPageRoute<void> with HandSwipe<void> {
   }
 
   @override
+  void swipeBy(double share) {
+    super.swipeBy(share);
+    if (!_page.calm && (animation?.value ?? 1) < 1) {
+      _flyText(reverse: true, skipIfFlying: true);
+    }
+  }
+
+  @override
+  void swipeTo(double progress) {
+    super.swipeTo(progress);
+    if (!_page.calm && (animation?.value ?? 1) < 1) {
+      _flyText(reverse: true, skipIfFlying: true);
+    }
+  }
+
+  @override
   bool didPop(void result) {
     final popped = super.didPop(result);
-    if (popped && !_page.calm) _flyText(reverse: true);
+    if (popped && !_page.calm) _flyText(reverse: true, skipIfFlying: true);
     return popped;
   }
 
-  void _flyText({required bool reverse}) {
+  void _flyText({required bool reverse, bool skipIfFlying = false}) {
     final navContext = navigator?.context;
     final anim = animation;
     if (navContext == null || anim == null) return;
     final flights = RouteFlight.of(navContext);
-    flights.fly(
-      'name ${_page.toy.id}',
-      animation: anim,
-      reverse: reverse,
-      arcHeight: 16,
+    final nameTag = 'name ${_page.toy.id}';
+    final priceTag = 'price ${_page.toy.id}';
+    if (!skipIfFlying || !flights.isFlying(nameTag)) {
+      flights.fly(
+        nameTag,
+        animation: anim,
+        route: this,
+        reverse: reverse,
+        arcHeight: 60,
+        stiffness: 320,
+        damping: 36,
+        flyer: _nameFlyer,
+      );
+    }
+    if (!skipIfFlying || !flights.isFlying(priceTag)) {
+      flights.fly(
+        priceTag,
+        animation: anim,
+        route: this,
+        reverse: reverse,
+        arcHeight: 90,
+        stiffness: 320,
+        damping: 36,
+        flyer: _priceFlyer,
+      );
+    }
+  }
+
+  Widget _nameFlyer(BuildContext context) {
+    final look = ShopLook.of(context);
+    return FittedBox(
+      fit: BoxFit.contain,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        _page.toy.name,
+        maxLines: 1,
+        style: productNameStyle(look),
+      ),
     );
-    flights.fly(
-      'price ${_page.toy.id}',
-      animation: anim,
-      reverse: reverse,
-      arcHeight: 16,
+  }
+
+  Widget _priceFlyer(BuildContext context) {
+    final look = ShopLook.of(context);
+    final size = context.read<ShopController>().state.sizeOf(_page.toy.id);
+    return FittedBox(
+      fit: BoxFit.contain,
+      alignment: Alignment.centerRight,
+      child: Text(
+        formatPrice(_page.toy.priceFor(size)),
+        maxLines: 1,
+        style: productPriceStyle(look),
+      ),
     );
   }
 
