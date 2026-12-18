@@ -139,10 +139,14 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     final land = to;
     if (flyer == null) setState(() => flight.child = land.widget.child);
 
-    Rect? readTo() {
-      if (!mounted || !land.mounted) return null;
-      final box = context.findRenderObject() as RenderBox?;
-      return box == null ? null : land.rectIn(box);
+    var lastTo = fromRect;
+    Rect readTo() {
+      if (mounted && land.mounted) {
+        final box = context.findRenderObject() as RenderBox?;
+        final next = box == null ? null : land.rectIn(box);
+        if (next != null) lastTo = next;
+      }
+      return lastTo;
     }
 
     if (anim != null) {
@@ -375,8 +379,8 @@ final class _Flight {
 final class _FlightParams {
   final Rect from;
 
-  /// Where the destination is drawn now; null once it is gone, to stay where it got to.
-  final Rect? Function() to;
+  /// Where the destination is drawn now, holding the last known rect if it unmounts.
+  final Rect Function() to;
   final double ms;
   final double arcHeight;
   final Ease? ease;
@@ -393,9 +397,8 @@ final class _FlightParams {
   });
 }
 
-Pose? _poseAt(double u, _FlightParams p) {
+Pose _poseAt(double u, _FlightParams p) {
   final to = p.to();
-  if (to == null) return null;
   final e = p.ease?.call(u) ?? (p.smoothed ? u : _cubicInOut(u));
   final r = Rect.lerp(p.from, to, e)!;
   final lift = p.arcHeight * math.sin(math.pi * u.clamp(0.0, 1.0));
