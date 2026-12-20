@@ -195,7 +195,7 @@ Future<ReelReport> renderReel(
     TestGesture? gesture;
     String? typedOn;
     await tester.pumpWidget(captureBoundary(key, app()));
-    final start = tester.binding.currentSystemFrameTimeStamp.inMicroseconds;
+    final start = fakeNowMicros(tester);
     for (var frame = 0; frame < count; frame += 1) {
       for (final step in inputs[frame] ?? const <_Input>[]) {
         switch (step) {
@@ -236,7 +236,7 @@ Future<ReelReport> renderReel(
       }
       if (frame > 0) {
         final target = start + (frame * frameMicros).round();
-        final now = tester.binding.currentSystemFrameTimeStamp.inMicroseconds;
+        final now = fakeNowMicros(tester);
         await tester.pump(Duration(microseconds: math.max(0, target - now)));
       }
       takeErrors(frame);
@@ -266,9 +266,7 @@ Future<ReelReport> renderReel(
     ..physicalSize = size
     ..devicePixelRatio = 1;
   setViewPadding(tester, padding);
-  final binding = tester.binding;
-  FrameClock.debugNowOverride = () =>
-      binding.currentSystemFrameTimeStamp.inMicroseconds / 1000;
+  FrameClock.debugNowOverride = () => fakeNowMicros(tester) / 1000;
   final kept = <CapturedFrame>[];
   try {
     if (loadFonts) await loadSdkFonts(tester);

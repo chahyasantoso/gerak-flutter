@@ -39,6 +39,10 @@ class RollingCount extends StatefulWidget {
   /// Whether each digit keeps the room of the widest digit.
   final bool steadyWidth;
 
+  /// A name for its digits' nodes, such as `'track 3 reps'`, so a scene check's finding reads
+  /// `track 3 reps roll in#2` rather than only `roll in#2`.
+  final String name;
+
   const RollingCount(
     this.text, {
     super.key,
@@ -48,6 +52,7 @@ class RollingCount extends StatefulWidget {
     this.staggerMs = 45,
     this.reduced = false,
     this.steadyWidth = true,
+    this.name = '',
   });
 
   @override
@@ -120,6 +125,7 @@ class _RollingCountState extends State<RollingCount> {
                 char: char,
                 style: style,
                 engine: widget.engine,
+                name: widget.name,
                 reduced: widget.reduced,
                 roll: (
                   height: roll.height,
@@ -143,6 +149,7 @@ class _RollingChar extends StatefulWidget {
   final String char;
   final TextStyle style;
   final Engine<Object?> engine;
+  final String name;
   final bool reduced;
   final _Roll roll;
 
@@ -154,6 +161,7 @@ class _RollingChar extends StatefulWidget {
     required this.char,
     required this.style,
     required this.engine,
+    required this.name,
     required this.reduced,
     required this.roll,
     this.enter = false,
@@ -172,12 +180,15 @@ class _RollingCharState extends State<_RollingChar>
   @override
   void initState() {
     super.initState();
-    _outElement = own(widget.engine, const {'opacity': 0}, name: 'roll out');
+    final prefix = widget.name.isEmpty ? '' : '${widget.name} ';
+    _outElement = own(widget.engine, const {
+      'opacity': 0,
+    }, name: '${prefix}roll out');
     final enter = widget.enter && !widget.reduced;
     _inElement = own(
       widget.engine,
       enter ? const {'opacity': 0} : const {},
-      name: 'roll in',
+      name: '${prefix}roll in',
     );
     // Started while the frame builds, so drawn at once: the new digit never shows at rest.
     if (enter) _inElement.run(_rollIn, widget.roll);

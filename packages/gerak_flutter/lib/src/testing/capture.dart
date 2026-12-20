@@ -219,3 +219,11 @@ void setViewPadding(WidgetTester tester, EdgeInsets padding) {
       ..resetViewPadding();
   });
 }
+
+/// The test's fake time now, in microseconds on the same scale as a frame's timestamp.
+///
+/// A test draws a frame only when one was asked for, so the last frame's timestamp stops while
+/// every engine on screen is asleep. Steps timed from it would then each pump further than the
+/// one before; the fake clock keeps counting.
+int fakeNowMicros(WidgetTester tester) =>
+    tester.binding.clock.now().microsecondsSinceEpoch;

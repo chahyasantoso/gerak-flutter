@@ -9,6 +9,12 @@ class BoxScene extends StatefulWidget {
   final Widget Function(Widget box)? wrapBox;
   final bool textUnder;
 
+  /// The text under the box's path.
+  final String text;
+
+  /// The origin of the box's turns and scales.
+  final Alignment boxAlignment;
+
   /// Wraps the text under the box's path, as in an `Opacity` or a clip.
   final Widget Function(Widget text)? wrapText;
 
@@ -20,15 +26,21 @@ class BoxScene extends StatefulWidget {
 
   /// Shows a second `Moved` whose node no element moves.
   final bool loose;
+
+  /// The loose node's starting pose.
+  final Pose looseRest;
   const BoxScene({
     super.key,
     required this.onTap,
     this.wrapBox,
     this.textUnder = false,
+    this.text = 'Hello there, reader',
+    this.boxAlignment = Alignment.topLeft,
     this.wrapText,
     this.coverText = false,
     this.cover,
     this.loose = false,
+    this.looseRest = const {},
   });
 
   @override
@@ -42,7 +54,7 @@ class _BoxSceneState extends State<BoxScene> {
     writer: writer,
   );
   final node = GerakNode(name: 'box');
-  final looseNode = GerakNode(name: 'loose');
+  late final looseNode = GerakNode(name: 'loose', rest: widget.looseRest);
   late final box = engine.element(node, const {'x': 0, 'y': 0});
 
   @override
@@ -76,8 +88,7 @@ class _BoxSceneState extends State<BoxScene> {
               left: 280,
               top: 0,
               child:
-                  widget.wrapText?.call(const Text('Hello there, reader')) ??
-                  const Text('Hello there, reader'),
+                  widget.wrapText?.call(Text(widget.text)) ?? Text(widget.text),
             ),
           if (widget.coverText || widget.cover != null)
             Positioned(
@@ -92,7 +103,7 @@ class _BoxSceneState extends State<BoxScene> {
             top: 0,
             child: Moved(
               node: node,
-              alignment: Alignment.topLeft,
+              alignment: widget.boxAlignment,
               child: widget.wrapBox?.call(square) ?? square,
             ),
           ),

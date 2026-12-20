@@ -36,6 +36,26 @@ String _shown(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('RollingCount names its digit nodes after its name', (
+    tester,
+  ) async {
+    final engine = createEngine(clock: ManualClock(0), writer: WidgetWriter());
+    addTearDown(engine.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: RollingCount('12', engine: engine, name: 'track 3 reps'),
+      ),
+    );
+    expect(
+      {
+        for (final m in tester.widgetList<Moved>(find.byType(Moved)))
+          m.node.name,
+      },
+      {'track 3 reps roll in'},
+    );
+  });
+
   testWidgets('RollingCount rolls a changed digit and keeps its width', (
     tester,
   ) async {

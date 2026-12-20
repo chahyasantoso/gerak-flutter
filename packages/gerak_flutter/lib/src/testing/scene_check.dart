@@ -32,13 +32,16 @@ final class SceneReport {
   final List<String> jumps;
 
   /// "drawn differs" (something other than the pose changed a transform or opacity inside a
-  /// `Moved`) and "held over text" (a node that moved came to rest over text it paints over).
+  /// `Moved`), "held over text" (a node that moved came to rest over text it paints over), and
+  /// "drawn unmoved" (a `Moved` seen on screen whose node the engine never wrote, so it shows its
+  /// child as it is).
   final List<String> findings;
 
   /// Nodes still moving when the final wait reached `settle`: reported, but not a fault.
   final List<String> stillMoving;
 
-  /// "no element" (a `Moved` whose node the engine never wrote, so gerak doesn't move it) and
+  /// "no element" (a `Moved` whose node the engine never wrote, and which never showed: unseen
+  /// from its node's `rest` pose, offstage or out of view) and
   /// "never shown" (a `Moved` kept offstage the whole check, which finders skip): reported, but
   /// not a fault, since a node can be meant to wait.
   final List<String> warnings;
@@ -110,12 +113,19 @@ final class _Sample {
 final class _Track {
   final String name;
   final String base;
+
+  /// The name of the nearest named node it is drawn inside, if any.
+  final String? inside;
   final List<_Sample> samples = [];
   Pose? lastPose;
   List<(String, String)>? lastOwners;
   bool reportedDrawn = false;
   final Set<String> reportedOver = {};
-  _Track(this.name, this.base);
+  _Track(this.name, this.base, this.inside);
+
+  /// The name findings give it: with the named node it sits in, so a count's digit reads
+  /// `roll in#19 (in track 3)` rather than only `roll in#19`.
+  String get label => inside == null ? name : '$name (in $inside)';
 
   bool get moved {
     if (samples.length < 2) return false;
@@ -275,11 +285,15 @@ RenderBox? _drawnBox(Element moved) {
 /// Where [object] can be seen on screen, in global coordinates: its box cut by every clip above
 /// it (a `ClipRect`, a scroll view's edge), or null when nothing of it shows because it is
 /// offstage, under an opacity of 0, or clipped away.
-Rect? _visibleRect(RenderBox object) {
-  var rect = MatrixUtils.transformRect(
-    object.getTransformTo(null),
-    Offset.zero & object.size,
-  );
+///
+/// With [unturned], the box is taken as if no turn applied about its own centre: scaled and moved
+/// as drawn, but upright. A round plate that spins keeps the room it has at rest, rather than the
+/// box round its turned square, which grows to about 1.4 times as wide at 45 degrees.
+Rect? _visibleRect(RenderBox object, {bool unturned = false}) {
+  final toScreen = object.getTransformTo(null);
+  var rect = unturned
+      ? _uprightRect(toScreen, object.size)
+      : MatrixUtils.transformRect(toScreen, Offset.zero & object.size);
   RenderObject child = object;
   for (var parent = object.parent; parent != null; parent = parent.parent) {
     if (parent is RenderOffstage && parent.offstage) return null;
@@ -298,6 +312,26 @@ Rect? _visibleRect(RenderBox object) {
     child = parent;
   }
   return rect;
+}
+
+/// A box of [size] drawn by [transform], with any turn taken out: centred where the transform
+/// puts its centre, as wide and tall as the transform stretches its sides.
+Rect _uprightRect(Matrix4 transform, Size size) {
+  final centre = MatrixUtils.transformPoint(
+    transform,
+    size.center(Offset.zero),
+  );
+  final across =
+      MatrixUtils.transformPoint(transform, Offset(size.width, 0)) -
+      MatrixUtils.transformPoint(transform, Offset.zero);
+  final down =
+      MatrixUtils.transformPoint(transform, Offset(0, size.height)) -
+      MatrixUtils.transformPoint(transform, Offset.zero);
+  return Rect.fromCenter(
+    center: centre,
+    width: across.distance,
+    height: down.distance,
+  );
 }
 
 /// The corners of [object] when it paints a solid colour over the whole of its box but for its
@@ -397,6 +431,23 @@ double _effectiveOpacity(RenderObject box) {
   return opacity.clamp(0.0, 1.0).toDouble();
 }
 
+/// The name of the nearest `Moved` above [element] whose node has a name other than [own], or
+/// null when there is none.
+String? _namedAbove(Element element, String own) {
+  String? found;
+  element.visitAncestorElements((ancestor) {
+    final widget = ancestor.widget;
+    if (widget is Moved &&
+        widget.node.name.isNotEmpty &&
+        widget.node.name != own) {
+      found = widget.node.name;
+      return false;
+    }
+    return true;
+  });
+  return found;
+}
+
 /// Total cut count for a [Moved] element and all enclosing `Moved` ancestors.
 int _cutsWithAncestors(Element element, GerakNode node) {
   var cuts = node.cuts;
@@ -440,7 +491,10 @@ Future<SceneReport> checkScene(
   final errors = <String>[];
   final findings = <String>[];
   final seen =
-      LinkedHashMap<GerakNode, ({bool written, bool shown})>.identity();
+      LinkedHashMap<
+        GerakNode,
+        ({bool written, bool shown, String? bareAt})
+      >.identity();
   final tracks = LinkedHashMap<GerakNode, _Track>.identity();
   final nameCounts = <String, int>{};
   final captured = <CapturedFrame>[];
@@ -455,12 +509,17 @@ Future<SceneReport> checkScene(
   bool isIdle(_Track track) =>
       idle.contains(track.name) || idle.contains(track.base);
 
-  _Track trackOf(GerakNode node) => tracks.putIfAbsent(node, () {
-    final base = node.name.isEmpty ? 'node' : node.name;
-    final count = (nameCounts[base] ?? 0) + 1;
-    nameCounts[base] = count;
-    return _Track(count == 1 ? base : '$base#$count', base);
-  });
+  _Track trackOf(GerakNode node, Element element) =>
+      tracks.putIfAbsent(node, () {
+        final base = node.name.isEmpty ? 'node' : node.name;
+        final count = (nameCounts[base] ?? 0) + 1;
+        nameCounts[base] = count;
+        return _Track(
+          count == 1 ? base : '$base#$count',
+          base,
+          _namedAbove(element, node.name),
+        );
+      });
 
   void takeErrors() {
     for (
@@ -478,14 +537,24 @@ Future<SceneReport> checkScene(
     for (final element in find.byType(Moved, skipOffstage: false).evaluate()) {
       final node = (element.widget as Moved).node;
       final was = seen[node];
+      final placed = node.state == NodeState.placed;
+      final box = placed ? _drawnBox(element) : null;
       seen[node] = (
         written: (was?.written ?? false) || node.writes > 0,
-        shown: (was?.shown ?? false) || node.state == NodeState.placed,
+        shown: (was?.shown ?? false) || placed,
+        // When it was first seen on screen before the engine ever wrote it: drawn as it is, at
+        // full strength, wherever the layout put it.
+        bareAt:
+            was?.bareAt ??
+            (node.writes == 0 &&
+                    box != null &&
+                    _effectiveOpacity(box) >= 0.05 &&
+                    (_visibleRect(box)?.overlaps(view) ?? false)
+                ? at()
+                : null),
       );
-      if (node.state != NodeState.placed) continue;
-      final box = _drawnBox(element);
-      if (box == null) continue;
-      final track = trackOf(node);
+      if (!placed || box == null) continue;
+      final track = trackOf(node, element);
       final toScreen = box.getTransformTo(null);
       final centre = MatrixUtils.transformPoint(
         toScreen,
@@ -496,17 +565,12 @@ Future<SceneReport> checkScene(
         Offset.zero & box.size,
       );
       track.samples.add(
-        _Sample(
-          frame,
-          timeMs(),
-          {
-            'x': centre.dx,
-            'y': centre.dy,
-            'opacity': _effectiveOpacity(box),
-            'inView': bounds.overlaps(view) ? 1 : 0,
-          },
-          _cutsWithAncestors(element, node),
-        ),
+        _Sample(frame, timeMs(), {
+          'x': centre.dx,
+          'y': centre.dy,
+          'opacity': _effectiveOpacity(box),
+          'inView': bounds.overlaps(view) ? 1 : 0,
+        }, _cutsWithAncestors(element, node)),
       );
       final owners = _ownersInside(element);
       final pose = node.pose;
@@ -521,7 +585,7 @@ Future<SceneReport> checkScene(
             ?_implicitAnimation.allMatches(label).lastOrNull?.group(0),
         };
         findings.add(
-          'drawn differs: ${track.name} has a transform or opacity inside its Moved that changed '
+          'drawn differs: ${track.label} has a transform or opacity inside its Moved that changed '
           'at ${at()} while its pose did not (${changed.join(', ')}); '
           '${flutters.isEmpty ? 'let the pose carry it, or give that widget a still node of its own' : '${flutters.join(' and ')} animates on its own ticker, beside gerak\'s frames: use Eased in its place, or let the pose carry it'}',
         );
@@ -534,7 +598,7 @@ Future<SceneReport> checkScene(
   Future<void> pumpFrame() async {
     frame += 1;
     final target = startMicros + (frame * frameMicros).round();
-    final now = tester.binding.currentSystemFrameTimeStamp.inMicroseconds;
+    final now = fakeNowMicros(tester);
     await tester.pump(Duration(microseconds: math.max(0, target - now)));
     takeErrors();
     record();
@@ -586,7 +650,9 @@ Future<SceneReport> checkScene(
       final boxOpacity = _effectiveOpacity(box);
       if (boxOpacity < 0.1) continue;
       // The part of the node that shows, cut by its own clips (a list's edge, a card it sits in).
-      final drawn = _visibleRect(box);
+      // Upright, so a node that spins in place doesn't sweep its box's corners over its
+      // neighbours.
+      final drawn = _visibleRect(box, unturned: true);
       if (drawn == null) continue;
       // A node completely hidden beneath an opaque solid painted after it cannot be seen at all.
       final occluded = solids.entries.any((entry) {
@@ -660,7 +726,7 @@ Future<SceneReport> checkScene(
         final shown = text.length > 24 ? '${text.substring(0, 24)}…' : text;
         if (!track.reportedOver.add(shown)) continue;
         findings.add(
-          'held over text: ${track.name} rests over "$shown" at ${at()}; move its path or the '
+          'held over text: ${track.label} rests over "$shown" at ${at()}; move its path or the '
           'text, or pass "${track.base}" in allowOverlap if it is meant',
         );
       }
@@ -685,13 +751,11 @@ Future<SceneReport> checkScene(
     ..physicalSize = size
     ..devicePixelRatio = 1;
   setViewPadding(tester, padding);
-  final binding = tester.binding;
-  FrameClock.debugNowOverride = () =>
-      binding.currentSystemFrameTimeStamp.inMicroseconds / 1000;
+  FrameClock.debugNowOverride = () => fakeNowMicros(tester) / 1000;
   try {
     if (loadFonts) await loadSdkFonts(tester);
     await tester.pumpWidget(captureBoundary(boundaryKey, app()));
-    startMicros = binding.currentSystemFrameTimeStamp.inMicroseconds;
+    startMicros = fakeNowMicros(tester);
     takeErrors();
     record();
 
@@ -813,9 +877,18 @@ Future<SceneReport> checkScene(
     }
     final warnings = <String>[];
     final warned = <String>{};
-    for (final MapEntry(key: node, value: (:written, :shown)) in seen.entries) {
+    for (final MapEntry(key: node, value: (:written, :shown, :bareAt))
+        in seen.entries) {
       final name = node.name.isEmpty ? 'node' : node.name;
-      if (!written && warned.add('no element $name')) {
+      if (!written && bareAt != null) {
+        if (warned.add('no element $name')) {
+          findings.add(
+            'drawn unmoved: $name shows on screen at $bareAt but the engine never wrote it, so its '
+            'Moved draws the child as it is, at full strength; give it an element with its rest '
+            'pose, or a starting pose (GerakNode(rest: {\'opacity\': 0}))',
+          );
+        }
+      } else if (!written && warned.add('no element $name')) {
         warnings.add(
           'no element: the engine never wrote $name, so gerak does not move it; give it an '
           'element, even one that holds still',
@@ -918,13 +991,13 @@ List<String> _jumpsOf(_Track track) {
   }
   if (count > 0) {
     found.add(
-      '${track.name} drawn position jumps $count ${count == 1 ? 'time' : 'times'}, the largest '
+      '${track.label} drawn position jumps $count ${count == 1 ? 'time' : 'times'}, the largest '
       '${formatNumber(largest)} px, the first at ${formatNumber(first!)} ms',
     );
   }
   if (blinks > 0) {
     found.add(
-      '${track.name} is drawn somewhere else for one frame $blinks '
+      '${track.label} is drawn somewhere else for one frame $blinks '
       '${blinks == 1 ? 'time' : 'times'}, the first at ${formatNumber(firstBlink!)} ms',
     );
   }

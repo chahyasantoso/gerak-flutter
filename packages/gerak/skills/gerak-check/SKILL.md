@@ -66,12 +66,14 @@ Read in this order, and stop as soon as one says the check did not run as meant.
    its own; for `AnimatedOpacity`, `AnimatedSlide` and their kin, use `Eased` in their place. "Held over text" means
    a moving node came to rest over text that can be seen; text hidden, offstage, clipped or scrolled away, or under a
    solid surface painted over it, is not counted. Move the path or the text, or pass the node's name in
-   `allowOverlap` when the overlap is meant.
+   `allowOverlap` when the overlap is meant. "Drawn unmoved" is a `Moved` on screen whose node the engine never wrote,
+   so it shows its child at full strength: give it an element, or a starting pose with `GerakNode(rest: ...)`.
+   A finding names the named node it is drawn inside, as `roll in#19 (in track 3)`; name a `RollingCount` with `name:`.
 8. **`stillMoving`** (scene check). Nodes still moving when `settle` ran out. A node that loops on purpose for as long
    as the screen shows, such as a creature breathing, goes in `idle`: the wait stops waiting for it and the report
    leaves it out, while its other findings still count.
-9. **`warnings`** (scene check). "No element" is a `Moved` whose node the engine never wrote: give it an element, even
-   one that only holds still. "Never shown" is one kept offstage the whole check, which finders skip. Neither makes
+9. **`warnings`** (scene check). "No element" is a `Moved` whose node the engine never wrote and which never showed
+   (unseen from its `rest` pose, or out of view): give it an element, even one that only holds still. "Never shown" is one kept offstage the whole check, which finders skip. Neither makes
    the report unclean.
 
 Pass `padding: EdgeInsets.only(top: 47, bottom: 34)` (or the phone's own) to `checkScene` and `renderReel` so a layout
