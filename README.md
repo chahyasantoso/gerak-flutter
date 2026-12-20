@@ -266,8 +266,8 @@ testWidgets('the tour renders the same twice', (tester) async {
 and `frame` steps, follows every `Moved` as it is drawn (layout and transform together), and
 reports jumps, a node drawn somewhere else for a single frame, a transform or opacity inside a
 `Moved` changed by something other than its pose ("drawn differs"), and a node that came to rest
-over text ("held over text"), and a `Moved` on screen whose node the engine never wrote ("drawn
-unmoved"), with a contact sheet of the `frame` steps. `renderReel` writes each
+over text ("held over text"), and a `Moved` drawn as it is until its element's first pose fades or
+moves it in one frame ("drawn unmoved"), with a contact sheet of the `frame` steps. `renderReel` writes each
 frame as a PNG, joins them into an MP4 with ffmpeg, and with `verify` renders again from a fresh
 app and lists the frames that differ. Both make every `FrameClock` read the test's fake clock, so
 the app needs no clock of its own, and time keeps step with the script even while every engine rests. The lists example's scene check guards the delete flicker: with

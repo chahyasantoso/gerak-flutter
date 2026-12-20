@@ -185,42 +185,56 @@ void main() {
   });
 
   testWidgets(
-    'a Moved shown on screen that no element moves is drawn unmoved',
+    'a Moved drawn as it is until its element fades it in one frame is drawn unmoved',
     (tester) async {
       final report = await checkScene(
         tester,
-        () => const BoxScene(onTap: springRight, loose: true),
+        () => const BoxScene(onTap: springRight, loose: true, looseOnTap: true),
         _tapAndWait,
       );
       expect(report.clean, isFalse);
       expect(
         report.findings.single,
-        startsWith('drawn unmoved: loose shows on screen at 0 ms'),
+        startsWith(
+          'drawn unmoved: loose shows as it is from 0 ms, before the engine first writes it at '
+          '16.67 ms (opacity 1.000 to 0.000)',
+        ),
       );
-      expect(report.warnings, isEmpty, reason: 'named once, as a finding');
-    },
-  );
 
-  testWidgets(
-    'a Moved that no element moves, unseen from its rest pose, is a warning',
-    (tester) async {
-      final report = await checkScene(
+      final hidden = await checkScene(
         tester,
         () => const BoxScene(
           onTap: springRight,
           loose: true,
+          looseOnTap: true,
           looseRest: {'opacity': 0},
         ),
         _tapAndWait,
       );
-      expect(report.clean, isTrue, reason: '$report');
       expect(
-        report.warnings.single,
-        startsWith('no element: the engine never wrote loose'),
+        hidden.clean,
+        isTrue,
+        reason: 'unseen from its rest pose: $hidden',
       );
-      expect('$report', contains('warnings:'));
+      expect(hidden.warnings, isEmpty, reason: '$hidden');
     },
   );
+
+  testWidgets('a Moved whose node no element moves is a warning, not a fault', (
+    tester,
+  ) async {
+    final report = await checkScene(
+      tester,
+      () => const BoxScene(onTap: springRight, loose: true),
+      _tapAndWait,
+    );
+    expect(report.clean, isTrue, reason: '$report');
+    expect(
+      report.warnings.single,
+      startsWith('no element: the engine never wrote loose'),
+    );
+    expect('$report', contains('warnings:'));
+  });
 
   testWidgets('padding gives the view a notch and home bar for the check', (
     tester,

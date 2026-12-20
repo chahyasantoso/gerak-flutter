@@ -33,15 +33,16 @@ final class SceneReport {
 
   /// "drawn differs" (something other than the pose changed a transform or opacity inside a
   /// `Moved`), "held over text" (a node that moved came to rest over text it paints over), and
-  /// "drawn unmoved" (a `Moved` seen on screen whose node the engine never wrote, so it shows its
-  /// child as it is).
+  /// "drawn unmoved" (a `Moved` drawn as it is until the engine first wrote its node, whose first
+  /// pose then put it somewhere else or faded it in one frame, as a veil whose element only comes
+  /// when its motion starts).
   final List<String> findings;
 
   /// Nodes still moving when the final wait reached `settle`: reported, but not a fault.
   final List<String> stillMoving;
 
-  /// "no element" (a `Moved` whose node the engine never wrote, and which never showed: unseen
-  /// from its node's `rest` pose, offstage or out of view) and
+  /// "no element" (a `Moved` whose node the engine never wrote the whole check, so it shows its
+  /// child as it is, or its node's `rest` pose) and
   /// "never shown" (a `Moved` kept offstage the whole check, which finders skip): reported, but
   /// not a fault, since a node can be meant to wait.
   final List<String> warnings;
@@ -491,9 +492,13 @@ Future<SceneReport> checkScene(
   final errors = <String>[];
   final findings = <String>[];
   final seen =
+      LinkedHashMap<GerakNode, ({bool written, bool shown})>.identity();
+  // Nodes seen on screen before the engine first wrote them: when first seen, and how they were
+  // last drawn then, to hold against their first written pose.
+  final bare =
       LinkedHashMap<
         GerakNode,
-        ({bool written, bool shown, String? bareAt})
+        ({String since, Offset centre, double opacity})
       >.identity();
   final tracks = LinkedHashMap<GerakNode, _Track>.identity();
   final nameCounts = <String, int>{};
@@ -542,16 +547,6 @@ Future<SceneReport> checkScene(
       seen[node] = (
         written: (was?.written ?? false) || node.writes > 0,
         shown: (was?.shown ?? false) || placed,
-        // When it was first seen on screen before the engine ever wrote it: drawn as it is, at
-        // full strength, wherever the layout put it.
-        bareAt:
-            was?.bareAt ??
-            (node.writes == 0 &&
-                    box != null &&
-                    _effectiveOpacity(box) >= 0.05 &&
-                    (_visibleRect(box)?.overlaps(view) ?? false)
-                ? at()
-                : null),
       );
       if (!placed || box == null) continue;
       final track = trackOf(node, element);
@@ -564,11 +559,37 @@ Future<SceneReport> checkScene(
         toScreen,
         Offset.zero & box.size,
       );
+      final opacity = _effectiveOpacity(box);
+      if (node.writes == 0) {
+        if (opacity >= 0.05 && (_visibleRect(box)?.overlaps(view) ?? false)) {
+          bare[node] = (
+            since: bare[node]?.since ?? at(),
+            centre: centre,
+            opacity: opacity,
+          );
+        }
+      } else if (bare.remove(node) case final was?) {
+        // Drawn as it is until the engine first wrote it: a finding when that first pose is
+        // somewhere else or faded, as a veil whose element only comes when its guide starts.
+        // An element whose first pose is where the node stood, as one made on a first tap,
+        // takes over without a step.
+        final moved = (centre - was.centre).distance;
+        final faded = (opacity - was.opacity).abs();
+        if (moved > 24 || faded > 0.3) {
+          findings.add(
+            'drawn unmoved: ${track.label} shows as it is from ${was.since}, before the engine '
+            'first writes it at ${at()} '
+            '(${faded > 0.3 ? 'opacity ${_number(was.opacity)} to ${_number(opacity)}' : 'moved ${formatNumber(moved)} px'}); '
+            'make its element at once with its rest pose, or give the node a starting pose '
+            '(GerakNode(rest: {\'opacity\': 0}))',
+          );
+        }
+      }
       track.samples.add(
         _Sample(frame, timeMs(), {
           'x': centre.dx,
           'y': centre.dy,
-          'opacity': _effectiveOpacity(box),
+          'opacity': opacity,
           'inView': bounds.overlaps(view) ? 1 : 0,
         }, _cutsWithAncestors(element, node)),
       );
@@ -877,18 +898,9 @@ Future<SceneReport> checkScene(
     }
     final warnings = <String>[];
     final warned = <String>{};
-    for (final MapEntry(key: node, value: (:written, :shown, :bareAt))
-        in seen.entries) {
+    for (final MapEntry(key: node, value: (:written, :shown)) in seen.entries) {
       final name = node.name.isEmpty ? 'node' : node.name;
-      if (!written && bareAt != null) {
-        if (warned.add('no element $name')) {
-          findings.add(
-            'drawn unmoved: $name shows on screen at $bareAt but the engine never wrote it, so its '
-            'Moved draws the child as it is, at full strength; give it an element with its rest '
-            'pose, or a starting pose (GerakNode(rest: {\'opacity\': 0}))',
-          );
-        }
-      } else if (!written && warned.add('no element $name')) {
+      if (!written && warned.add('no element $name')) {
         warnings.add(
           'no element: the engine never wrote $name, so gerak does not move it; give it an '
           'element, even one that holds still',

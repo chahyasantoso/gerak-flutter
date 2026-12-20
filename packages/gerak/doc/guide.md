@@ -611,13 +611,13 @@ testWidgets('jar scene is clean', (tester) async {
   such as `FadeTransition in AnimatedOpacity`; for Flutter's own implicit animations it suggests `Eased`) and a moving
   node left resting over text it can be seen over (`allowOverlap` names the nodes where that is meant; a node turned
   about its own centre is tested by its upright box, so a round plate that spins keeps the room it has at rest), and
-  "drawn unmoved", a `Moved` seen on screen whose node the engine never wrote, so it shows its child at full strength.
+  "drawn unmoved", a `Moved` drawn as it is until the engine first wrote its node, whose first pose then faded it or
+  put it somewhere else in one frame (a veil whose element only comes when its guide starts).
   A node drawn inside another named node is named with it, as `roll in#19 (in track 3)`. Text that is
   hidden, offstage, scrolled or clipped out of view, or under a solid surface painted between it and the node, such as
   a page pushed over it, is not counted. `stillMoving` lists nodes still moving when `settle` ran out; `idle` names
   nodes that loop for as long as the screen shows, such as a creature breathing, which the wait does not wait for and
-  the report does not list. `warnings` names a `Moved` whose node no element writes but which never showed (unseen
-  from its `rest` pose, or out of view) and one kept offstage the whole check; they do not make the report unclean.
+  the report does not list. `warnings` names a `Moved` whose node no element writes the whole check and one kept offstage the whole check; they do not make the report unclean.
   Time runs on the test's fake clock, so a scene that comes fully to rest between steps keeps step with the script.
 - `size` sets the window (check a phone size too), `padding` its notch and home bar (`MediaQuery.padding`), `fps` the
   frame rate, and `sheet` saves a PNG contact sheet of the `frame` steps to look at once. `renderReel` takes `padding`
