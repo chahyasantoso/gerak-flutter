@@ -163,6 +163,12 @@ class Moved extends StatelessWidget {
   /// [node.opacity] directly, avoiding an offscreen `saveLayer` on full-screen surfaces.
   final bool selfFade;
 
+  /// When true, the child paints into a layer of its own ([RepaintBoundary]), so a frame that
+  /// only moves the node re-uses the child's last picture instead of painting it again. A visible
+  /// node's opacity layer already does that, so this matters with [selfFade], [fadeScope] or a
+  /// [builder], for a child that is costly to paint.
+  final bool repaintBoundary;
+
   /// When true, fades through a [FadeScope] instead of a layer: the child reads
   /// `FadeScope.of(context)`, [node.opacity] times any scope above, and fades its own colours by it
   /// (see [fadeColour] and [fadeTextStyle]). The child is painted whole or, at 0, not at all, so no
@@ -176,6 +182,7 @@ class Moved extends StatelessWidget {
     this.alignment = Alignment.center,
     this.selfFade = false,
     this.fadeScope = false,
+    this.repaintBoundary = false,
     this.child,
     this.builder,
   });
@@ -186,7 +193,25 @@ class Moved extends StatelessWidget {
 
   static final Matrix4 _identity = Matrix4.identity();
 
-  Widget _build() => ListenableBuilder(
+  Widget _build() {
+    final shown = repaintBoundary && child != null
+        ? RepaintBoundary(child: child)
+        : child;
+    if (builder != null || fadeScope) return _rebuilt(shown);
+    // The node's pose goes straight to the render objects, which listen to it: a pose repaints
+    // the node and builds nothing. Same shape as the rebuilt path below.
+    final offstage = _PoseOffstage(
+      node: node,
+      child: shown ?? const SizedBox.shrink(),
+    );
+    return _PoseTransform(
+      node: node,
+      alignment: alignment,
+      child: selfFade ? offstage : _PoseOpacity(node: node, child: offstage),
+    );
+  }
+
+  Widget _rebuilt(Widget? child) => ListenableBuilder(
     listenable: node,
     child: child,
     builder: (context, child) {
@@ -219,4 +244,161 @@ class Moved extends StatelessWidget {
       );
     },
   );
+}
+
+/// Whether [widget] is the `Offstage` a [Moved] hides its child with, the innermost of its
+/// wrappers: an [Offstage] when its pose is built, or the one that listens to its node. For the
+/// scene check. Not exported.
+bool isMovedOffstage(Widget widget) =>
+    widget is Offstage || widget is _PoseOffstage;
+
+/// A [Transform] that reads its node's pose itself, so a pose costs a repaint, not a build.
+final class _PoseTransform extends SingleChildRenderObjectWidget {
+  final GerakNode node;
+  final AlignmentGeometry alignment;
+  const _PoseTransform({
+    required this.node,
+    required this.alignment,
+    super.child,
+  });
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderPoseTransform(
+        node,
+        alignment: alignment,
+        textDirection: Directionality.maybeOf(context),
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderPoseTransform renderObject,
+  ) {
+    renderObject
+      ..node = node
+      ..alignment = alignment
+      ..textDirection = Directionality.maybeOf(context);
+  }
+}
+
+final class _RenderPoseTransform extends RenderTransform {
+  GerakNode _node;
+
+  _RenderPoseTransform(this._node, {super.alignment, super.textDirection})
+    : super(transform: _node.transform ?? Moved._identity);
+
+  set node(GerakNode value) {
+    if (identical(value, _node)) return;
+    if (attached) _node.removeListener(_update);
+    _node = value;
+    if (attached) _node.addListener(_update);
+    _update();
+  }
+
+  void _update() => transform = _node.transform ?? Moved._identity;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _node.addListener(_update);
+    _update();
+  }
+
+  @override
+  void detach() {
+    _node.removeListener(_update);
+    super.detach();
+  }
+}
+
+/// An [Opacity] that reads its node's opacity itself.
+final class _PoseOpacity extends SingleChildRenderObjectWidget {
+  final GerakNode node;
+  const _PoseOpacity({required this.node, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderPoseOpacity(node);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderPoseOpacity renderObject,
+  ) => renderObject.node = node;
+}
+
+final class _RenderPoseOpacity extends RenderOpacity {
+  GerakNode _node;
+
+  _RenderPoseOpacity(this._node) : super(opacity: _node.opacity);
+
+  set node(GerakNode value) {
+    if (identical(value, _node)) return;
+    if (attached) _node.removeListener(_update);
+    _node = value;
+    if (attached) _node.addListener(_update);
+    _update();
+  }
+
+  void _update() => opacity = _node.opacity;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _node.addListener(_update);
+    _update();
+  }
+
+  @override
+  void detach() {
+    _node.removeListener(_update);
+    super.detach();
+  }
+}
+
+/// An [Offstage] that follows its node's state itself: offstage unless placed.
+final class _PoseOffstage extends SingleChildRenderObjectWidget {
+  final GerakNode node;
+  const _PoseOffstage({required this.node, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderPoseOffstage(node);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderPoseOffstage renderObject,
+  ) => renderObject.node = node;
+}
+
+final class _RenderPoseOffstage extends RenderOffstage {
+  GerakNode _node;
+
+  _RenderPoseOffstage(this._node)
+    : super(offstage: _node.state != NodeState.placed);
+
+  set node(GerakNode value) {
+    if (identical(value, _node)) return;
+    if (attached) _node.removeListener(_update);
+    _node = value;
+    if (attached) _node.addListener(_update);
+    _update();
+  }
+
+  void _update() => offstage = _node.state != NodeState.placed;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _node.addListener(_update);
+    _update();
+  }
+
+  @override
+  void detach() {
+    _node.removeListener(_update);
+    super.detach();
+  }
 }

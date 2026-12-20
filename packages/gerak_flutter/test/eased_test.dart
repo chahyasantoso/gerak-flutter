@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 
+import 'support/drawn.dart';
+
 Widget _host(
   Engine<GerakNode> engine, {
   required bool open,
@@ -19,7 +21,7 @@ Widget _host(
 );
 
 double _opacity(WidgetTester tester) =>
-    tester.widget<Opacity>(find.byType(Opacity)).opacity;
+    movedOpacity(tester);
 
 void main() {
   testWidgets(

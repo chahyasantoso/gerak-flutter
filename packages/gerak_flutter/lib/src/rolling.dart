@@ -234,10 +234,18 @@ class _RollingCharState extends State<_RollingChar>
       ..run(_rollIn, widget.roll);
   }
 
+  // The last subtree built, and what it was built from: a parent that rebuilds with the same
+  // character and style gets the same widget back, so Flutter skips the subtree.
+  Widget? _built;
+  (String, String?, TextStyle)? _builtFrom;
+
   @override
   Widget build(BuildContext context) {
     final old = _old;
-    return ClipRect(
+    final from = (widget.char, old, widget.style);
+    if (_built case final built? when _builtFrom == from) return built;
+    _builtFrom = from;
+    return _built = ClipRect(
       child: Stack(
         clipBehavior: Clip.none,
         alignment: Alignment.center,
