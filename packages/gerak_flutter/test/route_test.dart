@@ -5,8 +5,9 @@ import 'package:gerak_flutter/gerak_flutter.dart';
 class _RouteProbe extends StatefulWidget {
   final Engine<Object?> engine;
   final void Function(RouteValue rv) onReady;
+  final Value? bind;
 
-  const _RouteProbe({required this.engine, required this.onReady});
+  const _RouteProbe({required this.engine, required this.onReady, this.bind});
 
   @override
   State<_RouteProbe> createState() => _RouteProbeState();
@@ -21,7 +22,7 @@ class _RouteProbeState extends State<_RouteProbe> {
     if (_rv != null) return;
     final route = ModalRoute.of(context);
     if (route == null) return;
-    _rv = routeValue(widget.engine, route);
+    _rv = routeValue(widget.engine, route, value: widget.bind);
     widget.onReady(_rv!);
   }
 
@@ -50,6 +51,37 @@ void main() {
   tearDown(() => engine.dispose());
 
   group('routeValue', () {
+    testWidgets('drives a value of the app\'s own, bound on open and let go on stop', (
+      tester,
+    ) async {
+      final navKey = GlobalKey<NavigatorState>();
+      final share = engine.value(0.5);
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navKey,
+          home: const Scaffold(body: Text('home')),
+        ),
+      );
+      RouteValue? bound;
+      navKey.currentState!.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => _RouteProbe(
+            engine: engine,
+            bind: share,
+            onReady: (rv) => bound = rv,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(identical(bound!.value, share), isTrue);
+      expect(share.current, lessThan(0.5), reason: 'set to the route at once');
+      await tester.pumpAndSettle();
+      expect(share.current, 1);
+      navKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(share.current, 0, reason: 'followed the close');
+    });
+
     testWidgets(
       'tracks MaterialPageRoute animation, secondaryAnimation, and crossings',
       (tester) async {
