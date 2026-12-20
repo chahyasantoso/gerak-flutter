@@ -197,6 +197,36 @@ void main() {
       expect(disposeCount, 1);
     });
 
+    testWidgets('calls onShown once the page has landed, not before', (
+      tester,
+    ) async {
+      final navKey = GlobalKey<NavigatorState>();
+      final values = <double>[];
+      final shownAt = <double>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navKey,
+          home: const Scaffold(body: Text('home')),
+        ),
+      );
+      navKey.currentState!.push<void>(
+        GerakPageRoute<void>(
+          transitionDuration: const Duration(milliseconds: 200),
+          onRoute: values.add,
+          onShown: () => shownAt.add(values.last),
+          builder: (_) => const SizedBox.expand(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(shownAt, isEmpty, reason: 'halfway open');
+      await tester.pumpAndSettle();
+      expect(shownAt, [1.0]);
+      navKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(shownAt, [1.0], reason: 'closing does not call it');
+    });
+
     testWidgets(
       'calls onRemoved instead of onGone when removed without reverse animation',
       (tester) async {

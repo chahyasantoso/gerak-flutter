@@ -39,6 +39,26 @@ abstract interface class MotionScene<N> {
 /// `args`; a JSON number arrives as a [double].
 typedef MotionInputs = Map<String, Function>;
 
+/// A twin of [inputs] whose functions do nothing: the same keys, for a part the app switches off,
+/// such as a character asleep, without writing each no-op by hand. Each takes up to eight
+/// positional arguments of any type and returns null, so it stands in for an input typed
+/// `void Function(double)`, `void Function(double, double)` and the like. Named arguments are not
+/// taken.
+MotionInputs idleInputs(MotionInputs inputs) => {
+  for (final key in inputs.keys) key: _idle,
+};
+
+Null _idle([
+  Object? a,
+  Object? b,
+  Object? c,
+  Object? d,
+  Object? e,
+  Object? f,
+  Object? g,
+  Object? h,
+]) => null;
+
 /// A motion: builds elements on the scene's engine and returns its inputs. It is generic in the node
 /// type, so the same function runs in the app with real nodes and in [checkMotion] with
 /// [MotionToken]s. Keep its state inside the function: each pass calls it afresh.

@@ -36,6 +36,85 @@ String _shown(WidgetTester tester) {
 }
 
 void main() {
+  Widget count(
+    Engine<GerakNode> engine,
+    String text, {
+    int minDigits = 0,
+    bool pad = false,
+    TextStyle style = const TextStyle(fontSize: 20),
+  }) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: Align(
+      alignment: Alignment.topLeft,
+      child: RollingCount(
+        text,
+        engine: engine,
+        style: style,
+        minDigits: minDigits,
+        pad: pad,
+      ),
+    ),
+  );
+
+  testWidgets('minDigits keeps room, the number at its end', (tester) async {
+    final engine = createEngine(clock: ManualClock(0), writer: WidgetWriter());
+    addTearDown(engine.dispose);
+    await tester.pumpWidget(count(engine, '9'));
+    final one = tester.getSize(find.byType(RollingCount)).width;
+    await tester.pumpWidget(count(engine, '9', minDigits: 3));
+    final kept = tester.getSize(find.byType(RollingCount));
+    expect(kept.width, closeTo(one * 3, 0.01));
+    await tester.pumpWidget(count(engine, '10', minDigits: 3));
+    expect(tester.getSize(find.byType(RollingCount)), kept);
+    final nine = tester.getRect(find.text('0').first);
+    expect(nine.right, closeTo(kept.width, 0.5), reason: 'at the end');
+    await tester.pumpWidget(count(engine, '1234', minDigits: 3));
+    expect(
+      tester.getSize(find.byType(RollingCount)).width,
+      closeTo(one * 4, 0.01),
+      reason: 'more digits take more room',
+    );
+  });
+
+  testWidgets('pad fills minDigits with leading zeros', (tester) async {
+    final engine = createEngine(clock: ManualClock(0), writer: WidgetWriter());
+    addTearDown(engine.dispose);
+    await tester.pumpWidget(count(engine, '7', minDigits: 2, pad: true));
+    expect(
+      tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).join(),
+      '07',
+    );
+    expect(
+      tester.getSemantics(find.byType(RollingCount)).label,
+      '7',
+      reason: 'read as the number',
+    );
+  });
+
+  testWidgets('a new style draws the number afresh, not rolling', (
+    tester,
+  ) async {
+    final clock = ManualClock(0);
+    final engine = createEngine(clock: clock, writer: WidgetWriter());
+    addTearDown(engine.dispose);
+    await tester.pumpWidget(count(engine, '12'));
+    clock.step(16);
+    await tester.pump();
+    await tester.pumpWidget(
+      count(engine, '13', style: const TextStyle(fontSize: 30)),
+    );
+    clock.step(16);
+    await tester.pump();
+    for (final moved in tester.widgetList<Moved>(find.byType(Moved))) {
+      expect(moved.node.pose['y'] ?? 0, 0, reason: moved.node.name);
+      expect(moved.node.opacity, 1, reason: moved.node.name);
+    }
+    expect(
+      tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).join(),
+      '13',
+    );
+  });
+
   testWidgets('RollingCount names its digit nodes after its name', (
     tester,
   ) async {

@@ -118,13 +118,14 @@ RouteValue routeValue(
 
 /// A [PageRoute] whose transition is driven by gerak through its own [animation] value rather than
 /// a widget transition wrapper: [onRoute] follows the animation as it plays or a gesture drags it,
-/// [onSecondary] follows a route pushed over it, [onGone] runs once the reverse animation finishes
+/// [onSecondary] follows a route pushed over it, [onShown] runs each time the open animation
+/// finishes (`AnimationStatus.completed`), [onGone] runs once the reverse animation finishes
 /// (`AnimationStatus.dismissed`), [onRemoved] runs if the navigator removes the route before
 /// [onGone] ever ran (such as `popUntil` or declarative `Navigator.pages`), and [onDispose] runs
 /// after the route's widgets have unmounted.
 ///
-/// Pass callbacks directly for standalone use, or subclass and override [onRoute], [onGone],
-/// [onRemoved], [onDispose], and [buildPage] for custom routes.
+/// Pass callbacks directly for standalone use, or subclass and override [onRoute], [onShown],
+/// [onGone], [onRemoved], [onDispose], and [buildPage] for custom routes.
 class GerakPageRoute<T> extends PageRoute<T> {
   final WidgetBuilder? _builder;
   final Duration _transitionDuration;
@@ -135,6 +136,7 @@ class GerakPageRoute<T> extends PageRoute<T> {
   final bool _maintainState;
   final void Function(double t)? _onRoute;
   final void Function(double t)? _onSecondary;
+  final VoidCallback? _onShown;
   final VoidCallback? _onGone;
   final VoidCallback? _onRemoved;
   final VoidCallback? _onDispose;
@@ -156,6 +158,7 @@ class GerakPageRoute<T> extends PageRoute<T> {
     bool maintainState = true,
     void Function(double t)? onRoute,
     void Function(double t)? onSecondary,
+    VoidCallback? onShown,
     VoidCallback? onGone,
     VoidCallback? onRemoved,
     VoidCallback? onDispose,
@@ -169,6 +172,7 @@ class GerakPageRoute<T> extends PageRoute<T> {
        _maintainState = maintainState,
        _onRoute = onRoute,
        _onSecondary = onSecondary,
+       _onShown = onShown,
        _onGone = onGone,
        _onRemoved = onRemoved,
        _onDispose = onDispose;
@@ -180,6 +184,11 @@ class GerakPageRoute<T> extends PageRoute<T> {
   /// Called with the route's secondary animation value (0 uncovered, 1 covered) as another route
   /// pushes or pops over it.
   void onSecondary(double t) => _onSecondary?.call(t);
+
+  /// Called when the route finishes opening (`AnimationStatus.completed`): once after the push,
+  /// and again whenever a drag back by hand lets go short and the page springs open, so a trip
+  /// can drop its stand-ins once the page has landed.
+  void onShown() => _onShown?.call();
 
   /// Called once when the route finishes its reverse animation (`AnimationStatus.dismissed`).
   void onGone() => _onGone?.call();
@@ -236,7 +245,10 @@ class GerakPageRoute<T> extends PageRoute<T> {
   }
 
   void _status(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && !_gone) {
+    // Hero's offstage measuring frame reports the page complete before it has moved at all.
+    if (status == AnimationStatus.completed && !_gone && !offstage) {
+      onShown();
+    } else if (status == AnimationStatus.dismissed && !_gone) {
       _gone = true;
       onGone();
     }
