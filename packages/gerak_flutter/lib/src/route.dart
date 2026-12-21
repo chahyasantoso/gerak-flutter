@@ -1,5 +1,9 @@
 import 'package:flutter/widgets.dart';
-import 'package:gerak/gerak.dart' show Direction, Engine, Value;
+import 'package:gerak/gerak.dart' show Direction, Engine, MotionPolicy, Value;
+
+import 'route_motion.dart';
+import 'stage.dart';
+import 'transform.dart';
 
 double _clamp01(double v) => v.isNaN ? 0 : v.clamp(0.0, 1.0);
 
@@ -130,14 +134,7 @@ RouteValue routeValue(
       ? 0.0
       : _clamp01(route.animation?.value ?? 1.0);
   final secondaryNow = _clamp01(route.secondaryAnimation?.value ?? 0.0);
-  return RouteValue._(
-    engine,
-    route,
-    primary,
-    secondaryNow,
-    value,
-    secondary,
-  );
+  return RouteValue._(engine, route, primary, secondaryNow, value, secondary);
 }
 
 /// A [PageRoute] whose transition is driven by gerak through its own [animation] value rather than
@@ -152,6 +149,9 @@ RouteValue routeValue(
 /// [onGone], [onRemoved], [onDispose], and [buildPage] for custom routes.
 class GerakPageRoute<T> extends PageRoute<T> {
   final WidgetBuilder? _builder;
+  final RouteMotion? _motion;
+  final Engine<Object?>? _engine;
+  final MotionPolicy? _policy;
   final Duration _transitionDuration;
   final Duration _reverseTransitionDuration;
   final bool _opaque;
@@ -166,40 +166,48 @@ class GerakPageRoute<T> extends PageRoute<T> {
   final VoidCallback? _onDispose;
   bool _gone = false;
 
-  /// A route that draws [builder]'s page with no transition of its own, for gerak to move.
-  /// [transitionDuration] is how long the route's animation takes to open, and
-  /// [reverseTransitionDuration], the same by default, to close. [opaque] false keeps the page
-  /// under it drawn. The callbacks are those of the methods with the same names; a subclass
-  /// overrides the methods instead.
+  /// A route that draws [builder]'s page with an optional [motion] transition preset, or with no
+  /// transition wrapper when [motion] is null so gerak can move it directly.
+  ///
+  /// When [transitionDuration] is omitted, it defaults to [RouteMotion.duration] if [motion] is
+  /// provided, or 300 ms otherwise. When [reverseTransitionDuration] is omitted, it defaults to
+  /// [transitionDuration], [RouteMotion.reverseDuration], or 300 ms.
+  ///
+  /// When [motion] is provided, reduced motion is resolved from [policy], then [engine]'s policy
+  /// (or the nearest [GerakStageScope]'s engine), and finally
+  /// [MediaQuery.maybeDisableAnimationsOf]. [opaque] false keeps the page under it drawn. The
+  /// callbacks are those of the methods with the same names; a subclass overrides the methods
+  /// instead.
   GerakPageRoute({
     super.settings,
-    WidgetBuilder? builder,
-    Duration transitionDuration = const Duration(milliseconds: 300),
+    this._builder,
+    this._motion,
+    this._engine,
+    this._policy,
+    Duration? transitionDuration,
     Duration? reverseTransitionDuration,
-    bool opaque = false,
-    Color? barrierColor,
-    String? barrierLabel,
-    bool maintainState = true,
-    void Function(double t)? onRoute,
-    void Function(double t)? onSecondary,
-    VoidCallback? onShown,
-    VoidCallback? onGone,
-    VoidCallback? onRemoved,
-    VoidCallback? onDispose,
-  }) : _builder = builder,
-       _transitionDuration = transitionDuration,
+    this._opaque = false,
+    this._barrierColor,
+    this._barrierLabel,
+    this._maintainState = true,
+    this._onRoute,
+    this._onSecondary,
+    this._onShown,
+    this._onGone,
+    this._onRemoved,
+    this._onDispose,
+  }) : _transitionDuration =
+           transitionDuration ??
+           _motion?.duration ??
+           const Duration(milliseconds: 300),
        _reverseTransitionDuration =
-           reverseTransitionDuration ?? transitionDuration,
-       _opaque = opaque,
-       _barrierColor = barrierColor,
-       _barrierLabel = barrierLabel,
-       _maintainState = maintainState,
-       _onRoute = onRoute,
-       _onSecondary = onSecondary,
-       _onShown = onShown,
-       _onGone = onGone,
-       _onRemoved = onRemoved,
-       _onDispose = onDispose;
+           reverseTransitionDuration ??
+           transitionDuration ??
+           _motion?.reverseDuration ??
+           const Duration(milliseconds: 300);
+
+  /// The declarative transition preset applied in [buildTransitions], or `null` for a raw route.
+  RouteMotion? get motion => _motion;
 
   /// Called with the route's animation value (0 shut, 1 open) as it moves, ignoring offstage Hero
   /// measurement frames.
@@ -300,9 +308,7 @@ class GerakPageRoute<T> extends PageRoute<T> {
   ) {
     final builder = _builder;
     if (builder == null) {
-      throw StateError(
-        'GerakPageRoute: pass a builder or override buildPage',
-      );
+      throw StateError('GerakPageRoute: pass a builder or override buildPage');
     }
     return builder(context);
   }
@@ -313,5 +319,148 @@ class GerakPageRoute<T> extends PageRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => child;
+  ) {
+    final motion = _motion;
+    if (motion == null) return child;
+    return _GerakRouteMotionTransition(
+      motion: motion,
+      animation: animation,
+      secondaryAnimation: secondaryAnimation,
+      engine: _engine,
+      policy: _policy,
+      child: child,
+    );
+  }
+}
+
+class _GerakRouteMotionTransition extends StatefulWidget {
+  final RouteMotion motion;
+  final Animation<double> animation;
+  final Animation<double> secondaryAnimation;
+  final Engine<Object?>? engine;
+  final MotionPolicy? policy;
+  final Widget child;
+
+  const _GerakRouteMotionTransition({
+    required this.motion,
+    required this.animation,
+    required this.secondaryAnimation,
+    required this.engine,
+    required this.policy,
+    required this.child,
+  });
+
+  @override
+  State<_GerakRouteMotionTransition> createState() =>
+      _GerakRouteMotionTransitionState();
+}
+
+class _GerakRouteMotionTransitionState
+    extends State<_GerakRouteMotionTransition> {
+  late Listenable _listenable;
+
+  @override
+  void initState() {
+    super.initState();
+    _listenable = Listenable.merge([
+      widget.animation,
+      widget.secondaryAnimation,
+    ]);
+  }
+
+  @override
+  void didUpdateWidget(_GerakRouteMotionTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.animation, widget.animation) ||
+        !identical(oldWidget.secondaryAnimation, widget.secondaryAnimation)) {
+      _listenable = Listenable.merge([
+        widget.animation,
+        widget.secondaryAnimation,
+      ]);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final resolvedEngine =
+        widget.engine ?? GerakStageScope.maybeOf(context)?.engine;
+    final calm =
+        (widget.policy ?? resolvedEngine?.policy)?.isReduced ??
+        MediaQuery.maybeDisableAnimationsOf(context) ??
+        false;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.hasBoundedWidth && constraints.hasBoundedHeight
+            ? constraints.biggest
+            : MediaQuery.sizeOf(context);
+        return AnimatedBuilder(
+          animation: _listenable,
+          child: widget.child,
+          builder: (context, child) {
+            final frame = widget.motion.evaluate(
+              open: widget.animation.value,
+              secondary: widget.secondaryAnimation.value,
+              viewportSize: size,
+              calm: calm,
+            );
+
+            Widget content = child!;
+
+            if (frame.borderRadius > 0) {
+              content = ClipRRect(
+                borderRadius: BorderRadius.circular(frame.borderRadius),
+                child: content,
+              );
+            }
+
+            if (frame.shadows.isNotEmpty) {
+              content = DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: frame.borderRadius > 0
+                      ? BorderRadius.circular(frame.borderRadius)
+                      : null,
+                  boxShadow: frame.shadows,
+                ),
+                child: content,
+              );
+            }
+
+            final opacity = _clamp01(frame.pose['opacity'] ?? 1.0);
+            if (opacity < 1.0) {
+              content = Opacity(opacity: opacity, child: content);
+            }
+
+            final matrix = poseTransform(frame.pose);
+            if (matrix != null && !matrix.isIdentity()) {
+              content = Transform(
+                alignment: Alignment.center,
+                transform: matrix,
+                child: content,
+              );
+            }
+
+            if (frame.scrimOpacity > 0) {
+              final scrim = Positioned.fill(
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: frame.scrimColor.withValues(
+                      alpha: frame.scrimOpacity,
+                    ),
+                  ),
+                ),
+              );
+              final isCovered = widget.secondaryAnimation.value > 0;
+              return Stack(
+                fit: StackFit.passthrough,
+                children: isCovered ? [content, scrim] : [scrim, content],
+              );
+            }
+
+            return content;
+          },
+        );
+      },
+    );
+  }
 }
