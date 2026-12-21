@@ -106,20 +106,20 @@ class _CollapsingHeaderState extends State<CollapsingHeader> {
   @override
   void didUpdateWidget(CollapsingHeader oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
+    final controllerChanged = oldWidget.controller != widget.controller;
+    final engineChanged = oldWidget.engine != widget.engine;
+    if (controllerChanged) {
       oldWidget.controller.removeListener(_onControllerScroll);
       widget.controller.addListener(_onControllerScroll);
-      final engine = _engine;
-      if (engine != null) {
-        _teardownScroll();
-        _bindScroll(engine, widget.controller);
-      }
-      _progress = _readProgress();
-    } else if (oldWidget.engine != widget.engine) {
+    }
+    if (controllerChanged || engineChanged) {
       final resolved = widget.engine ?? GerakStageScope.of(context).engine;
-      if (!identical(_engine, resolved)) {
+      if (controllerChanged || !identical(_engine, resolved)) {
         _teardownScroll();
         _bindScroll(resolved, widget.controller);
+      }
+      if (controllerChanged) {
+        _progress = _readProgress();
       }
     }
     if (oldWidget.expandedHeight != widget.expandedHeight ||

@@ -577,14 +577,14 @@ void main() {
 
         await tester.pumpAndSettle();
         expect(find.text('detail'), findsOneWidget);
-        // At rest (open=1, secondary=0), identity transform and opacity=1 are skipped.
-        expect(
+        // At rest (open=1, secondary=0), wrapper tree stays invariant with neutral opacity=1.
+        final settledOpacity = tester.widget<Opacity>(
           find.ancestor(
             of: find.text('detail'),
             matching: find.byType(Opacity),
           ),
-          findsNothing,
         );
+        expect(settledOpacity.opacity, equals(1.0));
 
         navKey.currentState!.pop();
         await tester.pump();
@@ -651,23 +651,23 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       // Entering page paints leading shadow via DecoratedBox.
-      expect(
+      final midDecorated = tester.widget<DecoratedBox>(
         find.ancestor(
           of: find.text('page-1'),
           matching: find.byType(DecoratedBox),
         ),
-        findsOneWidget,
       );
+      expect((midDecorated.decoration as BoxDecoration).boxShadow, isNotEmpty);
 
       await tester.pumpAndSettle();
-      // Shadow removed once settled.
-      expect(
+      // Shadow cleared once settled while keeping the DecoratedBox mounted.
+      final settledDecorated = tester.widget<DecoratedBox>(
         find.ancestor(
           of: find.text('page-1'),
           matching: find.byType(DecoratedBox),
         ),
-        findsNothing,
       );
+      expect((settledDecorated.decoration as BoxDecoration).boxShadow, isEmpty);
 
       // Push a second route over page-1 so page-1 becomes covered with scrim.
       navKey.currentState!.push<void>(
@@ -710,24 +710,26 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
 
-        expect(
+        final midClip = tester.widget<ClipRRect>(
           find.ancestor(
             of: find.text('predictive-detail'),
             matching: find.byType(ClipRRect),
           ),
-          findsOneWidget,
         );
+        expect(midClip.clipBehavior, Clip.antiAlias);
+        expect(midClip.borderRadius, isNot(BorderRadius.zero));
         expect(find.byType(ColoredBox), findsWidgets);
 
         await tester.pumpAndSettle();
-        // At rest, ClipRRect is removed.
-        expect(
+        // At rest, ClipRRect stays mounted with Clip.none and zero radius.
+        final settledClip = tester.widget<ClipRRect>(
           find.ancestor(
             of: find.text('predictive-detail'),
             matching: find.byType(ClipRRect),
           ),
-          findsNothing,
         );
+        expect(settledClip.clipBehavior, Clip.none);
+        expect(settledClip.borderRadius, BorderRadius.zero);
 
         navKey.currentState!.pop();
         await tester.pumpAndSettle();
@@ -760,28 +762,28 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
 
-        // Reduced motion: fade-only, no Transform, no ClipRRect.
-        expect(
+        // Reduced motion: fade-only, identity Transform, unclipped ClipRRect.
+        final opacity = tester.widget<Opacity>(
           find.ancestor(
             of: find.text('calm-from-stage'),
             matching: find.byType(Opacity),
           ),
-          findsOneWidget,
         );
-        expect(
+        expect(opacity.opacity, lessThan(1.0));
+        final transform = tester.widget<Transform>(
           find.ancestor(
             of: find.text('calm-from-stage'),
             matching: find.byType(Transform),
           ),
-          findsNothing,
         );
-        expect(
+        expect(transform.transform.isIdentity(), isTrue);
+        final clip = tester.widget<ClipRRect>(
           find.ancestor(
             of: find.text('calm-from-stage'),
             matching: find.byType(ClipRRect),
           ),
-          findsNothing,
         );
+        expect(clip.clipBehavior, Clip.none);
       },
     );
 
@@ -812,13 +814,13 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(
+      final transform = tester.widget<Transform>(
         find.ancestor(
           of: find.text('forced-full'),
           matching: find.byType(Transform),
         ),
-        findsOneWidget,
       );
+      expect(transform.transform.isIdentity(), isFalse);
     });
 
     testWidgets(
@@ -844,26 +846,29 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
 
-        expect(
+        final opacity = tester.widget<Opacity>(
           find.ancestor(
             of: find.text('calm-from-media-query'),
             matching: find.byType(Opacity),
           ),
-          findsOneWidget,
         );
-        expect(
+        expect(opacity.opacity, lessThan(1.0));
+        final transform = tester.widget<Transform>(
           find.ancestor(
             of: find.text('calm-from-media-query'),
             matching: find.byType(Transform),
           ),
-          findsNothing,
         );
-        expect(
+        expect(transform.transform.isIdentity(), isTrue);
+        final decorated = tester.widget<DecoratedBox>(
           find.ancestor(
             of: find.text('calm-from-media-query'),
             matching: find.byType(DecoratedBox),
           ),
-          findsNothing,
+        );
+        expect(
+          (decorated.decoration as BoxDecoration).boxShadow ?? const [],
+          isEmpty,
         );
       },
     );
@@ -906,5 +911,100 @@ void main() {
         findsNothing,
       );
     });
+
+    testWidgets(
+      'preserves stateful page identity across push, settle, cover, uncover, and pop',
+      (tester) async {
+        for (final preset in <RouteMotion>[
+          RouteMotion.predictiveBack(
+            duration: const Duration(milliseconds: 200),
+          ),
+          RouteMotion.cupertino(duration: const Duration(milliseconds: 200)),
+        ]) {
+          final navKey = GlobalKey<NavigatorState>();
+          final pageKey = GlobalKey<_MountCounterPageState>();
+          var mounts = 0;
+
+          await tester.pumpWidget(
+            _testApp(navKey: navKey, home: const Text('home')),
+          );
+
+          navKey.currentState!.push<void>(
+            GerakPageRoute<void>(
+              motion: preset,
+              builder: (_) =>
+                  _MountCounterPage(key: pageKey, onInit: () => mounts += 1),
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(mounts, 1);
+          final initialState = pageKey.currentState!;
+          initialState.increment();
+          expect(initialState.count, 1);
+
+          await tester.pumpAndSettle();
+          expect(mounts, 1);
+          expect(identical(pageKey.currentState, initialState), isTrue);
+          expect(initialState.count, 1);
+
+          navKey.currentState!.push<void>(
+            GerakPageRoute<void>(
+              motion: preset,
+              builder: (_) => const Text('covering'),
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(mounts, 1);
+          expect(identical(pageKey.currentState, initialState), isTrue);
+
+          await tester.pumpAndSettle();
+          expect(mounts, 1);
+          expect(identical(pageKey.currentState, initialState), isTrue);
+
+          navKey.currentState!.pop();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pumpAndSettle();
+          expect(mounts, 1);
+          expect(identical(pageKey.currentState, initialState), isTrue);
+          expect(initialState.count, 1);
+
+          navKey.currentState!.pop();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(mounts, 1);
+          expect(identical(pageKey.currentState, initialState), isTrue);
+          expect(initialState.count, 1);
+
+          await tester.pumpAndSettle();
+          expect(mounts, 1);
+        }
+      },
+    );
   });
+}
+
+class _MountCounterPage extends StatefulWidget {
+  final VoidCallback onInit;
+  const _MountCounterPage({super.key, required this.onInit});
+
+  @override
+  State<_MountCounterPage> createState() => _MountCounterPageState();
+}
+
+class _MountCounterPageState extends State<_MountCounterPage> {
+  int count = 0;
+
+  void increment() => setState(() => count += 1);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text('mounted-$count');
 }

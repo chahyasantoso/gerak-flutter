@@ -405,59 +405,59 @@ class _GerakRouteMotionTransitionState
               calm: calm,
             );
 
-            Widget content = child!;
-
-            if (frame.borderRadius > 0) {
-              content = ClipRRect(
-                borderRadius: BorderRadius.circular(frame.borderRadius),
-                child: content,
-              );
-            }
-
-            if (frame.shadows.isNotEmpty) {
-              content = DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: frame.borderRadius > 0
-                      ? BorderRadius.circular(frame.borderRadius)
-                      : null,
-                  boxShadow: frame.shadows,
-                ),
-                child: content,
-              );
-            }
-
+            final matrix = poseTransform(frame.pose) ?? Matrix4.identity();
             final opacity = _clamp01(frame.pose['opacity'] ?? 1.0);
-            if (opacity < 1.0) {
-              content = Opacity(opacity: opacity, child: content);
-            }
+            final hasRadius = frame.borderRadius > 0;
+            final radius = hasRadius
+                ? BorderRadius.circular(frame.borderRadius)
+                : BorderRadius.zero;
+            final isCovered = widget.secondaryAnimation.value > 0;
+            final backScrimOpacity = isCovered ? 0.0 : frame.scrimOpacity;
+            final frontScrimOpacity = isCovered ? frame.scrimOpacity : 0.0;
 
-            final matrix = poseTransform(frame.pose);
-            if (matrix != null && !matrix.isIdentity()) {
-              content = Transform(
-                alignment: Alignment.center,
-                transform: matrix,
-                child: content,
-              );
-            }
-
-            if (frame.scrimOpacity > 0) {
-              final scrim = Positioned.fill(
-                child: IgnorePointer(
-                  child: ColoredBox(
-                    color: frame.scrimColor.withValues(
-                      alpha: frame.scrimOpacity,
+            return Stack(
+              fit: StackFit.passthrough,
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      color: backScrimOpacity > 0
+                          ? frame.scrimColor.withValues(alpha: backScrimOpacity)
+                          : const Color(0x00000000),
                     ),
                   ),
                 ),
-              );
-              final isCovered = widget.secondaryAnimation.value > 0;
-              return Stack(
-                fit: StackFit.passthrough,
-                children: isCovered ? [content, scrim] : [scrim, content],
-              );
-            }
-
-            return content;
+                Transform(
+                  alignment: Alignment.center,
+                  transform: matrix,
+                  child: Opacity(
+                    opacity: opacity,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: hasRadius ? radius : null,
+                        boxShadow: frame.shadows,
+                      ),
+                      child: ClipRRect(
+                        borderRadius: radius,
+                        clipBehavior: hasRadius ? Clip.antiAlias : Clip.none,
+                        child: child!,
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      color: frontScrimOpacity > 0
+                          ? frame.scrimColor.withValues(
+                              alpha: frontScrimOpacity,
+                            )
+                          : const Color(0x00000000),
+                    ),
+                  ),
+                ),
+              ],
+            );
           },
         );
       },
