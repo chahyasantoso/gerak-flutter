@@ -1,6 +1,6 @@
 import 'package:gerak/gerak.dart';
 import 'package:gerak/moves.dart';
-import 'package:gerak/tools.dart' show MotionInputs, MotionScene;
+import 'package:gerak/tools.dart';
 
 /// How soon after one bulb lights the next may, in ms: they light one by one, however quickly the
 /// models come.
@@ -14,6 +14,31 @@ const liftMs = 640;
 /// How long the page takes to fade instead, in ms: with reduced motion, or when the 3D view cannot
 /// start.
 const loadingFadeMs = 320;
+
+/// The loading page's inputs, typed: the page calls them as functions, and [inputs] lists them
+/// by name for a check script.
+final class LoadingInputs {
+  /// Bulb `which` lights, with a pop.
+  final Input<int> light;
+
+  /// Everything is in: the bulbs twinkle and the sack hops, then the page lifts `lift` px up.
+  final Input<double> done;
+
+  /// The page fades.
+  final Input0 fade;
+
+  /// The page is gone: its elements go too.
+  final Input0 gone;
+
+  LoadingInputs({
+    required this.light,
+    required this.done,
+    required this.fade,
+    required this.gone,
+  });
+
+  MotionInputs get inputs => inputsOf([light, done, fade, gone]);
+}
 
 /// The loading page's motion, for a string of [bulbs] bulbs.
 ///
@@ -31,7 +56,7 @@ const loadingFadeMs = 320;
 ///
 /// With [calm] (reduced motion) the bulbs only come on, quickly, and nothing else moves: the page
 /// fades rather than lift.
-MotionInputs loadingWith<N>(
+LoadingInputs loadingWith<N>(
   MotionScene<N> scene, {
   required int bulbs,
   bool calm = false,
@@ -51,9 +76,9 @@ MotionInputs loadingWith<N>(
   // A bulb popping on: it swells past its size and rings back.
   const pop = KickParams(speed: {'scale': 9}, stiffness: 520, damping: 14);
 
-  return {
-    'light': (double which) {
-      final light = lights[which.round()];
+  return LoadingInputs(
+    light: Input('light', (int which) {
+      final light = lights[which];
       light.run(
         easeTo,
         EaseToParams(
@@ -63,8 +88,8 @@ MotionInputs loadingWith<N>(
         ),
       );
       if (!calm) light.run(kick, pop, lane: 'pop');
-    },
-    'done': (double lift) {
+    }),
+    done: Input('done', (double lift) {
       final now = engine.time().current;
       for (final (i, light) in lights.indexed) {
         final at = now + i * 55;
@@ -139,19 +164,19 @@ MotionInputs loadingWith<N>(
         ),
         at: now + twinkleMs,
       );
-    },
-    'fade': () => page.run(
+    }),
+    fade: Input0('fade', () => page.run(
       easeTo,
       EaseToParams(
         to: const {'opacity': 0},
         ms: loadingFadeMs.toDouble(),
         ease: Eases.quadOut,
       ),
-    ),
-    'gone': () {
+    )),
+    gone: Input0('gone', () {
       for (final element in [page, sack, ...lights]) {
         element.remove();
       }
-    },
-  };
+    }),
+  );
 }
