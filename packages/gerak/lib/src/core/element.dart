@@ -57,12 +57,13 @@ sealed class Segment {
 
 final class MoveSegment extends Segment {
   final Step step;
+  final MoveTiming? Function(Start start)? timing;
   Learned? learned;
 
   /// On a pausable time, what it read at [from], once the engine has fixed it: the time may
   /// forget so far back.
   double? base;
-  MoveSegment(super.from, this.step);
+  MoveSegment(super.from, this.step, {this.timing});
 }
 
 final class StopSegment extends Segment {
@@ -682,7 +683,7 @@ void updateElementPolicy<N>(
       if (runStatus(element, run, now) != RunStatus.running) continue;
       final on = run.time;
       if (on == null || on is PausableTimeState) {
-        final next = MoveSegment(now, segment.step);
+        final next = MoveSegment(now, segment.step, timing: segment.timing);
         if (on is PausableTimeState) next.base = readingAt(on, now);
         run.segments.add(next);
         run.lastEvalTime = null;

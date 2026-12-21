@@ -1,8 +1,67 @@
+import '../moves/math/decay.dart';
+import '../moves/math/numbers.dart' show rubberBand;
 import '../moves/math/spring.dart';
+import 'types.dart';
 
 const double _speedWindow = 100;
 
 double? _sampleAt;
+
+/// Optional bounds and rubber-band resistance for a [SetValueState].
+final class ValueBounds {
+  /// Lower bound, or null when unbounded below.
+  final double? min;
+
+  /// Upper bound, or null when unbounded above.
+  final double? max;
+
+  /// Rubber-band softness beyond [min] or [max], or null for a hard clamp.
+  final double? give;
+
+  const ValueBounds._({this.min, this.max, this.give});
+
+  /// Creates validated bounds, returning null when [min], [max] and [give] are all null.
+  static ValueBounds? of({double? min, double? max, double? give}) {
+    if (min == null && max == null && give == null) return null;
+    if (give != null && min == null && max == null) {
+      throw ArgumentError('gerak: value give requires min or max');
+    }
+    if (min != null && !min.isFinite) {
+      throw RangeError.value(min, 'min', 'gerak: value min must be finite');
+    }
+    if (max != null && !max.isFinite) {
+      throw RangeError.value(max, 'max', 'gerak: value max must be finite');
+    }
+    if (min != null && max != null && min > max) {
+      throw RangeError('gerak: value min ($min) must be <= max ($max)');
+    }
+    if (give != null && !(give.isFinite && give > 0)) {
+      throw RangeError.value(
+        give,
+        'give',
+        'gerak: value give must be finite and above 0',
+      );
+    }
+    return ValueBounds._(min: min, max: max, give: give);
+  }
+
+  /// Applies these bounds to [n], throwing a [RangeError] if [n] is not finite.
+  double apply(double n) {
+    if (!n.isFinite) {
+      throw RangeError.value(n, 'n', 'gerak: value must be finite');
+    }
+    final lo = min;
+    final hi = max;
+    final g = give;
+    if (lo != null && n < lo) {
+      return g != null ? rubberBand(n, min: lo, max: hi ?? lo, give: g) : lo;
+    }
+    if (hi != null && n > hi) {
+      return g != null ? rubberBand(n, min: lo ?? hi, max: hi, give: g) : hi;
+    }
+    return n;
+  }
+}
 
 final class SmoothSegment {
   final double at;
@@ -13,11 +72,39 @@ final class SmoothSegment {
   const SmoothSegment(this.at, this.offset, this.speed, this.to, this.lands);
 }
 
-final class SetEntry {
+/// One history entry on a [SetValueState]: a manual set or an active fling.
+sealed class ValueEntry {
   final double at;
+  const ValueEntry(this.at);
+}
+
+/// A manually set value at [at].
+final class ManualEntry extends ValueEntry {
   final double n;
   final bool jump;
-  const SetEntry(this.at, this.n, this.jump);
+  const ManualEntry(super.at, this.n, this.jump);
+}
+
+/// A fling started at [at] from [from] with velocity [speed], landing on [to] at [lands].
+final class FlingEntry extends ValueEntry {
+  final double from;
+  final double speed;
+  final double to;
+  final double lands;
+  final SpringOptions? spring;
+  final double rate;
+  final double restSpeed;
+
+  const FlingEntry(
+    super.at, {
+    required this.from,
+    required this.speed,
+    required this.to,
+    required this.lands,
+    required this.spring,
+    required this.rate,
+    required this.restSpeed,
+  });
 }
 
 /// A number the app sets or a number that springs after one: the state behind a [Signal].
@@ -28,10 +115,11 @@ sealed class ValueState {
 
 /// A number the app sets, kept as the times it was set at so a past time reads the number it had.
 final class SetValueState extends ValueState {
-  List<SetEntry> history;
+  final ValueBounds? bounds;
+  List<ValueEntry> history;
   final List<SmoothValueState> smoothed = [];
-  SetValueState(super.id, double initial)
-    : history = [SetEntry(double.negativeInfinity, initial, false)];
+  SetValueState(super.id, double initial, {this.bounds})
+    : history = [ManualEntry(double.negativeInfinity, initial, false)];
 }
 
 /// From [at] on, a pausable time read [reading] ms and was [running] or paused.
@@ -138,14 +226,51 @@ SmoothSegment _smoothSegmentAt(SmoothValueState value, double time) {
   return (n: segment.to + state.offset, speed: state.speed);
 }
 
+ValueEntry _setEntryAt(List<ValueEntry> history, double time) {
+  for (var i = history.length - 1; i >= 0; i -= 1) {
+    if (history[i].at <= time) return history[i];
+  }
+  return history.isEmpty
+      ? const ManualEntry(double.negativeInfinity, 0, false)
+      : history[0];
+}
+
+double _flingValueAt(FlingEntry entry, double time) {
+  if (time >= entry.lands) return entry.to;
+  final dt = time - entry.at;
+  if (dt <= 0) return entry.from;
+  final options = entry.spring;
+  if (options != null) {
+    return entry.to +
+        spring(entry.from - entry.to, entry.speed, dt / 1000, options).offset;
+  }
+  return decayPosition(
+    from: entry.from,
+    speed: entry.speed,
+    ms: dt,
+    rate: entry.rate,
+  );
+}
+
+double _flingSpeedAt(FlingEntry entry, double time) {
+  if (time >= entry.lands) return 0;
+  final dt = time - entry.at;
+  if (dt <= 0) return entry.speed;
+  final options = entry.spring;
+  if (options != null) {
+    return spring(entry.from - entry.to, entry.speed, dt / 1000, options).speed;
+  }
+  return decaySpeed(speed: entry.speed, ms: dt, rate: entry.rate);
+}
+
 /// The number the value had at [time].
 double valueAt(ValueState value, double time) {
   switch (value) {
     case SetValueState(:final history):
-      for (var i = history.length - 1; i >= 0; i -= 1) {
-        if (history[i].at <= time) return history[i].n;
-      }
-      return history.isEmpty ? 0 : history[0].n;
+      return switch (_setEntryAt(history, time)) {
+        ManualEntry(:final n) => n,
+        final FlingEntry entry => _flingValueAt(entry, time),
+      };
     case SmoothValueState():
       return _smoothStateAt(value, time).n;
     case PausableTimeState():
@@ -167,22 +292,42 @@ double speedAt(ValueState value, double time) {
       }
       if (latestIndex < 0) return 0;
       final latest = history[latestIndex];
-      if (latest.jump || time - latest.at > _speedWindow) return 0;
-      var start = 0;
-      for (var i = latestIndex - 1; i >= 0; i -= 1) {
-        if (history[i].jump) {
-          start = i;
-          break;
-        }
+      switch (latest) {
+        case FlingEntry():
+          return _flingSpeedAt(latest, time);
+        case ManualEntry():
+          if (latest.jump || time - latest.at > _speedWindow) return 0;
+          var start = 0;
+          for (var i = latestIndex - 1; i >= 0; i -= 1) {
+            final prev = history[i];
+            switch (prev) {
+              case FlingEntry():
+                start = i + 1;
+              case ManualEntry(:final jump):
+                if (jump) {
+                  start = i;
+                } else {
+                  continue;
+                }
+            }
+            break;
+          }
+          final from = latest.at - _speedWindow;
+          for (var i = start; i < latestIndex; i += 1) {
+            final entry = history[i];
+            switch (entry) {
+              case FlingEntry():
+                continue;
+              case ManualEntry():
+                if (entry.at.isFinite &&
+                    entry.at >= from &&
+                    entry.at < latest.at) {
+                  return ((latest.n - entry.n) / (latest.at - entry.at)) * 1000;
+                }
+            }
+          }
+          return 0;
       }
-      final from = latest.at - _speedWindow;
-      for (var i = start; i < latestIndex; i += 1) {
-        final entry = history[i];
-        if (entry.at.isFinite && entry.at >= from && entry.at < latest.at) {
-          return ((latest.n - entry.n) / (latest.at - entry.at)) * 1000;
-        }
-      }
-      return 0;
     case SmoothValueState():
       return _smoothStateAt(value, time).speed;
     case PausableTimeState():
@@ -190,16 +335,38 @@ double speedAt(ValueState value, double time) {
   }
 }
 
-/// Whether the value is still changing by itself at [time]: a smoothed value that has not yet
-/// landed, or a pausable time that runs. A set value is never settling.
+/// Whether the value is still changing by itself at [time]: an active fling, a smoothed value that
+/// has not yet landed, or a pausable time that runs.
 bool settling(ValueState value, double time) {
   switch (value) {
-    case SetValueState():
-      return false;
+    case SetValueState(:final history):
+      return switch (_setEntryAt(history, time)) {
+        ManualEntry() => false,
+        FlingEntry(:final lands) => time < lands,
+      };
     case SmoothValueState():
       return time < _smoothSegmentAt(value, time).lands;
     case PausableTimeState():
       return runningAt(value, time);
+  }
+}
+
+/// The current [ValueMotionState] of [value] at clock [time].
+ValueMotionState motionStateAt(ValueState value, double time) {
+  switch (value) {
+    case SetValueState(:final history):
+      return switch (_setEntryAt(history, time)) {
+        ManualEntry() => const ManualValue(),
+        FlingEntry(:final at, :final to, :final lands) =>
+          time < lands
+              ? FlingValue(at: at, to: to, lands: lands)
+              : const ManualValue(),
+      };
+    case SmoothValueState():
+      final seg = _smoothSegmentAt(value, time);
+      return SmoothValue(to: seg.to, lands: seg.lands);
+    case PausableTimeState():
+      return const ManualValue();
   }
 }
 
@@ -255,6 +422,22 @@ void _setSmooth(
   if (first > 0) value.segments = value.segments.sublist(first);
 }
 
+void _pruneSetHistory(SetValueState value, double at, double keepFrom) {
+  var first = 0;
+  for (var i = 0; i < value.history.length; i += 1) {
+    final entry = value.history[i];
+    if (entry.at < keepFrom) {
+      final isRecentJump = switch (entry) {
+        ManualEntry(:final jump) => jump && entry.at >= at - _speedWindow,
+        FlingEntry() => false,
+      };
+      if (isRecentJump) break;
+      first = i;
+    }
+  }
+  if (first > 0) value.history = value.history.sublist(first);
+}
+
 /// Sets the value at [at] and updates its smoothed values, forgetting history before [keepFrom].
 void setValue(
   SetValueState value,
@@ -266,17 +449,174 @@ void setValue(
   if (value.history.isNotEmpty && value.history.last.at == at) {
     value.history.removeLast();
   }
-  value.history.add(SetEntry(at, n, jump));
-  var first = 0;
-  for (var i = 0; i < value.history.length; i += 1) {
-    final entry = value.history[i];
-    if (entry.at < keepFrom) {
-      if (entry.jump && entry.at >= at - _speedWindow) break;
-      first = i;
-    }
-  }
-  if (first > 0) value.history = value.history.sublist(first);
+  value.history.add(ManualEntry(at, n, jump));
+  _pruneSetHistory(value, at, keepFrom);
   for (final child in value.smoothed) {
     _setSmooth(child, at, n, keepFrom, jump);
   }
+}
+
+/// Validates static parameters to [Value.flingTo].
+void validateFling({
+  List<double>? points,
+  double Function(double projected)? snap,
+  double? speed,
+  required double rate,
+  SpringOptions? spring,
+  required double restSpeed,
+}) {
+  if (points != null && snap != null) {
+    throw ArgumentError('gerak: flingTo takes points or snap, not both');
+  }
+  if (!(rate.isFinite && rate > 0 && rate < 1)) {
+    throw RangeError.value(
+      rate,
+      'rate',
+      'gerak: flingTo rate must be finite and strictly between 0 and 1',
+    );
+  }
+  if (!(restSpeed.isFinite && restSpeed > 0)) {
+    throw RangeError.value(
+      restSpeed,
+      'restSpeed',
+      'gerak: flingTo restSpeed must be finite and above 0',
+    );
+  }
+  if (speed != null && !speed.isFinite) {
+    throw RangeError.value(
+      speed,
+      'speed',
+      'gerak: flingTo speed must be finite',
+    );
+  }
+  if (spring != null &&
+      !(spring.stiffness.isFinite &&
+          spring.stiffness > 0 &&
+          spring.damping.isFinite &&
+          spring.damping > 0)) {
+    throw RangeError(
+      'gerak: flingTo spring stiffness and damping must be finite and above 0',
+    );
+  }
+}
+
+/// Starts a fling on [state] at [at], updating history and smoothed followers.
+///
+/// Returns the target [to], whether reduced motion caused a [cut], and whether the fling remains
+/// [active] past [at].
+({double to, bool cut, bool active}) flingValue(
+  SetValueState state,
+  double at,
+  double keepFrom, {
+  List<double>? points,
+  double Function(double projected)? snap,
+  double? speed,
+  double rate = decayRateNormal,
+  SpringOptions? spring,
+  double restSpeed = decayRestSpeed,
+  bool calm = false,
+}) {
+  validateFling(
+    points: points,
+    snap: snap,
+    speed: speed,
+    rate: rate,
+    spring: spring,
+    restSpeed: restSpeed,
+  );
+  final from = valueAt(state, at);
+  final v0 = speed ?? speedAt(state, at);
+  final projected = projectedEnd(from: from, speed: v0, rate: rate);
+
+  final double target;
+  final SpringOptions? springOpt;
+  var duration = 0.0;
+
+  if (points != null) {
+    target = nearestPoint(projected, points);
+    springOpt = spring ?? const SpringOptions();
+  } else if (snap != null) {
+    final chosen = snap(projected);
+    if (!chosen.isFinite) {
+      throw RangeError.value(
+        chosen,
+        'snap',
+        'gerak: flingTo snap must return a finite number',
+      );
+    }
+    target = chosen;
+    springOpt = spring ?? const SpringOptions();
+  } else {
+    final bounds = state.bounds;
+    final lo = bounds?.min;
+    final hi = bounds?.max;
+    if (lo != null && projected < lo) {
+      target = lo;
+      springOpt = spring ?? const SpringOptions();
+    } else if (hi != null && projected > hi) {
+      target = hi;
+      springOpt = spring ?? const SpringOptions();
+    } else {
+      final d = decayDuration(v0, rate: rate, restSpeed: restSpeed);
+      final decayTarget = decayPosition(
+        from: from,
+        speed: v0,
+        ms: d,
+        rate: rate,
+      );
+      if (lo != null && decayTarget < lo) {
+        target = lo;
+        springOpt = spring ?? const SpringOptions();
+      } else if (hi != null && decayTarget > hi) {
+        target = hi;
+        springOpt = spring ?? const SpringOptions();
+      } else {
+        target = decayTarget;
+        springOpt = null;
+        duration = d;
+      }
+    }
+  }
+
+  if (state.history.isNotEmpty && state.history.last.at == at) {
+    state.history.removeLast();
+  }
+
+  if (calm) {
+    if (springOpt != null) {
+      state.history.add(ManualEntry(at, target, true));
+      _pruneSetHistory(state, at, keepFrom);
+      for (final child in state.smoothed) {
+        _setSmooth(child, at, target, keepFrom, true);
+      }
+      return (to: target, cut: (target - from).abs() > 1e-9, active: false);
+    }
+    state.history.add(ManualEntry(at, from, false));
+    _pruneSetHistory(state, at, keepFrom);
+    for (final child in state.smoothed) {
+      _setSmooth(child, at, from, keepFrom, false);
+    }
+    return (to: from, cut: false, active: false);
+  }
+
+  final lands = springOpt != null
+      ? at + springLanding(from - target, v0, springOpt)
+      : at + duration;
+  state.history.add(
+    FlingEntry(
+      at,
+      from: from,
+      speed: v0,
+      to: target,
+      lands: lands,
+      spring: springOpt,
+      rate: rate,
+      restSpeed: restSpeed,
+    ),
+  );
+  _pruneSetHistory(state, at, keepFrom);
+  for (final child in state.smoothed) {
+    _setSmooth(child, at, target, keepFrom, false);
+  }
+  return (to: target, cut: false, active: lands > at);
 }

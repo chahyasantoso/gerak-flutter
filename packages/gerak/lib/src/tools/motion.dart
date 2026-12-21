@@ -6,8 +6,11 @@ import '../core/compose.dart';
 import '../core/engine.dart';
 import '../core/manual_clock.dart';
 import '../core/types.dart';
+import '../moves/decay.dart' show SnapToParams;
 import '../moves/math/spring.dart' show SpringOptions;
+import '../moves/springs.dart' show SpringToParams;
 import '../moves/stepped.dart';
+import '../moves/timed.dart' show EaseToParams;
 import 'jumps.dart';
 import 'turn.dart';
 
@@ -474,6 +477,7 @@ final class _PassResult {
   final Map<String, Map<String, Pose>> probes = {};
   final Map<String, Map<String, List<RunInfo>>> runs = {};
   final Map<String, Map<String, Set<double>>> steppedKeys = {};
+  final Map<String, Map<String, double>> wrappedKeys = {};
   final Map<String, List<String>> derivedFrom = {};
   final Map<String, List<double>> cuts = {};
 }
@@ -517,7 +521,8 @@ final class _KeepingEngine<N> implements Engine<N> {
   }
 
   @override
-  Value value(double initial) => _engine.value(initial);
+  Value value(double initial, {double? min, double? max, double? give}) =>
+      _engine.value(initial, min: min, max: max, give: give);
 
   @override
   Signal smooth(
@@ -606,44 +611,83 @@ _PassResult _runPass(
     policy: policy,
   );
   final elementNamesById = <int, String>{};
+  final runElementNames = <int, String>{};
+
+  void recordWrap(String name, Object? params) {
+    final Map<String, double>? periods = switch (params) {
+      SpringToParams(:final wrap) => wrap,
+      EaseToParams(:final wrap) => wrap,
+      SnapToParams(:final key, :final wrap) when wrap != null => {key: wrap},
+      _ => null,
+    };
+    if (periods == null || periods.isEmpty) return;
+    final byKey = pass.wrappedKeys[name] ??= {};
+    for (final MapEntry(:key, :value) in periods.entries) {
+      if (value.isFinite && value > 0) byKey[key] = value;
+    }
+  }
 
   engine.onCall((call) {
-    if (call is ElementCall<MotionToken>) {
-      elementNamesById[call.element] = call.node.name;
-      return;
-    }
-    if (call is! RunCall<MotionToken>) return;
-    final name = elementNamesById[call.element];
-    if (name == null) return;
-    void inspect<P>(Move<P> move, P params) {
-      final inputIds = derivedInputs(params);
-      if (inputIds != null) {
-        pass.derivedFrom[name] = [
-          for (final id in inputIds) ?elementNamesById[id],
-        ];
-      }
-      final moveFps = gridOf(move);
-      if (moveFps == null) return;
-      try {
-        final start = Start(
-          at: call.at ?? call.time,
-          pose: const {},
-          speed: const {},
-          mode: LaneMode.replace,
-          calm: engine.policy.isReduced,
-        );
-        final pose = move(0, start, params, const _StubWorld());
-        if (pose == null) return;
-        final byKey = pass.steppedKeys[name] ??= {};
-        for (final key in pose.keys) {
-          (byKey[key] ??= {}).add(moveFps);
+    switch (call) {
+      case ElementCall<MotionToken>(:final element, :final node):
+        elementNamesById[element] = node.name;
+      case RunCall<MotionToken>(
+        :final element,
+        :final run,
+        :final bound,
+        :final at,
+        :final time,
+      ):
+        final name = elementNamesById[element];
+        if (name == null) return;
+        runElementNames[run] = name;
+        void inspect<P>(Move<P> move, P params) {
+          recordWrap(name, params);
+          final inputIds = derivedInputs(params);
+          if (inputIds != null) {
+            pass.derivedFrom[name] = [
+              for (final id in inputIds) ?elementNamesById[id],
+            ];
+          }
+          final moveFps = gridOf(move);
+          if (moveFps == null) return;
+          try {
+            final start = Start(
+              at: at ?? time,
+              pose: const {},
+              speed: const {},
+              mode: LaneMode.replace,
+              calm: engine.policy.isReduced,
+            );
+            final pose = move(0, start, params, const _StubWorld());
+            if (pose == null) return;
+            final byKey = pass.steppedKeys[name] ??= {};
+            for (final key in pose.keys) {
+              (byKey[key] ??= {}).add(moveFps);
+            }
+          } catch (_) {
+            // A move that throws at t = 0 gets no stepped allowance.
+          }
         }
-      } catch (_) {
-        // A move that throws at t = 0 gets no stepped allowance.
-      }
-    }
 
-    call.bound<void>(inspect);
+        bound<void>(inspect);
+      case ChangeCall<MotionToken>(:final run, :final params):
+        final name = runElementNames[run];
+        if (name != null) recordWrap(name, params);
+      case LaneCall<MotionToken>():
+      case ReleaseCall<MotionToken>():
+      case StopCall<MotionToken>():
+      case CutCall<MotionToken>():
+      case RemoveCall<MotionToken>():
+      case ValueCall<MotionToken>():
+      case SmoothCall<MotionToken>():
+      case SetCall<MotionToken>():
+      case FlingCall<MotionToken>():
+      case PausableTimeCall<MotionToken>():
+      case PauseCall<MotionToken>():
+      case PolicyCall<MotionToken>():
+        break;
+    }
   });
 
   final counts = <String, int>{};
@@ -1158,13 +1202,27 @@ List<String> _collectJumps(
 // ---------------------------------------------------------------------------------------------------
 // Comparing passes.
 
-({String key, double diff})? _poseDiff(Pose a, Pose b) {
+({String key, double diff})? _poseDiff(
+  Pose a,
+  Pose b, {
+  Map<String, double>? wrapPeriods,
+}) {
   ({String key, double diff})? worst;
   for (final key in {...a.keys, ...b.keys}) {
     final va = _keyValue(a, key);
     final vb = _keyValue(b, key);
-    if (!_near(va, vb)) {
-      final diff = (va - vb).abs();
+    final period = wrapPeriods?[key];
+    final double diff;
+    final bool close;
+    if (period != null && period.isFinite && period > 0) {
+      final raw = (va - vb).abs() % period;
+      diff = math.min(raw, period - raw);
+      close = diff <= math.max(_nearTolerance, _nearTolerance * period);
+    } else {
+      diff = (va - vb).abs();
+      close = _near(va, vb);
+    }
+    if (!close) {
       if (worst == null || diff > worst.diff) worst = (key: key, diff: diff);
     }
   }
@@ -1234,7 +1292,13 @@ List<String> _collectSettledOff(_PassResult slow, _PassResult overlapping) {
         );
         continue;
       }
-      final diff = _poseDiff(oPose, sPose);
+      final slowWrap = slow.wrappedKeys[name];
+      final overlapWrap = overlapping.wrappedKeys[name];
+      final Map<String, double>? wrapPeriods =
+          (slowWrap == null && overlapWrap == null)
+          ? null
+          : {...?slowWrap, ...?overlapWrap};
+      final diff = _poseDiff(oPose, sPose, wrapPeriods: wrapPeriods);
       if (diff != null) _noteDiff(byElement, name, diff, 0);
     }
   }

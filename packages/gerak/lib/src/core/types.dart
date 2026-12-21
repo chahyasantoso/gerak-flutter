@@ -1,3 +1,4 @@
+import '../moves/math/decay.dart' show decayRateNormal, decayRestSpeed;
 import '../moves/math/spring.dart' show SpringOptions;
 
 /// A number per property: x, y, rotate, scale, opacity or any custom name, as an offset from layout.
@@ -60,6 +61,13 @@ abstract interface class World {
   Pose poseOf(Identified element, double time);
 }
 
+/// Relative landing and perceptual settling durations in ms from a segment's start.
+typedef MoveTiming = ({double lands, double settles});
+
+/// Computes relative landing and settling durations in ms for a move given [start] and [params],
+/// or null if the move has no finite timing.
+typedef MoveTimingFn<P> = MoveTiming? Function(Start start, P params);
+
 /// The function a [Move] runs: pure in its own time [t] in ms, returning null once the run is finished.
 typedef MoveFn<P> = Pose? Function(
   double t,
@@ -71,15 +79,20 @@ typedef MoveFn<P> = Pose? Function(
 /// A named move: [element.run] calls it with the run's own time; `runs()` lists it by [name].
 base class Move<P> {
   final MoveFn<P> _fn;
+  final MoveTimingFn<P>? _timing;
 
   /// The move's name as `runs()` lists it.
   final String name;
 
-  const Move(this._fn, {this.name = 'anonymous'});
+  /// Creates a named move with optional [timing] metadata.
+  const Move(this._fn, {this.name = 'anonymous', this._timing});
 
   /// Runs the move at its own time [t] in ms; null once it is finished.
   Pose? call(double t, Start start, P params, World world) =>
       _fn(t, start, params, world);
+
+  /// Relative landing and settling durations in ms for [start] and [params], or null if unknown.
+  MoveTiming? timing(Start start, P params) => _timing?.call(start, params);
 }
 
 /// Where the engine reads time and asks for frames: [FrameClock] in Flutter, [ManualClock] in
@@ -149,11 +162,66 @@ abstract interface class Signal {
   double get speed;
 }
 
+/// How a [Value] or smoothed [Signal] is currently moving.
+sealed class ValueMotionState {
+  /// Base constructor for [ValueMotionState] variants.
+  const ValueMotionState();
+}
+
+/// The value is resting at its last manually set or settled number.
+final class ManualValue extends ValueMotionState {
+  /// Creates a resting manual motion state.
+  const ManualValue();
+}
+
+/// The value is coasting or snapping from a [Value.flingTo] call.
+final class FlingValue extends ValueMotionState {
+  /// Clock ms when the fling started.
+  final double at;
+
+  /// Final target number the fling will settle on.
+  final double to;
+
+  /// Clock ms when the fling lands on [to].
+  final double lands;
+
+  /// Creates an active fling motion state.
+  const FlingValue({required this.at, required this.to, required this.lands});
+}
+
+/// A smoothed signal springing toward [to], landing at clock ms [lands].
+final class SmoothValue extends ValueMotionState {
+  /// Target number the smoothed signal is springing toward.
+  final double to;
+
+  /// Clock ms when the smoothed signal lands on [to].
+  final double lands;
+
+  /// Creates a smoothed motion state.
+  const SmoothValue({required this.to, required this.lands});
+}
+
 /// A number the app sets.
 abstract interface class Value implements Signal {
+  /// How this value is currently moving: resting ([ManualValue]) or flinging ([FlingValue]).
+  ValueMotionState get motionState;
+
   /// Sets the number to [n]. A smoothed value springs after it; with [jump] it and every follower
   /// land at once and elements that use it are cut.
   void set(double n, {bool jump = false});
+
+  /// Flings the value from its current position and velocity, optionally snapping to [points] or
+  /// via [snap], or coasting under exponential drag at [rate] until [restSpeed].
+  ///
+  /// Throws an [ArgumentError] if both [points] and [snap] are provided.
+  void flingTo({
+    List<double>? points,
+    double Function(double projected)? snap,
+    double? speed,
+    double rate = decayRateNormal,
+    SpringOptions? spring,
+    double restSpeed = decayRestSpeed,
+  });
 }
 
 /// A time the app can pause: the ms that have passed on the engine's clock while it ran, from 0
@@ -172,6 +240,19 @@ abstract interface class PausableTime implements Signal {
 
 /// A move running on an element: change its params, or stop it.
 abstract interface class Run<P> {
+  /// Clock ms when this run lands, or null if waiting (`at > now`), stopped, dropped, the element
+  /// was removed, driven by a [Value] or [PausableTime], or the move lacks timing metadata.
+  ///
+  /// Recomputed after [change].
+  double? get lands;
+
+  /// Clock ms when this run perceptually settles, or null if waiting (`at > now`), stopped,
+  /// dropped, the element was removed, driven by a [Value] or [PausableTime], or the move lacks
+  /// timing metadata.
+  ///
+  /// Recomputed after [change].
+  double? get settles;
+
   /// Changes the run's params from now on; the move picks up from where and how fast it is.
   void change(P params);
 
@@ -261,6 +342,12 @@ abstract interface class Element<N> implements Identified {
 
   /// The runs the element holds at the clock's now, oldest first; reading it changes no pose.
   List<RunInfo> runs();
+
+  /// Read-only [Signal] of this element's composed pose for [key], for [Engine.watch] and
+  /// [Engine.cross].
+  ///
+  /// Cannot be passed to [run] (`time:`), [lane] (`weightBy:`), or [Engine.smooth].
+  Signal signal(String key);
 }
 
 /// Which way a signal went over a [Engine.cross] point.
@@ -288,7 +375,12 @@ abstract interface class Engine<N> {
   );
 
   /// A number the app sets, starting at [initial], for moves, lane weights and run time to read.
-  Value value(double initial);
+  ///
+  /// Optional [min] and [max] bound every set value: when [give] is omitted, values are hard-clamped;
+  /// when [give] is provided (requires [min] or [max]), overshoot past either edge is softened with
+  /// rubber-band resistance. Callers driving a rubber-banded [Value] from drag deltas must
+  /// accumulate the raw unclamped offset separately rather than feeding `value.current + delta`.
+  Value value(double initial, {double? min, double? max, double? give});
 
   /// A number that springs after [source] each time it is set, with [spring] or the given
   /// [stiffness] and [damping] (defaults 170 and 26).
@@ -508,7 +600,61 @@ final class ValueCall<N> extends Call<N> {
 
   /// Its first number.
   final double initial;
-  const ValueCall(super.time, this.value, this.initial);
+
+  /// Optional lower bound on the value.
+  final double? min;
+
+  /// Optional upper bound on the value.
+  final double? max;
+
+  /// Optional rubber-band softness beyond [min] or [max]; null for a hard clamp.
+  final double? give;
+
+  /// Creates a recorded [Engine.value] call at [time].
+  const ValueCall(
+    super.time,
+    this.value,
+    this.initial, {
+    this.min,
+    this.max,
+    this.give,
+  });
+}
+
+/// [Value.flingTo] flung a value.
+final class FlingCall<N> extends Call<N> {
+  /// The value's id.
+  final int value;
+
+  /// Optional initial speed override in units per second, or null to inherit current speed.
+  final double? speed;
+
+  /// Per-millisecond deceleration rate in `(0, 1)`.
+  final double rate;
+
+  /// Candidate snap positions, if given.
+  final List<double>? points;
+
+  /// Custom snap rule evaluated on the projected landing position, if given.
+  final double Function(double projected)? snap;
+
+  /// Spring options used when snapping or returning to a bound, or null for the default spring.
+  final SpringOptions? spring;
+
+  /// Speed cutoff in units per second for free decay.
+  final double restSpeed;
+
+  /// Creates a recorded [Value.flingTo] call at [time].
+  const FlingCall(
+    super.time,
+    this.value, {
+    this.speed,
+    required this.rate,
+    this.points,
+    this.snap,
+    this.spring,
+    required this.restSpeed,
+  });
 }
 
 /// [Engine.smooth] made a smoothed value.

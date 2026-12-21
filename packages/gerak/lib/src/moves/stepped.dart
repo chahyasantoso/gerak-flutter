@@ -10,7 +10,7 @@ final class SteppedMove<P> extends Move<P> {
   /// The grid's frame rate.
   final double fps;
 
-  SteppedMove._(super.fn, this.fps, {required super.name});
+  SteppedMove._(super.fn, this.fps, {required super.name, super.timing});
 }
 
 /// The [fps] of a move wrapped with [stepped], or null.
@@ -28,5 +28,17 @@ Move<P> stepped<P>(Move<P> move, {required double fps}) {
     },
     fps,
     name: move.name,
+    timing: (start, params) {
+      final base = move.timing(start, params);
+      if (base == null) return null;
+      double align(double d) => d <= 0
+          ? 0.0
+          : math.max(
+              0.0,
+              (((start.at + d) * fps) / 1000 - 1e-6).ceil() * (1000 / fps) -
+                  start.at,
+            );
+      return (lands: align(base.lands), settles: align(base.settles));
+    },
   );
 }

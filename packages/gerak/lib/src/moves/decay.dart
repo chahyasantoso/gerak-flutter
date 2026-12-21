@@ -30,12 +30,7 @@ final class DecayParams {
   });
 }
 
-/// Coasts each property in `params.keys` from its starting pose and speed until velocity reaches
-/// `params.restSpeed`, holds the final position for 1 ms, and then ends.
-///
-/// Under reduced motion (`start.calm`), stops immediately in place without coasting or writing
-/// `opacity`.
-final decay = Move<DecayParams>((t, start, params, _) {
+void _validateDecay(DecayParams params) {
   if (params.keys.isEmpty) {
     throw ArgumentError.value(
       params.keys,
@@ -55,11 +50,10 @@ final decay = Move<DecayParams>((t, start, params, _) {
   if (speedOverride != null) {
     checkFinite('decay', speedOverride);
   }
-  if (start.calm) {
-    return t >= 1
-        ? null
-        : {for (final k in params.keys) k: start.pose[k] ?? identity(k)};
-  }
+}
+
+double _decayEnd(Start start, DecayParams params) {
+  final speedOverride = params.speed;
   double end = 0;
   for (final k in params.keys) {
     final v0 = speedOverride?[k] ?? start.speed[k] ?? 0;
@@ -69,16 +63,42 @@ final decay = Move<DecayParams>((t, start, params, _) {
       decayDuration(v0, rate: params.rate, restSpeed: params.restSpeed),
     );
   }
-  if (t >= end + 1) return null;
-  final ms = t >= end ? end : (t <= 0 ? 0.0 : t);
-  final Pose pose = {};
-  for (final k in params.keys) {
-    final from = start.pose[k] ?? identity(k);
-    final v0 = speedOverride?[k] ?? start.speed[k] ?? 0;
-    pose[k] = decayPosition(from: from, speed: v0, ms: ms, rate: params.rate);
-  }
-  return pose;
-}, name: 'decay');
+  return end;
+}
+
+/// Coasts each property in `params.keys` from its starting pose and speed until velocity reaches
+/// `params.restSpeed`, holds the final position for 1 ms, and then ends.
+///
+/// Under reduced motion (`start.calm`), stops immediately in place without coasting or writing
+/// `opacity`.
+final decay = Move<DecayParams>(
+  (t, start, params, _) {
+    _validateDecay(params);
+    if (start.calm) {
+      return t >= 1
+          ? null
+          : {for (final k in params.keys) k: start.pose[k] ?? identity(k)};
+    }
+    final speedOverride = params.speed;
+    final end = _decayEnd(start, params);
+    if (t >= end + 1) return null;
+    final ms = t >= end ? end : (t <= 0 ? 0.0 : t);
+    final Pose pose = {};
+    for (final k in params.keys) {
+      final from = start.pose[k] ?? identity(k);
+      final v0 = speedOverride?[k] ?? start.speed[k] ?? 0;
+      pose[k] = decayPosition(from: from, speed: v0, ms: ms, rate: params.rate);
+    }
+    return pose;
+  },
+  name: 'decay',
+  timing: (start, params) {
+    _validateDecay(params);
+    if (start.calm) return const (lands: 0, settles: 0);
+    final end = _decayEnd(start, params);
+    return (lands: end, settles: end);
+  },
+);
 
 /// Target selection strategy for [snapTo] and [resolveSnapTarget].
 sealed class SnapTarget {
@@ -231,12 +251,10 @@ final class SnapToParams {
   });
 }
 
-/// Projects where `params.key` would coast to rest, resolves `params.target` (with optional
-/// `params.wrap`), and springs there from the starting pose and velocity.
-///
-/// Under reduced motion (`start.calm`), snaps directly to the resolved goal without writing
-/// `opacity`.
-final snapTo = Move<SnapToParams>((t, start, params, _) {
+({SpringOptions options, double from, double v0, double goal}) _resolveSnapTo(
+  Start start,
+  SnapToParams params,
+) {
   final options = SpringOptions(
     stiffness: params.stiffness ?? params.spring?.stiffness ?? springStiffness,
     damping: params.damping ?? params.spring?.damping ?? springDamping,
@@ -264,10 +282,30 @@ final snapTo = Move<SnapToParams>((t, start, params, _) {
   checkNumber('snapTo', params.key, v0);
   final projected = projectedEnd(from: from, speed: v0, rate: params.rate);
   final goal = resolveSnapTarget(params.target, projected, wrap: wrapPeriod);
-  if (start.calm) return t >= 1 ? null : {params.key: goal};
-  final offset = from - goal;
-  final end = springLanding(offset, v0, options);
-  if (t >= end + 1) return null;
-  if (t >= end) return {params.key: goal};
-  return {params.key: goal + spring(offset, v0, t / 1000, options).offset};
-}, name: 'snapTo');
+  return (options: options, from: from, v0: v0, goal: goal);
+}
+
+/// Projects where `params.key` would coast to rest, resolves `params.target` (with optional
+/// `params.wrap`), and springs there from the starting pose and velocity.
+///
+/// Under reduced motion (`start.calm`), snaps directly to the resolved goal without writing
+/// `opacity`.
+final snapTo = Move<SnapToParams>(
+  (t, start, params, _) {
+    final (:options, :from, :v0, :goal) = _resolveSnapTo(start, params);
+    if (start.calm) return t >= 1 ? null : {params.key: goal};
+    final offset = from - goal;
+    final end = springLanding(offset, v0, options);
+    if (t >= end + 1) return null;
+    if (t >= end) return {params.key: goal};
+    return {params.key: goal + spring(offset, v0, t / 1000, options).offset};
+  },
+  name: 'snapTo',
+  timing: (start, params) {
+    final (:options, :from, :v0, :goal) = _resolveSnapTo(start, params);
+    if (start.calm) return const (lands: 0, settles: 0);
+    final end = springLanding(from - goal, v0, options);
+    final settles = end == 0 ? 0.0 : math.min(end, options.settlesIn);
+    return (lands: end, settles: settles);
+  },
+);
