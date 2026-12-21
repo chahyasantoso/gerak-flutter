@@ -317,6 +317,73 @@ int _segmentAt<N>(RunState<N> run, double time, int limit) {
   return -1;
 }
 
+/// Whether [run]'s active segment at [time] is a [StopSegment].
+bool isRunStopped<N>(RunState<N> run, double time) {
+  final i = _segmentAt(run, time, run.segments.length);
+  return i >= 0 && run.segments[i] is StopSegment;
+}
+
+/// Snapshots of [element]'s lanes in stacking order at [time], including the exit lane when active.
+List<LaneInfo> inspectLanes<N>(ElementState<N> element, double time) {
+  final out = <LaneInfo>[];
+  for (final lane in lanesInOrder(element)) {
+    final isExit = identical(lane, element.exit);
+    var fade = 1.0;
+    var epoch = lane.epoch;
+    if (lane.events.isNotEmpty) {
+      final envelope = envelopeAt(lane.events, time, lane.epoch);
+      fade = envelope.weight;
+      epoch = envelope.epoch;
+    }
+    final own = lane.runs.isEmpty
+        ? _none
+        : lanePose(element, lane, time, null, epoch);
+    if (isExit && lane.runs.isEmpty && own.isEmpty) continue;
+    final weight = math.min(1.0, math.max(0.0, _weightAt(lane, time) * fade));
+    out.add(
+      LaneInfo(
+        name: lane.name,
+        mode: lane.mode,
+        order: lane.order,
+        weight: weight,
+        pose: Pose.of(own),
+      ),
+    );
+  }
+  return out;
+}
+
+/// Approximate velocity of each property of [element] at [time], in units per second.
+///
+/// Falls back to a forward 1 ms difference or `0.0` if sampling before [time] hits the engine
+/// horizon.
+Pose elementSpeeds<N>(ElementState<N> element, double time) {
+  final Pose cur;
+  try {
+    cur = compose(element, time);
+  } on RangeError {
+    final fallback = element.written ?? element.rest;
+    return {for (final key in fallback.keys) key: 0.0};
+  }
+  try {
+    final prev = withSample(time, () => compose(element, time - 1));
+    return {
+      for (final MapEntry(:key, :value) in cur.entries)
+        key: (value - (prev[key] ?? identity(key))) * 1000,
+    };
+  } on RangeError {
+    try {
+      final next = withSample(time, () => compose(element, time + 1));
+      return {
+        for (final MapEntry(:key, :value) in cur.entries)
+          key: ((next[key] ?? identity(key)) - value) * 1000,
+      };
+    } on RangeError {
+      return {for (final key in cur.keys) key: 0.0};
+    }
+  }
+}
+
 /// The run's own pose at [time] from its segments before [limit], or null before it starts.
 Pose? runPose<N>(
   ElementState<N> element,

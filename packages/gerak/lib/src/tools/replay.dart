@@ -158,6 +158,12 @@ void replay<N>(
         }
       case PolicyCall<N>(:final policy):
         engine.policy = policy;
+      case CueCall<N>(:final name, :final at, :final run):
+        engine.cue(
+          name,
+          at: at,
+          run: run == null ? null : _known(runs, run, 'run'),
+        );
     }
   }
 

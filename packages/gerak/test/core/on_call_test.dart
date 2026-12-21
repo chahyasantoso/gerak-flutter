@@ -20,6 +20,7 @@ String kindOf<N>(Call<N> call) => switch (call) {
   PausableTimeCall() => 'pausable time',
   PauseCall() => 'pause',
   PolicyCall() => 'policy',
+  CueCall() => 'cue',
 };
 
 void main() {
@@ -159,6 +160,31 @@ void main() {
         expect(fc.rate, equals(0.99));
         expect(fc.snap, isNull);
         expect(fc.spring, isNull);
+      });
+
+      test('records CueCall with name, optional at and bound run id', () {
+        final b = bench();
+        final calls = <Call<Node>>[];
+        b.engine.onCall(calls.add);
+        b.clock.to(5);
+        final el = b.engine.element(Node('card'), {'x': 0});
+        final run = el.run(glide, const GlideParams({'x': 10}));
+        b.clock.to(12);
+        b.engine.cue('immediate');
+        b.engine.cue('scheduled', at: 50);
+        b.engine.cue('bound', at: 80, run: run);
+
+        final runCall = calls.whereType<RunCall<Node>>().single;
+        final cueCalls = calls.whereType<CueCall<Node>>().toList();
+        expect(cueCalls, hasLength(3));
+        expect(
+          [for (final c in cueCalls) (kindOf(c), c.time, c.name, c.at, c.run)],
+          equals([
+            ('cue', 12.0, 'immediate', null, null),
+            ('cue', 12.0, 'scheduled', 50.0, null),
+            ('cue', 12.0, 'bound', 80.0, runCall.run),
+          ]),
+        );
       });
     },
   );

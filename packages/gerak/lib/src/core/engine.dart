@@ -1,3 +1,4 @@
+import 'dart:developer' as developer;
 import 'dart:math' as math;
 
 import '../moves/math/decay.dart' show decayRateNormal, decayRestSpeed;
@@ -43,6 +44,19 @@ final class _AfterTimer {
   final double at;
   final void Function() fn;
   const _AfterTimer(this.at, this.fn);
+}
+
+final class _PendingCue<N> {
+  final String name;
+  final double fireAt;
+  final ElementState<N>? element;
+  final RunState<N>? runState;
+  const _PendingCue({
+    required this.name,
+    required this.fireAt,
+    this.element,
+    this.runState,
+  });
 }
 
 final class _Watcher<N> {
@@ -264,6 +278,15 @@ final class _Engine<N> implements Engine<N> {
 
   final Set<_Watcher<N>> _watchers = {};
   final List<_AfterTimer> _afterTimers = [];
+  final List<_PendingCue<N>> _pendingCues = [];
+  final Set<void Function(CueEvent event)> _cueListeners = {};
+  final Expando<({ElementState<N> element, RunState<N>? runState, int runId})>
+  _runHandles = Expando();
+  int _writesLastTick = 0;
+  int _tickCount = 0;
+  double _lastTickAt = 0;
+  bool _debugFrozen = false;
+  bool _frozenTickPending = false;
   ElementState<N>? _creating;
   final Expando<_SetCrossTracker> _setCrossings = Expando();
   final Expando<_CrossGroup> _watchedCrossings = Expando();
@@ -279,7 +302,29 @@ final class _Engine<N> implements Engine<N> {
     name: 'derived',
   );
 
-  _Engine(this._clock, this._writer, this._policy);
+  _Engine(this._clock, this._writer, this._policy) {
+    EngineObserver.debugObserver?.onEngineCreated(this);
+  }
+
+  @override
+  bool get debugFrozen => _debugFrozen;
+
+  @override
+  set debugFrozen(bool value) {
+    if (_debugFrozen == value) return;
+    _debugFrozen = value;
+    if (!value && !disposed) {
+      final hasWork =
+          _frozenTickPending ||
+          _elements.any((e) => e.awake) ||
+          _afterTimers.isNotEmpty ||
+          _pendingCues.isNotEmpty ||
+          _flingingValues.isNotEmpty ||
+          _watchers.isNotEmpty;
+      _frozenTickPending = false;
+      if (hasWork) _schedule();
+    }
+  }
 
   @override
   MotionPolicy get policy => _policy;
@@ -467,6 +512,67 @@ final class _Engine<N> implements Engine<N> {
       } catch (error, stack) {
         onError(error, stack);
       }
+    }
+  }
+
+  bool _isRunCueCancelled(_PendingCue<N> cue, double now) {
+    final runState = cue.runState;
+    final element = cue.element;
+    if (runState == null || element == null) return false;
+    if (runState.dropped) return true;
+    if (!_elements.contains(element)) return true;
+    if (isRunStopped(runState, now)) return true;
+    final myProps = claims(element, runState, now);
+    for (final other in runState.lane.runs) {
+      if (other.dropped ||
+          other.seq <= runState.seq ||
+          other.startAt > now ||
+          other.startAt < runState.startAt) {
+        continue;
+      }
+      if (myProps.isEmpty) return true;
+      final otherProps = claims(element, other, now);
+      for (final prop in otherProps) {
+        if (myProps.contains(prop)) return true;
+      }
+    }
+    return false;
+  }
+
+  /// Evaluates due cues, skipping cancelled run-bound cues and pruning cancelled pending cues.
+  void _runCues(double now, _OnError onWatchError) {
+    if (_pendingCues.isEmpty) return;
+    for (final cue in [..._pendingCues]) {
+      if (disposed) break;
+      if (!_pendingCues.contains(cue)) continue;
+      if (_isRunCueCancelled(cue, now)) {
+        _pendingCues.remove(cue);
+        continue;
+      }
+      if (cue.fireAt > now) continue;
+      _pendingCues.remove(cue);
+      final runState = cue.runState;
+      final CueEvent event = runState == null
+          ? TimedCue(at: now, name: cue.name)
+          : RunCue(
+              at: now,
+              name: cue.name,
+              runId: runState.id,
+              move: runState.move,
+            );
+      for (final listener in [..._cueListeners]) {
+        if (!_cueListeners.contains(listener)) continue;
+        try {
+          listener(event);
+        } catch (error, stack) {
+          _cueListeners.remove(listener);
+          onWatchError(error, stack);
+        }
+      }
+      EngineObserver.debugObserver?.onCue(this, event);
+    }
+    if (!disposed && _pendingCues.isNotEmpty) {
+      _pendingCues.removeWhere((cue) => _isRunCueCancelled(cue, now));
     }
   }
 
@@ -805,6 +911,10 @@ final class _Engine<N> implements Engine<N> {
   @override
   void draw() {
     if (disposed) return;
+    if (_debugFrozen) {
+      _frozenTickPending = true;
+      return;
+    }
     _drawHeld = false;
     _drawing += 1;
     try {
@@ -820,138 +930,166 @@ final class _Engine<N> implements Engine<N> {
   }
 
   void _draw() {
-    _failed = null;
-    final now = _clock.now();
-    var again = false;
+    if (_debugFrozen) {
+      _frozenTickPending = true;
+      return;
+    }
+    developer.Timeline.startSync('gerak.tick');
     _Caught? caught;
-    // A drop can change elements already written this tick, so the next tick draws them again.
-    void onError(Object error, StackTrace stack) {
-      caught ??= _Caught(error, stack);
-      again = true;
-    }
-
-    void onWatchError(Object error, StackTrace stack) {
-      caught ??= _Caught(error, stack);
-    }
-
-    final leaving = <ElementState<N>>[];
-    final candidates = <ElementState<N>>[];
-    // The elements drawn and staying, pruned after: every awake one, unless a throw woke them all.
-    final staying = <ElementState<N>>[];
-    for (final element in [..._elements]) {
-      if (!element.awake) continue;
-      final isCreating = identical(element, _creating);
-      if (!isCreating) element.drawn = true;
-      if (_removedBy(element, now) && element.exit.runs.isEmpty) {
-        leaving.add(element);
-        continue;
-      }
-      if (_removedBy(element, now) && !element.notifiedLeaving) {
-        element.notifiedLeaving = true;
-        if (!disposed) _writer.leaving(element.node);
-        if (disposed) return;
-      }
-      // Each step tries once in place and only on a throw goes through _recover, so a frame makes
-      // no closure per element.
-      Pose pose;
+    try {
       _failed = null;
-      try {
-        pose = compose(element, now);
-      } catch (error, stack) {
-        _dropFailed(error, stack, now, onError);
-        pose = _recover(now, () => compose(element, now), onError);
+      final now = _clock.now();
+      var again = false;
+      var writesThisTick = 0;
+      // A drop can change elements already written this tick, so the next tick draws them again.
+      void onError(Object error, StackTrace stack) {
+        caught ??= _Caught(error, stack);
+        again = true;
       }
-      if (takeCalmCuts(element, now)) _markCut(element);
-      final cut = _pendingCuts.contains(element);
-      if (element.written == null || cut || !_samePose(pose, element.written)) {
-        if (cut) _writer.cut(element.node);
-        _writer.write(element.node, pose);
-        element.written = pose;
-        _dirty = true;
-      }
-      if (_removedBy(element, now)) {
-        bool exitMoving() {
-          if (element.exit.runs.isEmpty) return false;
-          return moving(element, element.exit.runs[0], now);
-        }
 
-        if (!_recover(now, exitMoving, onError)) {
+      void onWatchError(Object error, StackTrace stack) {
+        caught ??= _Caught(error, stack);
+      }
+
+      final leaving = <ElementState<N>>[];
+      final candidates = <ElementState<N>>[];
+      // The elements drawn and staying, pruned after: every awake one, unless a throw woke them all.
+      final staying = <ElementState<N>>[];
+      for (final element in [..._elements]) {
+        if (!element.awake) continue;
+        final isCreating = identical(element, _creating);
+        if (!isCreating) element.drawn = true;
+        if (_removedBy(element, now) && element.exit.runs.isEmpty) {
           leaving.add(element);
           continue;
         }
+        if (_removedBy(element, now) && !element.notifiedLeaving) {
+          element.notifiedLeaving = true;
+          if (!disposed) _writer.leaving(element.node);
+          if (disposed) return;
+        }
+        // Each step tries once in place and only on a throw goes through _recover, so a frame makes
+        // no closure per element.
+        Pose pose;
+        _failed = null;
+        try {
+          pose = compose(element, now);
+        } catch (error, stack) {
+          _dropFailed(error, stack, now, onError);
+          pose = _recover(now, () => compose(element, now), onError);
+        }
+        if (takeCalmCuts(element, now)) _markCut(element);
+        final cut = _pendingCuts.contains(element);
+        if (element.written == null ||
+            cut ||
+            !_samePose(pose, element.written)) {
+          if (cut) _writer.cut(element.node);
+          developer.Timeline.startSync('gerak.write');
+          try {
+            _writer.write(element.node, pose);
+          } finally {
+            developer.Timeline.finishSync();
+          }
+          writesThisTick += 1;
+          element.written = pose;
+          _dirty = true;
+        }
+        if (_removedBy(element, now)) {
+          bool exitMoving() {
+            if (element.exit.runs.isEmpty) return false;
+            return moving(element, element.exit.runs[0], now);
+          }
+
+          if (!_recover(now, exitMoving, onError)) {
+            leaving.add(element);
+            continue;
+          }
+        }
+        bool active;
+        _failed = null;
+        try {
+          active = _active(element, now);
+        } catch (error, stack) {
+          _dropFailed(error, stack, now, onError);
+          active = _recover(now, () => _active(element, now), onError);
+        }
+        if (active) {
+          again = true;
+        } else if (!isCreating &&
+            element.removeAt == null &&
+            !_readers.contains(element)) {
+          candidates.add(element);
+        }
+        staying.add(element);
       }
-      bool active;
-      _failed = null;
-      try {
-        active = _active(element, now);
-      } catch (error, stack) {
-        _dropFailed(error, stack, now, onError);
-        active = _recover(now, () => _active(element, now), onError);
+      for (final element in leaving) {
+        _detach(element);
       }
-      if (active) {
-        again = true;
-      } else if (!isCreating &&
-          element.removeAt == null &&
-          !_readers.contains(element)) {
-        candidates.add(element);
-      }
-      staying.add(element);
-    }
-    for (final element in leaving) {
-      _detach(element);
-    }
-    for (final element in caught != null ? [..._elements] : staying) {
-      if (!element.awake || !_elements.contains(element)) continue;
-      _failed = null;
-      try {
-        prune(element, now - 1);
-      } catch (error, stack) {
-        _dropFailed(error, stack, now, onError);
-        _recover(now, () => prune(element, now - 1), onError);
-      }
-    }
-    if (caught == null) {
-      for (final element in candidates) {
-        if (_elements.contains(element) && _canSleep(element, now)) {
-          element.awake = false;
+      for (final element in caught != null ? [..._elements] : staying) {
+        if (!element.awake || !_elements.contains(element)) continue;
+        _failed = null;
+        try {
+          prune(element, now - 1);
+        } catch (error, stack) {
+          _dropFailed(error, stack, now, onError);
+          _recover(now, () => prune(element, now - 1), onError);
         }
       }
-    }
-    _horizon = now - 1;
-    if (_runWatchers(now, onWatchError)) _dirty = true;
-    for (final state in [..._flingingValues]) {
-      if (disposed) break;
-      if (!_flingingValues.contains(state)) continue;
-      final tracker = _setCrossings[state];
-      if (tracker != null) {
-        final next = valueAt(state, now);
-        final before = tracker.last;
-        tracker.last = next;
-        _fireCrossings(tracker.entries, before, next, onWatchError);
+      if (caught == null) {
+        for (final element in candidates) {
+          if (_elements.contains(element) && _canSleep(element, now)) {
+            element.awake = false;
+          }
+        }
       }
-      if (settling(state, now)) {
-        again = true;
-      } else {
-        _flingingValues.remove(state);
+      _horizon = now - 1;
+      if (_runWatchers(now, onWatchError)) _dirty = true;
+      for (final state in [..._flingingValues]) {
+        if (disposed) break;
+        if (!_flingingValues.contains(state)) continue;
+        final tracker = _setCrossings[state];
+        if (tracker != null) {
+          final next = valueAt(state, now);
+          final before = tracker.last;
+          tracker.last = next;
+          _fireCrossings(tracker.entries, before, next, onWatchError);
+        }
+        if (settling(state, now)) {
+          again = true;
+        } else {
+          _flingingValues.remove(state);
+        }
       }
+      for (final watcher in _watchers) {
+        if (_watchedMoving(watcher.source, now)) again = true;
+      }
+      _runTimers(now, onWatchError);
+      if (_afterTimers.isNotEmpty) again = true;
+      _runCues(now, onWatchError);
+      if (_pendingCues.isNotEmpty) again = true;
+      if (_dirty) {
+        _dirty = false;
+        if (!disposed) _writer.flush();
+      }
+      _pendingCuts.clear();
+      _writesLastTick = writesThisTick;
+      _tickCount += 1;
+      _lastTickAt = now;
+      // What still moves is drawn at the next tick, not again in this draw.
+      if (again) _schedule(drawNow: false);
+      EngineObserver.debugObserver?.onTick(this, now, stats());
+    } finally {
+      developer.Timeline.finishSync();
     }
-    for (final watcher in _watchers) {
-      if (_watchedMoving(watcher.source, now)) again = true;
-    }
-    _runTimers(now, onWatchError);
-    if (_afterTimers.isNotEmpty) again = true;
-    if (_dirty) {
-      _dirty = false;
-      _writer.flush();
-    }
-    _pendingCuts.clear();
-    // What still moves is drawn at the next tick, not again in this draw.
-    if (again) _schedule(drawNow: false);
     caught?.rethrowIt();
   }
 
   void _tick() {
     _scheduled = false;
+    if (_debugFrozen) {
+      _frozenTickPending = true;
+      return;
+    }
     draw();
   }
 
@@ -971,7 +1109,10 @@ final class _Engine<N> implements Engine<N> {
     _disposed = true;
     _afterTimers.clear();
     _flingingValues.clear();
+    _pendingCues.clear();
+    _cueListeners.clear();
     _writer.dispose();
+    EngineObserver.debugObserver?.onEngineDisposed(this);
   }
 
   void _checkLive() {
@@ -1387,6 +1528,163 @@ final class _Engine<N> implements Engine<N> {
   }
 
   @override
+  void Function() cue(String name, {double? at, Run<Object?>? run}) {
+    if (name.isEmpty) {
+      throw ArgumentError.value(
+        name,
+        'name',
+        'gerak: cue name must not be empty',
+      );
+    }
+    if (at != null && !at.isFinite) {
+      throw RangeError('gerak: cue at must be finite');
+    }
+    final ({ElementState<N> element, RunState<N>? runState, int runId})?
+    runEntry = run == null ? null : _runHandles[run];
+    if (run != null && runEntry == null) {
+      throw ArgumentError('gerak: this run was not made by this engine');
+    }
+    if (disposed) return () {};
+    final now = _clock.now();
+    _emit(CueCall<N>(now, name, at: at, run: runEntry?.runId));
+    if (run != null) {
+      final element = runEntry!.element;
+      final runState = runEntry.runState;
+      if (runState == null ||
+          runState.dropped ||
+          !_elements.contains(element)) {
+        return () {};
+      }
+      final status = runStatus(element, runState, now);
+      if (status == RunStatus.stopped || status == RunStatus.ended) {
+        return () {};
+      }
+    }
+    final double fireAt = at ?? (run != null ? (run.lands ?? now) : now);
+    final pending = _PendingCue<N>(
+      name: name,
+      fireAt: fireAt,
+      element: runEntry?.element,
+      runState: runEntry?.runState,
+    );
+    _pendingCues.add(pending);
+    _schedule();
+    return () {
+      _pendingCues.remove(pending);
+    };
+  }
+
+  @override
+  void Function() onCue(void Function(CueEvent event) listener) {
+    if (disposed) return () {};
+    _cueListeners.add(listener);
+    return () {
+      _cueListeners.remove(listener);
+    };
+  }
+
+  @override
+  EngineStats stats() {
+    final now = _clock.now();
+    var awake = 0;
+    var active = 0;
+    for (final element in _elements) {
+      if (element.awake) awake += 1;
+      for (final lane in lanesInOrder(element)) {
+        for (final run in lane.runs) {
+          if (run.dropped) continue;
+          final status = runStatus(element, run, now);
+          if (status == RunStatus.running || status == RunStatus.waiting) {
+            active += 1;
+          }
+        }
+      }
+    }
+    return EngineStats(
+      awakeElements: awake,
+      totalElements: _elements.length,
+      activeRuns: active,
+      writesLastTick: _writesLastTick,
+      tickCount: _tickCount,
+      lastTickAt: _lastTickAt,
+    );
+  }
+
+  List<RunInfo> _runsOf(ElementState<N> state, double now) {
+    if (!_elements.contains(state)) return const [];
+    final held = [
+      for (final lane in lanesInOrder(state))
+        for (final run in lane.runs)
+          if (!run.dropped) run,
+    ]..sort((a, b) => a.seq.compareTo(b.seq));
+    return [
+      for (final run in held)
+        RunInfo(
+          lane: run.lane.name,
+          move: run.move,
+          at: run.startAt,
+          state: runStatus(state, run, now),
+        ),
+    ];
+  }
+
+  ElementInspection<N> _inspectState(ElementState<N> state) {
+    if (!_elements.contains(state)) {
+      return ElementInspection<N>(
+        id: state.id,
+        node: state.node,
+        pose: Pose.of(state.written ?? state.rest),
+        speeds: const {},
+        lanes: const [],
+        runs: const [],
+        awake: false,
+        leaving: state.removeAt != null,
+      );
+    }
+    final now = _clock.now();
+    final Pose pose;
+    try {
+      pose = compose(state, now);
+    } on RangeError {
+      return ElementInspection<N>(
+        id: state.id,
+        node: state.node,
+        pose: Pose.of(state.written ?? state.rest),
+        speeds: elementSpeeds(state, now),
+        lanes: inspectLanes(state, now),
+        runs: _runsOf(state, now),
+        awake: state.awake,
+        leaving: state.removeAt != null,
+      );
+    }
+    return ElementInspection<N>(
+      id: state.id,
+      node: state.node,
+      pose: pose,
+      speeds: elementSpeeds(state, now),
+      lanes: inspectLanes(state, now),
+      runs: _runsOf(state, now),
+      awake: state.awake,
+      leaving: state.removeAt != null,
+    );
+  }
+
+  @override
+  List<ElementInspection<N>> inspectAll() => [
+    for (final state in _elements) _inspectState(state),
+  ];
+
+  @override
+  ElementInspection<N>? inspectNode(Object? node) {
+    for (final state in _elements) {
+      if (identical(state.node, node) || state.node == node) {
+        return _inspectState(state);
+      }
+    }
+    return null;
+  }
+
+  @override
   void Function() onCall(void Function(Call<N> call) listener) {
     _listeners.add(listener);
     return () {
@@ -1622,7 +1920,13 @@ final class _ElementHandle<N> implements Element<N> {
       engine._schedule();
       runState = made;
     }
-    return _RunHandle<N, P>(this, move, runId, runState);
+    final handle = _RunHandle<N, P>(this, move, runId, runState);
+    engine._runHandles[handle] = (
+      element: _state,
+      runState: runState,
+      runId: runId,
+    );
+    return handle;
   }
 
   @override
@@ -1653,25 +1957,22 @@ final class _ElementHandle<N> implements Element<N> {
   }
 
   @override
-  List<RunInfo> runs() {
-    final engine = _engine;
-    if (!engine._elements.contains(_state)) return const [];
-    final now = engine._clock.now();
-    final held = [
-      for (final lane in lanesInOrder(_state))
-        for (final run in lane.runs)
-          if (!run.dropped) run,
-    ]..sort((a, b) => a.seq.compareTo(b.seq));
-    return [
-      for (final run in held)
-        RunInfo(
-          lane: run.lane.name,
-          move: run.move,
-          at: run.startAt,
-          state: runStatus(_state, run, now),
-        ),
-    ];
+  List<RunInfo> runs() => _engine._runsOf(_state, _engine._clock.now());
+
+  @override
+  List<LaneInfo> lanes() {
+    if (!_engine._elements.contains(_state)) return const [];
+    return inspectLanes(_state, _engine._clock.now());
   }
+
+  @override
+  Pose speeds() {
+    if (!_engine._elements.contains(_state)) return const {};
+    return elementSpeeds(_state, _engine._clock.now());
+  }
+
+  @override
+  ElementInspection<N> inspect() => _engine._inspectState(_state);
 
   @override
   Signal signal(String key) => _signals.putIfAbsent(key, () {

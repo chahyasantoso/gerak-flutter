@@ -288,6 +288,252 @@ final class RunInfo {
   String toString() => 'RunInfo($lane, $move, $at, ${state.name})';
 }
 
+/// An event fired by [Engine.cue] and delivered to [Engine.onCue] listeners.
+sealed class CueEvent {
+  /// Clock ms when the cue fired.
+  final double at;
+
+  /// The cue's name.
+  final String name;
+
+  /// Creates a cue event at [at] with [name].
+  const CueEvent({required this.at, required this.name});
+}
+
+/// A cue scheduled by time or fired immediately without binding to a [Run].
+final class TimedCue extends CueEvent {
+  /// Creates a timed cue event at [at] with [name].
+  const TimedCue({required super.at, required super.name});
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TimedCue && other.at == at && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(at, name);
+
+  @override
+  String toString() => 'TimedCue(at: $at, name: $name)';
+}
+
+/// A cue bound to a specific [Run], firing unless that run is cancelled before the cue fires.
+final class RunCue extends CueEvent {
+  /// The bound run's engine id.
+  final int runId;
+
+  /// The bound run's move name.
+  final String move;
+
+  /// Creates a run-bound cue event at [at] with [name], [runId] and [move].
+  const RunCue({
+    required super.at,
+    required super.name,
+    required this.runId,
+    required this.move,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RunCue &&
+          other.at == at &&
+          other.name == name &&
+          other.runId == runId &&
+          other.move == move;
+
+  @override
+  int get hashCode => Object.hash(at, name, runId, move);
+
+  @override
+  String toString() =>
+      'RunCue(at: $at, name: $name, runId: $runId, move: $move)';
+}
+
+/// A point-in-time snapshot of engine activity and write counts.
+final class EngineStats {
+  /// Number of live elements currently awake.
+  final int awakeElements;
+
+  /// Total number of live elements managed by the engine.
+  final int totalElements;
+
+  /// Number of non-dropped runs currently waiting or running across live elements.
+  final int activeRuns;
+
+  /// Number of writer writes performed during the last tick.
+  final int writesLastTick;
+
+  /// Total number of ticks drawn by the engine.
+  final int tickCount;
+
+  /// Clock ms of the most recent tick.
+  final double lastTickAt;
+
+  /// Creates an [EngineStats] snapshot.
+  const EngineStats({
+    required this.awakeElements,
+    required this.totalElements,
+    required this.activeRuns,
+    required this.writesLastTick,
+    required this.tickCount,
+    required this.lastTickAt,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EngineStats &&
+          other.awakeElements == awakeElements &&
+          other.totalElements == totalElements &&
+          other.activeRuns == activeRuns &&
+          other.writesLastTick == writesLastTick &&
+          other.tickCount == tickCount &&
+          other.lastTickAt == lastTickAt;
+
+  @override
+  int get hashCode => Object.hash(
+    awakeElements,
+    totalElements,
+    activeRuns,
+    writesLastTick,
+    tickCount,
+    lastTickAt,
+  );
+
+  @override
+  String toString() =>
+      'EngineStats(awakeElements: $awakeElements, '
+      'totalElements: $totalElements, activeRuns: $activeRuns, '
+      'writesLastTick: $writesLastTick, tickCount: $tickCount, '
+      'lastTickAt: $lastTickAt)';
+}
+
+/// Inspection snapshot of a single lane on an element.
+final class LaneInfo {
+  /// The lane's name (empty string for the internal exit lane).
+  final String name;
+
+  /// How the lane combines with lanes below it.
+  final LaneMode mode;
+
+  /// Stacking order of the lane.
+  final double order;
+
+  /// Effective clamped weight of the lane in `[0, 1]` at inspection time.
+  final double weight;
+
+  /// The lane's own pose at inspection time.
+  final Pose pose;
+
+  /// Creates a [LaneInfo] snapshot.
+  const LaneInfo({
+    required this.name,
+    required this.mode,
+    required this.order,
+    required this.weight,
+    required this.pose,
+  });
+
+  @override
+  String toString() =>
+      'LaneInfo(name: $name, mode: ${mode.name}, order: $order, '
+      'weight: $weight, pose: $pose)';
+}
+
+/// Complete inspection snapshot of an [Element] at the engine's current clock time.
+final class ElementInspection<N> {
+  /// The element's engine id.
+  final int id;
+
+  /// The node bound to this element.
+  final N node;
+
+  /// The element's composed pose at inspection time.
+  final Pose pose;
+
+  /// Approximate velocity of each property in units per second at inspection time.
+  final Pose speeds;
+
+  /// Snapshots of the element's lanes in stacking order.
+  final List<LaneInfo> lanes;
+
+  /// The element's held runs, oldest first.
+  final List<RunInfo> runs;
+
+  /// Whether the element is currently awake.
+  final bool awake;
+
+  /// Whether the element is leaving (scheduled for removal).
+  final bool leaving;
+
+  /// Creates an [ElementInspection] snapshot.
+  const ElementInspection({
+    required this.id,
+    required this.node,
+    required this.pose,
+    required this.speeds,
+    required this.lanes,
+    required this.runs,
+    required this.awake,
+    required this.leaving,
+  });
+
+  @override
+  String toString() =>
+      'ElementInspection(id: $id, node: $node, pose: $pose, '
+      'speeds: $speeds, lanes: $lanes, runs: $runs, '
+      'awake: $awake, leaving: $leaving)';
+}
+
+/// Non-generic inspection and debug surface implemented by every [Engine].
+abstract interface class InspectableEngine {
+  /// Whether the engine runs full or reduced motion; changing it updates live runs at once.
+  MotionPolicy get policy;
+
+  /// Sets the engine's [MotionPolicy], recording a [PolicyCall] and updating live runs.
+  set policy(MotionPolicy value);
+
+  /// Whether [Engine.dispose] was called, or the engine stopped because its writer was disposed.
+  bool get disposed;
+
+  /// When true, ticks and draws are suppressed until unfrozen.
+  bool get debugFrozen;
+
+  /// Freezes or unfreezes ticks and draws for debugging and inspection.
+  set debugFrozen(bool value);
+
+  /// Point-in-time snapshot of element, run, write, and tick statistics.
+  EngineStats stats();
+
+  /// Inspection snapshots of all live elements in the engine.
+  List<ElementInspection<Object?>> inspectAll();
+
+  /// Inspection snapshot for the live element bound to [node], or null if not found.
+  ElementInspection<Object?>? inspectNode(Object? node);
+}
+
+/// Global debug hook notified of engine lifecycle, cue events, and ticks.
+abstract class EngineObserver {
+  /// Optional global observer invoked by engines when set; null by default.
+  static EngineObserver? debugObserver;
+
+  /// Creates an [EngineObserver].
+  const EngineObserver();
+
+  /// Called when an engine is created.
+  void onEngineCreated(InspectableEngine engine) {}
+
+  /// Called when an engine is disposed.
+  void onEngineDisposed(InspectableEngine engine) {}
+
+  /// Called whenever a cue fires on [engine].
+  void onCue(InspectableEngine engine, CueEvent event) {}
+
+  /// Called at the end of each tick drawn by [engine].
+  void onTick(InspectableEngine engine, double now, EngineStats stats) {}
+}
+
 /// A node the engine moves: its lanes, runs and removal. [Engine.element] makes one.
 abstract interface class Element<N> implements Identified {
   /// The node this element moves, as the app gave it.
@@ -343,6 +589,15 @@ abstract interface class Element<N> implements Identified {
   /// The runs the element holds at the clock's now, oldest first; reading it changes no pose.
   List<RunInfo> runs();
 
+  /// Inspection snapshots of the element's lanes in stacking order at the clock's now.
+  List<LaneInfo> lanes();
+
+  /// Approximate velocity of each property in units per second at the clock's now.
+  Pose speeds();
+
+  /// Complete inspection snapshot of this element at the clock's now.
+  ElementInspection<N> inspect();
+
   /// Read-only [Signal] of this element's composed pose for [key], for [Engine.watch] and
   /// [Engine.cross].
   ///
@@ -355,13 +610,7 @@ enum Direction { forward, back }
 
 /// Keeps every element's motion continuous, combined and timed, and writes the poses on the clock's
 /// frames. [createEngine] makes one.
-abstract interface class Engine<N> {
-  /// Whether the engine runs full or reduced motion; changing it updates live runs at once.
-  MotionPolicy get policy;
-
-  /// Sets the engine's [MotionPolicy], recording a [PolicyCall] and updating live runs.
-  set policy(MotionPolicy value);
-
+abstract interface class Engine<N> implements InspectableEngine {
   /// Makes an element for [node] that rests at [rest] until a run moves it. Hand each node to the
   /// engine once.
   Element<N> element(N node, Pose rest);
@@ -419,18 +668,28 @@ abstract interface class Engine<N> {
   /// Pending callbacks do not run after [dispose].
   void Function() after(double ms, void Function() fn);
 
+  /// Schedules a named cue [name] at [at], at [run]'s landing time, or on the next tick.
+  /// Returns a function that cancels the cue before it fires.
+  void Function() cue(String name, {double? at, Run<Object?>? run});
+
+  /// Calls [listener] whenever a cue fires on this engine. Returns a function that removes it.
+  void Function() onCue(void Function(CueEvent event) listener);
+
   /// Calls [listener] with every call made on the engine, its elements, runs and values; returns a
   /// function that stops it. [record] uses it.
   void Function() onCall(void Function(Call<N> call) listener);
+
+  @override
+  List<ElementInspection<N>> inspectAll();
+
+  @override
+  ElementInspection<N>? inspectNode(Object? node);
 
   /// Stops the engine for good, then disposes its writer: it never draws or asks the clock for a
   /// frame again, so a tick already asked for does nothing. Runs, values and removals after it
   /// change nothing; making an element after it throws. Call it where the screen that shows the
   /// engine closes, in place of stopping the clock and then disposing the writer.
   void dispose();
-
-  /// Whether [dispose] was called, or the engine stopped because its writer was disposed.
-  bool get disposed;
 }
 
 /// A move with its params, handed to a caller that works for any params type.
@@ -719,6 +978,21 @@ final class PolicyCall<N> extends Call<N> {
 
   /// Creates a recorded [Engine.policy] call at [time] with [policy].
   const PolicyCall(super.time, this.policy);
+}
+
+/// [Engine.cue] scheduled a cue.
+final class CueCall<N> extends Call<N> {
+  /// The cue's name.
+  final String name;
+
+  /// Clock ms the cue was scheduled for, or null if omitted.
+  final double? at;
+
+  /// The bound run's id, or null if unbound.
+  final int? run;
+
+  /// Creates a recorded [Engine.cue] call at [time].
+  const CueCall(super.time, this.name, {this.at, this.run});
 }
 
 /// [Element] by a name that does not clash with Flutter's own `Element`.

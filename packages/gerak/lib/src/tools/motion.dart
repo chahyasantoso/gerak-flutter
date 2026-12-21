@@ -570,6 +570,31 @@ final class _KeepingEngine<N> implements Engine<N> {
   void Function() after(double ms, void Function() fn) => _engine.after(ms, fn);
 
   @override
+  void Function() cue(String name, {double? at, Run<Object?>? run}) =>
+      _engine.cue(name, at: at, run: run);
+
+  @override
+  void Function() onCue(void Function(CueEvent event) listener) =>
+      _engine.onCue(listener);
+
+  @override
+  EngineStats stats() => _engine.stats();
+
+  @override
+  List<ElementInspection<N>> inspectAll() => _engine.inspectAll();
+
+  @override
+  ElementInspection<N>? inspectNode(Object? node) => _engine.inspectNode(node);
+
+  @override
+  bool get debugFrozen => _engine.debugFrozen;
+
+  @override
+  set debugFrozen(bool value) {
+    _engine.debugFrozen = value;
+  }
+
+  @override
   void Function() onCall(void Function(Call<N> call) listener) =>
       _engine.onCall(listener);
 
@@ -694,6 +719,7 @@ _PassResult _runPass(
       case PausableTimeCall<MotionToken>():
       case PauseCall<MotionToken>():
       case PolicyCall<MotionToken>():
+      case CueCall<MotionToken>():
         break;
     }
   });
