@@ -37,8 +37,9 @@ class RollingCount extends StatefulWidget {
   /// How much later each next character, from the right, starts its roll, in ms.
   final double staggerMs;
 
-  /// Swaps characters at once instead of rolling, as for reduced motion.
-  final bool reduced;
+  /// Swaps characters at once instead of rolling, as for reduced motion. When null, follows
+  /// [engine]'s [MotionPolicy]; an explicit `true` or `false` overrides it.
+  final bool? reduced;
 
   /// Whether each digit keeps the room of the widest digit.
   final bool steadyWidth;
@@ -53,6 +54,7 @@ class RollingCount extends StatefulWidget {
   /// `track 3 reps roll in#2` rather than only `roll in#2`.
   final String name;
 
+  /// Creates an odometer-style rolling text display for [text] driven by [engine].
   const RollingCount(
     this.text, {
     super.key,
@@ -60,7 +62,7 @@ class RollingCount extends StatefulWidget {
     this.style,
     this.rollMs = 320,
     this.staggerMs = 45,
-    this.reduced = false,
+    this.reduced,
     this.steadyWidth = true,
     this.name = '',
     this.minDigits = 0,
@@ -151,7 +153,7 @@ class _RollingCountState extends State<RollingCount> {
                 style: style,
                 engine: widget.engine,
                 name: widget.name,
-                reduced: widget.reduced,
+                reduced: widget.reduced ?? widget.engine.policy.isReduced,
                 roll: (
                   height: roll.height,
                   ms: roll.ms,

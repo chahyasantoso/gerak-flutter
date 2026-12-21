@@ -101,7 +101,8 @@ void main() {
     el.removeWith(throwOut, const ThrowOutParams(vx: 100, vy: -100, ms: 300));
     clock.to(200);
     await tester.pump();
-    expect(node.state, NodeState.placed);
+    expect(node.state, NodeState.leaving);
+    expect(movedOffstage(tester), isFalse);
     expect(removed, isEmpty);
     clock.to(400);
     await tester.pump();

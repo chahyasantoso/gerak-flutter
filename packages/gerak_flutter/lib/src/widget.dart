@@ -2,7 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gerak/gerak.dart' hide Element;
-import 'package:gerak/moves.dart' show ShiftParams, shift;
+import 'package:gerak/moves.dart' show ShiftParams, SpringOptions, shift;
 
 import 'clock.dart' show holdMidFrameDraws;
 import 'fade.dart';
@@ -10,8 +10,34 @@ import 'transform.dart';
 
 part 'layout.dart';
 
-/// What a [GerakNode] shows: placed, kept out with its place saved, or taken out for good.
-enum NodeState { placed, kept, removed }
+/// What a [GerakNode] shows: placed, leaving during an exit run, kept out with its place saved,
+/// or taken out for good.
+enum NodeState {
+  /// Shown onstage and interactive.
+  placed,
+
+  /// Still drawn onstage while its exit animation runs, but excluded from pointer input and
+  /// semantics.
+  leaving,
+
+  /// Hidden offstage with its place kept so a later write can restore it.
+  kept,
+
+  /// Taken out for good after its element was removed.
+  removed;
+
+  /// Whether a node in this state stays onstage (drawn during placement or exit).
+  bool get isShown => switch (this) {
+    NodeState.placed || NodeState.leaving => true,
+    NodeState.kept || NodeState.removed => false,
+  };
+
+  /// Whether a node in this state accepts pointer input and semantics focus.
+  bool get isInteractive => switch (this) {
+    NodeState.placed => true,
+    NodeState.leaving || NodeState.kept || NodeState.removed => false,
+  };
+}
 
 /// A node the engine moves; a [Moved] widget shows its pose. Give it to `engine.element`.
 class GerakNode extends ChangeNotifier {
@@ -48,7 +74,7 @@ class GerakNode extends ChangeNotifier {
   /// The written opacity clamped to 0..1, or 1 when none was written.
   double get opacity => (_pose['opacity'] ?? 1).clamp(0, 1).toDouble();
 
-  /// Whether the node is placed, kept after its element was removed, or removed.
+  /// Whether the node is placed, leaving, kept after its element was removed, or removed.
   NodeState get state => _state;
 
   /// How many writes were cuts: jumps on purpose rather than steps of the motion.
@@ -58,7 +84,7 @@ class GerakNode extends ChangeNotifier {
   int get writes => _writes;
 
   void _write(Pose given) {
-    if (_writes > 0 && _state == NodeState.placed && _samePose(_pose, given)) {
+    if (_writes > 0 && _state.isShown && _samePose(_pose, given)) {
       return;
     }
     var allFinite = true;
@@ -76,7 +102,7 @@ class GerakNode extends ChangeNotifier {
           };
     _transform = poseTransform(_pose);
     _writes += 1;
-    _state = NodeState.placed;
+    _state = _state == NodeState.leaving ? NodeState.leaving : NodeState.placed;
     notifyListeners();
   }
 
@@ -88,6 +114,12 @@ class GerakNode extends ChangeNotifier {
       if (prev == null || prev != value) return false;
     }
     return true;
+  }
+
+  void _leave() {
+    if (_state != NodeState.placed) return;
+    _state = NodeState.leaving;
+    notifyListeners();
   }
 
   void _keep() {
@@ -124,6 +156,12 @@ final class WidgetWriter extends Writer<GerakNode> {
   void cut(GerakNode node) {
     if (_disposed) return;
     node._cuts += 1;
+  }
+
+  @override
+  void leaving(GerakNode node) {
+    if (_disposed) return;
+    node._leave();
   }
 
   @override
@@ -179,6 +217,12 @@ class Moved extends StatelessWidget {
   /// Whether this draws a copy of a node another [Moved] shows (see [Moved.mirror]).
   final bool mirror;
 
+  /// Opacity threshold below which pointer hit-testing and semantics are suppressed, even while
+  /// the node stays onstage. Set to `0` to keep faded nodes interactive. Defaults to `0.05`.
+  final double hiddenBelow;
+
+  /// Shows [child] (or [builder]) at [node]'s pose, suppressing pointer input and semantics while
+  /// [node] is leaving or its opacity is below [hiddenBelow].
   const Moved({
     super.key,
     required this.node,
@@ -186,9 +230,11 @@ class Moved extends StatelessWidget {
     this.selfFade = false,
     this.fadeScope = false,
     this.repaintBoundary = false,
+    this.hiddenBelow = 0.05,
     this.child,
     this.builder,
-  }) : mirror = false;
+  }) : assert(hiddenBelow >= 0 && hiddenBelow <= 1),
+       mirror = false;
 
   /// Shows [child] at the pose of [node], a node another [Moved] already shows, without owning
   /// it: a reflection, a thumbnail, or a small plate that spins as the big one does, all from one
@@ -201,9 +247,11 @@ class Moved extends StatelessWidget {
     this.selfFade = false,
     this.fadeScope = false,
     this.repaintBoundary = false,
+    this.hiddenBelow = 0.05,
     this.child,
     this.builder,
-  }) : mirror = true;
+  }) : assert(hiddenBelow >= 0 && hiddenBelow <= 1),
+       mirror = true;
 
   @override
   Widget build(BuildContext context) =>
@@ -222,10 +270,15 @@ class Moved extends StatelessWidget {
       node: node,
       child: shown ?? const SizedBox.shrink(),
     );
+    final gated = _PoseInteraction(
+      node: node,
+      hiddenBelow: hiddenBelow,
+      child: offstage,
+    );
     return _PoseTransform(
       node: node,
       alignment: alignment,
-      child: selfFade ? offstage : _PoseOpacity(node: node, child: offstage),
+      child: selfFade ? gated : _PoseOpacity(node: node, child: gated),
     );
   }
 
@@ -233,11 +286,15 @@ class Moved extends StatelessWidget {
     listenable: node,
     child: child,
     builder: (context, child) {
-      Widget shown = Offstage(
-        offstage: node.state != NodeState.placed,
-        child: builder == null
-            ? (child ?? const SizedBox.shrink())
-            : builder!(context, node.pose, child),
+      Widget shown = _PoseInteraction(
+        node: node,
+        hiddenBelow: hiddenBelow,
+        child: Offstage(
+          offstage: !node.state.isShown,
+          child: builder == null
+              ? (child ?? const SizedBox.shrink())
+              : builder!(context, node.pose, child),
+        ),
       );
       if (fadeScope) {
         final opacity = node.opacity;
@@ -270,6 +327,11 @@ class Moved extends StatelessWidget {
 bool isMovedOffstage(Widget widget) =>
     widget is Offstage || widget is _PoseOffstage;
 
+/// Whether [render] is the interaction gate a [Moved] uses to suppress hit-testing and semantics
+/// when faded or leaving. For the scene check. Not exported.
+bool isMovedInteraction(RenderObject render) =>
+    render is _RenderPoseInteraction;
+
 /// A [Transform] that reads its node's pose itself, so a pose costs a repaint, not a build.
 final class _PoseTransform extends SingleChildRenderObjectWidget {
   final GerakNode node;
@@ -281,12 +343,11 @@ final class _PoseTransform extends SingleChildRenderObjectWidget {
   });
 
   @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderPoseTransform(
-        node,
-        alignment: alignment,
-        textDirection: Directionality.maybeOf(context),
-      );
+  RenderObject createRenderObject(BuildContext context) => _RenderPoseTransform(
+    node,
+    alignment: alignment,
+    textDirection: Directionality.maybeOf(context),
+  );
 
   @override
   void updateRenderObject(
@@ -375,7 +436,92 @@ final class _RenderPoseOpacity extends RenderOpacity {
   }
 }
 
-/// An [Offstage] that follows its node's state itself: offstage unless placed.
+/// Gates pointer hit-testing and semantics on its node's state and opacity without rebuilding.
+final class _PoseInteraction extends SingleChildRenderObjectWidget {
+  final GerakNode node;
+  final double hiddenBelow;
+
+  const _PoseInteraction({
+    required this.node,
+    required this.hiddenBelow,
+    super.child,
+  });
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderPoseInteraction(node, hiddenBelow: hiddenBelow);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderPoseInteraction renderObject,
+  ) {
+    renderObject
+      ..node = node
+      ..hiddenBelow = hiddenBelow;
+  }
+}
+
+final class _RenderPoseInteraction extends RenderProxyBox {
+  GerakNode _node;
+  double _hiddenBelow;
+  bool _wasHidden;
+
+  _RenderPoseInteraction(this._node, {required double hiddenBelow})
+    : _hiddenBelow = hiddenBelow,
+      _wasHidden = !_node.state.isInteractive || _node.opacity < hiddenBelow;
+
+  bool get _hidden =>
+      !_node.state.isInteractive || _node.opacity < _hiddenBelow;
+
+  set node(GerakNode value) {
+    if (identical(value, _node)) return;
+    if (attached) _node.removeListener(_update);
+    _node = value;
+    if (attached) _node.addListener(_update);
+    _update();
+  }
+
+  set hiddenBelow(double value) {
+    if (value == _hiddenBelow) return;
+    _hiddenBelow = value;
+    _update();
+  }
+
+  void _update() {
+    final hidden = _hidden;
+    if (hidden == _wasHidden) return;
+    _wasHidden = hidden;
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _node.addListener(_update);
+    _update();
+  }
+
+  @override
+  void detach() {
+    _node.removeListener(_update);
+    super.detach();
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (_hidden) return false;
+    return super.hitTest(result, position: position);
+  }
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (_hidden) return;
+    super.visitChildrenForSemantics(visitor);
+  }
+}
+
+/// An [Offstage] that follows its node's state itself: offstage unless shown.
 final class _PoseOffstage extends SingleChildRenderObjectWidget {
   final GerakNode node;
   const _PoseOffstage({required this.node, super.child});
@@ -394,8 +540,7 @@ final class _PoseOffstage extends SingleChildRenderObjectWidget {
 final class _RenderPoseOffstage extends RenderOffstage {
   GerakNode _node;
 
-  _RenderPoseOffstage(this._node)
-    : super(offstage: _node.state != NodeState.placed);
+  _RenderPoseOffstage(this._node) : super(offstage: !_node.state.isShown);
 
   set node(GerakNode value) {
     if (identical(value, _node)) return;
@@ -405,7 +550,7 @@ final class _RenderPoseOffstage extends RenderOffstage {
     _update();
   }
 
-  void _update() => offstage = _node.state != NodeState.placed;
+  void _update() => offstage = !_node.state.isShown;
 
   @override
   void attach(PipelineOwner owner) {

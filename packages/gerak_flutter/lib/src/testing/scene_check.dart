@@ -270,14 +270,17 @@ bool _sameOwners(List<(String, String)>? a, List<(String, String)> b) {
   return true;
 }
 
-/// The box a `Moved` draws its child in: below its own transform, opacity and offstage.
+/// The box a `Moved` draws its child in: below its own transform, opacity, interaction gate and
+/// offstage.
 RenderBox? _drawnBox(Element moved) {
   var render = moved.renderObject;
-  while ((render != null && isLayoutProbe(render)) ||
-      render is RenderTransform ||
-      render is RenderOpacity ||
-      render is RenderOffstage) {
-    final child = (render! as RenderObjectWithChildMixin<RenderObject>).child;
+  while (render != null &&
+      (isLayoutProbe(render) ||
+          isMovedInteraction(render) ||
+          render is RenderTransform ||
+          render is RenderOpacity ||
+          render is RenderOffstage)) {
+    final child = (render as RenderObjectWithChildMixin<RenderObject>).child;
     if (child == null) break;
     render = child;
   }
@@ -547,13 +550,13 @@ Future<SceneReport> checkScene(
       if ((element.widget as Moved).mirror) continue;
       final node = (element.widget as Moved).node;
       final was = seen[node];
-      final placed = node.state == NodeState.placed;
-      final box = placed ? _drawnBox(element) : null;
+      final shown = node.state.isShown;
+      final box = shown ? _drawnBox(element) : null;
       seen[node] = (
         written: (was?.written ?? false) || node.writes > 0,
-        shown: (was?.shown ?? false) || placed,
+        shown: (was?.shown ?? false) || shown,
       );
-      if (!placed || box == null) continue;
+      if (!shown || box == null) continue;
       final track = trackOf(node, element);
       final toScreen = box.getTransformTo(null);
       final centre = MatrixUtils.transformPoint(
@@ -665,7 +668,7 @@ Future<SceneReport> checkScene(
       if ((element.widget as Moved).mirror) continue;
       final node = (element.widget as Moved).node;
       final track = tracks[node];
-      if (track == null || node.state != NodeState.placed) continue;
+      if (track == null || !node.state.isShown) continue;
       if (!track.moved || !track.restingAt(frame)) continue;
       if (_allowed(allowOverlap, track)) continue;
       final box = _drawnBox(element);

@@ -40,8 +40,9 @@ class GerakSwitcher extends StatefulWidget {
   /// The curve; default `Eases.cubicInOut`.
   final Ease? ease;
 
-  /// Only fades, as for reduced motion.
-  final bool reduced;
+  /// Only fades, as for reduced motion. When null, follows [engine]'s [MotionPolicy]; an explicit
+  /// `true` or `false` overrides it.
+  final bool? reduced;
 
   /// How the children sit over each other while they swap.
   final AlignmentGeometry alignment;
@@ -49,6 +50,7 @@ class GerakSwitcher extends StatefulWidget {
   /// The children's nodes' name, for the scene check's findings.
   final String name;
 
+  /// Creates a switcher that animates between old and new [child] widgets on [engine].
   const GerakSwitcher({
     super.key,
     required this.engine,
@@ -57,7 +59,7 @@ class GerakSwitcher extends StatefulWidget {
     this.out = const {'opacity': 0, 'scale': 0.8},
     this.ms = 200,
     this.ease,
-    this.reduced = false,
+    this.reduced,
     this.alignment = Alignment.center,
     this.name = 'switched',
   });
@@ -82,9 +84,9 @@ class _GerakSwitcherState extends State<GerakSwitcher> {
 
   static const _rest = <String, double>{'opacity': 1, 'scale': 1};
 
-  Pose _calm(Pose pose) => widget.reduced
-      ? {'opacity': pose['opacity'] ?? 1}
-      : pose;
+  bool get _reduced => widget.reduced ?? widget.engine.policy.isReduced;
+
+  Pose _calm(Pose pose) => _reduced ? {'opacity': pose['opacity'] ?? 1} : pose;
 
   _Shown _come(Widget child, {required bool enter}) {
     late final _Shown shown;
@@ -146,11 +148,11 @@ class _GerakSwitcherState extends State<GerakSwitcher> {
       for (final shown in [..._leaving, _shown])
         KeyedSubtree(
           key: shown.key,
-          child: IgnorePointer(
-            ignoring: shown.key != _shown.key,
-            child: Moved(
-              node: shown.element.gerakNode,
-              child: shown.child,
+          child: ExcludeSemantics(
+            excluding: shown.key != _shown.key,
+            child: IgnorePointer(
+              ignoring: shown.key != _shown.key,
+              child: Moved(node: shown.element.gerakNode, child: shown.child),
             ),
           ),
         ),

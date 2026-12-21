@@ -20,13 +20,15 @@ Offset? place(GerakNode node, {GerakNode? origin, bool drawn = false}) {
   return from.globalToLocal(centre);
 }
 
-/// The box inside [probe] below its node's own transform, opacity and offstage: the one drawn.
+/// The box inside [probe] below its node's own transform, opacity, interaction gate and offstage:
+/// the one drawn.
 RenderBox _drawnInside(_RenderLayoutProbe probe) {
   RenderBox box = probe;
   while (box is RenderProxyBox &&
       (identical(box, probe) ||
           box is RenderTransform ||
           box is RenderOpacity ||
+          box is _RenderPoseInteraction ||
           box is RenderOffstage)) {
     final child = box.child;
     if (child == null || !child.hasSize) break;
@@ -42,22 +44,25 @@ RenderBox _drawnInside(_RenderLayoutProbe probe) {
 /// and lets each one glide from where it was to its new place instead of jumping.
 ///
 /// After the next layout, each moved element runs `shift` by its old place less its new one on
-/// [lane] (an `add` lane), so it is drawn where it was in that very frame and springs to its new
-/// place. A second `relayout` mid-glide adds to what is left, so speed stays continuous. When an
-/// element and one of its ancestors are both listed, the child shifts only by its move within the
-/// ancestor. Elements not laid out before or after the change are skipped, and so are elements
-/// whose node is not a [GerakNode].
+/// [lane] (an `add` lane), tuned by [spring] or explicit [stiffness] and [damping] (which
+/// override [spring] individually), so it is drawn where it was in that very frame and springs to
+/// its new place. A second `relayout` mid-glide adds to what is left, so speed stays continuous.
+/// When an element and one of its ancestors are both listed, the child shifts only by its move
+/// within the ancestor. Elements not laid out before or after the change are skipped, and so are
+/// elements whose node is not a [GerakNode].
 ///
 /// Call it from an event, a frame callback or a build, not while the tree is painting.
 void relayout(
   Iterable<GerakElement<Object?>> elements,
   VoidCallback change, {
   String lane = relayoutLane,
+  SpringOptions? spring,
   double? stiffness,
   double? damping,
 }) {
   final batch = _RelayoutBatch(
     lane: lane,
+    spring: spring,
     stiffness: stiffness,
     damping: damping,
   );
@@ -87,6 +92,7 @@ void relayout(
 /// ancestor's that has not painted yet (repaint boundaries paint deepest first).
 final class _RelayoutBatch {
   final String lane;
+  final SpringOptions? spring;
   final double? stiffness;
   final double? damping;
 
@@ -98,7 +104,12 @@ final class _RelayoutBatch {
   final Set<GerakNode> waiting = {};
   final Map<GerakNode, Offset?> _moves = {};
 
-  _RelayoutBatch({required this.lane, this.stiffness, this.damping});
+  _RelayoutBatch({
+    required this.lane,
+    this.spring,
+    this.stiffness,
+    this.damping,
+  });
 
   /// How far [node]'s layout centre moved, measured once.
   Offset? _moveOf(GerakNode node) => _moves.putIfAbsent(node, () {
@@ -131,6 +142,7 @@ final class _RelayoutBatch {
         ShiftParams(
           x: -within.dx,
           y: -within.dy,
+          spring: spring,
           stiffness: stiffness,
           damping: damping,
         ),

@@ -28,8 +28,9 @@ class SwapText extends StatefulWidget {
   /// The text style, as in [Text].
   final TextStyle? style;
 
-  /// Whether motion is reduced: the moves only fade.
-  final bool reduced;
+  /// Whether motion is reduced: the moves only fade. When null, follows [engine]'s [MotionPolicy];
+  /// an explicit `true` or `false` overrides it.
+  final bool? reduced;
 
   /// How the letters come and go.
   final LetterMoves moves;
@@ -46,12 +47,13 @@ class SwapText extends StatefulWidget {
   /// What each letter's node is called, with its place after it: `<name> 0`, `<name> 1`, and on.
   final String name;
 
+  /// Creates a title widget that animates letter-by-letter swaps of [text] on [engine].
   SwapText(
     this.text, {
     super.key,
     required this.engine,
     this.style,
-    this.reduced = false,
+    this.reduced,
     LetterMoves? moves,
     this.enter = true,
     this.textAlign = TextAlign.center,
@@ -75,6 +77,8 @@ class _SwapTextState extends State<SwapText> {
   final List<GerakElement<Object?>> _stands = [];
   bool _closing = false;
 
+  bool get _reduced => widget.reduced ?? widget.engine.policy.isReduced;
+
   @override
   void initState() {
     super.initState();
@@ -86,7 +90,7 @@ class _SwapTextState extends State<SwapText> {
   _Shown _come(String text, {required double? at}) {
     // Each letter's node goes once the engine takes its element out, after its exit.
     final split = splitText(text, name: widget.name, onRemoved: _dispose);
-    final calm = widget.reduced;
+    final calm = _reduced;
     final moves = widget.moves;
     final elements = [
       for (final (i, piece) in split.pieces.indexed)
@@ -103,7 +107,7 @@ class _SwapTextState extends State<SwapText> {
   void didUpdateWidget(SwapText old) {
     super.didUpdateWidget(old);
     if (old.text == widget.text && old.style == widget.style) return;
-    final calm = widget.reduced;
+    final calm = _reduced;
     final moves = widget.moves;
     final leaving = _shown;
     for (final (i, element) in leaving.elements.indexed) {
