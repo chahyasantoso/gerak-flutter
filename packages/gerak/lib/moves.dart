@@ -17,6 +17,8 @@ export 'src/moves/cascade.dart' show SheetCascade;
 export 'src/moves/follow.dart';
 export 'src/moves/path.dart';
 export 'src/moves/periodic.dart';
+export 'src/moves/pose_key.dart';
 export 'src/moves/scrub.dart';
+export 'src/moves/shorthand.dart';
 export 'src/moves/stagger.dart';
 export 'src/moves/stepped.dart';
