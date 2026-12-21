@@ -4,6 +4,19 @@ import 'package:gerak/moves.dart';
 import 'package:gerak/tools.dart' show MotionInputs, MotionScene;
 import 'package:gerak_flutter/gerak_flutter.dart';
 
+final class _SpyWriter<N> extends Writer<N> {
+  final List<N> left = [];
+
+  @override
+  void write(N node, Pose pose) {}
+
+  @override
+  void detach(N node, {bool keep = false}) {}
+
+  @override
+  void leaving(N node) => left.add(node);
+}
+
 final class _Box extends StatefulWidget {
   final Engine<Object?> engine;
   final void Function(GerakElement<Object?> element) onOwned;
@@ -40,11 +53,9 @@ final class _BoxState extends State<_Box> with GerakOwner<_Box> {
 
 MotionInputs _cardMotion<N>(MotionScene<N> scene) {
   final card = scene.engine.element(scene.node('card'), const {'opacity': 1});
-  final label = scene.engine.derive(
-    scene.node('label'),
-    [card],
-    (poses) => {'opacity': poses.single['opacity'] ?? 1},
-  );
+  final label = scene.engine.derive(scene.node('label'), [
+    card,
+  ], (poses) => {'opacity': poses.single['opacity'] ?? 1});
   return {
     'fade': () {
       card.run(easeTo, const EaseToParams(to: {'opacity': 0.5}, ms: 200));
@@ -169,4 +180,84 @@ void main() {
     expect(() => card.addListener(() {}), throwsFlutterError);
     expect(() => label.addListener(() {}), throwsFlutterError);
   });
+
+  group('policy, smooth spring, and leaving forwarding', () {
+    testWidgets('ownScene forwards calm and policy through _OwnedEngine', (
+      tester,
+    ) async {
+      final clock = ManualClock(0);
+      final engine = createEngine<Object?>(
+        clock: clock,
+        writer: WidgetWriter(),
+        policy: MotionPolicy.reduced,
+      );
+      late MotionScene<Object?> captured;
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: _CaptureSceneWidget(
+            engine: engine,
+            onScene: (scene) => captured = scene,
+          ),
+        ),
+      );
+      expect(captured.calm, isTrue);
+      expect(captured.engine.policy, MotionPolicy.reduced);
+
+      final v = captured.engine.value(0);
+      final smoothed = captured.engine.smooth(
+        v,
+        spring: GerakMotion.standardDefaults.spatial.fast,
+      );
+      v.set(100);
+      clock.step(16);
+      expect(smoothed.current, greaterThan(0));
+
+      captured.engine.policy = MotionPolicy.full;
+      expect(captured.calm, isFalse);
+      expect(engine.policy, MotionPolicy.full);
+    });
+
+    test('composeWriters and routeWriters forward leaving', () {
+      final a = _SpyWriter<Object>();
+      final b = _SpyWriter<Object>();
+      final composed = composeWriters<Object>([a, b]);
+      const token = 'item';
+      composed.leaving(token);
+      expect(a.left, [token]);
+      expect(b.left, [token]);
+
+      final nodeWriter = _SpyWriter<GerakNode>();
+      final strWriter = _SpyWriter<String>();
+      final routed = routeWriters<GerakNode, String>(nodeWriter, strWriter);
+      final node = GerakNode(name: 'n');
+      routed
+        ..leaving(node)
+        ..leaving('s');
+      expect(nodeWriter.left, [node]);
+      expect(strWriter.left, ['s']);
+      node.dispose();
+    });
+  });
+}
+
+final class _CaptureSceneWidget extends StatefulWidget {
+  final Engine<Object?> engine;
+  final void Function(MotionScene<Object?> scene) onScene;
+  const _CaptureSceneWidget({required this.engine, required this.onScene});
+
+  @override
+  State<_CaptureSceneWidget> createState() => _CaptureSceneWidgetState();
+}
+
+final class _CaptureSceneWidgetState extends State<_CaptureSceneWidget>
+    with GerakOwner<_CaptureSceneWidget> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onScene(ownScene(widget.engine, (name, _) => GerakNode(name: name)));
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

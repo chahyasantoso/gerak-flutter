@@ -85,10 +85,16 @@ final easeTo = Move<EaseToParams>((t, start, params, _) {
 
 /// Travels to `to` over `ms` along a path lifted by `height`, leaving at the speed it had and arriving
 /// at rest. It always moves `y`, so it takes `y` over even when `to` has none.
+///
+/// Under reduced motion (`start.calm`), snaps directly to the target pose without writing `opacity`.
 final arc = Move<ArcParams>((t, start, params, _) {
   checkMs('arc', params.ms);
   checkFinite('arc', params.to);
   checkNumber('arc', 'height', params.height);
+  if (start.calm) {
+    if (t >= 1) return null;
+    return {...params.to, 'y': params.to['y'] ?? start.pose['y'] ?? 0};
+  }
   final u = _shareAt(t, params.ms);
   if (u == null) return null;
   if (u == 1) {

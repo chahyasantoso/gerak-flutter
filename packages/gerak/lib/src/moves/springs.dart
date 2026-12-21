@@ -138,25 +138,24 @@ double _kickRest(LaneMode mode, String name, double began) {
 }
 
 /// Springs each property of `to` there, from where it is and as fast as it is moving.
-final springTo = Move<SpringToParams>(
-  (t, start, params, _) => _settle(
-    t,
-    start.pose,
-    start.speed,
+///
+/// Under reduced motion (`start.calm`), snaps directly to `to` without writing `opacity`.
+final springTo = Move<SpringToParams>((t, start, params, _) {
+  final options = _optionsOf(
+    'springTo',
+    params.spring,
+    params.stiffness,
+    params.damping,
     params.to,
-    _optionsOf(
-      'springTo',
-      params.spring,
-      params.stiffness,
-      params.damping,
-      params.to,
-    ),
-  ),
-  name: 'springTo',
-);
+  );
+  if (start.calm) return t >= 1 ? null : Pose.of(params.to);
+  return _settle(t, start.pose, start.speed, params.to, options);
+}, name: 'springTo');
 
 /// Adds `speed` to each named property's speed and springs it to `rest`: its identity in an `add`
 /// lane, where it began in a `replace` lane. A knock that rings and settles.
+///
+/// Under reduced motion (`start.calm`), ends immediately without moving.
 final kick = Move<KickParams>((t, start, params, _) {
   final Pose speed = {};
   final Pose from = {};
@@ -175,10 +174,13 @@ final kick = Move<KickParams>((t, start, params, _) {
     params.speed,
   );
   checkFinite('kick', to);
+  if (start.calm) return null;
   return _settle(t, from, speed, to, options);
 }, name: 'kick');
 
 /// Adds `x` and `y` at the start and springs each back to 0, keeping the speed it had.
+///
+/// Under reduced motion (`start.calm`), snaps the shifted keys straight to 0.
 final shift = Move<ShiftParams>((t, start, params, _) {
   final Pose from = {};
   final Pose to = {};
@@ -195,17 +197,13 @@ final shift = Move<ShiftParams>((t, start, params, _) {
     from['y'] = (start.pose['y'] ?? 0) + y;
     to['y'] = 0;
   }
-  return _settle(
-    t,
-    from,
-    start.speed,
-    to,
-    _optionsOf(
-      'shift',
-      params.spring,
-      params.stiffness,
-      params.damping,
-      targets,
-    ),
+  final options = _optionsOf(
+    'shift',
+    params.spring,
+    params.stiffness,
+    params.damping,
+    targets,
   );
+  if (start.calm) return t >= 1 ? null : to;
+  return _settle(t, from, start.speed, to, options);
 }, name: 'shift');

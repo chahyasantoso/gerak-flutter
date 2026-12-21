@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:gerak/gerak.dart' hide Element;
+import 'package:gerak/moves.dart' show SpringOptions;
 import 'package:gerak/tools.dart' show MotionScene;
 
 import 'widget.dart';
@@ -68,6 +69,9 @@ final class _OwnedScene<N> implements MotionScene<N> {
   const _OwnedScene(this.engine, this._resolve);
 
   @override
+  bool get calm => engine.policy.isReduced;
+
+  @override
   N node(String name, [Map<String, Object?>? props]) => _resolve(name, props);
 }
 
@@ -101,8 +105,23 @@ final class _OwnedEngine<N> implements Engine<N> {
   Value value(double initial) => _engine.value(initial);
 
   @override
-  Signal smooth(Value source, {double? stiffness, double? damping}) =>
-      _engine.smooth(source, stiffness: stiffness, damping: damping);
+  MotionPolicy get policy => _engine.policy;
+
+  @override
+  set policy(MotionPolicy value) => _engine.policy = value;
+
+  @override
+  Signal smooth(
+    Value source, {
+    double? stiffness,
+    double? damping,
+    SpringOptions? spring,
+  }) => _engine.smooth(
+    source,
+    stiffness: stiffness,
+    damping: damping,
+    spring: spring,
+  );
 
   @override
   void draw() => _engine.draw();
@@ -126,8 +145,7 @@ final class _OwnedEngine<N> implements Engine<N> {
       _engine.pausableTime(running: running);
 
   @override
-  void Function() after(double ms, void Function() fn) =>
-      _engine.after(ms, fn);
+  void Function() after(double ms, void Function() fn) => _engine.after(ms, fn);
 
   @override
   void Function() onCall(void Function(Call<N> call) listener) =>
