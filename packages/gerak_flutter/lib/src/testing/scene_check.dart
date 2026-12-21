@@ -146,6 +146,9 @@ final class _Track {
     for (var i = 1; i < tail.length; i += 1) {
       if (tail[i].frame != tail[i - 1].frame + 1) return false;
       if (_distance(tail[i - 1].drawn, tail[i].drawn) > 0.01) return false;
+      // A node fading in place (a switcher's children, a veil) is still on the move, so what
+      // it shows over is not held yet.
+      if (_opacityStep(tail[i - 1].drawn, tail[i].drawn) > 0.001) return false;
     }
     return true;
   }
@@ -541,6 +544,7 @@ Future<SceneReport> checkScene(
 
   void record() {
     for (final element in find.byType(Moved, skipOffstage: false).evaluate()) {
+      if ((element.widget as Moved).mirror) continue;
       final node = (element.widget as Moved).node;
       final was = seen[node];
       final placed = node.state == NodeState.placed;
@@ -658,6 +662,7 @@ Future<SceneReport> checkScene(
     Rect? solidRect(RenderBox solid) =>
         solidRects.putIfAbsent(solid, () => _visibleRect(solid));
     for (final element in find.byType(Moved, skipOffstage: false).evaluate()) {
+      if ((element.widget as Moved).mirror) continue;
       final node = (element.widget as Moved).node;
       final track = tracks[node];
       if (track == null || node.state != NodeState.placed) continue;

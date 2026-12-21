@@ -103,6 +103,10 @@ Moved(node: box, builder: (context, pose, child) => Text('${pose['x']?.round()}'
   render objects that read the node themselves, so a pose costs a repaint of the node's layer only. A visible node's
   opacity already gives its child a layer of its own, so the child is not painted again as it moves; with `selfFade`,
   `fadeScope` or a `builder`, `repaintBoundary: true` gives a costly child that layer back.
+- `Moved.mirror(node:, child:)` draws a node that another `Moved` shows, at the same pose, without owning it: a
+  reflection, a thumbnail, or a small plate that spins as the big one does, all from one element. `place(node)` still
+  reads the other `Moved`, and the scene check follows the node there and skips the copy, where two plain `Moved`s of
+  one node would show it jumping between them.
 - `CanvasWriter<N>(draw: (canvas, node, pose) {...})` keeps the poses of many light nodes, such as particles, and
   `GerakCanvas(writer:, origin:, size:)` paints them all in one `CustomPaint`, in the order they were made. Use it when
   there are hundreds of things, not for widgets.
@@ -126,6 +130,30 @@ final engine = createEngine<Object>(clock: clock, writer: routeWriters(WidgetWri
   off). `minDigits: 2` keeps room for two digits, the number at the end of it, so going from 9 to 10 moves nothing
   beside it; with `pad: true` the room is filled with leading zeros instead (`7` shows as `07`). A new `style`, as on
   a theme switch, draws the number afresh rather than rolling it. `name:` names its digit nodes for the scene check.
+- `EasedValue<T>(engine:, value:, lerp:, builder:, ms:, ease:, reduced:)` eases any value that can blend, as
+  `TweenAnimationBuilder` does, but on gerak's engine: `builder(context, shown, child)` gets the value as it goes, and
+  a change midway carries on from what shows. `EasedValue.color(...)` blends colours, for a button whose fill or
+  label colour changes with its state, in place of `AnimatedContainer`.
+- `GerakSwitcher(engine:, child:, enter:, out:, ms:)` swaps one child for the next as `AnimatedSwitcher` does: the old
+  child eases out to `out` (faded and a little smaller by default) and is dropped when it is gone, while the new one
+  eases in from `enter`. Give the children different keys, or different types, for a swap. Only the newest child
+  takes taps, and `reduced: true` cross-fades without the scale.
+
+```dart
+EasedValue.color(
+  engine: engine,
+  value: playing ? look.accent : look.surface,
+  builder: (context, fill, child) => DecoratedBox(
+    decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(28)),
+    child: child,
+  ),
+  child: GerakSwitcher(
+    engine: engine,
+    child: playing ? const Icon(Icons.check, key: ValueKey('done')) : const Icon(Icons.play_arrow),
+  ),
+);
+```
+
 - `SwipeAside(child:, under:, onStart:, onMove:, onLetGo:)` makes a list row swipeable sideways. `onMove` gets each
   step of the finger in px and `onLetGo` the finger's speed, while the row's motion stays the owner's: move it on a
   node of its own, then on let go ask `swipedAside(offset, speed, distance:, fling:, left:, right:)` whether it went
@@ -640,8 +668,28 @@ rest between bursts, overlapping them, and at 30 and 60 fps. It reports:
 
 `clean` is true when `errors`, `jumps`, `settledOff` and `frameRate` are all empty.
 
-To switch a part off, as a character asleep, hand the app `idleInputs(inputs)`: the same keys, each doing nothing,
-so no one writes the no-ops by hand.
+An app calling `inputs['add']!()` finds a typo or a wrong argument only when it runs. Declare the inputs typed
+instead: `Input0`, `Input<A>`, `Input2<A, B>` and `Input3<A, B, C>` each take the name the check calls and a typed
+function, and are called as functions. Keep them in a small class with an `inputs` getter, `inputsOf([...])`, which is
+the map the check calls by name (a JSON number arrives as a `double`, and `Input<int>` takes a whole one). A second
+constructor of `Input.idle(name)`s switches the part off, as a character asleep, and the compiler keeps its names in
+step with the real ones:
+
+```dart
+final class Jar {
+  final Input0 add;
+  Jar({required this.add});
+  Jar.idle() : add = const Input0.idle('add');
+  MotionInputs get inputs => inputsOf([add]);
+}
+
+Jar jarWith<N>(MotionScene<N> scene) => Jar(add: Input0('add', () { /* as above */ }));
+
+MotionInputs jar<N>(MotionScene<N> scene) => jarWith(scene).inputs; // for the check
+// In the app: final jar = jarWith(scene); jar.add();
+```
+
+For a map-style motion, `idleInputs(inputs)` gives the same keys, each doing nothing.
 
 A step is `{"call": "name", "args": [...]}`, `{"sweep": "name", "from": 0, "to": 1, "ms": 800}` (called every
 1/60 s, for a drag or a scroll), or `{"probe": "label"}`; `"after": ms` waits before it. `"limits"` sets per-element
@@ -682,7 +730,7 @@ testWidgets('jar scene is clean', (tester) async {
   `findings`: drawing that differs from the pose (a second owner of the transform, named with the widget that built it,
   such as `FadeTransition in AnimatedOpacity`; for Flutter's own implicit animations it suggests `Eased`) and a moving
   node left resting over text it can be seen over (`allowOverlap` names the nodes where that is meant, and `'title *'` covers `title` and every node named after it, such as the letters of a `SwapText` named `title`; a node turned
-  about its own centre is tested by its upright box, so a round plate that spins keeps the room it has at rest), and
+  about its own centre is tested by its upright box, so a round plate that spins keeps the room it has at rest, and a node still fading, as a switcher's children do, is not resting yet), and
   "drawn unmoved", a `Moved` drawn as it is until the engine first wrote its node, whose first pose then faded it or
   put it somewhere else in one frame (a veil whose element only comes when its guide starts).
   A node drawn inside another named node is named with it, as `roll in#19 (in track 3)`. Text that is
