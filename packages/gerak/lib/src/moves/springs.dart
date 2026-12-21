@@ -13,13 +13,22 @@ final class SpringToParams {
   /// Where each named property goes.
   final Pose to;
 
+  /// Reusable spring options token; overridden individually by explicit [stiffness] or [damping].
+  final SpringOptions? spring;
+
   /// Pull towards the target per second squared, per unit away; above 0. Default 170.
   final double? stiffness;
 
   /// Drag on the speed per second; above 0. Default 26.
   final double? damping;
 
-  const SpringToParams({required this.to, this.stiffness, this.damping});
+  /// Creates parameters for [springTo] targeting [to], tuned by [spring] or explicit [stiffness] and [damping].
+  const SpringToParams({
+    required this.to,
+    this.spring,
+    this.stiffness,
+    this.damping,
+  });
 }
 
 /// Parameters for [kick].
@@ -31,15 +40,20 @@ final class KickParams {
   /// `replace` lane. Keys not in [speed] are ignored.
   final Pose? rest;
 
+  /// Reusable spring options token; overridden individually by explicit [stiffness] or [damping].
+  final SpringOptions? spring;
+
   /// Pull towards the rest per second squared, per unit away; above 0. Default 170.
   final double? stiffness;
 
   /// Drag on the speed per second; above 0. Default 26.
   final double? damping;
 
+  /// Creates parameters for [kick] adding [speed] toward [rest], tuned by [spring] or explicit [stiffness] and [damping].
   const KickParams({
     required this.speed,
     this.rest,
+    this.spring,
     this.stiffness,
     this.damping,
   });
@@ -53,24 +67,35 @@ final class ShiftParams {
   /// Offset in px added to `y` at the start, then sprung back to 0.
   final double? y;
 
+  /// Reusable spring options token; overridden individually by explicit [stiffness] or [damping].
+  final SpringOptions? spring;
+
   /// Pull back to 0 per second squared, per unit away; above 0. Default 170.
   final double? stiffness;
 
   /// Drag on the speed per second; above 0. Default 26.
   final double? damping;
 
-  const ShiftParams({this.x, this.y, this.stiffness, this.damping});
+  /// Creates parameters for [shift] offsetting [x] and [y], tuned by [spring] or explicit [stiffness] and [damping].
+  const ShiftParams({
+    this.x,
+    this.y,
+    this.spring,
+    this.stiffness,
+    this.damping,
+  });
 }
 
 SpringOptions _optionsOf(
   String name,
+  SpringOptions? spring,
   double? stiffness,
   double? damping,
   Pose targets,
 ) {
   final options = SpringOptions(
-    stiffness: stiffness ?? springStiffness,
-    damping: damping ?? springDamping,
+    stiffness: stiffness ?? spring?.stiffness ?? springStiffness,
+    damping: damping ?? spring?.damping ?? springDamping,
   );
   checkFinite(name, {
     ...targets,
@@ -119,7 +144,13 @@ final springTo = Move<SpringToParams>(
     start.pose,
     start.speed,
     params.to,
-    _optionsOf('springTo', params.stiffness, params.damping, params.to),
+    _optionsOf(
+      'springTo',
+      params.spring,
+      params.stiffness,
+      params.damping,
+      params.to,
+    ),
   ),
   name: 'springTo',
 );
@@ -138,6 +169,7 @@ final kick = Move<KickParams>((t, start, params, _) {
   }
   final options = _optionsOf(
     'kick',
+    params.spring,
     params.stiffness,
     params.damping,
     params.speed,
@@ -168,6 +200,12 @@ final shift = Move<ShiftParams>((t, start, params, _) {
     from,
     start.speed,
     to,
-    _optionsOf('shift', params.stiffness, params.damping, targets),
+    _optionsOf(
+      'shift',
+      params.spring,
+      params.stiffness,
+      params.damping,
+      targets,
+    ),
   );
 }, name: 'shift');
