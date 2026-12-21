@@ -105,8 +105,14 @@ void replay<N>(
                 el.removeWith<P>(move, params, at: at),
           );
         }
-      case ValueCall<N>(:final value, :final initial):
-        final created = engine.value(initial);
+      case ValueCall<N>(
+        :final value,
+        :final initial,
+        :final min,
+        :final max,
+        :final give,
+      ):
+        final created = engine.value(initial, min: min, max: max, give: give);
         values[value] = created;
         signals[value] = created;
       case SmoothCall<N>(
@@ -122,6 +128,23 @@ void replay<N>(
         );
       case SetCall<N>(:final value, :final n, :final jump):
         _known(values, value, 'value').set(n, jump: jump);
+      case FlingCall<N>(
+        :final value,
+        :final speed,
+        :final rate,
+        :final points,
+        :final snap,
+        :final spring,
+        :final restSpeed,
+      ):
+        _known(values, value, 'value').flingTo(
+          points: points,
+          snap: snap,
+          speed: speed,
+          rate: rate,
+          spring: spring,
+          restSpeed: restSpeed,
+        );
       case PausableTimeCall<N>(:final value, :final running):
         final created = engine.pausableTime(running: running);
         pausables[value] = created;
