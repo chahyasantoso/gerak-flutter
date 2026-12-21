@@ -128,15 +128,16 @@ class _EasedValueState<T> extends State<EasedValue<T>>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_initialized) return;
-    _initialized = true;
     _engine = widget.engine ?? GerakStageScope.of(context).engine;
     _element = own(_engine, const {'t': 1}, name: widget.name);
+    _initialized = true;
     if (widget.from != null) _go();
   }
 
   @override
   void didUpdateWidget(EasedValue<T> old) {
     super.didUpdateWidget(old);
+    if (!_initialized) return;
     if (old.value == widget.value) return;
     // From what shows now, so a change midway carries on from there.
     _start = _shown;

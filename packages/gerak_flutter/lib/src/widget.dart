@@ -123,7 +123,7 @@ class GerakNode extends ChangeNotifier {
   }
 
   void _keep() {
-    if (_state != NodeState.placed) return;
+    if (!_state.isShown) return;
     _state = NodeState.kept;
     notifyListeners();
   }

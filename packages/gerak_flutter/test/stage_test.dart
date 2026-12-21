@@ -344,6 +344,7 @@ void main() {
                         ? const Color(0xFF0000FF)
                         : const Color(0xFFFF0000),
                     builder: (_, color, _) => ColoredBox(
+                      key: const ValueKey('scope-swatch'),
                       color: color,
                       child: const SizedBox.square(dimension: 10),
                     ),
@@ -354,12 +355,20 @@ void main() {
                         : const Text('A', key: ValueKey('a')),
                   ),
                   RollingCount(toggled ? '2' : '1'),
-                  SwapText(toggled ? 'Hi' : 'Yo', enter: false),
-                  TypedText(
-                    text: toggled ? 'ab' : 'a',
-                    onChanged: (_) {},
-                    style: const TextStyle(fontSize: 16),
-                    caret: const Color(0xFF000000),
+                  SizedBox(
+                    width: 200,
+                    height: 40,
+                    child: SwapText(toggled ? 'Hi' : 'Yo', enter: false),
+                  ),
+                  SizedBox(
+                    width: 200,
+                    height: 40,
+                    child: TypedText(
+                      text: toggled ? 'ab' : 'a',
+                      onChanged: (_) {},
+                      style: const TextStyle(fontSize: 16),
+                      caret: const Color(0xFF000000),
+                    ),
                   ),
                 ],
               ),
@@ -372,8 +381,70 @@ void main() {
 
           await tester.pumpWidget(buildAll(toggled: true));
           clock.step(16);
+          await tester.pump();
+
+          final easedMoved = tester.widget<Moved>(
+            find.descendant(
+              of: find.byType(Eased),
+              matching: find.byType(Moved),
+            ),
+          );
+          expect(easedMoved.node.pose['opacity'], closeTo(0.5, 1e-6));
+          expect(
+            tester
+                .widget<ColoredBox>(find.byKey(const ValueKey('scope-swatch')))
+                .color,
+            equals(const Color(0xFF0000FF)),
+          );
+
+          clock.step(40);
+          await tester.pump();
+
           expect(find.text('B'), findsOneWidget);
+          for (final moved in tester.widgetList<Moved>(
+            find.descendant(
+              of: find.byType(GerakSwitcher),
+              matching: find.byType(Moved),
+            ),
+          )) {
+            expect(moved.node.pose['scale'] ?? 1, closeTo(1, 1e-6));
+          }
+
           expect(find.text('2'), findsOneWidget);
+          final anyRolling = tester
+              .widgetList<Moved>(
+                find.descendant(
+                  of: find.byType(RollingCount),
+                  matching: find.byType(Moved),
+                ),
+              )
+              .any(
+                (m) =>
+                    (m.node.pose['opacity'] ?? 1) > 0.01 &&
+                    (m.node.pose['y'] ?? 0).abs() > 2,
+              );
+          expect(anyRolling, isFalse);
+
+          final anySwapDisplaced = tester
+              .widgetList<Moved>(
+                find.descendant(
+                  of: find.byType(SwapText),
+                  matching: find.byType(Moved),
+                ),
+              )
+              .any((m) => (m.node.pose['y'] ?? 0).abs() > 0.5);
+          expect(anySwapDisplaced, isFalse);
+
+          final anyTypedDropping = tester
+              .widgetList<Moved>(
+                find.descendant(
+                  of: find.byType(TypedText),
+                  matching: find.byType(Moved),
+                ),
+              )
+              .any((m) => (m.node.pose['y'] ?? 0).abs() > 1);
+          expect(anyTypedDropping, isFalse);
+
           expect(tester.takeException(), isNull);
         },
       );

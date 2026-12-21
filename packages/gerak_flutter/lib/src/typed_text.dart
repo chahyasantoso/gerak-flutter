@@ -132,13 +132,13 @@ class _TypedTextState extends State<TypedText> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_initialized) return;
-    _initialized = true;
     _engine = widget.engine ?? GerakStageScope.of(context).engine;
     // The letters already there when it opens stand still.
     for (final char in widget.text.characters) {
       _letters.add(_letter(char, place: 0, dropping: false));
     }
     _caretAt = _letters.length;
+    _initialized = true;
   }
 
   _Letter _letter(String char, {required int place, required bool dropping}) {
@@ -171,6 +171,7 @@ class _TypedTextState extends State<TypedText> {
   @override
   void didUpdateWidget(TypedText old) {
     super.didUpdateWidget(old);
+    if (!_initialized) return;
     if (widget.text != _field.text) {
       _field.value = TextEditingValue(
         text: widget.text,

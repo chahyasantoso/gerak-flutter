@@ -53,11 +53,13 @@ void main() {
 
   group('$Moved hiddenBelow and leaving gating', () {
     late ManualClock clock;
+    late WidgetWriter writer;
     late Engine<GerakNode> engine;
 
     setUp(() {
       clock = ManualClock(0);
-      engine = createEngine(clock: clock, writer: WidgetWriter());
+      writer = WidgetWriter();
+      engine = createEngine(clock: clock, writer: writer);
     });
 
     tearDown(() {
@@ -302,6 +304,45 @@ void main() {
         } finally {
           semantics.dispose();
         }
+      },
+    );
+
+    testWidgets(
+      'detaching a leaving node with keep: true transitions to kept and goes offstage',
+      (tester) async {
+        final node = GerakNode(name: 'leaving-to-kept');
+        addTearDown(node.dispose);
+
+        await tester.pumpWidget(
+          _host(
+            Moved(node: node, child: const SizedBox(width: 48, height: 48)),
+          ),
+        );
+        final el = engine.element(node, const {'x': 0, 'opacity': 1});
+        clock.step(16);
+        await tester.pump();
+
+        el.removeWith(
+          easeTo,
+          const EaseToParams(to: {'x': 40, 'opacity': 0.9}, ms: 300),
+        );
+        clock.step(50);
+        await tester.pump();
+
+        expect(node.state, NodeState.leaving);
+        expect(movedOffstage(tester), isFalse);
+
+        writer.detach(node, keep: true);
+        await tester.pump();
+
+        expect(node.state, NodeState.kept);
+        expect(movedOffstage(tester), isTrue);
+
+        writer.write(node, const {'x': 0, 'opacity': 1});
+        await tester.pump();
+
+        expect(node.state, NodeState.placed);
+        expect(movedOffstage(tester), isFalse);
       },
     );
 

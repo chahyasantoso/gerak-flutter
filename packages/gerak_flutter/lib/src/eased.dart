@@ -95,15 +95,16 @@ class _EasedState extends State<Eased> with GerakOwner<Eased> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_initialized) return;
-    _initialized = true;
     _engine = widget.engine ?? GerakStageScope.of(context).engine;
     _element = own(_engine, widget.from ?? _target(widget), name: widget.name);
+    _initialized = true;
     if (widget.from != null) _go();
   }
 
   @override
   void didUpdateWidget(Eased old) {
     super.didUpdateWidget(old);
+    if (!_initialized) return;
     if (old.opacity != widget.opacity ||
         old.offset != widget.offset ||
         old.scale != widget.scale) {
