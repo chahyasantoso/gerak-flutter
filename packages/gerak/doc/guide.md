@@ -420,6 +420,36 @@ Navigator.of(context).push(GerakPageRoute<void>(
   bottom sheets included: a `RouteValue` with `value` (0 shut, 1 open), `secondary` (0 uncovered, 1 covered),
   `cross(at, fn)`, `crossSecondary(at, fn)` and `stop()`. Make it in `didChangeDependencies` and stop it in
   `dispose`.
+- `routeValue(engine, route, value: share)` drives a value of the app's own instead: build the motion once against
+  `share = engine.value(0)` (in a stage, or a motion file the check can drive with a plain number), and let each
+  opening of a sheet bind its route to it. Binding sets `share` to the route's number at once; `stop()` lets it go,
+  at its last number.
+- `SheetCascade(engine, node, 'row')` (in `package:gerak/moves.dart`) is a sheet's rows on such a value: each row has
+  an outer node, `row i`, that follows the sheet (`follow(share, order)`; as a finger pulls it down the rows gather
+  away over the first `holdSpan`, the bottom one first) and an inner one, `row i in`, for its way in
+  (`arrive(share, now:, order:)` on each opening: the rows wait unseen and come in one after another, top first, once
+  the sheet passes `arriveAt`). Draw a row as a `Moved` of `rows.wayIn(i).gerakNode` inside a `Moved` of
+  `rows.hold(i).gerakNode`. `calm` only fades
+  them; `layout: true` gives each outer element a `layout` lane for `relayout`. Call `follow` again when rows change
+  order.
+
+```dart
+// Built once, in the stage:
+final share = engine.value(0);
+final rows = SheetCascade(engine, (name) => GerakNode(name: name), 'queue row')..follow(share, order);
+
+// In the sheet's State:
+void didChangeDependencies() {
+  super.didChangeDependencies();
+  _route ??= routeValue(engine, ModalRoute.of(context)!, value: share);
+  _stopWaiting ??= rows.arrive(share, now: share.current, order: order);
+}
+void dispose() {
+  _stopWaiting?.call();
+  _route?.stop();
+  super.dispose();
+}
+```
 - `HandSwipe`, mixed into the route (`class SheetRoute extends GerakPageRoute<void> with HandSwipe<void>`), lets a
   finger drag the route's own animation: `swipeStart()`, `swipeBy(share)` of the screen's width, `swipeTo(progress)`,
   `swipeEnd(speed)` and `swipeSettle(close:)`. Let go past half way, or with a flick, and the page closes from

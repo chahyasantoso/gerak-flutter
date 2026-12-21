@@ -8,6 +8,7 @@ export 'src/moves/math/space3d.dart';
 export 'src/moves/math/spring.dart';
 export 'src/moves/springs.dart';
 export 'src/moves/timed.dart';
+export 'src/moves/cascade.dart' show SheetCascade;
 export 'src/moves/follow.dart';
 export 'src/moves/path.dart';
 export 'src/moves/periodic.dart';

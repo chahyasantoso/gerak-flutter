@@ -32,12 +32,21 @@ final class RouteValue {
     this._route,
     this._current,
     this._currentSecondary,
+    Value? value,
+    Value? secondary,
   ) : _animation = _route.animation,
       _secondaryAnimation = _route.secondaryAnimation,
-      value = _engine.value(_current),
-      secondary = _engine.value(_currentSecondary) {
+      value = _bound(_engine, value, _current),
+      secondary = _bound(_engine, secondary, _currentSecondary) {
     _animation?.addListener(_onAnimation);
     _secondaryAnimation?.addListener(_onSecondary);
+  }
+
+  // The app's own value, set to the route's number at once, or a new one.
+  static Value _bound(Engine<Object?> engine, Value? given, double now) {
+    if (given == null) return engine.value(now);
+    given.set(now, jump: true);
+    return given;
   }
 
   void _onAnimation() {
@@ -105,15 +114,30 @@ final class RouteValue {
 /// Use it inside any route (`MaterialPageRoute`, `showModalBottomSheet`, [PageRouteBuilder], or
 /// [GerakPageRoute]) by passing `ModalRoute.of(context)!`, typically in `didChangeDependencies`,
 /// and calling [RouteValue.stop] in `dispose`.
+///
+/// Pass [value] (and [secondary]) to drive values of the app's own instead of new ones: motion
+/// built once against `engine.value(0)`, say in a stage, follows whichever route is bound to it.
+/// A bottom sheet binds its route on open, which sets the value to the route's number at once,
+/// and [RouteValue.stop] on close unbinds it, leaving the value at its last number. The scene
+/// check can set the same value with a plain number.
 RouteValue routeValue(
   Engine<Object?> engine,
-  ModalRoute<Object?> route,
-) {
+  ModalRoute<Object?> route, {
+  Value? value,
+  Value? secondary,
+}) {
   final primary = route.offstage
       ? 0.0
       : _clamp01(route.animation?.value ?? 1.0);
-  final secondary = _clamp01(route.secondaryAnimation?.value ?? 0.0);
-  return RouteValue._(engine, route, primary, secondary);
+  final secondaryNow = _clamp01(route.secondaryAnimation?.value ?? 0.0);
+  return RouteValue._(
+    engine,
+    route,
+    primary,
+    secondaryNow,
+    value,
+    secondary,
+  );
 }
 
 /// A [PageRoute] whose transition is driven by gerak through its own [animation] value rather than
