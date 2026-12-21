@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -678,17 +677,19 @@ final class TestScene extends Scene {
     maxGpuFramesInFlight = 0;
   }
 
+  // Every draw to a canvas comes through here, as `renderViews` and `renderViewGroups` are
+  // extensions on top of it.
   @override
-  void renderViewGroups(
+  void presentViewGroups(
     List<RenderViewGroup> groups,
-    ui.Canvas canvas, {
-    ui.Rect? region,
+    ViewPresenter presenter, {
+    Rect2D? region,
     double? pixelRatio,
   }) {
     if (!drawScenes) return;
-    super.renderViewGroups(
+    super.presentViewGroups(
       groups,
-      canvas,
+      presenter,
       region: region,
       pixelRatio: pixelRatio,
     );

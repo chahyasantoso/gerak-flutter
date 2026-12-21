@@ -19,6 +19,10 @@ const dropHeight = 2.6;
 const Pose sunk = {'y': -1.25, 'scale': 0.35, 'visible': 0};
 
 /// Where a shown toy stands.
+/// The shelf turned by the time's turn forward, in degrees: forward brings the next slot round
+/// to the front, which is a turn the negative way about y.
+final _shelfTurn = Move<void>((t, _, _, _) => {'rotateY': -t}, name: 'shelfTurn');
+
 const Pose standing = {'y': 0, 'scale': 1, 'visible': 1};
 
 // Each letter waits below the masthead's mask, and rises into place.
@@ -56,15 +60,15 @@ MotionInputs shopFrontWith<N>(
   final shelf = engine.element(scene.node('shelf'), const {'rotateY': 0});
   final turn = engine.value(0);
   shelf.run(
-    valueAsPose,
-    'rotateY',
+    _shelfTurn,
+    null,
     time: calm ? turn : engine.smooth(turn, stiffness: 90, damping: 19),
   );
   if (!calm) {
     shelf.lane('sway', mode: LaneMode.add, order: 1);
     shelf.run(
       oscillate,
-      const OscillateParams(by: {'rotateY': 4}, ms: 9000),
+      const OscillateParams(by: {'rotateY': -4}, ms: 9000),
       lane: 'sway',
       time: time,
     );

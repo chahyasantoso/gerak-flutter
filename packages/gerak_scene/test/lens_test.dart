@@ -26,7 +26,7 @@ void main() {
           fovRadiansY: range(25, 75) * math.pi / 180,
         );
         final lens = lensOf(camera);
-        expect(lens.leftHanded, isTrue);
+        expect(lens.leftHanded, isFalse);
         final stage = Stage3d(size.width, size.height);
         final forward = camera.forward.normalized();
         for (var j = 0; j < 5; j++) {
@@ -39,11 +39,11 @@ void main() {
             lens,
             stage,
           );
-          final theirs = camera.worldToScreen(world, size);
+          final theirs = camera.worldToScreen(world, size.toSize2D());
           expect(ours.visible, theirs != null);
           if (theirs == null) continue;
-          expect(ours.x, closeTo(theirs.dx, 1e-3));
-          expect(ours.y, closeTo(theirs.dy, 1e-3));
+          expect(ours.x, closeTo(theirs.x, 1e-3));
+          expect(ours.y, closeTo(theirs.y, 1e-3));
           expect(
             ours.depth,
             closeTo((world - camera.position).dot(forward), 1e-4),
@@ -60,7 +60,7 @@ void main() {
             (vm.Vector3(back.x, back.y, back.z) - world).length,
             lessThan(1e-4),
           );
-          final ray = camera.screenPointToRay(Offset(ours.x, ours.y), size);
+          final ray = camera.screenPointToRay(vm.Vector2(ours.x, ours.y), size.toSize2D());
           final toBack = vm.Vector3(back.x, back.y, back.z) - ray.origin;
           final off =
               toBack -
@@ -83,7 +83,7 @@ void main() {
       );
       const size = Size(800, 600);
       final floor = vm.Vector3(1.5, 0, 2);
-      final screen = camera.worldToScreen(floor, size)!;
+      final screen = camera.worldToScreen(floor, size.toSize2D())!.toOffset();
       final hit = pointOnPlane(
         camera,
         screen,

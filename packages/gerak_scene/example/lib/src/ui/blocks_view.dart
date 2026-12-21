@@ -7,7 +7,7 @@ import '../motion/blocks_stage.dart';
 
 /// The camera: a little above the turntable, looking down at its middle.
 PerspectiveCamera blocksCamera() => PerspectiveCamera(
-  position: vm.Vector3(0, 3.4, -9),
+  position: vm.Vector3(0, 3.4, 9),
   target: vm.Vector3(0, 0.3, 0),
 );
 

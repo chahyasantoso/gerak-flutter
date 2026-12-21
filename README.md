@@ -88,7 +88,7 @@ cube.run(springTo, {'to': {'y': 1.0, 'rotateY': 90.0}});
 
 flutter_scene draws with Flutter GPU, so it needs Flutter 3.47 or newer and the GPU switched on:
 `flutter run --enable-flutter-gpu`, or once in the app's runner (the example's Windows, Linux,
-macOS and Android runners already do this). It is pinned to 0.24.6 because it is still before 1.0.
+macOS and Android runners already do this). It is pinned to 0.25.1 because it is still before 1.0.
 Tests that draw need `flutter test --enable-impeller --enable-flutter-gpu`; without it they skip.
 
 ## 3D math

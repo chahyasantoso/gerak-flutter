@@ -43,8 +43,8 @@ PerspectiveCamera shelfCamera(
   final halfTan = math.tan(fovY / 2);
   final distance = (0.78 / (aspect * halfTan)).clamp(4.5, 10.0);
   final perPx = 2 * distance * halfTan / math.max(size.height, 1);
-  final front = vm.Vector3(0, 0.5 + topInset / 2 * perPx, -shelfRadius);
-  final direction = vm.Vector3(0, 0.2, -1)..normalize();
+  final front = vm.Vector3(0, 0.5 + topInset / 2 * perPx, shelfRadius);
+  final direction = vm.Vector3(0, 0.2, 1)..normalize();
   // Where it aims stays where it is on screen; the camera stands further back along its line, so
   // the stand's middle shows at [_standShown] of the size.
   PerspectiveCamera at(vm.Vector3 position, vm.Vector3 target) {
@@ -63,7 +63,7 @@ PerspectiveCamera shelfCamera(
   // The camera's own axes: it moves along them without turning.
   final forward = -direction;
   final up = forward.cross(vm.Vector3(0, 1, 0)).cross(forward)..normalize();
-  final foot = vm.Vector3(0, standBase, -standRadius);
+  final foot = vm.Vector3(0, standBase, standRadius);
   final tip = vm.Vector3(0, treeTop, 0);
   // Where [point] lands seen from [position], in px from the view's top, and how deep it is.
   ({double y, double depth}) seen(vm.Vector3 point, vm.Vector3 position) {

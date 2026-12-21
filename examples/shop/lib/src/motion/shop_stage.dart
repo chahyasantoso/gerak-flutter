@@ -772,8 +772,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       return;
     }
     final forward = (cam.target - cam.position)..normalize();
-    final right = cam.up.cross(forward)..normalize();
-    final up = forward.cross(right)..normalize();
+    final right = forward.cross(cam.up)..normalize();
+    final up = right.cross(forward)..normalize();
     final anchorPos = product.anchor.localTransform.getTranslation();
     final anchorDepth = anchorPos.length2 > 1e-6
         ? (anchorPos - cam.position).dot(forward)
@@ -785,7 +785,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     final fullH = 2.3 * veilDepth * halfTan;
     final fullW = fullH * aspect;
     final center = cam.position + forward * veilDepth;
-    // PlaneGeometry lies in XZ facing +Y: map X->right, Y->-forward (at camera), Z->up (det=+1).
+    // PlaneGeometry lies in XZ facing +Y: map X->right, Y->-forward (at camera), Z->-up (det=+1).
+    // The veil is one plain colour, so which way up it lies shows nothing.
     veil.localTransform = vm.Matrix4(
       right.x * fullW,
       right.y * fullW,
@@ -795,9 +796,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       -forward.y,
       -forward.z,
       0,
-      up.x * fullH,
-      up.y * fullH,
-      up.z * fullH,
+      -up.x * fullH,
+      -up.y * fullH,
+      -up.z * fullH,
       0,
       center.x,
       center.y,

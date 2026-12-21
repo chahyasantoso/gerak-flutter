@@ -11,9 +11,10 @@ const productOpenMs = 650;
 const productCloseMs = 520;
 const productCalmMs = 240;
 
-/// How far the shelf sinks and draws back while a product page is open, in scene units.
+/// How far the shelf sinks and draws back while a product page is open, in scene units: back is
+/// along -z, away from the camera.
 const shelfSinkY = -0.95;
-const shelfSinkZ = 1.1;
+const shelfSinkZ = -1.1;
 
 /// How much bigger the toy stands on the turntable in each size.
 const sizeScales = [1.0, 1.14];
@@ -361,7 +362,7 @@ MotionInputs productWith<N>(
               'x': dx * rest,
               'y': dy * rest + 0.9 * math.sin(math.pi * e),
               'z': dz * rest,
-              'rotateY': turned * rest - 360 * e,
+              'rotateY': turned * rest + 360 * e,
             };
           }, lane: 'hop');
         },
