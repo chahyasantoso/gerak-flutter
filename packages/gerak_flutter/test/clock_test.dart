@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart' show timeDilation;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak/moves.dart';
@@ -139,7 +140,11 @@ void main() {
       tester.binding.scheduleFrameCallback((_) {
         route.set(0.5);
         inside.set(0.5);
-        expect(sheet.pose['y'], isNot(50), reason: 'held until the tickers are done');
+        expect(
+          sheet.pose['y'],
+          isNot(50),
+          reason: 'held until the tickers are done',
+        );
       });
       now += 16;
       await tester.pump();
@@ -209,6 +214,156 @@ void main() {
       clock.stop();
     },
   );
+
+  group('timeDilation', () {
+    tearDown(() => timeDilation = 1.0);
+
+    testWidgets(
+      'advances frame time at 1 / timeDilation without double-dilation',
+      (tester) async {
+        addTearDown(() => timeDilation = 1.0);
+        timeDilation = 5.0;
+        final clock = FrameClock();
+        addTearDown(clock.stop);
+
+        final reads = <double>[];
+        for (var i = 0; i < 3; i++) {
+          tester.binding.scheduleFrameCallback((_) => reads.add(clock.now()));
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+
+        expect(reads, hasLength(3));
+        // 20 ms raw at timeDilation = 5.0 -> 4.0 ms (never 0.8 ms double-dilated).
+        expect(reads[1] - reads[0], closeTo(4.0, 1e-6));
+        expect(reads[2] - reads[1], closeTo(4.0, 1e-6));
+      },
+    );
+
+    testWidgets(
+      'scales idle reads by 1 / timeDilation and does not stall dilated frames',
+      (tester) async {
+        addTearDown(() => timeDilation = 1.0);
+        timeDilation = 5.0;
+        final clock = FrameClock();
+        addTearDown(clock.stop);
+
+        late double frame0;
+        tester.binding.scheduleFrameCallback((_) => frame0 = clock.now());
+        await tester.pump(const Duration(milliseconds: 20));
+
+        final outerWatch = Stopwatch()..start();
+        final idleStart = clock.now();
+        final innerWatch = Stopwatch()..start();
+        while (innerWatch.elapsedMicroseconds < 25000) {
+          // Busy-wait ~25 ms of real wall time because FakeAsync intercepts timers.
+        }
+        final minWallMs = innerWatch.elapsedMicroseconds / 1000;
+        final idleEnd = clock.now();
+        final maxWallMs = outerWatch.elapsedMicroseconds / 1000;
+
+        final idleDelta = idleEnd - idleStart;
+        expect(idleDelta, greaterThanOrEqualTo(minWallMs / 5.0 - 0.5));
+        expect(idleDelta, lessThanOrEqualTo(maxWallMs / 5.0 + 0.5));
+
+        // Pump a raw step whose dilated vsync delta (0.6 * minWallMs, ~15 ms) is smaller than
+        // the raw wall pause (~25 ms) so an undilated idle read would have stalled this frame,
+        // while still exceeding the dilated idle advance (~5 ms) under normal scheduling.
+        final rawStepUs = (maxWallMs * 2500).round();
+        final expectedDilatedStepMs = (rawStepUs / 1000) / 5.0;
+        late double frame1;
+        tester.binding.scheduleFrameCallback((_) => frame1 = clock.now());
+        await tester.pump(Duration(microseconds: rawStepUs));
+
+        expect(frame1, greaterThan(idleEnd));
+        expect(frame1 - frame0, closeTo(expectedDilatedStepMs, 0.05));
+      },
+    );
+
+    testWidgets(
+      'changing timeDilation mid-run keeps now strictly monotonic without stalling',
+      (tester) async {
+        addTearDown(() => timeDilation = 1.0);
+        final clock = FrameClock();
+        addTearDown(clock.stop);
+
+        final allReads = <double>[];
+        Future<double> pumpFrame() async {
+          late double value;
+          tester.binding.scheduleFrameCallback((_) => value = clock.now());
+          await tester.pump(const Duration(milliseconds: 16));
+          allReads.add(value);
+          return value;
+        }
+
+        // Phase 1: 1.0x dilation -> 16 ms per 16 ms raw pump.
+        final f0 = await pumpFrame();
+        final f1 = await pumpFrame();
+        expect(f1 - f0, closeTo(16.0, 1e-6));
+
+        // Phase 2: slow down to 4.0x dilation -> 4 ms per 16 ms raw pump after epoch anchor.
+        timeDilation = 4.0;
+        allReads.add(clock.now());
+        final f2 = await pumpFrame();
+        final f3 = await pumpFrame();
+        final f4 = await pumpFrame();
+        expect(f3 - f2, closeTo(4.0, 1e-6));
+        expect(f4 - f3, closeTo(4.0, 1e-6));
+
+        // Phase 3: return to 1.0x dilation -> 16 ms per 16 ms raw pump, no backward jump.
+        timeDilation = 1.0;
+        allReads.add(clock.now());
+        final f5 = await pumpFrame();
+        final f6 = await pumpFrame();
+        final f7 = await pumpFrame();
+        expect(f6 - f5, closeTo(16.0, 1e-6));
+        expect(f7 - f6, closeTo(16.0, 1e-6));
+
+        allReads.add(clock.now());
+        for (var i = 1; i < allReads.length; i++) {
+          expect(
+            allReads[i],
+            greaterThanOrEqualTo(allReads[i - 1]),
+            reason:
+                'read $i (${allReads[i]}) moved backward from ${allReads[i - 1]}',
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'honors timeDilation already greater than 1.0 before FrameClock construction',
+      (tester) async {
+        addTearDown(() => timeDilation = 1.0);
+        timeDilation = 4.0;
+        final outerWatch = Stopwatch()..start();
+        final clock = FrameClock();
+        addTearDown(clock.stop);
+
+        final innerWatch = Stopwatch()..start();
+        while (innerWatch.elapsedMicroseconds < 20000) {
+          // Allow real wall time to pass before the very first read on the new clock.
+        }
+        final minWallMs = innerWatch.elapsedMicroseconds / 1000;
+        final initialIdle = clock.now();
+        final maxWallMs = outerWatch.elapsedMicroseconds / 1000;
+
+        expect(initialIdle, greaterThanOrEqualTo(minWallMs / 4.0 - 0.5));
+        expect(initialIdle, lessThanOrEqualTo(maxWallMs / 4.0 + 0.5));
+
+        final frameReads = <double>[];
+        for (var i = 0; i < 3; i++) {
+          tester.binding.scheduleFrameCallback(
+            (_) => frameReads.add(clock.now()),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+
+        expect(frameReads.first, greaterThanOrEqualTo(initialIdle));
+        expect(frameReads[1] - frameReads[0], closeTo(5.0, 1e-6));
+        expect(frameReads[2] - frameReads[1], closeTo(5.0, 1e-6));
+      },
+    );
+  });
 }
 
 /// On a value: the pose `at` the value's number.
