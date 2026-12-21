@@ -15,6 +15,22 @@ bool anyStarts(List<String> lines, String start) =>
     lines.any((line) => line.startsWith(start));
 
 void main() {
+  test('idleInputs gives the same keys, each doing nothing', () {
+    var called = 0;
+    final MotionInputs awake = {
+      'wave': (double speed) => called += 1,
+      'look': (double x, double y) => called += 1,
+      'blink': () => called += 1,
+    };
+    final asleep = idleInputs(awake);
+    expect(asleep.keys, awake.keys);
+    (asleep['wave']! as void Function(double))(2);
+    (asleep['look']! as void Function(double, double))(1, 2);
+    (asleep['blink']! as void Function())();
+    expect(Function.apply(asleep['look']!, [1.0, 2.0]), isNull);
+    expect(called, 0);
+  });
+
   group('parseMotionScript', () {
     test('parses valid scripts with defaults and rejects invalid ones', () {
       final parsed = parseMotionScript(

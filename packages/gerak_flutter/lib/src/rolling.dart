@@ -13,6 +13,10 @@ import 'widget.dart';
 ///
 /// Each digit keeps the room of the widest digit in [style], so the number does not shuffle
 /// sideways as a 1 turns into an 8; set [steadyWidth] false to give each digit its own width.
+/// [minDigits] keeps room for that many digits, the number at the end of it, so going from 9 to
+/// 10 moves nothing beside it; with [pad] that room is filled with leading zeros instead, as a
+/// clock's seconds (`7` shows as `07`). A new [style], as on a theme switch, draws the number
+/// afresh rather than rolling it.
 ///
 /// ```dart
 /// RollingCount('\$${total.toStringAsFixed(2)}', engine: stage.engine, style: priceStyle)
@@ -39,6 +43,12 @@ class RollingCount extends StatefulWidget {
   /// Whether each digit keeps the room of the widest digit.
   final bool steadyWidth;
 
+  /// How many digits it keeps room for, at least: the number sits at the end of that room.
+  final int minDigits;
+
+  /// Whether to fill [minDigits] with leading zeros rather than leave the room blank.
+  final bool pad;
+
   /// A name for its digits' nodes, such as `'track 3 reps'`, so a scene check's finding reads
   /// `track 3 reps roll in#2` rather than only `roll in#2`.
   final String name;
@@ -53,7 +63,9 @@ class RollingCount extends StatefulWidget {
     this.reduced = false,
     this.steadyWidth = true,
     this.name = '',
-  });
+    this.minDigits = 0,
+    this.pad = false,
+  }) : assert(minDigits >= 0);
 
   @override
   State<RollingCount> createState() => _RollingCountState();
@@ -63,12 +75,14 @@ class _RollingCountState extends State<RollingCount> {
   // How many characters followed the sign when last built, so a new one knows it is new.
   int? _shown;
 
+  // The style last built with: a new one draws the number afresh.
+  TextStyle? _style;
+
   // The widest digit's width for each style and text scale measured, shared by every count: a
   // page that opens with a price would otherwise lay out ten digits again each time.
   static final Map<(TextStyle, TextScaler), double> _digitWidths = {};
 
-  double? _widestDigit(TextStyle style, TextScaler scaler) {
-    if (!widget.steadyWidth) return null;
+  double _widestDigit(TextStyle style, TextScaler scaler) {
     final known = _digitWidths[(style, scaler)];
     if (known != null) return known;
     var widest = 0.0;
@@ -89,13 +103,21 @@ class _RollingCountState extends State<RollingCount> {
   @override
   Widget build(BuildContext context) {
     final style = DefaultTextStyle.of(context).style.merge(widget.style);
-    final digitWidth = _widestDigit(style, MediaQuery.textScalerOf(context));
+    final widest = _widestDigit(style, MediaQuery.textScalerOf(context));
+    final digitWidth = widget.steadyWidth ? widest : null;
     final chars = widget.text.characters.toList();
     var lead = 0;
     while (lead < chars.length && !_isDigit(chars[lead])) {
       lead += 1;
     }
-    final before = _shown;
+    var missing = widget.minDigits - chars.where(_isDigit).length;
+    if (widget.pad && missing > 0) {
+      chars.insertAll(lead, List.filled(missing, '0'));
+      missing = 0;
+    }
+    final restyled = _style != null && _style != style;
+    _style = style;
+    final before = restyled ? null : _shown;
     _shown = chars.length - lead;
     final last = chars.length - 1;
     final roll = (
@@ -109,9 +131,12 @@ class _RollingCountState extends State<RollingCount> {
     return Semantics(
       label: widget.text,
       excludeSemantics: true,
+      // Keyed by style, so a new style builds every character afresh, at rest.
       child: Row(
+        key: ValueKey<TextStyle>(style),
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (missing > 0) SizedBox(width: missing * widest),
           for (final (i, char) in chars.indexed)
             sized(
               char,

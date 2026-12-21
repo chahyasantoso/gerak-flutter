@@ -119,7 +119,9 @@ final engine = createEngine<Object>(clock: clock, writer: routeWriters(WidgetWri
 - `RollingCount(text, engine:, style:, reduced:)` shows a number or price whose changed characters roll like an
   odometer's, from the right, a little apart. A sign in front stays put, a digit the number grows rolls in, and each
   digit keeps the room of the widest digit so the number does not shuffle sideways (`steadyWidth: false` to turn that
-  off).
+  off). `minDigits: 2` keeps room for two digits, the number at the end of it, so going from 9 to 10 moves nothing
+  beside it; with `pad: true` the room is filled with leading zeros instead (`7` shows as `07`). A new `style`, as on
+  a theme switch, draws the number afresh rather than rolling it. `name:` names its digit nodes for the scene check.
 - `RouteFlight(engine:, child: navigator)` above a `Navigator` (as `MaterialApp(builder:)` gives it) flies a widget
   from one page to the next, as an album cover flies from a grid to its page. Mark both places with
   `FlightSpot(tag:, child:)`, then call `RouteFlight.of(context).fly(tag, ms:, arcHeight:)` just before the push or
@@ -265,7 +267,8 @@ drag.set(details.localPosition.dx / width - 0.5);
   every smoothed follower lands on `n` at once and every element using it is cut for that tick.
 - `run(move, params, time: value)` drives a move by the number instead of the clock: `t` is the number. Every `ms` and
   `at` of such a run is in the number's units. Wrap a timed move in `scrub` so it plays backwards and never ends.
-- `onValue` and `valueAsPose` save writing a `Move` for a pose that is a function of the number:
+- `onValue` and `valueAsPose` (exported by `gerak_flutter` too) save writing a `Move` for a pose that is a function of
+  the number:
   `run(onValue, (t) => {'rotateY': t * 20}, time: smooth)` gives the pose for each number, and
   `run(valueAsPose, 'rotateY', time: turn)` puts the number itself under one key. Neither ends, so neither needs
   `scrub`.
@@ -404,12 +407,14 @@ Navigator.of(context).push(GerakPageRoute<void>(
 ));
 ```
 
-- `GerakPageRoute(builder:, transitionDuration:, reverseTransitionDuration:, opaque:, onRoute:, onSecondary:, onGone:,
-  onRemoved:, onDispose:)` is a page route with no transition of its own: it draws the page as it is, and gerak moves
+- `GerakPageRoute(builder:, transitionDuration:, reverseTransitionDuration:, opaque:, onRoute:, onSecondary:, onShown:,
+  onGone:, onRemoved:, onDispose:)` is a page route with no transition of its own: it draws the page as it is, and gerak moves
   it. `onRoute(t)` gets the animation's number every frame it changes, except the frame Flutter's `Hero` lays the
-  page out offstage. `onSecondary(t)` gets 0 to 1 as another page covers it. `onGone` runs once the page has closed,
+  page out offstage. `onSecondary(t)` gets 0 to 1 as another page covers it. `onShown` runs each time the page has
+  finished opening (after the push, and after a drag back that springs open again), where a trip drops its stand-ins.
+  `onGone` runs once the page has closed,
   `onRemoved` if the navigator took it away without closing it (`popUntil`, a list of pages), and `onDispose` once
-  its widgets are gone. Subclass it to keep a page's motion with its route: override `onRoute`, `onGone`,
+  its widgets are gone. Subclass it to keep a page's motion with its route: override `onRoute`, `onShown`, `onGone`,
   `onDispose` and `buildPage`. The animation runs at an even pace, so ease inside the moves.
 - `routeValue(engine, ModalRoute.of(context)!)` puts any route's animation on the engine, `MaterialPageRoute` and
   bottom sheets included: a `RouteValue` with `value` (0 shut, 1 open), `secondary` (0 uncovered, 1 covered),
@@ -570,6 +575,9 @@ rest between bursts, overlapping them, and at 30 and 60 fps. It reports:
 - `probes` and `runs`: poses and runs at each `probe` step.
 
 `clean` is true when `errors`, `jumps`, `settledOff` and `frameRate` are all empty.
+
+To switch a part off, as a character asleep, hand the app `idleInputs(inputs)`: the same keys, each doing nothing,
+so no one writes the no-ops by hand.
 
 A step is `{"call": "name", "args": [...]}`, `{"sweep": "name", "from": 0, "to": 1, "ms": 800}` (called every
 1/60 s, for a drag or a scroll), or `{"probe": "label"}`; `"after": ms` waits before it. `"limits"` sets per-element

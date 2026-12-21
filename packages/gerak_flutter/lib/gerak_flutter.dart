@@ -4,6 +4,8 @@
 library;
 
 export 'package:gerak/gerak.dart' hide Element;
+// The moves a route-driven page reaches for most, so it needs no second import.
+export 'package:gerak/moves.dart' show onValue, valueAsPose;
 
 export 'src/canvas.dart' show CanvasWriter, GerakCanvas, CanvasDraw;
 export 'src/clock.dart' show FrameClock;
