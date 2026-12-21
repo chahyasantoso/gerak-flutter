@@ -182,7 +182,8 @@ MotionInputs robotMarchWith<N>(
         ],
       ),
     );
-    turned += 360;
+    // A whole turn round to its left, seen from the front.
+    turned -= 360;
     robot.run(
       keyframes,
       KeyframesParams(

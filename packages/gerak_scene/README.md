@@ -39,7 +39,7 @@ final skeleton = rigSkeleton(
 
 Bones are taken to point along their parent's x axis at rest; give `rest` for any that don't.
 
-flutter_scene is pinned to 0.24.6, since it is still before 1.0. It draws with Flutter GPU, which
+flutter_scene is pinned to 0.25.1, since it is still before 1.0. It draws with Flutter GPU, which
 needs Flutter 3.47 or newer and `--enable-flutter-gpu` (or the runner setting, see the example).
 Tests that draw need `flutter test --enable-impeller --enable-flutter-gpu`.
 

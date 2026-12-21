@@ -138,7 +138,7 @@ final _flyer = Move<_Flight>((t, _, f, _) {
 final _spin = Move<void>((t, _, _, _) {
   if (t >= _flyerEndMs) return null;
   final e = _smooth(_span(t, presentHopMs, presentInSackMs));
-  return {'rotateY': 360 * e};
+  return {'rotateY': -360 * e};
 }, name: 'spin');
 
 /// "Add to sack": the toy is wrapped as a present in its colour, and the present flies into the

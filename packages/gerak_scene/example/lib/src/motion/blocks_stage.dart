@@ -11,7 +11,7 @@ import 'blocks_motion.dart';
 import 'palette3d.dart';
 
 /// Where the blocks start before they fall in, on top of their first slot.
-const Pose fallFrom = {'y': 5, 'opacity': 0, 'rotateY': -180};
+const Pose fallFrom = {'y': 5, 'opacity': 0, 'rotateY': 180};
 
 /// The gerak side of the demo: a flutter_scene [Scene] with a turntable that sways and six blocks
 /// on it, each a gerak element whose poses a [SceneWriter] puts on its node.
@@ -90,7 +90,7 @@ final class BlocksStage extends ChangeNotifier implements BlocksMotion {
           _elements[picked].run(
             kick,
             const KickParams(
-              speed: {'rotateY': 900},
+              speed: {'rotateY': -900},
               stiffness: 60,
               damping: 9,
             ),
@@ -102,7 +102,7 @@ final class BlocksStage extends ChangeNotifier implements BlocksMotion {
 
   void _enter(Layout layout) {
     final turn = _turn = engine.element(turntable, const {'rotateY': 0});
-    turn.run(oscillate, const OscillateParams(by: {'rotateY': 25}, ms: 9000));
+    turn.run(oscillate, const OscillateParams(by: {'rotateY': -25}, ms: 9000));
     for (var i = 0; i < count; i++) {
       final slot = slotOf(layout, i, count);
       final element = engine.element(blocks[i], {

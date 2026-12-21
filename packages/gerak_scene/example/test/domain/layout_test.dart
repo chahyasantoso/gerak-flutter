@@ -24,7 +24,7 @@ void main() {
       final slot = slotOf(Layout.ring, i, 6);
       final radius = slot['x']! * slot['x']! + slot['z']! * slot['z']!;
       expect(radius, closeTo(2.2 * 2.2, 1e-9));
-      expect(slot['rotateY'], closeTo(60.0 * i, 1e-9));
+      expect(slot['rotateY'], closeTo(-60.0 * i, 1e-9));
     }
   });
 

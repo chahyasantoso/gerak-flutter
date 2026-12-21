@@ -8,8 +8,8 @@ import 'package:vector_math/vector_math.dart' as vm;
 /// Reads [camera]'s world position, turn and vertical field of view as a [Lens3d] for gerak's
 /// `project3d`, `unproject3d` and `viewSize3d`, which then agree with what flutter_scene draws.
 ///
-/// The lens is left-handed, as flutter_scene's camera is: it looks along its own +z with +x to the
-/// right of the view. It carries no aspect, so the stage's (the `SceneView`'s size) is used, as
+/// The lens is right-handed, as flutter_scene's camera is from 0.25: it looks along its own -z with
+/// +x to the right of the view. It carries no aspect, so the stage's (the `SceneView`'s size) is used, as
 /// flutter_scene does. Read it again whenever the camera moves; a motion module that cannot import
 /// Flutter takes the [Lens3d] from the app. Throws an [ArgumentError] for a projection other than
 /// [PerspectiveProjection].
@@ -22,13 +22,14 @@ Lens3d lensOf(Camera camera) {
       'lensOf reads a PerspectiveProjection only',
     );
   }
+  // The camera looks along its own -z, with +x to the right of the view and +y up.
   final forward = camera.forward.normalized();
-  final right = camera.up.cross(forward).normalized();
-  final up = forward.cross(right);
+  final right = forward.cross(camera.up).normalized();
+  final up = right.cross(forward);
   final turn = euler3dFromMatrix([
-    right.x, up.x, forward.x, //
-    right.y, up.y, forward.y,
-    right.z, up.z, forward.z,
+    right.x, up.x, -forward.x, //
+    right.y, up.y, -forward.y,
+    right.z, up.z, -forward.z,
   ]);
   final eye = camera.position;
   return Lens3d(
@@ -39,7 +40,6 @@ Lens3d lensOf(Camera camera) {
     rotateX: turn.rotateX,
     rotateY: turn.rotateY,
     fov: degreesOf(projection.fovRadiansY),
-    leftHanded: true,
   );
 }
 

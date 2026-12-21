@@ -22,14 +22,14 @@ const treeTop = 2.26;
 final double slotTurn = 360 / catalogue.length;
 
 /// Where toy [index] stands on the shelf, before the shelf turns: x, z and the turn about y that
-/// faces it outwards. Slot 0 stands at the front, nearest the camera, which looks along +z.
+/// faces it outwards. Slot 0 stands at the front, nearest the camera, which looks along -z.
 ({double x, double z, double rotateY}) slotOf(int index) {
   final angle = index * slotTurn;
   final radians = angle * math.pi / 180;
   return (
     x: shelfRadius * math.sin(radians),
-    z: -shelfRadius * math.cos(radians),
-    rotateY: -angle,
+    z: shelfRadius * math.cos(radians),
+    rotateY: angle,
   );
 }
 
