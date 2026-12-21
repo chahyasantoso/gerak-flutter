@@ -125,6 +125,15 @@ Future<ReelReport> renderReel(
         }
         input(scriptMs + moves * frameMs, _Input.lift());
         scriptMs += (moves + 1) * frameMs;
+      case FlingStep(:final target, :final by, :final speed):
+        final count = flingMoveCount(by, speed, fps);
+        final stepOffset = by / count.toDouble();
+        input(scriptMs, _Input.press(target, scriptMs, what: 'fling'));
+        for (var i = 1; i <= count; i += 1) {
+          input(scriptMs + i * frameMs, _Input.move(stepOffset));
+        }
+        input(scriptMs + count * frameMs, _Input.lift());
+        scriptMs += (count + 1) * frameMs;
       case TypeStep(:final target, :final text, ms: final typeMs):
         final count = math.max(1, (typeMs / frameMs).round());
         input(scriptMs, _Input.focus(target, scriptMs));
@@ -193,9 +202,12 @@ Future<ReelReport> renderReel(
     final key = GlobalKey();
     final hashes = <String>[];
     TestGesture? gesture;
+    var gestureStamped = false;
     String? typedOn;
     await tester.pumpWidget(captureBoundary(key, app()));
     final start = fakeNowMicros(tester);
+    Duration pointerTime() =>
+        Duration(microseconds: fakeNowMicros(tester) - start);
     for (var frame = 0; frame < count; frame += 1) {
       for (final step in inputs[frame] ?? const <_Input>[]) {
         switch (step) {
@@ -212,8 +224,13 @@ Future<ReelReport> renderReel(
             final centre = tester.getCenter(found.first);
             if (step.kind == _InputKind.tap) {
               await tester.tapAt(centre);
+            } else if (step.what == 'fling') {
+              gesture = await tester.createGesture();
+              gestureStamped = true;
+              await gesture.down(centre, timeStamp: pointerTime());
             } else {
               gesture = await tester.startGesture(centre);
+              gestureStamped = false;
             }
           case _Input(kind: _InputKind.focus, :final target!, :final at):
             final field = typingField(target);
@@ -228,10 +245,16 @@ Future<ReelReport> renderReel(
           case _Input(kind: _InputKind.type, :final text):
             if (typedOn != null) tester.testTextInput.enterText(typedOn + text);
           case _Input(kind: _InputKind.move, :final by):
-            await gesture?.moveBy(by);
+            await gesture?.moveBy(
+              by,
+              timeStamp: gestureStamped ? pointerTime() : Duration.zero,
+            );
           case _Input(kind: _InputKind.lift):
-            await gesture?.up();
+            await gesture?.up(
+              timeStamp: gestureStamped ? pointerTime() : Duration.zero,
+            );
             gesture = null;
+            gestureStamped = false;
         }
       }
       if (frame > 0) {
@@ -352,7 +375,7 @@ final class _Input {
   /// What a type input has typed so far in its step.
   final String text;
 
-  /// The step's name for an error: tap, drag or hold.
+  /// The step's name for an error: tap, drag, fling or hold.
   final String what;
 
   /// When its step comes in the script, in ms, for an error to name.

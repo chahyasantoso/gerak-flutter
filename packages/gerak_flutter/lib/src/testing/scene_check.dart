@@ -812,6 +812,37 @@ Future<SceneReport> checkScene(
           }
           await gesture.up();
           await pumpFrame();
+        case FlingStep(:final target, :final by, :final speed):
+          final found = target.finder.hitTestable();
+          if (found.evaluate().isEmpty) {
+            errors.add('fling at ${at()}: no widget to fling with $target');
+            continue;
+          }
+          if (!by.isFinite ||
+              by == Offset.zero ||
+              !speed.isFinite ||
+              speed <= 0) {
+            errors.add(
+              'fling at ${at()}: "by" must be non-zero and "speed" above 0',
+            );
+            continue;
+          }
+          final count = flingMoveCount(by, speed, fps);
+          final stepOffset = by / count.toDouble();
+          Duration pointerTime() =>
+              Duration(microseconds: fakeNowMicros(tester) - startMicros);
+          final gesture = await tester.createGesture();
+          await gesture.down(
+            tester.getCenter(found.first),
+            timeStamp: pointerTime(),
+          );
+          await pumpFrame();
+          for (var i = 0; i < count; i += 1) {
+            await gesture.moveBy(stepOffset, timeStamp: pointerTime());
+            if (i < count - 1) await pumpFrame();
+          }
+          await gesture.up(timeStamp: pointerTime());
+          await pumpFrame();
         case TypeStep(:final target, :final text, :final ms):
           final field = typingField(target);
           if (field == null) {
