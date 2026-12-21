@@ -146,3 +146,28 @@ double nearnessOf(Matrix4 matrix, Vector3 point) {
   matrix.transform(v);
   return v.z / v.w;
 }
+
+/// The matrix that takes a spot in a card's own box to the layer: the shared perspective about the
+/// layer's middle, the card centred in the layer, then the node's transform about the card's middle,
+/// as `Perspective`, a centred `Stack` and `Moved` do for a flat card.
+Matrix4 cardMatrix({
+  required Size layer,
+  required Size card,
+  required Matrix4? node,
+  required double distance,
+}) {
+  final middle = layer.center(Offset.zero);
+  final perspective = Matrix4.translationValues(middle.dx, middle.dy, 0)
+    ..multiply(Matrix4.identity()..setEntry(3, 2, -1 / distance))
+    ..multiply(Matrix4.translationValues(-middle.dx, -middle.dy, 0));
+  final origin = Offset(
+    (layer.width - card.width) / 2,
+    (layer.height - card.height) / 2,
+  );
+  final half = card.center(Offset.zero);
+  return perspective
+    ..multiply(Matrix4.translationValues(origin.dx, origin.dy, 0))
+    ..multiply(Matrix4.translationValues(half.dx, half.dy, 0))
+    ..multiply(node ?? Matrix4.identity())
+    ..multiply(Matrix4.translationValues(-half.dx, -half.dy, 0));
+}

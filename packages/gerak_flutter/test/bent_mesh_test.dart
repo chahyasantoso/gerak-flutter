@@ -1,8 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lists/src/ui/curved/bent_mesh.dart';
-import 'package:lists/src/ui/curved/curved_card_layer.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:vector_math/vector_math_64.dart';
 
 void main() {

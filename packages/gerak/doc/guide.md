@@ -488,6 +488,13 @@ relayout([for (final tile in tiles) tile.element], () => setState(() => items.sh
   `depth` read as 3D. A pose can also carry its own `perspective`.
 - `DepthStack(children: [Moved(...), ...])` paints its children by their pose's `depth`, back to front, every frame. A plain `Stack` paints in list order, so a card behind another can draw over it. When order should follow the
   items' own order instead (a newer card always on top), use a plain `Stack` in that order.
+- Curved cards, as on the lists example's helix and Playlift's cover flow: `Snapshot(image:, child:)` keeps a live
+  widget laid out but hidden and takes its picture into a `SnapshotImage` after each frame it repaints; `BentMesh(size,
+  radius:)` bends a card round an upright cylinder as a grid of triangles, `cardMatrix(layer:, card:, node:,
+  distance:)` is the matrix a `Perspective`, a centred `Stack` and a `Moved` would give a flat card, and
+  `mesh.project(matrix)` puts the grid on screen to draw the picture with `Canvas.drawVertices`. `mesh.locate` traces
+  a tap back to the spot on the flat card, to hit-test `SnapshotImage.box`. See
+  `examples/lists/lib/src/ui/curved/curved_card_layer.dart`.
 
 ## 3D with flutter_scene
 

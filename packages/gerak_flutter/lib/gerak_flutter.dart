@@ -9,6 +9,9 @@ export 'package:gerak/moves.dart' show onValue, valueAsPose;
 
 export 'src/canvas.dart' show CanvasWriter, GerakCanvas, CanvasDraw;
 export 'src/clock.dart' show FrameClock;
+export 'src/curved/bent_mesh.dart'
+    show BentMesh, cardMatrix, nearnessOf, projectPoint;
+export 'src/curved/snapshot.dart' show Snapshot, SnapshotImage;
 export 'src/depth.dart' show DepthStack, Perspective;
 export 'src/flight.dart' show RouteFlight, RouteFlightState, FlightSpot;
 export 'src/eased.dart' show Eased;
