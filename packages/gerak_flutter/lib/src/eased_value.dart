@@ -3,6 +3,7 @@ import 'package:gerak/gerak.dart' hide Element;
 import 'package:gerak/moves.dart';
 
 import 'owner.dart';
+import 'stage.dart';
 import 'widget.dart';
 
 /// Eases any value that can be blended, such as a colour, a border or a decoration, as
@@ -23,8 +24,8 @@ import 'widget.dart';
 /// )
 /// ```
 class EasedValue<T> extends StatefulWidget {
-  /// The engine that runs it.
-  final Engine<Object?> engine;
+  /// The engine that runs it. When omitted, reads from the nearest [GerakStageScope].
+  final Engine<Object?>? engine;
 
   /// The value to end at.
   final T value;
@@ -57,7 +58,7 @@ class EasedValue<T> extends StatefulWidget {
   /// Creates a widget that blends [value] using [lerp] on [engine] and builds with [builder].
   const EasedValue({
     super.key,
-    required this.engine,
+    this.engine,
     required this.value,
     required this.lerp,
     required this.builder,
@@ -69,10 +70,11 @@ class EasedValue<T> extends StatefulWidget {
     this.name = 'eased value',
   });
 
-  /// A colour, blended by `Color.lerp`. When [reduced] is null, follows [engine]'s [MotionPolicy].
+  /// A colour, blended by `Color.lerp`. When [engine] is omitted, reads from the nearest
+  /// [GerakStageScope]. When [reduced] is null, follows the engine's [MotionPolicy].
   static EasedValue<Color> color({
     Key? key,
-    required Engine<Object?> engine,
+    Engine<Object?>? engine,
     required Color value,
     required Widget Function(BuildContext context, Color value, Widget? child)
     builder,
@@ -111,10 +113,10 @@ final _blend = Move<({double ms, Ease ease})>((t, _, p, _) {
 
 class _EasedValueState<T> extends State<EasedValue<T>>
     with GerakOwner<EasedValue<T>> {
+  late final Engine<Object?> _engine;
   // `t` runs from 0 at [_start] to 1 at [_end] for each change.
-  late final GerakElement<Object?> _element = own(widget.engine, const {
-    't': 1,
-  }, name: widget.name);
+  late final GerakElement<Object?> _element;
+  bool _initialized = false;
   late T _start = widget.from ?? widget.value;
   late T _end = widget.value;
 
@@ -123,8 +125,12 @@ class _EasedValueState<T> extends State<EasedValue<T>>
   int? _changedAt;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    _engine = widget.engine ?? GerakStageScope.of(context).engine;
+    _element = own(_engine, const {'t': 1}, name: widget.name);
     if (widget.from != null) _go();
   }
 
@@ -147,7 +153,7 @@ class _EasedValueState<T> extends State<EasedValue<T>>
     return widget.lerp(_start, _end, t);
   }
 
-  bool get _reduced => widget.reduced ?? widget.engine.policy.isReduced;
+  bool get _reduced => widget.reduced ?? _engine.policy.isReduced;
 
   void _go() {
     final reduced = _reduced;

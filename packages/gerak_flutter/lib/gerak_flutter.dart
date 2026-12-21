@@ -5,7 +5,14 @@ library;
 
 export 'package:gerak/gerak.dart' hide Element;
 // The moves a route-driven page reaches for most, so it needs no second import.
-export 'package:gerak/moves.dart' show onValue, valueAsPose;
+export 'package:gerak/moves.dart'
+    show
+        GerakMotion,
+        MotionSchemeKind,
+        MotionSpringGroup,
+        SpringOptions,
+        onValue,
+        valueAsPose;
 
 export 'src/canvas.dart' show CanvasWriter, GerakCanvas, CanvasDraw;
 export 'src/clock.dart' show FrameClock;
@@ -17,6 +24,7 @@ export 'src/flight.dart' show RouteFlight, RouteFlightState, FlightSpot;
 export 'src/eased.dart' show Eased;
 export 'src/eased_value.dart' show EasedValue;
 export 'src/fade.dart' show FadeScope, fadeColour, fadeTextStyle;
+export 'src/motion_scope.dart' show GerakMotionScope;
 export 'src/combine.dart' show composeWriters, routeWriters;
 export 'src/route.dart' show GerakPageRoute, RouteValue, routeValue;
 export 'src/swipe.dart' show BackGesture, EdgeSwipe, HandSwipe;
@@ -31,6 +39,7 @@ export 'src/scroll.dart'
 export 'src/owner.dart' show GerakElementNode, GerakOwner;
 export 'src/rolling.dart' show RollingCount;
 export 'src/scrubber.dart' show Scrubber;
+export 'src/stage.dart' show GerakStage, GerakStageScope;
 export 'src/text.dart'
     show SplitText, SplitTextBy, TextPiece, TextSplit, splitText;
 export 'src/swap_text.dart' show SwapText;

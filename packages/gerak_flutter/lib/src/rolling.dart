@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:gerak/gerak.dart' hide Element;
 
 import 'owner.dart';
+import 'stage.dart';
 import 'widget.dart';
 
 /// A number or price whose characters roll like an odometer's when it changes, run by gerak on
@@ -25,8 +26,8 @@ class RollingCount extends StatefulWidget {
   /// What it shows; digits roll, and everything before the first digit stays put.
   final String text;
 
-  /// The engine that runs the rolls.
-  final Engine<Object?> engine;
+  /// The engine that runs the rolls. When omitted, reads from the nearest [GerakStageScope].
+  final Engine<Object?>? engine;
 
   /// The text style, merged over the ambient `DefaultTextStyle`.
   final TextStyle? style;
@@ -58,7 +59,7 @@ class RollingCount extends StatefulWidget {
   const RollingCount(
     this.text, {
     super.key,
-    required this.engine,
+    this.engine,
     this.style,
     this.rollMs = 320,
     this.staggerMs = 45,
@@ -104,6 +105,7 @@ class _RollingCountState extends State<RollingCount> {
 
   @override
   Widget build(BuildContext context) {
+    final engine = widget.engine ?? GerakStageScope.of(context).engine;
     final style = DefaultTextStyle.of(context).style.merge(widget.style);
     final widest = _widestDigit(style, MediaQuery.textScalerOf(context));
     final digitWidth = widget.steadyWidth ? widest : null;
@@ -151,9 +153,9 @@ class _RollingCountState extends State<RollingCount> {
                     : ValueKey<int>(last - i),
                 char: char,
                 style: style,
-                engine: widget.engine,
+                engine: engine,
                 name: widget.name,
-                reduced: widget.reduced ?? widget.engine.policy.isReduced,
+                reduced: widget.reduced ?? engine.policy.isReduced,
                 roll: (
                   height: roll.height,
                   ms: roll.ms,

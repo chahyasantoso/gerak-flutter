@@ -3,6 +3,7 @@ import 'package:gerak/gerak.dart' hide Element;
 import 'package:gerak/moves.dart';
 
 import 'owner.dart';
+import 'stage.dart';
 import 'widget.dart';
 
 /// Swaps one child for the next, as `AnimatedSwitcher` does, but run by gerak on [engine], in the
@@ -22,8 +23,8 @@ import 'widget.dart';
 /// )
 /// ```
 class GerakSwitcher extends StatefulWidget {
-  /// The engine that runs it.
-  final Engine<Object?> engine;
+  /// The engine that runs it. When omitted, reads from the nearest [GerakStageScope].
+  final Engine<Object?>? engine;
 
   /// The child shown.
   final Widget child;
@@ -53,7 +54,7 @@ class GerakSwitcher extends StatefulWidget {
   /// Creates a switcher that animates between old and new [child] widgets on [engine].
   const GerakSwitcher({
     super.key,
-    required this.engine,
+    this.engine,
     required this.child,
     this.enter = const {'opacity': 0, 'scale': 0.8},
     this.out = const {'opacity': 0, 'scale': 0.8},
@@ -71,20 +72,23 @@ class GerakSwitcher extends StatefulWidget {
 typedef _Shown = ({Widget child, GerakElement<Object?> element, Key key});
 
 class _GerakSwitcherState extends State<GerakSwitcher> {
-  late _Shown _shown;
+  late final Engine<Object?> _engine;
+  _Shown? _shown;
   final List<_Shown> _leaving = [];
   var _made = 0;
   bool _closing = false;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_shown != null) return;
+    _engine = widget.engine ?? GerakStageScope.of(context).engine;
     _shown = _come(widget.child, enter: false);
   }
 
   static const _rest = <String, double>{'opacity': 1, 'scale': 1};
 
-  bool get _reduced => widget.reduced ?? widget.engine.policy.isReduced;
+  bool get _reduced => widget.reduced ?? _engine.policy.isReduced;
 
   Pose _calm(Pose pose) => _reduced ? {'opacity': pose['opacity'] ?? 1} : pose;
 
@@ -98,7 +102,7 @@ class _GerakSwitcherState extends State<GerakSwitcher> {
         setState(() => _leaving.remove(shown));
       },
     );
-    final element = widget.engine.element(
+    final element = _engine.element(
       node,
       enter ? {..._rest, ..._calm(widget.enter)} : _rest,
     );
@@ -115,12 +119,17 @@ class _GerakSwitcherState extends State<GerakSwitcher> {
   @override
   void didUpdateWidget(GerakSwitcher old) {
     super.didUpdateWidget(old);
-    if (Widget.canUpdate(_shown.child, widget.child)) {
-      _shown = (child: widget.child, element: _shown.element, key: _shown.key);
+    final current = _shown;
+    if (current == null) return;
+    if (Widget.canUpdate(current.child, widget.child)) {
+      _shown = (
+        child: widget.child,
+        element: current.element,
+        key: current.key,
+      );
       return;
     }
-    final leaving = _shown;
-    leaving.element.removeWith(
+    current.element.removeWith(
       easeTo,
       EaseToParams(
         to: {..._rest, ..._calm(widget.out)},
@@ -128,34 +137,37 @@ class _GerakSwitcherState extends State<GerakSwitcher> {
         ease: widget.ease,
       ),
     );
-    _leaving.add(leaving);
+    _leaving.add(current);
     _shown = _come(widget.child, enter: true);
   }
 
   @override
   void dispose() {
     _closing = true;
-    for (final shown in [..._leaving, _shown]) {
+    for (final shown in [..._leaving, ?_shown]) {
       shown.element.remove(now: true);
     }
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    alignment: widget.alignment,
-    children: [
-      for (final shown in [..._leaving, _shown])
-        KeyedSubtree(
-          key: shown.key,
-          child: ExcludeSemantics(
-            excluding: shown.key != _shown.key,
-            child: IgnorePointer(
-              ignoring: shown.key != _shown.key,
-              child: Moved(node: shown.element.gerakNode, child: shown.child),
+  Widget build(BuildContext context) {
+    final current = _shown!;
+    return Stack(
+      alignment: widget.alignment,
+      children: [
+        for (final shown in [..._leaving, current])
+          KeyedSubtree(
+            key: shown.key,
+            child: ExcludeSemantics(
+              excluding: shown.key != current.key,
+              child: IgnorePointer(
+                ignoring: shown.key != current.key,
+                child: Moved(node: shown.element.gerakNode, child: shown.child),
+              ),
             ),
           ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }

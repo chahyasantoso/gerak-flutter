@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
-import 'package:gerak_flutter/src/stage.dart';
 
 class _CustomStage extends GerakStage {
   _CustomStage({super.policy});
@@ -318,6 +317,91 @@ void main() {
           await tester.pumpWidget(GerakStageScope(stage: stageB, child: child));
           expect(builds, equals(2));
           expect(identical(seen, stageB), isTrue);
+        },
+      );
+    });
+
+    group('widget defaults', () {
+      testWidgets(
+        'all six widgets resolve engine and reduced policy from $GerakStageScope',
+        (tester) async {
+          final clock = ManualClock();
+          final stage = GerakStage(clock: clock, policy: MotionPolicy.reduced);
+          addTearDown(stage.dispose);
+
+          Widget buildAll({required bool toggled}) => Directionality(
+            textDirection: TextDirection.ltr,
+            child: GerakStageScope(
+              stage: stage,
+              child: Column(
+                children: [
+                  Eased(
+                    opacity: toggled ? 0.5 : 1,
+                    child: const SizedBox.square(dimension: 10),
+                  ),
+                  EasedValue.color(
+                    value: toggled
+                        ? const Color(0xFF0000FF)
+                        : const Color(0xFFFF0000),
+                    builder: (_, color, _) => ColoredBox(
+                      color: color,
+                      child: const SizedBox.square(dimension: 10),
+                    ),
+                  ),
+                  GerakSwitcher(
+                    child: toggled
+                        ? const Text('B', key: ValueKey('b'))
+                        : const Text('A', key: ValueKey('a')),
+                  ),
+                  RollingCount(toggled ? '2' : '1'),
+                  SwapText(toggled ? 'Hi' : 'Yo', enter: false),
+                  TypedText(
+                    text: toggled ? 'ab' : 'a',
+                    onChanged: (_) {},
+                    style: const TextStyle(fontSize: 16),
+                    caret: const Color(0xFF000000),
+                  ),
+                ],
+              ),
+            ),
+          );
+
+          await tester.pumpWidget(buildAll(toggled: false));
+          expect(find.text('A'), findsOneWidget);
+          expect(find.text('1'), findsOneWidget);
+
+          await tester.pumpWidget(buildAll(toggled: true));
+          clock.step(16);
+          expect(find.text('B'), findsOneWidget);
+          expect(find.text('2'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'omitting engine outside $GerakStageScope throws $FlutterError',
+        (tester) async {
+          Object? error;
+          await tester.pumpWidget(
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Builder(
+                builder: (_) =>
+                    const Eased(child: SizedBox.square(dimension: 10)),
+              ),
+            ),
+          );
+          error = tester.takeException();
+          expect(
+            error,
+            isA<FlutterError>().having(
+              (e) => e.message,
+              'message',
+              equals(
+                'GerakStageScope.of: no GerakStageScope above this context',
+              ),
+            ),
+          );
         },
       );
     });

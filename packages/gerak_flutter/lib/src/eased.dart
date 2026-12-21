@@ -3,6 +3,7 @@ import 'package:gerak/gerak.dart' hide Element;
 import 'package:gerak/moves.dart';
 
 import 'owner.dart';
+import 'stage.dart';
 import 'widget.dart';
 
 /// A fade, slide or scale to a value, as `AnimatedOpacity`, `AnimatedSlide` and `AnimatedScale`
@@ -23,8 +24,8 @@ import 'widget.dart';
 /// )
 /// ```
 class Eased extends StatefulWidget {
-  /// The engine that runs it.
-  final Engine<Object?> engine;
+  /// The engine that runs it. When omitted, reads from the nearest [GerakStageScope].
+  final Engine<Object?>? engine;
 
   /// The opacity to end at, from 0 to 1.
   final double opacity;
@@ -61,7 +62,7 @@ class Eased extends StatefulWidget {
   /// Creates a widget that eases [child] to [opacity], [offset], and [scale] on [engine].
   const Eased({
     super.key,
-    required this.engine,
+    this.engine,
     this.opacity = 1,
     this.offset = Offset.zero,
     this.scale = 1,
@@ -79,11 +80,9 @@ class Eased extends StatefulWidget {
 }
 
 class _EasedState extends State<Eased> with GerakOwner<Eased> {
-  late final GerakElement<Object?> _element = own(
-    widget.engine,
-    widget.from ?? _target(widget),
-    name: widget.name,
-  );
+  late final Engine<Object?> _engine;
+  late final GerakElement<Object?> _element;
+  bool _initialized = false;
 
   static Pose _target(Eased w) => {
     'opacity': w.opacity,
@@ -93,8 +92,12 @@ class _EasedState extends State<Eased> with GerakOwner<Eased> {
   };
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    _engine = widget.engine ?? GerakStageScope.of(context).engine;
+    _element = own(_engine, widget.from ?? _target(widget), name: widget.name);
     if (widget.from != null) _go();
   }
 
@@ -108,7 +111,7 @@ class _EasedState extends State<Eased> with GerakOwner<Eased> {
     }
   }
 
-  bool get _reduced => widget.reduced ?? widget.engine.policy.isReduced;
+  bool get _reduced => widget.reduced ?? _engine.policy.isReduced;
 
   void _go() {
     final reduced = _reduced;

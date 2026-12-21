@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:gerak/gerak.dart' hide Element;
 import 'package:gerak/moves.dart' show LetterMoves, riseLetters;
 
+import 'stage.dart';
 import 'text.dart';
 import 'widget.dart';
 
@@ -22,8 +23,8 @@ class SwapText extends StatefulWidget {
   /// The text shown.
   final String text;
 
-  /// The engine the letters move on.
-  final Engine<Object?> engine;
+  /// The engine the letters move on. When omitted, reads from the nearest [GerakStageScope].
+  final Engine<Object?>? engine;
 
   /// The text style, as in [Text].
   final TextStyle? style;
@@ -51,7 +52,7 @@ class SwapText extends StatefulWidget {
   SwapText(
     this.text, {
     super.key,
-    required this.engine,
+    this.engine,
     this.style,
     this.reduced,
     LetterMoves? moves,
@@ -72,16 +73,19 @@ typedef _Shown = ({
 });
 
 class _SwapTextState extends State<SwapText> {
-  late _Shown _shown;
+  late final Engine<Object?> _engine;
+  _Shown? _shown;
   final List<_Shown> _leaving = [];
   final List<GerakElement<Object?>> _stands = [];
   bool _closing = false;
 
-  bool get _reduced => widget.reduced ?? widget.engine.policy.isReduced;
+  bool get _reduced => widget.reduced ?? _engine.policy.isReduced;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_shown != null) return;
+    _engine = widget.engine ?? GerakStageScope.of(context).engine;
     _shown = _come(widget.text, at: widget.enter ? 0 : null);
   }
 
@@ -95,9 +99,9 @@ class _SwapTextState extends State<SwapText> {
     final elements = [
       for (final (i, piece) in split.pieces.indexed)
         if (at == null)
-          widget.engine.element(piece.node, const {'opacity': 1})
+          _engine.element(piece.node, const {'opacity': 1})
         else
-          widget.engine.element(piece.node, moves.from(calm: calm))
+          _engine.element(piece.node, moves.from(calm: calm))
             ..run(moves.letterIn, (place: i, calm: calm, delay: at)),
     ];
     return (split: split, style: widget.style, elements: elements);
@@ -106,10 +110,11 @@ class _SwapTextState extends State<SwapText> {
   @override
   void didUpdateWidget(SwapText old) {
     super.didUpdateWidget(old);
+    final leaving = _shown;
+    if (leaving == null) return;
     if (old.text == widget.text && old.style == widget.style) return;
     final calm = _reduced;
     final moves = widget.moves;
-    final leaving = _shown;
     for (final (i, element) in leaving.elements.indexed) {
       element.removeWith(moves.letterOut, (place: i, calm: calm, delay: 0.0));
     }
@@ -125,7 +130,7 @@ class _SwapTextState extends State<SwapText> {
         setState(() => _leaving.remove(leaving));
       },
     );
-    stand = widget.engine.element(out, const {'opacity': 1})
+    stand = _engine.element(out, const {'opacity': 1})
       ..removeWith(moves.letterOut, (
         place: leaving.elements.length - 1,
         calm: calm,
@@ -145,7 +150,7 @@ class _SwapTextState extends State<SwapText> {
     for (final stand in [..._stands]) {
       stand.remove(now: true);
     }
-    for (final shown in [..._leaving, _shown]) {
+    for (final shown in [..._leaving, ?_shown]) {
       for (final element in shown.elements) {
         element.remove(now: true);
       }
@@ -157,7 +162,7 @@ class _SwapTextState extends State<SwapText> {
   Widget build(BuildContext context) => Stack(
     alignment: _alignment(widget.textAlign),
     children: [
-      for (final shown in [..._leaving, _shown])
+      for (final shown in [..._leaving, ?_shown])
         _fitted(
           key: ObjectKey(shown.split),
           SplitText(
