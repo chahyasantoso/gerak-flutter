@@ -283,7 +283,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       double opacity,
     })
     drawSky,
-    required LookDraw<OrderThing> drawOrder,
+    required this._drawOrder,
     required CanvasDraw<MeltSheet> drawMelt,
     this.reduced = false,
     this._night = true,
@@ -300,7 +300,6 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
        _initialize =
            initialize ?? (() => Scene.preload(physicalMaterials: false)),
        _newScene = newScene ?? Scene.new,
-       _drawOrder = drawOrder,
        _random = seeded(seed),
        melt = CanvasWriter<MeltSheet>(draw: drawMelt) {
     sparkles = CanvasWriter<Sparkle>(
