@@ -12,6 +12,7 @@ export 'src/testing/scene_check.dart' show SceneReport, checkScene;
 export 'src/testing/scene_script.dart'
     show
         DragStep,
+        FlingStep,
         FrameStep,
         HoldStep,
         SceneScript,
