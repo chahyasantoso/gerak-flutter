@@ -1,5 +1,4 @@
 import 'package:flutter/widgets.dart';
-import 'package:gerak/tools.dart' show MotionInputs;
 import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
@@ -32,7 +31,7 @@ class LoadingPage extends StatefulWidget {
 class _LoadingPageState extends State<LoadingPage>
     with GerakOwner<LoadingPage> {
   late final ShopStage _stage;
-  late final MotionInputs _motion;
+  late final LoadingInputs _motion;
   late final GerakNode _page = ownNode(name: 'loading');
   late final GerakNode _sack = ownNode(name: 'loading sack');
   late final List<GerakNode> _bulbs = [
@@ -83,7 +82,7 @@ class _LoadingPageState extends State<LoadingPage>
   void _lightNext() {
     if (_cancelNext != null || _going) return;
     if (_lit >= _stage.loadedModels.value) return _check();
-    _motion['light']!(_lit.toDouble());
+    _motion.light(_lit);
     _lit++;
     _cancelNext = _stage.engine.after(bulbGapMs.toDouble(), () {
       _cancelNext = null;
@@ -109,7 +108,7 @@ class _LoadingPageState extends State<LoadingPage>
     _stage.setLoadingCovered(false);
     final shop = context.read<ShopController>();
     if (fade) {
-      _motion['fade']!();
+      _motion.fade();
       shop.start();
       _cancelLeaving = _stage.engine.after(
         (loadingFadeMs + 40).toDouble(),
@@ -121,7 +120,7 @@ class _LoadingPageState extends State<LoadingPage>
       return;
     }
     // Past the top of the screen, from the dip it starts with.
-    _motion['done']!(_height + 40);
+    _motion.done(_height + 40);
     _cancelLeaving = _stage.engine.after(twinkleMs.toDouble(), () {
       _cancelLeaving = null;
       shop.start();

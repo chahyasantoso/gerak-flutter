@@ -635,8 +635,28 @@ rest between bursts, overlapping them, and at 30 and 60 fps. It reports:
 
 `clean` is true when `errors`, `jumps`, `settledOff` and `frameRate` are all empty.
 
-To switch a part off, as a character asleep, hand the app `idleInputs(inputs)`: the same keys, each doing nothing,
-so no one writes the no-ops by hand.
+An app calling `inputs['add']!()` finds a typo or a wrong argument only when it runs. Declare the inputs typed
+instead: `Input0`, `Input<A>`, `Input2<A, B>` and `Input3<A, B, C>` each take the name the check calls and a typed
+function, and are called as functions. Keep them in a small class with an `inputs` getter, `inputsOf([...])`, which is
+the map the check calls by name (a JSON number arrives as a `double`, and `Input<int>` takes a whole one). A second
+constructor of `Input.idle(name)`s switches the part off, as a character asleep, and the compiler keeps its names in
+step with the real ones:
+
+```dart
+final class Jar {
+  final Input0 add;
+  Jar({required this.add});
+  Jar.idle() : add = const Input0.idle('add');
+  MotionInputs get inputs => inputsOf([add]);
+}
+
+Jar jarWith<N>(MotionScene<N> scene) => Jar(add: Input0('add', () { /* as above */ }));
+
+MotionInputs jar<N>(MotionScene<N> scene) => jarWith(scene).inputs; // for the check
+// In the app: final jar = jarWith(scene); jar.add();
+```
+
+For a map-style motion, `idleInputs(inputs)` gives the same keys, each doing nothing.
 
 A step is `{"call": "name", "args": [...]}`, `{"sweep": "name", "from": 0, "to": 1, "ms": 800}` (called every
 1/60 s, for a drag or a scroll), or `{"probe": "label"}`; `"after": ms` waits before it. `"limits"` sets per-element

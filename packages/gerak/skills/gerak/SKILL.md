@@ -24,7 +24,9 @@ relayout), which also exports the core with its `Element` as `GerakElement`, and
    `docs` with no name lists every name; `docs Element.run` shows one member.
 2. **Put the motion in its own Dart file**, as a generic function that takes a `MotionScene<N>` and returns its
    inputs: `MotionInputs jar<N>(MotionScene<N> scene)`. It makes elements with `scene.engine.element(scene.node('cookie'), rest)`
-   and reads the time with `scene.engine.time().current`. The file imports only `package:gerak/...`, never Flutter, so
+   and reads the time with `scene.engine.time().current`. Declare the inputs typed (`Input0`, `Input<double>`,
+   `Input2<int, double>`) in a small class whose `inputs` getter is `inputsOf([...])`, so the app calls `jar.add()`
+   and the check still gets its map by name. The file imports only `package:gerak/...`, never Flutter, so
    the same function runs in the app with real `GerakNode`s and in the check on numbers in about a second.
 3. **Check the motion after each change:** `dart run gerak:check lib/motion/jar_motion.dart script.json --name jar`,
    and fix what it reports. The `gerak-check` skill says how to write the script and read the report.
