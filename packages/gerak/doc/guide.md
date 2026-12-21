@@ -333,11 +333,30 @@ for (final (i, piece) in split.pieces.indexed) {
 SplitText(split, style: const TextStyle(fontSize: 34));
 ```
 
-- `splitText(text, by:, name:)` cuts text into letters (by grapheme, so emoji and accents stay whole) or words, each
-  with its own `GerakNode`. `split.nodes` lists them.
+- `splitText(text, by:, name:, onRemoved:)` cuts text into letters (by grapheme, so emoji and accents stay whole) or
+  words, each with its own `GerakNode`. `split.nodes` lists them. `onRemoved: (node) => node.dispose()` lets each
+  node go once its element is taken out, instead of `split.dispose()`.
 - `SplitText(split, style:, textAlign:, maxLines:, pieceAlignment:)` lays the whole text out once with a
   `TextPainter`, so kerning and line breaks match plain text, and places each piece as a `Moved` at its measured box
   on the baseline. Screen readers get the whole text as one label and skip the pieces.
+
+### Letter motion
+
+- `LetterMoves` (in `package:gerak/moves.dart`) is how letters come and go: `from` (a new letter's pose before it
+  comes in), `letterIn` and `letterOut` (moves told a `LetterCue`: the letter's `place` in its wave, `calm`, and a
+  `delay` before the wave starts), and `outMs` (how long a wave of old letters takes to clear). Presets:
+  `riseLetters` (rise in one after another, tipping up; lift and fade out), `dropLetters` (drop in on a bounce; tip
+  over and fall away), `fadeLetters` and `typewriterLetters`. Calm, each only fades.
+- `SwapText(text, engine:, style:, reduced:, moves:)` is a title that changes letter by letter: the old letters go
+  with `letterOut`, and the new ones come with `letterIn` once the old are most of the way out. Each text is laid
+  out whole by `SplitText`; a leaving one keeps its style, so it never reflows; `fit` scales a long one down to one
+  line, and `enter: false` shows the first text at once. Letter nodes are named `<name> i`.
+- `TypedText(text:, onChanged:, engine:, style:, caret:)` is text as it is typed, each letter moved on its own (by
+  default `dropLetters`). An unseen `EditableText` takes the typing, so the keyboard, cursor keys, selection and
+  pasting work as usual, under a `MaterialApp` or a plain `WidgetsApp`. Its caret stands at the field's cursor and
+  takes no room; an edit in the middle moves only the letters it changes, and a deleted letter falls from where the
+  whole text's layout put it, kerning included. A scene check's `type` step types into it by `fieldKey`, and its
+  letters are named `<letterName> i`.
 
 ## Timeline
 

@@ -1,0 +1,174 @@
+import 'package:flutter/widgets.dart';
+import 'package:gerak/gerak.dart' hide Element;
+import 'package:gerak/moves.dart' show LetterMoves, riseLetters;
+
+import 'text.dart';
+import 'widget.dart';
+
+/// A title that changes letter by letter: when [text] (or [style]) changes, the old letters go
+/// with [moves]' `letterOut` and the new ones come with its `letterIn`, once the old ones are
+/// most of the way out. By default ([riseLetters]) the old letters lift and fade, and the new
+/// ones rise in one after another, tipping up as they come. The first text comes in the same way;
+/// pass [enter] false to show it at once.
+///
+/// Each text is laid out whole by [SplitText], so kerning stays that of the full text, and a
+/// leaving text keeps the style it came in with, so it never reflows. With [fit], a text too wide
+/// for the room is scaled down to fit it, on one line.
+///
+/// ```dart
+/// SwapText(workout.name, engine: stage.engine, style: titleStyle, reduced: stage.reduced)
+/// ```
+class SwapText extends StatefulWidget {
+  /// The text shown.
+  final String text;
+
+  /// The engine the letters move on.
+  final Engine<GerakNode> engine;
+
+  /// The text style, as in [Text].
+  final TextStyle? style;
+
+  /// Whether motion is reduced: the moves only fade.
+  final bool reduced;
+
+  /// How the letters come and go.
+  final LetterMoves moves;
+
+  /// Whether the first text comes in, or shows at once.
+  final bool enter;
+
+  /// How the text is aligned in its room.
+  final TextAlign textAlign;
+
+  /// Whether a text too wide for the room scales down to fit it, on one line.
+  final bool fit;
+
+  /// What each letter's node is called, with its place after it: `<name> 0`, `<name> 1`, and on.
+  final String name;
+
+  SwapText(
+    this.text, {
+    super.key,
+    required this.engine,
+    this.style,
+    this.reduced = false,
+    LetterMoves? moves,
+    this.enter = true,
+    this.textAlign = TextAlign.center,
+    this.fit = true,
+    this.name = 'letter',
+  }) : moves = moves ?? riseLetters;
+
+  @override
+  State<SwapText> createState() => _SwapTextState();
+}
+
+typedef _Shown = ({
+  TextSplit split,
+  TextStyle? style,
+  List<GerakElement<GerakNode>> elements,
+});
+
+class _SwapTextState extends State<SwapText> {
+  late _Shown _shown;
+  final List<_Shown> _leaving = [];
+  final List<GerakElement<GerakNode>> _stands = [];
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _shown = _come(widget.text, at: widget.enter ? 0 : null);
+  }
+
+  /// Lays out [text] and starts its letters coming in [at] ms from now, or shows them at once
+  /// when [at] is null.
+  _Shown _come(String text, {required double? at}) {
+    // Each letter's node goes once the engine takes its element out, after its exit.
+    final split = splitText(text, name: widget.name, onRemoved: _dispose);
+    final calm = widget.reduced;
+    final moves = widget.moves;
+    final elements = [
+      for (final (i, piece) in split.pieces.indexed)
+        if (at == null)
+          widget.engine.element(piece.node, const {'opacity': 1})
+        else
+          widget.engine.element(piece.node, moves.from(calm: calm))
+            ..run(moves.letterIn, (place: i, calm: calm, delay: at)),
+    ];
+    return (split: split, style: widget.style, elements: elements);
+  }
+
+  @override
+  void didUpdateWidget(SwapText old) {
+    super.didUpdateWidget(old);
+    if (old.text == widget.text && old.style == widget.style) return;
+    final calm = widget.reduced;
+    final moves = widget.moves;
+    final leaving = _shown;
+    for (final (i, element) in leaving.elements.indexed) {
+      element.removeWith(moves.letterOut, (place: i, calm: calm, delay: 0.0));
+    }
+    // A stand-in leaves with the last letter; once it is gone the old text is taken out of the
+    // tree, so its letters never show again at rest.
+    late final GerakElement<GerakNode> stand;
+    final out = GerakNode(
+      name: '${widget.name} out',
+      onRemoved: (node) {
+        node.dispose();
+        _stands.remove(stand);
+        if (_closing || !mounted) return;
+        setState(() => _leaving.remove(leaving));
+      },
+    );
+    stand = widget.engine.element(out, const {'opacity': 1})
+      ..removeWith(moves.letterOut, (
+        place: leaving.elements.length - 1,
+        calm: calm,
+        delay: 0.0,
+      ));
+    _stands.add(stand);
+    _leaving.add(leaving);
+    _shown = _come(
+      widget.text,
+      at: moves.outMs(leaving.elements.length, calm: calm),
+    );
+  }
+
+  @override
+  void dispose() {
+    _closing = true;
+    for (final stand in [..._stands]) {
+      stand.remove(now: true);
+    }
+    for (final shown in [..._leaving, _shown]) {
+      for (final element in shown.elements) {
+        element.remove(now: true);
+      }
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.center,
+    children: [
+      for (final shown in [..._leaving, _shown])
+        _fitted(
+          key: ObjectKey(shown.split),
+          SplitText(
+            shown.split,
+            style: shown.style,
+            textAlign: widget.textAlign,
+            maxLines: widget.fit ? 1 : null,
+          ),
+        ),
+    ],
+  );
+
+  Widget _fitted(Widget text, {Key? key}) => widget.fit
+      ? FittedBox(key: key, fit: BoxFit.scaleDown, child: text)
+      : KeyedSubtree(key: key, child: text);
+}
+
+void _dispose(GerakNode node) => node.dispose();

@@ -32,7 +32,9 @@ export 'src/rolling.dart' show RollingCount;
 export 'src/scrubber.dart' show Scrubber;
 export 'src/text.dart'
     show SplitText, SplitTextBy, TextPiece, TextSplit, splitText;
+export 'src/swap_text.dart' show SwapText;
 export 'src/transform.dart' show poseTransform;
+export 'src/typed_text.dart' show TypedText;
 export 'src/widget.dart'
     show
         GerakNode,

@@ -2,6 +2,7 @@
 library;
 
 export 'src/moves/keyframes.dart';
+export 'src/moves/letters.dart';
 export 'src/moves/math/ease.dart';
 export 'src/moves/math/numbers.dart';
 export 'src/moves/math/space3d.dart';
