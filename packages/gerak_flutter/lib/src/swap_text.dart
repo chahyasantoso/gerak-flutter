@@ -23,7 +23,7 @@ class SwapText extends StatefulWidget {
   final String text;
 
   /// The engine the letters move on.
-  final Engine<GerakNode> engine;
+  final Engine<Object?> engine;
 
   /// The text style, as in [Text].
   final TextStyle? style;
@@ -66,13 +66,13 @@ class SwapText extends StatefulWidget {
 typedef _Shown = ({
   TextSplit split,
   TextStyle? style,
-  List<GerakElement<GerakNode>> elements,
+  List<GerakElement<Object?>> elements,
 });
 
 class _SwapTextState extends State<SwapText> {
   late _Shown _shown;
   final List<_Shown> _leaving = [];
-  final List<GerakElement<GerakNode>> _stands = [];
+  final List<GerakElement<Object?>> _stands = [];
   bool _closing = false;
 
   @override
@@ -111,7 +111,7 @@ class _SwapTextState extends State<SwapText> {
     }
     // A stand-in leaves with the last letter; once it is gone the old text is taken out of the
     // tree, so its letters never show again at rest.
-    late final GerakElement<GerakNode> stand;
+    late final GerakElement<Object?> stand;
     final out = GerakNode(
       name: '${widget.name} out',
       onRemoved: (node) {
@@ -151,7 +151,7 @@ class _SwapTextState extends State<SwapText> {
 
   @override
   Widget build(BuildContext context) => Stack(
-    alignment: Alignment.center,
+    alignment: _alignment(widget.textAlign),
     children: [
       for (final shown in [..._leaving, _shown])
         _fitted(
@@ -167,8 +167,21 @@ class _SwapTextState extends State<SwapText> {
   );
 
   Widget _fitted(Widget text, {Key? key}) => widget.fit
-      ? FittedBox(key: key, fit: BoxFit.scaleDown, child: text)
+      ? FittedBox(
+          key: key,
+          fit: BoxFit.scaleDown,
+          alignment: _alignment(widget.textAlign),
+          child: text,
+        )
       : KeyedSubtree(key: key, child: text);
 }
 
 void _dispose(GerakNode node) => node.dispose();
+
+/// Where the old and new texts sit against each other, so a left-aligned title swaps on its left
+/// edge rather than round its middle.
+AlignmentDirectional _alignment(TextAlign align) => switch (align) {
+  TextAlign.left || TextAlign.start => AlignmentDirectional.centerStart,
+  TextAlign.right || TextAlign.end => AlignmentDirectional.centerEnd,
+  _ => AlignmentDirectional.center,
+};

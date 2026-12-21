@@ -32,7 +32,7 @@ class TypedText extends StatefulWidget {
   final ValueChanged<String> onChanged;
 
   /// The engine the letters move on.
-  final Engine<GerakNode> engine;
+  final Engine<Object?> engine;
 
   /// The text style.
   final TextStyle style;
@@ -98,7 +98,7 @@ class TypedText extends StatefulWidget {
 typedef _Letter = ({
   String char,
   GerakNode node,
-  GerakElement<GerakNode> moving,
+  GerakElement<Object?> moving,
 });
 
 class _TypedTextState extends State<TypedText> {

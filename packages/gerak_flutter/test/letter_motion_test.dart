@@ -14,7 +14,7 @@ class _Titles extends StatefulWidget {
 }
 
 class _TitlesState extends State<_Titles> {
-  late final engine = createEngine<GerakNode>(clock: FrameClock(), writer: WidgetWriter());
+  late final engine = createEngine<Object>(clock: FrameClock(), writer: WidgetWriter());
   var _at = 0;
 
   @override
@@ -56,7 +56,7 @@ class _Name extends StatefulWidget {
 }
 
 class _NameState extends State<_Name> {
-  late final engine = createEngine<GerakNode>(clock: FrameClock(), writer: WidgetWriter());
+  late final engine = createEngine<Object>(clock: FrameClock(), writer: WidgetWriter());
   late var _name = widget.start;
 
   @override
@@ -194,5 +194,34 @@ void main() {
       ),
     );
     expect(tester.widgetList<Moved>(find.byType(Moved)).every((m) => m.node.opacity == 1), isTrue);
+  });
+
+  testWidgets('a left-aligned SwapText swaps on its left edge', (tester) async {
+    final engine = createEngine<Object>(clock: FrameClock(), writer: WidgetWriter());
+    addTearDown(engine.dispose);
+    Widget title(String text) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SwapText(
+          text,
+          engine: engine,
+          enter: false,
+          textAlign: TextAlign.start,
+          style: const TextStyle(fontSize: 20),
+        ),
+      ),
+    );
+    await tester.pumpWidget(title('A long first title'));
+    await tester.pumpWidget(title('Short'));
+    await tester.pump();
+    // The new text's first letter sits where the old one's did, not in the middle.
+    expect(find.byType(SplitText), findsNWidgets(2));
+    final left = [
+      for (final split in find.byType(SplitText).evaluate())
+        tester.getTopLeft(find.byWidget(split.widget)).dx,
+    ];
+    expect(left[0], left[1]);
+    await tester.pump(const Duration(seconds: 2));
   });
 }
