@@ -103,6 +103,10 @@ Moved(node: box, builder: (context, pose, child) => Text('${pose['x']?.round()}'
   render objects that read the node themselves, so a pose costs a repaint of the node's layer only. A visible node's
   opacity already gives its child a layer of its own, so the child is not painted again as it moves; with `selfFade`,
   `fadeScope` or a `builder`, `repaintBoundary: true` gives a costly child that layer back.
+- `Moved.mirror(node:, child:)` draws a node that another `Moved` shows, at the same pose, without owning it: a
+  reflection, a thumbnail, or a small plate that spins as the big one does, all from one element. `place(node)` still
+  reads the other `Moved`, and the scene check follows the node there and skips the copy, where two plain `Moved`s of
+  one node would show it jumping between them.
 - `CanvasWriter<N>(draw: (canvas, node, pose) {...})` keeps the poses of many light nodes, such as particles, and
   `GerakCanvas(writer:, origin:, size:)` paints them all in one `CustomPaint`, in the order they were made. Use it when
   there are hundreds of things, not for widgets.

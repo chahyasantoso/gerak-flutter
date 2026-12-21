@@ -176,6 +176,9 @@ class Moved extends StatelessWidget {
   /// as they fade, which a layer would hide.
   final bool fadeScope;
 
+  /// Whether this draws a copy of a node another [Moved] shows (see [Moved.mirror]).
+  final bool mirror;
+
   const Moved({
     super.key,
     required this.node,
@@ -185,11 +188,26 @@ class Moved extends StatelessWidget {
     this.repaintBoundary = false,
     this.child,
     this.builder,
-  });
+  }) : mirror = false;
+
+  /// Shows [child] at the pose of [node], a node another [Moved] already shows, without owning
+  /// it: a reflection, a thumbnail, or a small plate that spins as the big one does, all from one
+  /// element. Its place is not the node's: [place] still reads the other [Moved]'s box, and the
+  /// scene check follows the node there and skips the copy.
+  const Moved.mirror({
+    super.key,
+    required this.node,
+    this.alignment = Alignment.center,
+    this.selfFade = false,
+    this.fadeScope = false,
+    this.repaintBoundary = false,
+    this.child,
+    this.builder,
+  }) : mirror = true;
 
   @override
   Widget build(BuildContext context) =>
-      _LayoutProbe(node: node, child: _build());
+      mirror ? _build() : _LayoutProbe(node: node, child: _build());
 
   static final Matrix4 _identity = Matrix4.identity();
 

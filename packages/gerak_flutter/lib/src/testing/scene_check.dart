@@ -541,6 +541,7 @@ Future<SceneReport> checkScene(
 
   void record() {
     for (final element in find.byType(Moved, skipOffstage: false).evaluate()) {
+      if ((element.widget as Moved).mirror) continue;
       final node = (element.widget as Moved).node;
       final was = seen[node];
       final placed = node.state == NodeState.placed;
@@ -658,6 +659,7 @@ Future<SceneReport> checkScene(
     Rect? solidRect(RenderBox solid) =>
         solidRects.putIfAbsent(solid, () => _visibleRect(solid));
     for (final element in find.byType(Moved, skipOffstage: false).evaluate()) {
+      if ((element.widget as Moved).mirror) continue;
       final node = (element.widget as Moved).node;
       final track = tracks[node];
       if (track == null || node.state != NodeState.placed) continue;
