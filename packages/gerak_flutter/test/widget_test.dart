@@ -3,14 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak/moves.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 
+import 'support/drawn.dart';
+
 Widget host(Widget child) => Directionality(
   textDirection: TextDirection.ltr,
   child: Align(alignment: Alignment.topLeft, child: child),
 );
 
 Offset translationOf(WidgetTester tester) {
-  final transform = tester.widget<Transform>(find.byType(Transform));
-  final t = transform.transform.getTranslation();
+  final t = movedTransform(tester).getTranslation();
   return Offset(t.x, t.y);
 }
 
@@ -34,7 +35,7 @@ void main() {
     clock.to(250);
     await tester.pump();
     expect(translationOf(tester).dx, closeTo(100, 1e-9));
-    expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0.5);
+    expect(movedOpacity(tester), 0.5);
   });
 
   testWidgets('a node draws its rest pose until the engine first writes it', (
@@ -47,12 +48,12 @@ void main() {
       host(Moved(node: node, child: const SizedBox(width: 20, height: 20))),
     );
     expect(node.writes, 0);
-    expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0);
+    expect(movedOpacity(tester), 0);
     expect(translationOf(tester), const Offset(0, 12));
     engine.element(node, const {'opacity': 1});
     await tester.pump();
     expect(node.writes, greaterThan(0));
-    expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1);
+    expect(movedOpacity(tester), 1);
     expect(translationOf(tester), Offset.zero, reason: 'the write replaces it');
   });
 
@@ -106,7 +107,7 @@ void main() {
     await tester.pump();
     expect(node.state, NodeState.removed);
     expect(removed, [node]);
-    expect(tester.widget<Offstage>(find.byType(Offstage)).offstage, isTrue);
+    expect(movedOffstage(tester), isTrue);
   });
 
   testWidgets('custom keys reach the builder', (tester) async {

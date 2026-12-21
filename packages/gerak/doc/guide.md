@@ -98,7 +98,11 @@ Moved(node: box, builder: (context, pose, child) => Text('${pose['x']?.round()}'
   `removeWith` exit), so the node is never used after it is disposed. `element.gerakNode` is its node for `Moved`.
 - `Moved(node:, child:, alignment:)` paints `child` with the node's pose; `alignment` (default center) is the point
   rotation and scale turn around. With `builder: (context, pose, child)` it rebuilds on every pose, for a widget that
-  reads a custom key, and passes `child` through unbuilt; prefer `child:` alone when nothing reads the pose.
+  reads a custom key, and passes `child` through unbuilt; prefer `child:` alone when nothing reads the pose. Without
+  a `builder` (or `fadeScope`), a `Moved` builds nothing as its node moves: its transform, opacity and offstage are
+  render objects that read the node themselves, so a pose costs a repaint of the node's layer only. A visible node's
+  opacity already gives its child a layer of its own, so the child is not painted again as it moves; with `selfFade`,
+  `fadeScope` or a `builder`, `repaintBoundary: true` gives a costly child that layer back.
 - `CanvasWriter<N>(draw: (canvas, node, pose) {...})` keeps the poses of many light nodes, such as particles, and
   `GerakCanvas(writer:, origin:, size:)` paints them all in one `CustomPaint`, in the order they were made. Use it when
   there are hundreds of things, not for widgets.

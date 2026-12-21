@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak/moves.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 
+import 'support/drawn.dart';
+
 void main() {
   testWidgets('a scheduled tick runs once at the next frame', (tester) async {
     final clock = FrameClock();
@@ -61,11 +63,7 @@ void main() {
       await tester.pumpWidget(at(1));
       now = 100;
       await tester.pumpWidget(at(2));
-      final y = tester
-          .widget<Transform>(find.byType(Transform))
-          .transform
-          .getTranslation()
-          .y;
+      final y = movedTransform(tester).getTranslation().y;
       expect(y, closeTo(30, 1e-9));
       for (var i = 0; i < 5 && tester.binding.hasScheduledFrame; i++) {
         now += 200;
@@ -149,8 +147,7 @@ void main() {
       expect(writer.flushes, 1);
       expect(sheet.pose['y'], 50);
       expect(part.pose['x'], 5);
-      final shown = tester.widgetList<Transform>(find.byType(Transform)).first;
-      expect(shown.transform.getTranslation().y, 50);
+      expect(movedTransform(tester).getTranslation().y, 50);
       engine.dispose();
       clock.stop();
     },

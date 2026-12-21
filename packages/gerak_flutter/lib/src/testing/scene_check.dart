@@ -176,7 +176,7 @@ List<(String, String)> _ownersInside(Element moved) {
   Element? offstage;
   void findOffstage(Element element) {
     if (offstage != null) return;
-    if (element.widget is Offstage) {
+    if (isMovedOffstage(element.widget)) {
       offstage = element;
       return;
     }
