@@ -44,8 +44,9 @@ class TypedText extends StatefulWidget {
   final String hint;
   final TextStyle? hintStyle;
 
-  /// Whether motion is reduced: the moves only fade.
-  final bool reduced;
+  /// Whether motion is reduced: the moves only fade. When null, follows [engine]'s [MotionPolicy];
+  /// an explicit `true` or `false` overrides it.
+  final bool? reduced;
 
   /// How the letters come and go.
   final LetterMoves moves;
@@ -69,6 +70,7 @@ class TypedText extends StatefulWidget {
   /// Whether text too long for the room shrinks to fit; if not, it runs on past the edge.
   final bool fit;
 
+  /// Creates an animated typing field showing [text] on [engine] and reporting edits via [onChanged].
   TypedText({
     super.key,
     required this.text,
@@ -78,7 +80,7 @@ class TypedText extends StatefulWidget {
     required this.caret,
     this.hint = '',
     this.hintStyle,
-    this.reduced = false,
+    this.reduced,
     LetterMoves? moves,
     this.letterName = 'letter',
     this.fieldKey,
@@ -95,11 +97,7 @@ class TypedText extends StatefulWidget {
 }
 
 /// One letter on show: its character, its node and the element moving it.
-typedef _Letter = ({
-  String char,
-  GerakNode node,
-  GerakElement<Object?> moving,
-});
+typedef _Letter = ({String char, GerakNode node, GerakElement<Object?> moving});
 
 class _TypedTextState extends State<TypedText> {
   late final TextEditingController _field = TextEditingController(
@@ -118,6 +116,8 @@ class _TypedTextState extends State<TypedText> {
   /// Where the caret stands, in letters from the start.
   var _caretAt = 0;
 
+  bool get _reduced => widget.reduced ?? widget.engine.policy.isReduced;
+
   @override
   void initState() {
     super.initState();
@@ -135,7 +135,7 @@ class _TypedTextState extends State<TypedText> {
       name: '${widget.letterName} ${_made++}',
       onRemoved: _dispose,
     );
-    final calm = widget.reduced;
+    final calm = _reduced;
     final moving = widget.engine.element(
       node,
       dropping ? widget.moves.from(calm: calm) : const {'opacity': 1},
@@ -224,7 +224,7 @@ class _TypedTextState extends State<TypedText> {
   void _fall(_Letter letter, double x, {required int place}) {
     final falling = (letter: letter, x: x);
     _falling.add(falling);
-    final cue = (place: place, calm: widget.reduced, delay: 0.0);
+    final cue = (place: place, calm: _reduced, delay: 0.0);
     final stand = GerakNode(
       name: '${letter.node.name} out',
       onRemoved: (node) {
@@ -342,7 +342,11 @@ class _Caret extends StatefulWidget {
   final double height;
   final int typed;
 
-  const _Caret({required this.color, required this.height, required this.typed});
+  const _Caret({
+    required this.color,
+    required this.height,
+    required this.typed,
+  });
 
   @override
   State<_Caret> createState() => _CaretState();

@@ -50,16 +50,15 @@ class BoxesState extends State<Boxes> {
 
 void main() {
   var elapsed = 0.0;
+  late FrameClock clock;
   late Engine<GerakNode> engine;
   late Map<String, GerakNode> nodes;
   late Map<String, GerakElement<GerakNode>> elements;
 
   setUp(() {
     elapsed = 0;
-    engine = createEngine(
-      clock: FrameClock(now: () => elapsed),
-      writer: WidgetWriter(),
-    );
+    clock = FrameClock(now: () => elapsed);
+    engine = createEngine(clock: clock, writer: WidgetWriter());
     nodes = {
       for (final n in ['a', 'b', 'c']) n: GerakNode(name: n),
     };
@@ -67,6 +66,11 @@ void main() {
       for (final MapEntry(:key, :value) in nodes.entries)
         key: engine.element(value, const {'x': 0, 'y': 0}),
     };
+  });
+
+  tearDown(() {
+    engine.dispose();
+    clock.stop();
   });
 
   Future<void> frame(WidgetTester tester) async {
@@ -284,4 +288,81 @@ void main() {
       await frame(tester);
     }
   });
+
+  testWidgets(
+    'relayout accepts a spring token and lets explicit stiffness or damping override it',
+    (tester) async {
+      final key = GlobalKey<BoxesState>();
+      await tester.pumpWidget(
+        host(Boxes(key: key, nodes: nodes, order: const ['a', 'b', 'c'])),
+      );
+      await frame(tester);
+
+      final recorded = <ShiftParams>[];
+      final stop = engine.onCall((call) {
+        if (call is RunCall<GerakNode>) {
+          call.bound(<P>(move, params) {
+            if (params is ShiftParams) recorded.add(params);
+          });
+        }
+      });
+      addTearDown(stop);
+
+      final fast = GerakMotion.standardDefaults.spatial.fast;
+      relayout(
+        elements.values,
+        () => key.currentState!.reorder(const ['c', 'a', 'b']),
+        spring: fast,
+      );
+      await frame(tester);
+      expect(recorded, isNotEmpty);
+      for (final params in recorded) {
+        expect(params.spring, equals(fast));
+        expect(params.stiffness, isNull);
+        expect(params.damping, isNull);
+      }
+
+      // Fast spatial spring (stiffness 1400) settles within ~15 frames (240 ms).
+      for (var i = 0; i < 20; i++) {
+        await frame(tester);
+      }
+      expect(
+        (shown(tester, 'c') - place(nodes['c']!)!).distance,
+        lessThan(0.5),
+      );
+
+      recorded.clear();
+      relayout(
+        elements.values,
+        () => key.currentState!.reorder(const ['a', 'b', 'c']),
+        spring: fast,
+        stiffness: 170,
+        damping: 26,
+      );
+      await frame(tester);
+      expect(recorded, isNotEmpty);
+      for (final params in recorded) {
+        expect(params.spring, equals(fast));
+        expect(params.stiffness, equals(170));
+        expect(params.damping, equals(26));
+      }
+
+      // With explicit softer stiffness/damping overriding fast, still mid-glide after 6 frames.
+      for (var i = 0; i < 6; i++) {
+        await frame(tester);
+      }
+      expect(
+        (shown(tester, 'c') - place(nodes['c']!)!).distance,
+        greaterThan(10),
+      );
+
+      for (var i = 0; i < 120; i++) {
+        await frame(tester);
+      }
+      expect(
+        (shown(tester, 'c') - place(nodes['c']!)!).distance,
+        lessThan(0.5),
+      );
+    },
+  );
 }

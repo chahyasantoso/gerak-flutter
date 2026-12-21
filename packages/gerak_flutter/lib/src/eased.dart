@@ -45,8 +45,9 @@ class Eased extends StatefulWidget {
   /// The curve; default `Eases.cubicInOut`.
   final Ease? ease;
 
-  /// Jumps to each new value instead of easing there, as for reduced motion.
-  final bool reduced;
+  /// Jumps to each new value instead of easing there, as for reduced motion. When null, follows
+  /// [engine]'s [MotionPolicy]; an explicit `true` or `false` overrides it.
+  final bool? reduced;
 
   /// The point the scale is about.
   final AlignmentGeometry alignment;
@@ -54,8 +55,10 @@ class Eased extends StatefulWidget {
   /// The node's name, for the scene check's findings.
   final String name;
 
+  /// The widget that eases between poses.
   final Widget child;
 
+  /// Creates a widget that eases [child] to [opacity], [offset], and [scale] on [engine].
   const Eased({
     super.key,
     required this.engine,
@@ -65,7 +68,7 @@ class Eased extends StatefulWidget {
     this.from,
     this.ms = 250,
     this.ease,
-    this.reduced = false,
+    this.reduced,
     this.alignment = Alignment.center,
     this.name = 'eased',
     required this.child,
@@ -105,13 +108,16 @@ class _EasedState extends State<Eased> with GerakOwner<Eased> {
     }
   }
 
+  bool get _reduced => widget.reduced ?? widget.engine.policy.isReduced;
+
   void _go() {
-    if (widget.reduced) _element.cut();
+    final reduced = _reduced;
+    if (reduced) _element.cut();
     _element.run(
       easeTo,
       EaseToParams(
         to: _target(widget),
-        ms: widget.reduced ? 1 : widget.ms,
+        ms: reduced ? 1 : widget.ms,
         ease: widget.ease,
       ),
     );
