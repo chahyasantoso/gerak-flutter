@@ -220,7 +220,7 @@ final class ProductStage {
           .run(
             easeTo,
             EaseToParams(
-              to: const {'rotateY': 360},
+              to: const {'rotateY': -360},
               ms: tourMs,
               ease: Eases.sineInOut,
             ),
@@ -497,11 +497,11 @@ final class ProductStage {
 
   void turnBy(double px) {
     _dragPx += px;
-    _product['drag']!(_dragFrom + _dragPx * turnPerPx);
+    _product['drag']!(_dragFrom - _dragPx * turnPerPx);
   }
 
   void turnEnd(double pxPerSecond) =>
-      _product['release']!(pxPerSecond * turnPerPx);
+      _product['release']!(-pxPerSecond * turnPerPx);
 
   /// Toy [id] turns to show its feature [index], and that feature's label stands out.
   void showFeature(String id, int index) {
@@ -511,11 +511,11 @@ final class ProductStage {
     final spot = _spotOf(model, toy.features[index].label);
     if (spot == null) return;
     tour.pause();
-    // In the toy's own space, before any turn: the spot faces the camera, along -z, once the toy
-    // turns by the spot's angle from its front.
+    // In the toy's own space, before any turn: the spot faces the camera, along +z, once the toy
+    // turns by the spot's angle from its front, the negative way about y.
     final local = vm.Matrix4.inverted(model.root.globalTransform)
         .transformed3(_worldOf(model, spot));
-    final angle = math.atan2(local.x, -local.z) * 180 / math.pi;
+    final angle = -math.atan2(local.x, local.z) * 180 / math.pi;
     final turned = _models.poseOf(_turn)?['rotateY'] ?? 0;
     final toured = _models.poseOf(_tour)?['rotateY'] ?? 0;
     final now = turned + toured;

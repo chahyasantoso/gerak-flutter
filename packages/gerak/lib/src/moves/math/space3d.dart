@@ -33,9 +33,10 @@ final class Stage3d {
 /// A camera for [project3d]: world position, turn in degrees (in [eulerOrder3d]), and vertical
 /// field of view in degrees.
 ///
-/// A right-handed lens (the default, as in Three.js) looks along its own -z with +x to the right
-/// of the view. A [leftHanded] lens looks along its own +z with +x to the right, as flutter_scene's
-/// camera does; `lensOf` in gerak_scene makes one from a flutter_scene camera.
+/// A right-handed lens (the default, as in Three.js and flutter_scene from 0.25) looks along its
+/// own -z with +x to the right of the view; `lensOf` in gerak_scene makes one from a flutter_scene
+/// camera. A [leftHanded] lens looks along its own +z with +x to the right, as flutter_scene's
+/// camera did before 0.25.
 final class Lens3d {
   /// Where the lens is, in world units.
   final double x, y, z;
@@ -49,8 +50,8 @@ final class Lens3d {
   /// Width over height of the image; null to take the stage's.
   final double? aspect;
 
-  /// Whether the lens looks along its own +z with +x to the right, as flutter_scene's camera does;
-  /// false looks along -z, as Three.js does.
+  /// Whether the lens looks along its own +z with +x to the right, as flutter_scene's camera did
+  /// before 0.25; false looks along -z, as Three.js and flutter_scene 0.25 do.
   final bool leftHanded;
 
   const Lens3d({

@@ -521,8 +521,12 @@ relayout([for (final tile in tiles) tile.element], () => setState(() => items.sh
 ## 3D with flutter_scene
 
 `gerak_scene` moves [flutter_scene](https://pub.dev/packages/flutter_scene) nodes. flutter_scene is pre-1.0 and pinned
-at 0.24.6; it needs Flutter 3.47 or newer, and apps run with `--enable-flutter-gpu`
-(`flutter run -d windows --enable-flutter-gpu`).
+at 0.25.1; it needs Flutter 3.47.6 or newer, and apps run with `--enable-flutter-gpu`
+(`flutter run -d windows --enable-flutter-gpu`). Its world is right-handed, as gerak's 3D math and glTF are: +x
+right, +y up, +z toward a camera that looks along -z, and a positive `rotateY` turns a node's front from +z toward
++x. A scene written for 0.24 draws as its mirror until its hand-written z values, `rotateX` and `rotateY` change sign
+(and a model's parts, which 0.24 drew under a mirror, keep theirs). Tests that touch flutter_scene call
+`FlutterScene.ensureInitialized()` first, as in a `test/flutter_test_config.dart`.
 
 ```dart
 final sceneWriter = SceneWriter();

@@ -16,7 +16,7 @@ PerspectiveCamera twinCamera() {
   const fovY = 30 * math.pi / 180;
   final distance = presentWidth * twinView / (twinPx * 2 * math.tan(fovY / 2));
   final target = vm.Vector3(0, presentMiddle, 0);
-  final direction = vm.Vector3(0, 0.2, -1)..normalize();
+  final direction = vm.Vector3(0, 0.2, 1)..normalize();
   return PerspectiveCamera(
     position: target + direction * distance,
     target: target,

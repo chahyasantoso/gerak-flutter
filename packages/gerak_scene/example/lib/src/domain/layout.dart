@@ -25,9 +25,9 @@ Pose slotOf(Layout layout, int index, int count) {
       return {
         'x': 2.2 * math.sin(angle),
         'y': 0.0,
-        'z': 2.2 * math.cos(angle),
+        'z': -2.2 * math.cos(angle),
         'rotateX': 0.0,
-        'rotateY': angle * 180 / math.pi,
+        'rotateY': -angle * 180 / math.pi,
         'scale': 1.0,
       };
     }(),
@@ -36,14 +36,14 @@ Pose slotOf(Layout layout, int index, int count) {
       'y': -1.6 + index * 0.75,
       'z': 0.0,
       'rotateX': 0.0,
-      'rotateY': index * 25.0,
+      'rotateY': index * -25.0,
       'scale': 1.0 - u * 0.25,
     },
     Layout.wave => {
       'x': -3.0 + u * 6.0,
       'y': 0.8 * math.sin(u * 2 * math.pi),
       'z': 0.0,
-      'rotateX': 30 * math.cos(u * 2 * math.pi),
+      'rotateX': -30 * math.cos(u * 2 * math.pi),
       'rotateY': 0.0,
       'scale': 0.85,
     },

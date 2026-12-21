@@ -27,9 +27,8 @@ String modelAsset(String id) => 'assets/models/$id.glb';
 /// The parts are the nodes [spec] names. A node named "hotspot <Label>" marks a hotspot on its
 /// parent. Meshes named "paint ..." take the colourway.
 ///
-/// flutter_scene roots a glTF file under a mirror, since glTF's axes turn the other way: inside
-/// the model +z is the toy's front, and turns about x and y run the other way round from the
-/// shop's own. Offsets along y and x, and turns about z, read the same as anywhere else.
+/// Inside the model +z is the toy's front, as glTF has it, and the shop's world turns the same way
+/// round: a toy at the front of the shelf faces the camera along +z.
 Future<ToyModel> toyFromGlb(String id, Uint8List bytes, ToySpec spec) async {
   final imported = await Node.fromGlbBytes(bytes);
   final parts = <String, Node>{};
