@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gerak/gerak.dart' hide Element;
@@ -13,6 +14,7 @@ import 'package:gerak/moves.dart'
         springLanding,
         springStiffness;
 
+import 'morph_box.dart';
 import 'owner.dart';
 import 'widget.dart';
 
@@ -214,8 +216,18 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
   /// - Otherwise, the live flight is retargeted continuously (preserving position and velocity)
   ///   to the new destination spot.
   ///
-  /// [flyer] builds what flies, the destination spot's child when null. Completes when it has
-  /// landed, at once when no spot fits.
+  /// [flyer] builds what flies, the destination spot's child when null.
+  ///
+  /// When [morph] is `true`, performs a container-transform flight instead of
+  /// scaling the flyer: the element drives `x`, `y`, `width`, `height`,
+  /// `radiusTL`, `radiusTR`, `radiusBR`, `radiusBL`, and `morphProgress`
+  /// (`0 -> 1`) while keeping `scaleX: 1, scaleY: 1`. Source and destination
+  /// children lay out at their own sizes inside a paint-clipped [MorphBox]
+  /// (optionally filled with [morphColor]) and crossfade with Material 3
+  /// fade-through timing (`0..0.35` out, `0.35..1` in). Active morph flights
+  /// preserve `morph` and [morphColor] across retargets.
+  ///
+  /// Completes when it has landed, at once when no spot fits.
   Future<void> fly(
     Object tag, {
     double ms = 450,
@@ -228,6 +240,8 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     double? damping,
     SpringOptions? spring,
     WidgetBuilder? flyer,
+    bool morph = false,
+    Color? morphColor,
   }) async {
     final anim = animation ?? route?.animation;
     final existing = _flights[tag];
@@ -236,6 +250,9 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
       _flights.remove(tag);
       _cleanupFlight(existing);
     } else if (existing != null) {
+      if (existing.morph && morphColor != null) {
+        existing.morphColor = morphColor;
+      }
       // Case 1: Same-route / same-animation scrubbed reversal without landing or recreating.
       final sameRoute = route != null && identical(existing.route, route);
       final sameAnim = route == null && identical(existing.animation, anim);
@@ -265,6 +282,7 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
         damping: damping,
         spring: spring,
         flyer: flyer,
+        morphColor: morphColor,
       );
     }
 
@@ -280,17 +298,37 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
         : from.rectIn(layerBox);
     if (fromRect == null || fromRect.isEmpty) return;
 
+    final fromRadius = from!.widget.radius ?? BorderRadius.zero;
+    final fromChild = flyer?.call(from.context) ?? from.widget.child;
     final smoothed = stiffness != null || damping != null || spring != null;
-    final element = own(widget.engine, const {
-      'x': 0,
-      'y': 0,
-      'scaleX': 1,
-      'scaleY': 1,
-    }, name: 'flight $tag');
+    final element = own(
+      widget.engine,
+      morph
+          ? {
+              'x': 0,
+              'y': 0,
+              'scaleX': 1,
+              'scaleY': 1,
+              'width': fromRect.width,
+              'height': fromRect.height,
+              'radiusTL': fromRadius.topLeft.x,
+              'radiusTR': fromRadius.topRight.x,
+              'radiusBR': fromRadius.bottomRight.x,
+              'radiusBL': fromRadius.bottomLeft.x,
+              'morphProgress': 0,
+            }
+          : const {'x': 0, 'y': 0, 'scaleX': 1, 'scaleY': 1},
+      name: 'flight $tag',
+    );
     final flight = _Flight(
       element: element,
       from: fromRect,
-      child: flyer?.call(from!.context) ?? from!.widget.child,
+      fromSpot: from,
+      fromRadius: fromRadius,
+      morph: morph,
+      morphColor: morphColor,
+      child: fromChild,
+      fromChild: fromChild,
       onLanded: (f) => _landed(tag, f),
       route: route,
       animation: anim,
@@ -307,7 +345,7 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     // On pop/swipe the destination spot is already mounted; on push it builds a frame later.
     var to = _findTo(
       tag,
-      from: from!,
+      from: from,
       animation: anim,
       route: route,
       reverse: reverse,
@@ -333,12 +371,17 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
       return flight.done.future;
     }
     final land = to;
-    if (flyer == null) {
+    final readTo = _trackSpot(land, fallback: fromRect);
+
+    if (flight.morph) {
+      flight.toRadius = land.widget.radius ?? BorderRadius.zero;
+      flight.toSize = land.layoutSize ?? readTo().size;
+      flight.toChild = flyer?.call(land.context) ?? land.widget.child;
+      _whenNotBuilding(() => setState(() {}));
+    } else if (flyer == null) {
       flight.child = land.widget.child;
       _whenNotBuilding(() => setState(() {}));
     }
-
-    final readTo = _trackSpot(land, fallback: fromRect);
 
     if (anim != null) {
       _runScrubbed(
@@ -357,6 +400,24 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     }
 
     flight.state = TimedFlight(ms: ms);
+    if (flight.morph) {
+      final params = _MorphFlightParams(
+        from: fromRect,
+        to: readTo,
+        fromRadius: flight.fromRadius,
+        toRadius: flight.toRadius,
+        ms: ms,
+        arcHeight: arcHeight,
+        ease: ease,
+        smoothed: false,
+        onEnd: () {
+          if (flight.generation == gen) flight.land();
+        },
+      );
+      element.run(_morphFlightMove, params);
+      return flight.done.future;
+    }
+
     final params = _FlightParams(
       from: fromRect,
       to: readTo,
@@ -429,6 +490,7 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     required double? damping,
     required SpringOptions? spring,
     required WidgetBuilder? flyer,
+    Color? morphColor,
   }) async {
     final gen = ++existing.generation;
     existing.detach?.call();
@@ -436,6 +498,9 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     existing.route = route;
     existing.animation = animation;
     existing.currentReverse = reverse;
+    if (existing.morph && morphColor != null) {
+      existing.morphColor = morphColor;
+    }
     existing.state = RetargetingFlight(ms: ms);
     _setTargetTag(tag, existing, null);
 
@@ -474,6 +539,30 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     }
 
     final land = to;
+    final readTo = _trackSpot(land, fallback: existing.from);
+    if (existing.morph) {
+      final isReturning = identical(land, existing.fromSpot);
+      if (!isReturning) {
+        existing.toRadius = land.widget.radius ?? BorderRadius.zero;
+        existing.toSize = land.layoutSize ?? readTo().size;
+        existing.toChild = flyer?.call(land.context) ?? land.widget.child;
+        _whenNotBuilding(() => setState(() {}));
+      }
+      _runRetargetMorphMove(
+        existing,
+        gen,
+        readTo: readTo,
+        toRadius: isReturning ? existing.fromRadius : existing.toRadius,
+        targetMorphProgress: isReturning ? 0.0 : 1.0,
+        ms: ms,
+        arcHeight: arcHeight,
+        spring: spring,
+        stiffness: stiffness,
+        damping: damping,
+      );
+      return existing.done.future;
+    }
+
     final nextChild = flyer?.call(land.context) ?? land.widget.child;
     if (flyer != null || !identical(existing.child, nextChild)) {
       existing.child = nextChild;
@@ -483,7 +572,7 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     _runRetargetMove(
       existing,
       gen,
-      readTo: _trackSpot(land, fallback: existing.from),
+      readTo: readTo,
       ms: ms,
       arcHeight: arcHeight,
       spring: spring,
@@ -514,6 +603,26 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
 
     if (toRect != null) {
       _setTargetTag(tag, existing, null);
+      if (existing.morph) {
+        existing.toSize = toRect.size;
+        if (flyer != null) {
+          existing.toChild = flyer(context);
+        }
+        _whenNotBuilding(() => setState(() {}));
+        _runRetargetMorphMove(
+          existing,
+          gen,
+          readTo: () => toRect,
+          toRadius: existing.toRadius,
+          targetMorphProgress: 1.0,
+          ms: ms,
+          arcHeight: arcHeight,
+          spring: spring,
+          stiffness: stiffness,
+          damping: damping,
+        );
+        return existing.done.future;
+      }
       if (flyer != null) {
         existing.child = flyer(context);
         _whenNotBuilding(() => setState(() {}));
@@ -551,6 +660,30 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     }
 
     final land = to;
+    final readTo = _trackSpot(land, fallback: existing.from);
+    if (existing.morph) {
+      final isReturning = identical(land, existing.fromSpot);
+      if (!isReturning) {
+        existing.toRadius = land.widget.radius ?? BorderRadius.zero;
+        existing.toSize = land.layoutSize ?? readTo().size;
+        existing.toChild = flyer?.call(land.context) ?? land.widget.child;
+        _whenNotBuilding(() => setState(() {}));
+      }
+      _runRetargetMorphMove(
+        existing,
+        gen,
+        readTo: readTo,
+        toRadius: isReturning ? existing.fromRadius : existing.toRadius,
+        targetMorphProgress: isReturning ? 0.0 : 1.0,
+        ms: ms,
+        arcHeight: arcHeight,
+        spring: spring,
+        stiffness: stiffness,
+        damping: damping,
+      );
+      return existing.done.future;
+    }
+
     final nextChild = flyer?.call(land.context) ?? land.widget.child;
     if (flyer != null || !identical(existing.child, nextChild)) {
       existing.child = nextChild;
@@ -560,7 +693,7 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     _runRetargetMove(
       existing,
       gen,
-      readTo: _trackSpot(land, fallback: existing.from),
+      readTo: readTo,
       ms: ms,
       arcHeight: arcHeight,
       spring: spring,
@@ -598,16 +731,31 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
             spring: spring,
           )
         : raw;
-    final params = _FlightParams(
-      from: flight.from,
-      to: readTo,
-      ms: 1.0,
-      arcHeight: arcHeight,
-      ease: ease,
-      smoothed: smoothed,
-      onEnd: () {},
-    );
-    flight.element.run(_scrubFlightMove, params, time: signal);
+    if (flight.morph) {
+      final params = _MorphFlightParams(
+        from: flight.from,
+        to: readTo,
+        fromRadius: flight.fromRadius,
+        toRadius: flight.toRadius,
+        ms: 1.0,
+        arcHeight: arcHeight,
+        ease: ease,
+        smoothed: smoothed,
+        onEnd: () {},
+      );
+      flight.element.run(_scrubMorphFlightMove, params, time: signal);
+    } else {
+      final params = _FlightParams(
+        from: flight.from,
+        to: readTo,
+        ms: 1.0,
+        arcHeight: arcHeight,
+        ease: ease,
+        smoothed: smoothed,
+        onEnd: () {},
+      );
+      flight.element.run(_scrubFlightMove, params, time: signal);
+    }
 
     var routeDone = false;
     var target = initial;
@@ -703,6 +851,38 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
       },
     );
     flight.element.run(_retargetFlightMove, params);
+  }
+
+  void _runRetargetMorphMove(
+    _Flight flight,
+    int gen, {
+    required Rect Function() readTo,
+    required BorderRadius toRadius,
+    required double targetMorphProgress,
+    required double ms,
+    required double arcHeight,
+    required SpringOptions? spring,
+    required double? stiffness,
+    required double? damping,
+  }) {
+    final springOptions = _resolveRetargetSpring(
+      ms: ms,
+      spring: spring,
+      stiffness: stiffness,
+      damping: damping,
+    );
+    final params = _RetargetMorphFlightParams(
+      from: flight.from,
+      to: readTo,
+      toRadius: toRadius,
+      targetMorphProgress: targetMorphProgress,
+      spring: springOptions,
+      arcHeight: arcHeight,
+      onEnd: () {
+        if (flight.generation == gen) flight.land();
+      },
+    );
+    flight.element.run(_retargetMorphFlightMove, params);
   }
 
   Rect Function() _trackSpot(_FlightSpotState land, {required Rect fallback}) {
@@ -829,6 +1009,41 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     super.dispose();
   }
 
+  Widget _buildMorphFlyer(_Flight flight) => MorphBox(
+    node: flight.element.gerakNode,
+    alignment: Alignment.topLeft,
+    color: flight.morphColor,
+    child: Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.topLeft,
+      children: [
+        Positioned(
+          left: 0,
+          top: 0,
+          width: flight.from.width,
+          height: flight.from.height,
+          child: _MorphFade(
+            node: flight.element.gerakNode,
+            isDestination: false,
+            child: flight.fromChild,
+          ),
+        ),
+        if (flight.toChild != null && flight.toSize != null)
+          Positioned(
+            left: 0,
+            top: 0,
+            width: flight.toSize!.width,
+            height: flight.toSize!.height,
+            child: _MorphFade(
+              node: flight.element.gerakNode,
+              isDestination: true,
+              child: flight.toChild!,
+            ),
+          ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
@@ -842,7 +1057,7 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
             child: Moved(
               node: flight.element.gerakNode,
               alignment: Alignment.topLeft,
-              child: flight.child,
+              child: flight.morph ? _buildMorphFlyer(flight) : flight.child,
             ),
           ),
         ),
@@ -853,7 +1068,15 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
 final class _Flight {
   final GerakElement<Object?> element;
   final Rect from;
+  final _FlightSpotState? fromSpot;
+  final BorderRadius fromRadius;
+  final bool morph;
+  Color? morphColor;
   Widget child;
+  Widget fromChild;
+  Widget? toChild;
+  Size? toSize;
+  BorderRadius toRadius;
   final void Function(_Flight flight) onLanded;
   final done = Completer<void>();
   ModalRoute<dynamic>? route;
@@ -870,13 +1093,19 @@ final class _Flight {
   _Flight({
     required this.element,
     required this.from,
+    required this.fromSpot,
+    required this.fromRadius,
+    required this.morph,
+    required this.morphColor,
     required this.child,
+    required this.fromChild,
     required this.onLanded,
     required this.route,
     required this.animation,
     required this.originalReverse,
     required this.smoothed,
-  }) : currentReverse = originalReverse;
+  }) : currentReverse = originalReverse,
+       toRadius = fromRadius;
 
   bool get isActive => !done.isCompleted && state is! LandedFlight;
 
@@ -930,6 +1159,52 @@ final class _RetargetFlightParams {
   });
 }
 
+final class _MorphFlightParams {
+  final Rect from;
+
+  /// Where the destination is drawn now, holding the last known rect if it unmounts.
+  final Rect Function() to;
+  final BorderRadius fromRadius;
+  final BorderRadius toRadius;
+  final double ms;
+  final double arcHeight;
+  final Ease? ease;
+  final bool smoothed;
+  final void Function() onEnd;
+  const _MorphFlightParams({
+    required this.from,
+    required this.to,
+    required this.fromRadius,
+    required this.toRadius,
+    required this.ms,
+    required this.arcHeight,
+    required this.ease,
+    required this.smoothed,
+    required this.onEnd,
+  });
+}
+
+final class _RetargetMorphFlightParams {
+  final Rect from;
+
+  /// Where the destination is drawn now, holding the last known rect if it unmounts.
+  final Rect Function() to;
+  final BorderRadius toRadius;
+  final double targetMorphProgress;
+  final SpringOptions spring;
+  final double arcHeight;
+  final void Function() onEnd;
+  const _RetargetMorphFlightParams({
+    required this.from,
+    required this.to,
+    required this.toRadius,
+    required this.targetMorphProgress,
+    required this.spring,
+    required this.arcHeight,
+    required this.onEnd,
+  });
+}
+
 SpringOptions _resolveRetargetSpring({
   required double ms,
   SpringOptions? spring,
@@ -947,6 +1222,18 @@ SpringOptions _resolveRetargetSpring({
 
 const _flightKeys = ['x', 'y', 'scaleX', 'scaleY'];
 
+const _morphFlightKeys = [
+  'x',
+  'y',
+  'width',
+  'height',
+  'radiusTL',
+  'radiusTR',
+  'radiusBR',
+  'radiusBL',
+  'morphProgress',
+];
+
 double _flightIdentity(String key) =>
     (key == 'scaleX' || key == 'scaleY') ? 1.0 : 0.0;
 
@@ -955,6 +1242,25 @@ Pose _targetPose(Rect from, Rect to) => {
   'y': to.top - from.top,
   'scaleX': from.width == 0 ? 1.0 : math.max(0.01, to.width / from.width),
   'scaleY': from.height == 0 ? 1.0 : math.max(0.01, to.height / from.height),
+};
+
+Pose _morphTargetPose(
+  Rect from,
+  Rect to,
+  BorderRadius toRadius, {
+  double morphProgress = 1.0,
+}) => {
+  'x': to.left - from.left,
+  'y': to.top - from.top,
+  'scaleX': 1.0,
+  'scaleY': 1.0,
+  'width': math.max(0.0, to.width),
+  'height': math.max(0.0, to.height),
+  'radiusTL': math.max(0.0, toRadius.topLeft.x),
+  'radiusTR': math.max(0.0, toRadius.topRight.x),
+  'radiusBR': math.max(0.0, toRadius.bottomRight.x),
+  'radiusBL': math.max(0.0, toRadius.bottomLeft.x),
+  'morphProgress': morphProgress.clamp(0.0, 1.0),
 };
 
 Pose _poseAt(double u, _FlightParams p) {
@@ -967,6 +1273,31 @@ Pose _poseAt(double u, _FlightParams p) {
     'y': r.top - p.from.top - lift,
     'scaleX': p.from.width == 0 ? 1 : math.max(0.01, r.width / p.from.width),
     'scaleY': p.from.height == 0 ? 1 : math.max(0.01, r.height / p.from.height),
+  };
+}
+
+Pose _morphPoseAt(double u, _MorphFlightParams p) {
+  final to = p.to();
+  final clampedU = u.clamp(0.0, 1.0);
+  final e = p.ease?.call(u) ?? (p.smoothed ? u : _cubicInOut(clampedU));
+  final r = Rect.lerp(p.from, to, e)!;
+  final lift = p.arcHeight * math.sin(math.pi * clampedU);
+  double lerpRadius(double a, double b) => math.max(0.0, a + (b - a) * e);
+  return {
+    'x': r.left - p.from.left,
+    'y': r.top - p.from.top - lift,
+    'scaleX': 1.0,
+    'scaleY': 1.0,
+    'width': math.max(0.0, r.width),
+    'height': math.max(0.0, r.height),
+    'radiusTL': lerpRadius(p.fromRadius.topLeft.x, p.toRadius.topLeft.x),
+    'radiusTR': lerpRadius(p.fromRadius.topRight.x, p.toRadius.topRight.x),
+    'radiusBR': lerpRadius(
+      p.fromRadius.bottomRight.x,
+      p.toRadius.bottomRight.x,
+    ),
+    'radiusBL': lerpRadius(p.fromRadius.bottomLeft.x, p.toRadius.bottomLeft.x),
+    'morphProgress': clampedU,
   };
 }
 
@@ -983,6 +1314,37 @@ final _scrubFlightMove = Move<_FlightParams>(
   (t, _, p, _) => _poseAt(p.smoothed ? t : t.clamp(0.0, 1.0), p),
   name: 'flight',
 );
+
+/// Timed container-transform flight driving size, per-corner radii, and fade-through progress
+/// without scaling children. Under reduced motion (`start.calm`), snaps directly to destination.
+final _morphFlightMove = Move<_MorphFlightParams>((t, start, p, _) {
+  if (start.calm) {
+    if (t >= 1) {
+      p.onEnd();
+      return null;
+    }
+    return _morphTargetPose(p.from, p.to(), p.toRadius);
+  }
+  if (p.ms <= 0) {
+    if (t >= 1) {
+      p.onEnd();
+      return null;
+    }
+    return _morphTargetPose(p.from, p.to(), p.toRadius);
+  }
+  if (t >= p.ms) p.onEnd();
+  if (t > p.ms + 1) return null;
+  return _morphPoseAt((t / p.ms).clamp(0.0, 1.0), p);
+}, name: 'flight');
+
+/// Scrubbed container-transform flight driven directly by a route's [Animation] (or spring-
+/// smoothed signal). Under reduced motion (`start.calm`), holds destination geometry cleanly.
+final _scrubMorphFlightMove = Move<_MorphFlightParams>((t, start, p, _) {
+  if (start.calm) {
+    return _morphTargetPose(p.from, p.to(), p.toRadius);
+  }
+  return _morphPoseAt(p.smoothed ? t : t.clamp(0.0, 1.0), p);
+}, name: 'flight');
 
 /// Velocity-preserving spring move for mid-flight retargeting, anchored to the original source
 /// rect so layout never jumps.
@@ -1028,6 +1390,140 @@ final _retargetFlightMove = Move<_RetargetFlightParams>((t, start, p, _) {
   return pose;
 }, name: 'flight');
 
+/// Velocity-preserving spring move for retargeting an active container-transform flight.
+final _retargetMorphFlightMove = Move<_RetargetMorphFlightParams>((
+  t,
+  start,
+  p,
+  _,
+) {
+  final target = _morphTargetPose(
+    p.from,
+    p.to(),
+    p.toRadius,
+    morphProgress: p.targetMorphProgress,
+  );
+  if (start.calm) {
+    if (t >= 1) {
+      p.onEnd();
+      return null;
+    }
+    return target;
+  }
+  var end = 0.0;
+  for (final key in _morphFlightKeys) {
+    final offset = (start.pose[key] ?? 0.0) - target[key]!;
+    end = math.max(end, springLanding(offset, start.speed[key] ?? 0, p.spring));
+  }
+  if (end == 0) {
+    if (t >= 1) {
+      p.onEnd();
+      return null;
+    }
+    return target;
+  }
+  if (t >= end) p.onEnd();
+  if (t > end + 1) return null;
+  if (t >= end) return target;
+  final seconds = t / 1000;
+  final lift = p.arcHeight * math.sin(math.pi * (t / end).clamp(0.0, 1.0));
+  final Pose pose = {'scaleX': 1.0, 'scaleY': 1.0};
+  for (final key in _morphFlightKeys) {
+    final goal = target[key]!;
+    final offset = (start.pose[key] ?? 0.0) - goal;
+    var value =
+        goal + spring(offset, start.speed[key] ?? 0, seconds, p.spring).offset;
+    if (key == 'y') {
+      value -= lift;
+    } else if (key == 'morphProgress') {
+      value = value.clamp(0.0, 1.0);
+    } else if (key != 'x') {
+      value = math.max(0.0, value);
+    }
+    pose[key] = value;
+  }
+  return pose;
+}, name: 'flight');
+
+double _morphFadeOpacity(double progress, {required bool isDestination}) {
+  final p = progress.clamp(0.0, 1.0);
+  return isDestination
+      ? ((p - 0.35) / 0.65).clamp(0.0, 1.0)
+      : (1.0 - (p / 0.35)).clamp(0.0, 1.0);
+}
+
+/// Zero-rebuild M3 fade-through opacity wrapper listening directly to a flight
+/// element's [GerakNode] (`morphProgress` pose key).
+final class _MorphFade extends SingleChildRenderObjectWidget {
+  final GerakNode node;
+  final bool isDestination;
+
+  const _MorphFade({
+    required this.node,
+    required this.isDestination,
+    super.child,
+  });
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMorphFade(node, isDestination: isDestination);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMorphFade renderObject) {
+    renderObject
+      ..node = node
+      ..isDestination = isDestination;
+  }
+}
+
+final class _RenderMorphFade extends RenderOpacity {
+  GerakNode _node;
+  bool _isDestination;
+
+  _RenderMorphFade(this._node, {required bool isDestination})
+    : _isDestination = isDestination,
+      super(
+        opacity: _morphFadeOpacity(
+          _node.pose['morphProgress'] ?? 0.0,
+          isDestination: isDestination,
+        ),
+      );
+
+  set node(GerakNode value) {
+    if (identical(value, _node)) return;
+    if (attached) _node.removeListener(_update);
+    _node = value;
+    if (attached) _node.addListener(_update);
+    _update();
+  }
+
+  set isDestination(bool value) {
+    if (value == _isDestination) return;
+    _isDestination = value;
+    _update();
+  }
+
+  void _update() {
+    opacity = _morphFadeOpacity(
+      _node.pose['morphProgress'] ?? 0.0,
+      isDestination: _isDestination,
+    );
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _node.addListener(_update);
+    _update();
+  }
+
+  @override
+  void detach() {
+    _node.removeListener(_update);
+    super.detach();
+  }
+}
+
 double _cubicInOut(double u) =>
     u < 0.5 ? 4 * u * u * u : 1 - math.pow(-2 * u + 2, 3) / 2;
 
@@ -1038,9 +1534,19 @@ class FlightSpot extends StatefulWidget {
   /// Pairs the spots a flight goes between.
   final Object tag;
 
+  /// Optional corner radius of this spot's container, morphed when
+  /// [RouteFlightState.fly] runs with `morph: true`.
+  final BorderRadius? radius;
+
+  /// The widget displayed at this spot when no flight with [tag] is active.
   final Widget child;
 
-  const FlightSpot({super.key, required this.tag, required this.child});
+  const FlightSpot({
+    super.key,
+    required this.tag,
+    this.radius,
+    required this.child,
+  });
 
   @override
   State<FlightSpot> createState() => _FlightSpotState();
@@ -1067,6 +1573,13 @@ class _FlightSpotState extends State<FlightSpot> {
 
   void refresh() {
     if (mounted) setState(() {});
+  }
+
+  /// The unscaled layout size of this spot, or null before layout.
+  Size? get layoutSize {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return box.size;
   }
 
   /// Where this spot is drawn, in [layer]'s coordinates.
