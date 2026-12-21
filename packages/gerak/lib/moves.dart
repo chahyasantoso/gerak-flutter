@@ -1,8 +1,10 @@
 /// gerak's library of moves, easing curves and the math behind them.
 library;
 
+export 'src/moves/decay.dart';
 export 'src/moves/keyframes.dart';
 export 'src/moves/letters.dart';
+export 'src/moves/math/decay.dart';
 export 'src/moves/math/ease.dart';
 export 'src/moves/math/motion_scheme.dart'
     show GerakMotion, MotionSchemeKind, MotionSpringGroup;

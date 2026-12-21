@@ -16,7 +16,17 @@ final class EaseToParams {
   /// `Eases.cubicInOut`.
   final Ease? ease;
 
-  const EaseToParams({required this.to, required this.ms, this.ease});
+  /// Optional per-property modulus period above `0` (for example `{'rotate': 360}`) so each listed
+  /// key takes the shortest path to its target modulo that period.
+  final Map<String, double>? wrap;
+
+  /// Creates parameters for [easeTo] targeting [to] over [ms] milliseconds.
+  const EaseToParams({
+    required this.to,
+    required this.ms,
+    this.ease,
+    this.wrap,
+  });
 }
 
 /// Parameters for [arc].
@@ -71,13 +81,34 @@ double? _shareAt(double t, double ms) =>
 final easeTo = Move<EaseToParams>((t, start, params, _) {
   checkMs('easeTo', params.ms);
   checkFinite('easeTo', params.to);
+  final wrapPeriods = params.wrap;
+  final from = start.pose;
+  final Pose resolvedTo;
+  if (wrapPeriods == null) {
+    resolvedTo = params.to;
+  } else {
+    for (final MapEntry(:key, :value) in wrapPeriods.entries) {
+      if (!(value.isFinite && value > 0)) {
+        throw RangeError('easeTo: wrap[$key] must be a finite number above 0.');
+      }
+    }
+    resolvedTo = {
+      for (final MapEntry(:key, :value) in params.to.entries)
+        key: wrapPeriods[key] != null
+            ? shortestTarget(
+                from[key] ?? identity(key),
+                value,
+                wrapPeriods[key]!,
+              )
+            : value,
+    };
+  }
   final u = _shareAt(t, params.ms);
   if (u == null) return null;
-  if (u == 1) return Pose.of(params.to);
+  if (u == 1) return Pose.of(resolvedTo);
   final eased = (params.ease ?? Eases.cubicInOut)(u);
-  final from = start.pose;
   final Pose pose = {};
-  params.to.forEach((name, target) {
+  resolvedTo.forEach((name, target) {
     pose[name] = mix(from[name] ?? identity(name), target, eased);
   });
   return pose;

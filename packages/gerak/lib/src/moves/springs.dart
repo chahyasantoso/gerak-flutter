@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../core/compose.dart';
 import '../core/types.dart';
 import 'check.dart';
+import 'math/numbers.dart';
 import 'math/spring.dart';
 
 /// Where each named property goes, sprung there from where it is and as fast as it is moving.
@@ -22,12 +23,17 @@ final class SpringToParams {
   /// Drag on the speed per second; above 0. Default 26.
   final double? damping;
 
+  /// Optional per-property modulus period above `0` (for example `{'rotate': 360}`) so each listed
+  /// key takes the shortest path to its target modulo that period.
+  final Map<String, double>? wrap;
+
   /// Creates parameters for [springTo] targeting [to], tuned by [spring] or explicit [stiffness] and [damping].
   const SpringToParams({
     required this.to,
     this.spring,
     this.stiffness,
     this.damping,
+    this.wrap,
   });
 }
 
@@ -148,8 +154,31 @@ final springTo = Move<SpringToParams>((t, start, params, _) {
     params.damping,
     params.to,
   );
-  if (start.calm) return t >= 1 ? null : Pose.of(params.to);
-  return _settle(t, start.pose, start.speed, params.to, options);
+  final wrapPeriods = params.wrap;
+  final Pose resolvedTo;
+  if (wrapPeriods == null) {
+    resolvedTo = params.to;
+  } else {
+    for (final MapEntry(:key, :value) in wrapPeriods.entries) {
+      if (!(value.isFinite && value > 0)) {
+        throw RangeError(
+          'springTo: wrap[$key] must be a finite number above 0.',
+        );
+      }
+    }
+    resolvedTo = {
+      for (final MapEntry(:key, :value) in params.to.entries)
+        key: wrapPeriods[key] != null
+            ? shortestTarget(
+                start.pose[key] ?? identity(key),
+                value,
+                wrapPeriods[key]!,
+              )
+            : value,
+    };
+  }
+  if (start.calm) return t >= 1 ? null : Pose.of(resolvedTo);
+  return _settle(t, start.pose, start.speed, resolvedTo, options);
 }, name: 'springTo');
 
 /// Adds `speed` to each named property's speed and springs it to `rest`: its identity in an `add`
