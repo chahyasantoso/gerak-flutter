@@ -15,6 +15,7 @@ export 'src/curved/snapshot.dart' show Snapshot, SnapshotImage;
 export 'src/depth.dart' show DepthStack, Perspective;
 export 'src/flight.dart' show RouteFlight, RouteFlightState, FlightSpot;
 export 'src/eased.dart' show Eased;
+export 'src/eased_value.dart' show EasedValue;
 export 'src/fade.dart' show FadeScope, fadeColour, fadeTextStyle;
 export 'src/combine.dart' show composeWriters, routeWriters;
 export 'src/route.dart' show GerakPageRoute, RouteValue, routeValue;
@@ -33,6 +34,7 @@ export 'src/scrubber.dart' show Scrubber;
 export 'src/text.dart'
     show SplitText, SplitTextBy, TextPiece, TextSplit, splitText;
 export 'src/swap_text.dart' show SwapText;
+export 'src/switcher.dart' show GerakSwitcher;
 export 'src/transform.dart' show poseTransform;
 export 'src/typed_text.dart' show TypedText;
 export 'src/widget.dart'

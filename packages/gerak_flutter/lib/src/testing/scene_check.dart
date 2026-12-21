@@ -146,6 +146,9 @@ final class _Track {
     for (var i = 1; i < tail.length; i += 1) {
       if (tail[i].frame != tail[i - 1].frame + 1) return false;
       if (_distance(tail[i - 1].drawn, tail[i].drawn) > 0.01) return false;
+      // A node fading in place (a switcher's children, a veil) is still on the move, so what
+      // it shows over is not held yet.
+      if (_opacityStep(tail[i - 1].drawn, tail[i].drawn) > 0.001) return false;
     }
     return true;
   }

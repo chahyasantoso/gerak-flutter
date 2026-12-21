@@ -126,6 +126,30 @@ final engine = createEngine<Object>(clock: clock, writer: routeWriters(WidgetWri
   off). `minDigits: 2` keeps room for two digits, the number at the end of it, so going from 9 to 10 moves nothing
   beside it; with `pad: true` the room is filled with leading zeros instead (`7` shows as `07`). A new `style`, as on
   a theme switch, draws the number afresh rather than rolling it. `name:` names its digit nodes for the scene check.
+- `EasedValue<T>(engine:, value:, lerp:, builder:, ms:, ease:, reduced:)` eases any value that can blend, as
+  `TweenAnimationBuilder` does, but on gerak's engine: `builder(context, shown, child)` gets the value as it goes, and
+  a change midway carries on from what shows. `EasedValue.color(...)` blends colours, for a button whose fill or
+  label colour changes with its state, in place of `AnimatedContainer`.
+- `GerakSwitcher(engine:, child:, enter:, out:, ms:)` swaps one child for the next as `AnimatedSwitcher` does: the old
+  child eases out to `out` (faded and a little smaller by default) and is dropped when it is gone, while the new one
+  eases in from `enter`. Give the children different keys, or different types, for a swap. Only the newest child
+  takes taps, and `reduced: true` cross-fades without the scale.
+
+```dart
+EasedValue.color(
+  engine: engine,
+  value: playing ? look.accent : look.surface,
+  builder: (context, fill, child) => DecoratedBox(
+    decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(28)),
+    child: child,
+  ),
+  child: GerakSwitcher(
+    engine: engine,
+    child: playing ? const Icon(Icons.check, key: ValueKey('done')) : const Icon(Icons.play_arrow),
+  ),
+);
+```
+
 - `RouteFlight(engine:, child: navigator)` above a `Navigator` (as `MaterialApp(builder:)` gives it) flies a widget
   from one page to the next, as an album cover flies from a grid to its page. Mark both places with
   `FlightSpot(tag:, child:)`, then call `RouteFlight.of(context).fly(tag, ms:, arcHeight:)` just before the push or
@@ -677,7 +701,7 @@ testWidgets('jar scene is clean', (tester) async {
   `findings`: drawing that differs from the pose (a second owner of the transform, named with the widget that built it,
   such as `FadeTransition in AnimatedOpacity`; for Flutter's own implicit animations it suggests `Eased`) and a moving
   node left resting over text it can be seen over (`allowOverlap` names the nodes where that is meant, and `'title *'` covers `title` and every node named after it, such as the letters of a `SwapText` named `title`; a node turned
-  about its own centre is tested by its upright box, so a round plate that spins keeps the room it has at rest), and
+  about its own centre is tested by its upright box, so a round plate that spins keeps the room it has at rest, and a node still fading, as a switcher's children do, is not resting yet), and
   "drawn unmoved", a `Moved` drawn as it is until the engine first wrote its node, whose first pose then faded it or
   put it somewhere else in one frame (a veil whose element only comes when its guide starts).
   A node drawn inside another named node is named with it, as `roll in#19 (in track 3)`. Text that is
