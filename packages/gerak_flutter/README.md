@@ -106,15 +106,8 @@ runs this example as it stands.
 
 - [`example`](example): the cookie jar, with cookies as widgets, crumbs on a canvas and a split title.
 
-The bigger apps are in `examples/` at the top of the repo:
+The complete app is at the top of the repo:
 
-- [`examples/lists`](../../examples/lists): gerak with Flutter lists: items that spring in, fly out
-  and glide on a shuffle, a cover flow, and cards on a 3D helix on a real scroll view, flat or bent
-  round it, with a tour on a timeline and a scrubber.
-- [`examples/stickman_scroll`](../../examples/stickman_scroll): a scroll story driven by `scrollValue`.
-- [`examples/bang_motion`](../../examples/bang_motion): a looping title bumper with a scrubber, and a
-  tool that renders it to frames and an MP4.
-- [`examples/landscape`](../../examples/landscape): a sunset landscape that loops and reacts to the pointer.
 - [`examples/shop`](../../examples/shop): a toy shop with page transitions, a 3D turntable, a sack and a
   checkout, checked from start to order on three phone sizes.
 

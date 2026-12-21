@@ -30,28 +30,12 @@ To see what gerak_flutter gives you over plain Flutter, and what it costs, read
 - `packages/gerak_scene/example`: six lit blocks that fall in, spin on a turntable and move between a
   ring, a tower and a wave, with one lifted and spun.
 
-Each package's `example/` folder is its small starter, the one pub.dev shows. The bigger apps are in
-`examples/` at the top of the repo:
-
-- `examples/lists`: gerak with Flutter lists, three ways in one app: items that spring in, are thrown
-  out and glide to new places on a shuffle in a `ListView`, a cover flow posed by a `ListView`'s
-  scroll, and cards on a 3D helix turned by a real scroll view with snapping, bent round the helix or
-  flat, with a tour of one full turn on a timeline with a scrubber.
-- `examples/stickman_scroll`: a scroll story, ported from the web: a stickman
-  walks, crouches, leaps through a portal and lands as you scroll, with chapters that come in as they
-  scroll into view, all driven by `scrollValue`.
-- `examples/bang_motion`: the looping title bumper, ported from the web, on a `Timeline` with a
-  `Scrubber` to pause it and drag through it, and `tool/render_bumper_test.dart`, which renders one
-  loop to PNG frames, a contact sheet and an MP4 and checks a second render matches.
-- `examples/landscape`: the sunset landscape, ported from the web: a pelican
-  cycles along the shore in a 12 second loop that joins seamlessly, the hills shift with the pointer,
-  a tap sends a gust through the bamboo, birds, lanterns and bike, and dragging over the lake leaves rings.
-- `examples/shop`: Toy Box, a Christmas toy shop for portrait phones, with
-  widgets, canvases and a 3D shelf moved by one engine: screen transitions, a gerak-own hero into the
-  product page, a gift sack, a three-step checkout and an order page with a sleigh. Its tests walk a
-  whole shopping trip on three phone sizes and render that trip as a reel.
-- `examples/arm`: a skinned glTF arm whose joints follow a gerak rig, reaching
-  for a ball with two-bone IK while you move the ball or let it wander.
+Each package's `example/` folder is its small starter, the one pub.dev shows. The complete app is
+`examples/shop` at the top of the repo: Toy Box, a Christmas toy shop for portrait phones, with
+widgets, canvases and a 3D shelf moved by one engine: screen transitions, a gerak-own hero into the
+product page, a gift sack, a three-step checkout and an order page with a sleigh. Its tests walk a
+whole shopping trip on three phone sizes and render that trip as a reel. Everything else is shown by
+each package's own tests.
 
 ## Split text
 
@@ -74,12 +58,7 @@ cd ../gerak_flutter && flutter pub get && flutter test
 cd example && flutter run -d windows   # or chrome, or an Android device
 cd ../../gerak_scene && flutter pub get && flutter test --enable-impeller --enable-flutter-gpu
 cd example && flutter run -d windows --enable-flutter-gpu
-cd ../../../examples/lists && flutter run -d windows
-cd ../stickman_scroll && flutter run -d windows
-cd ../bang_motion && flutter run -d windows   # flutter test tool/render_bumper_test.dart renders it
-cd ../landscape && flutter run -d windows
-cd ../shop && flutter run --enable-flutter-gpu   # a portrait phone or emulator
-cd ../arm && flutter run -d windows --enable-flutter-gpu
+cd ../../../examples/shop && flutter run --enable-flutter-gpu   # a portrait phone or emulator
 ```
 
 ## 3D
@@ -150,7 +129,7 @@ section's start entering the view to its end leaving it, and `ScrollSpan.pin` fr
 meeting the view's start to its end meeting the view's end. `cross` fires once per direction at
 a threshold, never at creation, and `stop` lets go of the controller. `scrollShare` is the same
 math on plain numbers, and `reducedMotion(context)` reads the platform's setting to turn
-animations off. The lists example's cover flow fills a progress bar from a scroll value.
+animations off.
 
 ## Layout moves
 
@@ -168,10 +147,9 @@ drawn where it was in the very frame the layout changed and springs into its new
 `relayout` mid-glide adds to what is left, so the speed stays continuous. When an element and one of
 its ancestors are both listed, the child moves only by its change inside the ancestor. Elements not
 laid out before or after the change are skipped. The change can also be empty when the rebuild is
-already on its way, as in the lists example, where the controller tells its listeners right after
-the motion plays the effect. `place` reads where a `Moved` was laid out, before its pose: the
-Flutter take on gerak's `place(node, origin)`. Tap the shuffle button on the lists example's
-Animated tab to see it.
+already on its way, as when a controller tells its listeners right after the motion plays the
+effect. `place` reads where a `Moved` was laid out, before its pose: the Flutter take on gerak's
+`place(node, origin)`.
 
 ## Timeline and scrubber
 
@@ -274,8 +252,7 @@ over text ("held over text"), and a `Moved` drawn as it is until its element's f
 moves it in one frame ("drawn unmoved"), with a contact sheet of the `frame` steps. `renderReel` writes each
 frame as a PNG, joins them into an MP4 with ffmpeg, and with `verify` renders again from a fresh
 app and lists the frames that differ. Both make every `FrameClock` read the test's fake clock, so
-the app needs no clock of its own, and time keeps step with the script even while every engine rests. The lists example's scene check guards the delete flicker: with
-that fix undone it reports each item below as drawn somewhere else for one frame.
+the app needs no clock of its own, and time keeps step with the script even while every engine rests.
 
 `check` exits 0 when clean, 1 with findings and 2 when it could not run. The motion file must import
 only pure Dart packages (`package:gerak/...`), never Flutter, which is what lets it run on numbers in

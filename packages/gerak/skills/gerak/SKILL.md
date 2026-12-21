@@ -90,6 +90,6 @@ relayout), which also exports the core with its `Element` as `GerakElement`, and
 | One export, by name | `dart run gerak:docs <name>` |
 
 The full guide is `doc/guide.md` in `package:gerak`, with a section per feature. The example apps under
-`packages/gerak_flutter/example`, `packages/gerak_scene/example` and the repo's top-level `examples/` (lists,
-stickman_scroll, bang_motion, landscape, shop, arm) show each one wired into a real app with a state machine, a
-`ChangeNotifier` and provider.
+`packages/gerak_flutter/example`, `packages/gerak_scene/example` and the repo's top-level `examples/shop` show
+features wired into a real app with a state machine, a `ChangeNotifier` and provider; each package's tests show the
+rest.

@@ -511,13 +511,12 @@ relayout([for (final tile in tiles) tile.element], () => setState(() => items.sh
   `depth` read as 3D. A pose can also carry its own `perspective`.
 - `DepthStack(children: [Moved(...), ...])` paints its children by their pose's `depth`, back to front, every frame. A plain `Stack` paints in list order, so a card behind another can draw over it. When order should follow the
   items' own order instead (a newer card always on top), use a plain `Stack` in that order.
-- Curved cards, as on the lists example's helix and Playlift's cover flow: `Snapshot(image:, child:)` keeps a live
+- Curved cards, as on a helix or a cover flow: `Snapshot(image:, child:)` keeps a live
   widget laid out but hidden and takes its picture into a `SnapshotImage` after each frame it repaints; `BentMesh(size,
   radius:)` bends a card round an upright cylinder as a grid of triangles, `cardMatrix(layer:, card:, node:,
   distance:)` is the matrix a `Perspective`, a centred `Stack` and a `Moved` would give a flat card, and
   `mesh.project(matrix)` puts the grid on screen to draw the picture with `Canvas.drawVertices`. `mesh.locate` traces
-  a tap back to the spot on the flat card, to hit-test `SnapshotImage.box`. See
-  `examples/lists/lib/src/ui/curved/curved_card_layer.dart`.
+  a tap back to the spot on the flat card, to hit-test `SnapshotImage.box`.
 
 ## 3D with flutter_scene
 
@@ -732,11 +731,6 @@ Each example has its own README and tests, and the bigger ones split into a stat
 
 | Example | Shows |
 | --- | --- |
-| `gerak_flutter/example` | The cookie jar: springs, a throw-out, canvas crumbs, split title text, a path swoop. |
+| `gerak_flutter/example` | The cookie jar: springs, a throw-out, canvas crumbs, split title text, a status line that swaps with `SwapText`, a path swoop. |
 | `gerak_scene/example` | Blocks in flutter_scene moved by gerak springs. |
-| `examples/lists` | `ListView` with items that animate in and out, cover flow on scroll, a helix of flat or bent cards on a real `Scrollable` with a timeline tour and `Scrubber`, and `relayout` on shuffle. |
-| `examples/stickman_scroll` | A rigged stickman that walks and leaps as you scroll, and reverses when you scroll up. |
-| `examples/bang_motion` | A looping title bumper on a timeline with a scrubber, rendered to frames and MP4 in a test. |
-| `examples/landscape` | The pelican loop over a layered landscape. |
 | `examples/shop` | A toy shop: page transitions, a gerak-own hero, a 3D turntable, a checkout, and a scene check of the whole trip. |
-| `examples/arm` | A skinned glTF arm whose fingertip reaches a ball you move. |
