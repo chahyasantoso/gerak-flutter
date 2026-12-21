@@ -508,7 +508,9 @@ const checkoutOverlap = {
   'checkout sheet',
   'checkout back',
   'checkout title',
-  'checkout total',
+  'checkout total *',
+  // The footer's label rests where the sack's Checkout button is, under the checkout's sheet.
+  'checkout label *',
   'checkout steps',
   'checkout pages',
   'step pill',

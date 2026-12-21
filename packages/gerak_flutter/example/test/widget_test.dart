@@ -1,5 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
+import 'package:gerak_flutter/testing.dart';
 import 'package:jar/app.dart';
 
 void main() {
@@ -34,5 +36,31 @@ void main() {
         .firstWhere((moved) => moved.node.name == 'lid')
         .node;
     expect(lid.pose['rotate'], closeTo(0, 0.5));
+    expect(
+      tester.widget<SwapText>(find.byKey(const ValueKey('status'))).text,
+      'Sealed with 3 cookies',
+    );
+  });
+
+  testWidgets('the status line swaps letter by letter and draws nothing out of place', (
+    tester,
+  ) async {
+    final report = await checkScene(
+      tester,
+      () => const JarApp(),
+      SceneScript.parse('''
+{"steps": [
+  {"frame": "start"},
+  {"tap": {"text": "Add"}}, {"wait": 900},
+  {"tap": {"text": "Add"}}, {"wait": 900},
+  {"tap": {"text": "Remove"}}, {"wait": 900},
+  {"tap": {"text": "Seal"}}, {"wait": 1200},
+  {"frame": "end"}
+]}
+'''),
+      size: const Size(400, 700),
+    );
+    expect(report.errors, isEmpty, reason: '$report');
+    expect(report.clean, isTrue, reason: '$report');
   });
 }

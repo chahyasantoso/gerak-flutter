@@ -534,6 +534,7 @@ class _Header extends SliverPersistentHeaderDelegate {
                           child: RollingPrice(
                             price,
                             style: productPriceStyle(look),
+                            name: 'product price',
                           ),
                         ),
                       ),
