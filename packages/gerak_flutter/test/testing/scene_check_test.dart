@@ -51,6 +51,31 @@ void main() {
     expect(labels, ['start', 'end']);
   });
 
+  testWidgets('time keeps step with the script while every engine rests', (
+    tester,
+  ) async {
+    // Nothing moves before the tap, so no frame is asked for: the check must still count time
+    // from the fake clock, not from the last frame drawn.
+    final at = <String, DateTime>{};
+    final report = await checkScene(
+      tester,
+      () => const BoxScene(onTap: springRight),
+      SceneScript.parse('''
+{"steps": [{"frame": "start"}, {"wait": 2000}, {"frame": "rested"},
+  {"tap": {"key": "go"}}, {"wait": 1500}, {"frame": "end"}]}
+'''),
+      atFrame: (label) async => at[label] = tester.binding.clock.now(),
+    );
+    expect(report.clean, isTrue, reason: '$report');
+    Matcher near(int ms) => inInclusiveRange(ms - 20, ms + 20);
+    expect(at['rested']!.difference(at['start']!).inMilliseconds, near(2000));
+    expect(
+      at['end']!.difference(at['start']!).inMilliseconds,
+      near(2000 + 17 + 1500),
+    );
+    expect(report.moved, 1, reason: 'the box sprang on the tap');
+  });
+
   testWidgets('a move that leaps mid-run is a jump', (tester) async {
     final report = await checkScene(
       tester,
@@ -61,6 +86,24 @@ void main() {
     expect(
       report.jumps.single,
       startsWith('box drawn position jumps 1 time, the largest 6'),
+    );
+  });
+
+  testWidgets('a finding names the named node it is drawn inside', (
+    tester,
+  ) async {
+    final row = GerakNode(name: 'row 3');
+    final report = await checkScene(
+      tester,
+      () => Moved(
+        node: row,
+        child: const BoxScene(onTap: easeThenJump),
+      ),
+      _tapAndWait,
+    );
+    expect(
+      report.jumps.single,
+      startsWith('box (in row 3) drawn position jumps 1 time'),
     );
   });
 
@@ -141,6 +184,42 @@ void main() {
     expect(report.jumps, isEmpty, reason: '$report');
   });
 
+  testWidgets(
+    'a Moved drawn as it is until its element fades it in one frame is drawn unmoved',
+    (tester) async {
+      final report = await checkScene(
+        tester,
+        () => const BoxScene(onTap: springRight, loose: true, looseOnTap: true),
+        _tapAndWait,
+      );
+      expect(report.clean, isFalse);
+      expect(
+        report.findings.single,
+        startsWith(
+          'drawn unmoved: loose shows as it is from 0 ms, before the engine first writes it at '
+          '16.67 ms (opacity 1.000 to 0.000)',
+        ),
+      );
+
+      final hidden = await checkScene(
+        tester,
+        () => const BoxScene(
+          onTap: springRight,
+          loose: true,
+          looseOnTap: true,
+          looseRest: {'opacity': 0},
+        ),
+        _tapAndWait,
+      );
+      expect(
+        hidden.clean,
+        isTrue,
+        reason: 'unseen from its rest pose: $hidden',
+      );
+      expect(hidden.warnings, isEmpty, reason: '$hidden');
+    },
+  );
+
   testWidgets('a Moved whose node no element moves is a warning, not a fault', (
     tester,
   ) async {
@@ -217,6 +296,31 @@ void main() {
       expect(allowed.findings, isEmpty, reason: '$allowed');
     },
   );
+
+  testWidgets('a node turned in place is held over text by its upright box', (
+    tester,
+  ) async {
+    // Turned 45 degrees about its centre, the 40 px square's box is about 57 px wide and would
+    // reach 8 px into the text; upright, it ends where the text starts.
+    Future<SceneReport> turnTo(double x) => checkScene(
+      tester,
+      () => BoxScene(
+        onTap: (box) =>
+            box.run(easeTo, EaseToParams(to: {'x': x, 'rotate': 45}, ms: 300)),
+        textUnder: true,
+        text: 'Hi',
+        boxAlignment: Alignment.center,
+      ),
+      _tapAndWait,
+    );
+    final beside = await turnTo(238);
+    expect(beside.findings, isEmpty, reason: '$beside');
+    final over = await turnTo(262);
+    expect(
+      over.findings.single,
+      startsWith('held over text: box rests over "Hi"'),
+    );
+  });
 
   testWidgets('text that cannot be seen is not held over', (tester) async {
     for (final (what, scene) in <(String, BoxScene)>[
@@ -802,6 +906,14 @@ class _ParentCutSceneState extends State<_ParentCutScene> {
   late final child = engine.element(childNode, const {'x': 0});
 
   @override
+  void initState() {
+    super.initState();
+    // Made at once, so both nodes are written before the first frame.
+    parent;
+    child;
+  }
+
+  @override
   void dispose() {
     engine.dispose();
     super.dispose();
@@ -857,6 +969,14 @@ class _ParentHiddenSceneState extends State<_ParentHiddenScene> {
   final childNode = GerakNode(name: 'child');
   late final parent = engine.element(parentNode, const {'opacity': 0});
   late final child = engine.element(childNode, const {'x': 0});
+
+  @override
+  void initState() {
+    super.initState();
+    // Made at once, so both nodes are written before the first frame.
+    parent;
+    child;
+  }
 
   @override
   void dispose() {
@@ -921,6 +1041,12 @@ class _CoveredMovedSceneState extends State<_CoveredMovedScene> {
   );
   final node = GerakNode(name: 'under');
   late final box = engine.element(node, const {'x': 0, 'y': 0});
+
+  @override
+  void initState() {
+    super.initState();
+    box;
+  }
 
   @override
   void dispose() {

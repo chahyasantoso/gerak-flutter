@@ -88,9 +88,11 @@ Moved(node: box, child: const FlutterLogo(size: 64));
 Moved(node: box, builder: (context, pose, child) => Text('${pose['x']?.round()}'));
 ```
 
-- `GerakNode({name, onRemoved})` holds the latest pose (`pose`, `transform`, `opacity`) and tells its `Moved` widgets
-  to repaint. `onRemoved` runs once the engine lets the node go, which is where a list drops the item from its state.
-  A `Moved` whose node no element moves still shows, at its layout spot; one whose element was removed is offstage.
+- `GerakNode({name, onRemoved, rest})` holds the latest pose (`pose`, `transform`, `opacity`) and tells its `Moved`
+  widgets to repaint. `onRemoved` runs once the engine lets the node go, which is where a list drops the item from its
+  state. Until the engine first writes the node, its `Moved` draws `rest` (empty by default: the child as it is,
+  opaque, at its layout spot), so a layer that must stay unseen until its element starts takes `rest: {'opacity': 0}`.
+  One whose element was removed is offstage.
 - A widget that owns its own node mixes in `GerakOwner` and makes it with `own(engine, rest, name:, leave:)`: the node
   is disposed after the engine lets it go, and the widget's `dispose` removes the element (or runs `leave`, such as a
   `removeWith` exit), so the node is never used after it is disposed. `element.gerakNode` is its node for `Moved`.
@@ -607,12 +609,16 @@ testWidgets('jar scene is clean', (tester) async {
   drawn somewhere else for a single frame, the usual sign of a layout change drawn a frame before its offset), and
   `findings`: drawing that differs from the pose (a second owner of the transform, named with the widget that built it,
   such as `FadeTransition in AnimatedOpacity`; for Flutter's own implicit animations it suggests `Eased`) and a moving
-  node left resting over text it can be seen over (`allowOverlap` names the nodes where that is meant). Text that is
+  node left resting over text it can be seen over (`allowOverlap` names the nodes where that is meant; a node turned
+  about its own centre is tested by its upright box, so a round plate that spins keeps the room it has at rest), and
+  "drawn unmoved", a `Moved` drawn as it is until the engine first wrote its node, whose first pose then faded it or
+  put it somewhere else in one frame (a veil whose element only comes when its guide starts).
+  A node drawn inside another named node is named with it, as `roll in#19 (in track 3)`. Text that is
   hidden, offstage, scrolled or clipped out of view, or under a solid surface painted between it and the node, such as
   a page pushed over it, is not counted. `stillMoving` lists nodes still moving when `settle` ran out; `idle` names
   nodes that loop for as long as the screen shows, such as a creature breathing, which the wait does not wait for and
-  the report does not list. `warnings` names a `Moved` whose node no element writes and one kept offstage the whole check;
-  they do not make the report unclean.
+  the report does not list. `warnings` names a `Moved` whose node no element writes the whole check and one kept offstage the whole check; they do not make the report unclean.
+  Time runs on the test's fake clock, so a scene that comes fully to rest between steps keeps step with the script.
 - `size` sets the window (check a phone size too), `padding` its notch and home bar (`MediaQuery.padding`), `fps` the
   frame rate, and `sheet` saves a PNG contact sheet of the `frame` steps to look at once. `renderReel` takes `padding`
   too.

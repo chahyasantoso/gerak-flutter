@@ -22,7 +22,12 @@ class GerakNode extends ChangeNotifier {
   /// can drop its widget.
   final void Function(GerakNode node)? onRemoved;
 
-  Pose _pose = const {};
+  /// The pose a [Moved] draws until the engine first writes the node, such as
+  /// `{'opacity': 0}` for a layer that must stay unseen until its element starts it. Empty by
+  /// default, which draws the child as it is: opaque and in place.
+  final Pose rest;
+
+  Pose _pose;
   Matrix4? _transform;
   NodeState _state = NodeState.placed;
   int _cuts = 0;
@@ -30,9 +35,11 @@ class GerakNode extends ChangeNotifier {
   _RenderLayoutProbe? _probe;
   _RelayoutBatch? _batch;
 
-  GerakNode({this.name = '', this.onRemoved});
+  GerakNode({this.name = '', this.onRemoved, this.rest = const {}})
+    : _pose = rest,
+      _transform = poseTransform(rest);
 
-  /// The last pose written, finite numbers only.
+  /// The last pose written, finite numbers only, or [rest] while none was.
   Pose get pose => _pose;
 
   /// The pose's transform, or null when it has no transform keys.

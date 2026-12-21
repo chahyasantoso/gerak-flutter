@@ -66,7 +66,10 @@ Read in this order, and stop as soon as one says the check did not run as meant.
    its own; for `AnimatedOpacity`, `AnimatedSlide` and their kin, use `Eased` in their place. "Held over text" means
    a moving node came to rest over text that can be seen; text hidden, offstage, clipped or scrolled away, or under a
    solid surface painted over it, is not counted. Move the path or the text, or pass the node's name in
-   `allowOverlap` when the overlap is meant.
+   `allowOverlap` when the overlap is meant. "Drawn unmoved" is a `Moved` drawn as it is until the engine first wrote its
+   node, whose first pose then faded or moved it in one frame: make its element at once, or give the node a starting
+   pose with `GerakNode(rest: ...)`.
+   A finding names the named node it is drawn inside, as `roll in#19 (in track 3)`; name a `RollingCount` with `name:`.
 8. **`stillMoving`** (scene check). Nodes still moving when `settle` ran out. A node that loops on purpose for as long
    as the screen shows, such as a creature breathing, goes in `idle`: the wait stops waiting for it and the report
    leaves it out, while its other findings still count.

@@ -37,6 +37,25 @@ void main() {
     expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0.5);
   });
 
+  testWidgets('a node draws its rest pose until the engine first writes it', (
+    tester,
+  ) async {
+    final clock = ManualClock(0);
+    final engine = createEngine(clock: clock, writer: WidgetWriter());
+    final node = GerakNode(name: 'veil', rest: const {'opacity': 0, 'y': 12});
+    await tester.pumpWidget(
+      host(Moved(node: node, child: const SizedBox(width: 20, height: 20))),
+    );
+    expect(node.writes, 0);
+    expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0);
+    expect(translationOf(tester), const Offset(0, 12));
+    engine.element(node, const {'opacity': 1});
+    await tester.pump();
+    expect(node.writes, greaterThan(0));
+    expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1);
+    expect(translationOf(tester), Offset.zero, reason: 'the write replaces it');
+  });
+
   testWidgets(
     'a tap lands where the node is drawn, not where it was laid out',
     (tester) async {
