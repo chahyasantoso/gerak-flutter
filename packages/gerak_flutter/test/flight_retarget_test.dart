@@ -1,14 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
-import 'package:gerak_flutter/src/flight.dart'
-    show
-        FlightState,
-        LandedFlight,
-        LocatingFlight,
-        RetargetingFlight,
-        ScrubbedFlight,
-        TimedFlight;
 import 'package:gerak_flutter/testing.dart';
 
 String _describeFlightState(FlightState state) => switch (state) {

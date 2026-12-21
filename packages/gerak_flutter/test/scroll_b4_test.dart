@@ -1,8 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
-import 'package:gerak_flutter/src/collapsing_header.dart';
-import 'package:gerak_flutter/src/scroll.dart';
 
 /// A 2000-long scrollable page in an 800 x 600 view for testing scroll mechanics.
 class _TestScrollPage extends StatelessWidget {
