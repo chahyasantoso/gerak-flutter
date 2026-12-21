@@ -2,7 +2,7 @@
 
 A `ListView` keeps doing layout, scrolling, keyboard and screen-reader support; gerak moves each item on top of it.
 `Moved` only paints a transform, so it never fights the list's layout. Three ways combine them, and an app can use
-all three (the `examples/lists` app does).
+all three.
 
 ## Items that animate in and out
 

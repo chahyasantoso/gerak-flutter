@@ -10,6 +10,26 @@ double minOf(Iterable<double> values) => values.reduce(math.min);
 
 void main() {
   group('spring', () {
+    test('springMemory is when a kick has shrunk below its rest, rung or not', () {
+      for (final options in const [
+        SpringOptions(stiffness: 170, damping: 8),
+        SpringOptions(stiffness: 220, damping: 30),
+        SpringOptions(stiffness: 100, damping: 40),
+      ]) {
+        const rest = 1e-4;
+        final seconds = springMemory(options, rest);
+        expect(seconds, greaterThan(0));
+        // From then on, a kick of speed 1 never strays past rest again.
+        for (var i = 0; i < 50; i++) {
+          final s = spring(0, 1, seconds + i / 20, options);
+          expect(s.offset.abs(), lessThan(rest), reason: '$options at +${i / 20}s');
+        }
+      }
+      expect(
+        springMemory(const SpringOptions(stiffness: 100, damping: 0), 1e-4),
+        double.infinity,
+      );
+    });
     test(
       'rings under-damped, creeps critical and over-damped, and comes to rest',
       () {

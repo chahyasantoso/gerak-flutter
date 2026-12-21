@@ -42,7 +42,7 @@ engine the one owner of every pose: the motion starts and stops continuously, co
   (`Element.lane`), so a pinned title still reacts to a tap.
 - **Scroll plus plays-by-itself.** Put the scroll's pose in a `scrub` run in one lane and what plays by itself in
   clock runs in a `replace` lane above it; when the scroll passes back, `element.release(lane, ms: 300)` returns the
-  scroll's pose with no jump. `examples/stickman_scroll` does exactly this.
+  scroll's pose with no jump.
 - **A clock run after a value run** continues at the value's speed only if its move takes the start speed
   (`springTo`, `kick`, `arc`, `throwOut`); `easeTo` sets its own speed.
 - **Clean up.** Call `scroll.stop()` before disposing the controller; it removes its listener and every `cross`.
