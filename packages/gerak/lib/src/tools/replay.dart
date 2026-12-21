@@ -133,6 +133,8 @@ void replay<N>(
         } else {
           time.pause();
         }
+      case PolicyCall<N>(:final policy):
+        engine.policy = policy;
     }
   }
 

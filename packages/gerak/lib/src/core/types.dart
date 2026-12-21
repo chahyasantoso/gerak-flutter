@@ -1,8 +1,25 @@
+import '../moves/math/spring.dart' show SpringOptions;
+
 /// A number per property: x, y, rotate, scale, opacity or any custom name, as an offset from layout.
 typedef Pose = Map<String, double>;
 
 /// How a lane combines with what is below it.
 enum LaneMode { replace, add }
+
+/// Whether an engine runs full motion or honours a reduced-motion preference.
+enum MotionPolicy {
+  /// Runs every move in full.
+  full,
+
+  /// Honours reduced motion: spatial moves settle at once and ambient motion rests.
+  reduced;
+
+  /// Whether this policy reduces motion.
+  bool get isReduced => switch (this) {
+    MotionPolicy.full => false,
+    MotionPolicy.reduced => true,
+  };
+}
 
 /// When a run began (clock ms), the pose it began from, and the speed there in units per second.
 final class Start {
@@ -18,11 +35,16 @@ final class Start {
   /// The mode of the run's lane: an `add` lane's pose is an offset whose neutral is each key's identity.
   final LaneMode mode;
 
+  /// Whether the engine's [MotionPolicy] reduces motion for this segment.
+  final bool calm;
+
+  /// Creates the start state for a segment at [at] with [pose], [speed], [mode] and [calm].
   const Start({
     required this.at,
     required this.pose,
     required this.speed,
     required this.mode,
+    this.calm = false,
   });
 }
 
@@ -98,6 +120,10 @@ abstract class Writer<N> {
 
   /// The next write of [node] is a cut: a jump on purpose, not a step of the motion.
   void cut(N node) {}
+
+  /// Called once when an element's exit run begins (e.g. `removeWith`), so writers can drop
+  /// hit-testing and semantics immediately while it remains visible.
+  void leaving(N node) {}
 
   /// With [keep], the writer takes the node out but keeps its place, so a later [write] puts it back there.
   void detach(N node, {bool keep = false});
@@ -243,6 +269,12 @@ enum Direction { forward, back }
 /// Keeps every element's motion continuous, combined and timed, and writes the poses on the clock's
 /// frames. [createEngine] makes one.
 abstract interface class Engine<N> {
+  /// Whether the engine runs full or reduced motion; changing it updates live runs at once.
+  MotionPolicy get policy;
+
+  /// Sets the engine's [MotionPolicy], recording a [PolicyCall] and updating live runs.
+  set policy(MotionPolicy value);
+
   /// Makes an element for [node] that rests at [rest] until a run moves it. Hand each node to the
   /// engine once.
   Element<N> element(N node, Pose rest);
@@ -258,9 +290,14 @@ abstract interface class Engine<N> {
   /// A number the app sets, starting at [initial], for moves, lane weights and run time to read.
   Value value(double initial);
 
-  /// A number that springs after [source] each time it is set, with the given spring (defaults 170
-  /// and 26).
-  Signal smooth(Value source, {double? stiffness, double? damping});
+  /// A number that springs after [source] each time it is set, with [spring] or the given
+  /// [stiffness] and [damping] (defaults 170 and 26).
+  Signal smooth(
+    Value source, {
+    double? stiffness,
+    double? damping,
+    SpringOptions? spring,
+  });
 
   /// Composes and writes every element at the clock's now, without waiting for a frame and without
   /// a [Call].
@@ -527,6 +564,15 @@ final class PauseCall<N> extends Call<N> {
   /// Whether it was resumed rather than paused.
   final bool running;
   const PauseCall(super.time, this.value, this.running);
+}
+
+/// [Engine.policy] set the motion policy.
+final class PolicyCall<N> extends Call<N> {
+  /// The policy set.
+  final MotionPolicy policy;
+
+  /// Creates a recorded [Engine.policy] call at [time] with [policy].
+  const PolicyCall(super.time, this.policy);
 }
 
 /// [Element] by a name that does not clash with Flutter's own `Element`.

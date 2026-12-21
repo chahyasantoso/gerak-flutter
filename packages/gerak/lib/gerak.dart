@@ -3,7 +3,7 @@
 library;
 
 export 'src/core/collecting_writer.dart'
-    show CollectingWriter, Cut, Detached, Written;
+    show CollectingWriter, Cut, Detached, Leaving, Written;
 export 'src/core/compose.dart' show identity;
 export 'src/core/engine.dart' show createEngine;
 export 'src/core/manual_clock.dart' show ManualClock;

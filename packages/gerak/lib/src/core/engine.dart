@@ -147,9 +147,13 @@ bool _startedBy<N>(FadeEvent event, RunState<N> run) {
   }
 }
 
-/// Makes an engine that writes every element's pose through [writer] on [clock]'s frames.
-Engine<N> createEngine<N>({required Clock clock, required Writer<N> writer}) =>
-    _Engine<N>(clock, writer);
+/// Makes an engine that writes every element's pose through [writer] on [clock]'s frames,
+/// starting under [policy].
+Engine<N> createEngine<N>({
+  required Clock clock,
+  required Writer<N> writer,
+  MotionPolicy policy = MotionPolicy.full,
+}) => _Engine<N>(clock, writer, policy);
 
 final class _TimeSignal implements Signal {
   final Clock _clock;
@@ -210,6 +214,7 @@ final class _OwnWorld<N> implements World {
 final class _Engine<N> implements Engine<N> {
   final Clock _clock;
   final Writer<N> _writer;
+  MotionPolicy _policy;
   final Set<ElementState<N>> _elements = {};
   final Expando<bool> _ownHandles = Expando();
   final Set<ElementState<N>> _pendingCuts = {};
@@ -257,7 +262,46 @@ final class _Engine<N> implements Engine<N> {
     name: 'derived',
   );
 
-  _Engine(this._clock, this._writer);
+  _Engine(this._clock, this._writer, this._policy);
+
+  @override
+  MotionPolicy get policy => _policy;
+
+  @override
+  set policy(MotionPolicy value) {
+    _failed = null;
+    final now = _clock.now();
+    _emit(PolicyCall(now, value));
+    if (value == _policy) return;
+    if (disposed) {
+      _policy = value;
+      return;
+    }
+    _Caught? caught;
+    void onError(Object error, StackTrace stack) {
+      caught ??= _Caught(error, stack);
+    }
+
+    _recover(now, _settleBefore, onError);
+    _policy = value;
+    final calm = value.isReduced;
+    for (final element in _elements) {
+      _wake(element);
+      _recover(
+        now,
+        () => updateElementPolicy(
+          element,
+          now,
+          calm: calm,
+          onStart: _starts.push,
+        ),
+        onError,
+      );
+    }
+    _recover(now, () => _relearn(now), onError);
+    _schedule();
+    caught?.rethrowIt();
+  }
 
   Step _guard(RunState<N> run, Step step) => (t, start) {
     try {
@@ -475,7 +519,10 @@ final class _Engine<N> implements Engine<N> {
       next != null && next.at <= now;
       next = _starts.first()
     ) {
-      if (_elements.contains(next.item)) learnStarted(next.item, now);
+      if (_elements.contains(next.item)) {
+        learnStarted(next.item, now);
+        if (takeCalmCuts(next.item, now)) _markCut(next.item);
+      }
       _starts.shift();
     }
     return now;
@@ -490,6 +537,9 @@ final class _Engine<N> implements Engine<N> {
     }
     for (final element in which) {
       learnStarted(element, now);
+    }
+    for (final element in which) {
+      if (takeCalmCuts(element, now)) _markCut(element);
     }
   }
 
@@ -741,6 +791,11 @@ final class _Engine<N> implements Engine<N> {
         leaving.add(element);
         continue;
       }
+      if (_removedBy(element, now) && !element.notifiedLeaving) {
+        element.notifiedLeaving = true;
+        if (!disposed) _writer.leaving(element.node);
+        if (disposed) return;
+      }
       // Each step tries once in place and only on a throw goes through _recover, so a frame makes
       // no closure per element.
       Pose pose;
@@ -751,6 +806,7 @@ final class _Engine<N> implements Engine<N> {
         _dropFailed(error, stack, now, onError);
         pose = _recover(now, () => compose(element, now), onError);
       }
+      if (takeCalmCuts(element, now)) _markCut(element);
       final cut = _pendingCuts.contains(element);
       if (element.written == null || cut || !_samePose(pose, element.written)) {
         if (cut) _writer.cut(element.node);
@@ -923,6 +979,7 @@ final class _Engine<N> implements Engine<N> {
       rest: Pose.of(rest),
       lanes: [LaneState<N>(_main, LaneMode.replace, 0, 0, _full)],
       exit: LaneState<N>('', LaneMode.replace, double.infinity, -1, _full),
+      calm: _policy.isReduced,
     );
     _elements.add(state);
     _byId[id] = state;
@@ -1046,15 +1103,20 @@ final class _Engine<N> implements Engine<N> {
   }
 
   @override
-  Signal smooth(Value source, {double? stiffness, double? damping}) {
+  Signal smooth(
+    Value source, {
+    double? stiffness,
+    double? damping,
+    SpringOptions? spring,
+  }) {
     final sourceState = _stateOf(source);
     if (sourceState is! SetValueState) {
       throw ArgumentError(
         'gerak: smooth source must be a value, not a smoothed value',
       );
     }
-    final k = stiffness ?? springStiffness;
-    final c = damping ?? springDamping;
+    final k = stiffness ?? spring?.stiffness ?? springStiffness;
+    final c = damping ?? spring?.damping ?? springDamping;
     if (!k.isFinite || !(k > 0) || !c.isFinite || !(c > 0)) {
       throw RangeError(
         'gerak: smooth stiffness and damping must be finite and above 0',
@@ -1436,6 +1498,10 @@ final class _ElementHandle<N> implements Element<N> {
       _state.removeAt = null;
       engine._relearn(now, engine._around(_state));
       rethrow;
+    }
+    if (step != null && from <= now && !_state.notifiedLeaving) {
+      _state.notifiedLeaving = true;
+      if (!engine.disposed) engine._writer.leaving(_state.node);
     }
     // Often called as a widget is disposed, when Flutter takes no rebuilds: nothing it shows needs
     // this frame, so the exit starts on the next tick.
