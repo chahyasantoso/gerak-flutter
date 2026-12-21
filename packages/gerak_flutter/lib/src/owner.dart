@@ -102,7 +102,8 @@ final class _OwnedEngine<N> implements Engine<N> {
   }
 
   @override
-  Value value(double initial) => _engine.value(initial);
+  Value value(double initial, {double? min, double? max, double? give}) =>
+      _engine.value(initial, min: min, max: max, give: give);
 
   @override
   MotionPolicy get policy => _engine.policy;

@@ -11,7 +11,11 @@ export 'package:gerak/moves.dart'
         MotionSchemeKind,
         MotionSpringGroup,
         SpringOptions,
+        decayRateFast,
+        decayRateNormal,
         onValue,
+        projectedEnd,
+        rubberBand,
         valueAsPose;
 
 export 'src/canvas.dart' show CanvasWriter, GerakCanvas, CanvasDraw;

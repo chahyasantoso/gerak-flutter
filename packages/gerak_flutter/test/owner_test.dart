@@ -216,6 +216,12 @@ void main() {
       captured.engine.policy = MotionPolicy.full;
       expect(captured.calm, isFalse);
       expect(engine.policy, MotionPolicy.full);
+
+      final bounded = captured.engine.value(0, min: 0, max: 10, give: 2);
+      bounded.set(20);
+      expect(bounded.current, greaterThan(10));
+      expect(bounded.current, lessThan(12));
+      expect(bounded.current, equals(rubberBand(20, min: 0, max: 10, give: 2)));
     });
 
     test('composeWriters and routeWriters forward leaving', () {
