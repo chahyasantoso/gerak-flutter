@@ -3,7 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak/moves.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
-import 'package:gerak_flutter/src/morph_box.dart';
+import 'package:gerak_flutter/src/morph_box.dart'
+    show isMorphBox, morphBoxBoundsOf;
 import 'package:gerak_flutter/testing.dart';
 
 /// Counts `performLayout` calls on its child subtree to verify zero per-frame

@@ -39,6 +39,7 @@ export 'src/flight.dart'
 export 'src/eased.dart' show Eased;
 export 'src/eased_value.dart' show EasedValue;
 export 'src/fade.dart' show FadeScope, fadeColour, fadeTextStyle;
+export 'src/morph_box.dart' show MorphBox;
 export 'src/motion_scope.dart' show GerakMotionScope;
 export 'src/combine.dart' show composeWriters, routeWriters;
 export 'src/presence.dart'
@@ -54,6 +55,18 @@ export 'src/presence.dart'
         PresenceMoveRunner,
         PresencePoseBuilder,
         PresentPresence;
+export 'src/reorder.dart'
+    show
+        DraggingReorder,
+        DroppingReorder,
+        GerakReorder,
+        IdleReorder,
+        LiftedReorder,
+        ReorderCallback,
+        ReorderItemBuilder,
+        ReorderItemContext,
+        ReorderItemLabel,
+        ReorderState;
 export 'src/route.dart' show GerakPageRoute, RouteValue, routeValue;
 export 'src/route_motion.dart'
     show
