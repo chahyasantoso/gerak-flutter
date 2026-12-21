@@ -10,6 +10,9 @@ final class TitleStage implements JarMotion {
   /// The letters, for the title's [SplitText].
   final TextSplit split;
   late final Engine<Object> _engine;
+
+  /// The engine the title moves on, which the jar's status line shares.
+  Engine<Object> get engine => _engine;
   late final List<GerakElement<Object>> _letters;
 
   TitleStage({required Clock clock, String text = 'Cookie jar'})

@@ -677,7 +677,7 @@ testWidgets('jar scene is clean', (tester) async {
   drawn somewhere else for a single frame, the usual sign of a layout change drawn a frame before its offset), and
   `findings`: drawing that differs from the pose (a second owner of the transform, named with the widget that built it,
   such as `FadeTransition in AnimatedOpacity`; for Flutter's own implicit animations it suggests `Eased`) and a moving
-  node left resting over text it can be seen over (`allowOverlap` names the nodes where that is meant; a node turned
+  node left resting over text it can be seen over (`allowOverlap` names the nodes where that is meant, and `'title *'` covers `title` and every node named after it, such as the letters of a `SwapText` named `title`; a node turned
   about its own centre is tested by its upright box, so a round plate that spins keeps the room it has at rest), and
   "drawn unmoved", a `Moved` drawn as it is until the engine first wrote its node, whose first pose then faded it or
   put it somewhere else in one frame (a veil whose element only comes when its guide starts).

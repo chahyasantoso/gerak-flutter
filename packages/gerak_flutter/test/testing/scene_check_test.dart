@@ -294,6 +294,22 @@ void main() {
         allowOverlap: {'box'},
       );
       expect(allowed.findings, isEmpty, reason: '$allowed');
+
+      // `name *` covers the node and those named after it, but not a name that only starts alike.
+      final family = await checkScene(
+        tester,
+        () => const BoxScene(onTap: springRight, textUnder: true),
+        _tapAndWait,
+        allowOverlap: {'box *'},
+      );
+      expect(family.findings, isEmpty, reason: '$family');
+      final unlike = await checkScene(
+        tester,
+        () => const BoxScene(onTap: springRight, textUnder: true),
+        _tapAndWait,
+        allowOverlap: {'bo *'},
+      );
+      expect(unlike.findings, hasLength(1), reason: '$unlike');
     },
   );
 

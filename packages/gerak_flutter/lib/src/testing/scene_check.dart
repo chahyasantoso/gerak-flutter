@@ -470,7 +470,8 @@ int _cutsWithAncestors(Element element, GerakNode node) {
 /// Call it inside `testWidgets`. Every `FrameClock` reads the test's frame time while it runs, so
 /// the app needs no clock of its own. Name nodes (`GerakNode(name: ...)`) so findings can name
 /// them; a repeated name is numbered `name#2` and on. [allowOverlap] names nodes meant to rest
-/// over text. [idle] names nodes that loop for as long as the screen shows, such as a creature
+/// over text; a name ending in ` *` also covers every node named after it, such as `'title *'`
+/// for `title 0`, `title 1` and on, the letters of a `SplitText` or `SwapText` named `title`. [idle] names nodes that loop for as long as the screen shows, such as a creature
 /// breathing: the wait to settle does not wait for them, and they are not listed as still moving.
 /// Their jumps and other findings are still reported. [padding] gives the view a notch and home bar (`MediaQuery.padding`), as a phone
 /// has. [atFrame] runs at each `frame` step, sheet or not, before the sheet captures it: a walk that
@@ -661,10 +662,7 @@ Future<SceneReport> checkScene(
       final track = tracks[node];
       if (track == null || node.state != NodeState.placed) continue;
       if (!track.moved || !track.restingAt(frame)) continue;
-      if (allowOverlap.contains(track.name) ||
-          allowOverlap.contains(track.base)) {
-        continue;
-      }
+      if (_allowed(allowOverlap, track)) continue;
       final box = _drawnBox(element);
       final boxOrder = box == null ? null : order[box];
       if (box == null || boxOrder == null) continue;
@@ -1014,4 +1012,15 @@ List<String> _jumpsOf(_Track track) {
     );
   }
   return found;
+}
+
+/// Whether [allow] lets [track] rest over text: by its name, its base name, or a `prefix *` entry.
+bool _allowed(Set<String> allow, _Track track) {
+  if (allow.contains(track.name) || allow.contains(track.base)) return true;
+  for (final entry in allow) {
+    if (!entry.endsWith(' *')) continue;
+    final stem = entry.substring(0, entry.length - 2);
+    if (track.base == stem || track.base.startsWith('$stem ')) return true;
+  }
+  return false;
 }

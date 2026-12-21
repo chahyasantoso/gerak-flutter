@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/testing.dart';
+import 'package:gerak_flutter/gerak_flutter.dart' show SwapText;
 import 'package:provider/provider.dart';
 import 'package:shop/app.dart';
 import 'package:shop/src/domain/catalogue.dart';
@@ -122,7 +123,8 @@ void main() {
         sackWalk,
         size: const Size(390, 844),
         padding: const EdgeInsets.only(top: 47, bottom: 34),
-        allowOverlap: const {'hat', ...sackOverlap},
+        // With reduced motion the old count fades out where the new one fades in.
+        allowOverlap: const {'hat', 'sack count *', ...sackOverlap},
         sheet: sheetPath('sack-calm'),
       );
       expect(report.errors, isEmpty, reason: '$report');
@@ -818,7 +820,10 @@ void main() {
         final large = toyById('digger').priceFor(1);
         expect(key('line digger/0/0'), findsOneWidget);
         expect(key('line digger/0/1'), findsOneWidget);
-        expect(find.text('2 toys for Christmas'), findsOneWidget);
+        expect(
+          tester.widget<SwapText>(key('sack toys')).text,
+          '2 toys for Christmas',
+        );
         expect(
           find.bySemanticsLabel(formatPrice(small + large)),
           findsOneWidget,

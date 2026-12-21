@@ -66,7 +66,7 @@ Read in this order, and stop as soon as one says the check did not run as meant.
    its own; for `AnimatedOpacity`, `AnimatedSlide` and their kin, use `Eased` in their place. "Held over text" means
    a moving node came to rest over text that can be seen; text hidden, offstage, clipped or scrolled away, or under a
    solid surface painted over it, is not counted. Move the path or the text, or pass the node's name in
-   `allowOverlap` when the overlap is meant. "Drawn unmoved" is a `Moved` drawn as it is until the engine first wrote its
+   `allowOverlap` when the overlap is meant (`'name *'` covers a node and every node named after it, such as a split text's letters). "Drawn unmoved" is a `Moved` drawn as it is until the engine first wrote its
    node, whose first pose then faded or moved it in one frame: make its element at once, or give the node a starting
    pose with `GerakNode(rest: ...)`.
    A finding names the named node it is drawn inside, as `roll in#19 (in track 3)`; name a `RollingCount` with `name:`.

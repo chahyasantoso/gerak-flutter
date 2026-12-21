@@ -308,6 +308,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   key: const ValueKey<String>('checkout total'),
                   formatPrice(total),
                   style: totalStyle(look.ink),
+                  name: 'checkout total',
                 ),
               ),
             ),
@@ -489,7 +490,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ),
                   ],
                 )
-              : Text(label),
+              // The label swaps letter by letter as the steps go by, and as the way to pay
+              // changes on the last one.
+              : SwapText(
+                  label,
+                  key: const ValueKey<String>('checkout label'),
+                  engine: _stage.engine,
+                  reduced: _stage.reduced,
+                  enter: false,
+                  name: 'checkout label',
+                ),
         ),
       ),
     );

@@ -282,10 +282,18 @@ class _SackScreenState extends State<SackScreen> {
           children: [
             Text('Your sack', style: titleStyle(look.ink)),
             const SizedBox(height: 4),
-            Text(
+            // The count swaps letter by letter as toys go in and out; the header's own motion
+            // brings the first one in.
+            SwapText(
               count == 0
                   ? 'Nothing in it yet'
                   : '$count ${count == 1 ? 'toy' : 'toys'} for Christmas',
+              key: const ValueKey<String>('sack toys'),
+              engine: _stage.engine,
+              reduced: _stage.reduced,
+              enter: false,
+              textAlign: TextAlign.start,
+              name: 'sack count',
               style: lineStyle(look.subtitle),
             ),
           ],
@@ -408,6 +416,7 @@ class _LineTile extends StatelessWidget {
                       RollingPrice(
                         formatPrice(line.total),
                         style: moneyStyle(look.ink),
+                        name: 'line ${line.key}',
                       ),
                     ],
                   ),
@@ -473,6 +482,7 @@ class _Stepper extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                       color: look.ink,
                     ),
+                    name: 'quantity $lineKey',
                   ),
                 ),
               ),
@@ -707,6 +717,7 @@ class _Footer extends StatelessWidget {
                   key: const ValueKey<String>('subtotal'),
                   formatPrice(subtotal),
                   style: totalStyle(look.ink),
+                  name: 'subtotal',
                 ),
               ),
             ],

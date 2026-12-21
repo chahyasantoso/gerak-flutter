@@ -10,7 +10,15 @@ class RollingPrice extends StatelessWidget {
   final String text;
   final TextStyle style;
 
-  const RollingPrice(this.text, {super.key, required this.style});
+  /// What its characters' nodes are called, so the scene check says which price a finding is in.
+  final String name;
+
+  const RollingPrice(
+    this.text, {
+    super.key,
+    required this.style,
+    this.name = 'price',
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +28,7 @@ class RollingPrice extends StatelessWidget {
       engine: stage.engine,
       style: style,
       reduced: stage.reduced,
+      name: name,
     );
   }
 }
