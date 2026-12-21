@@ -6,6 +6,7 @@ import '../core/compose.dart';
 import '../core/engine.dart';
 import '../core/manual_clock.dart';
 import '../core/types.dart';
+import '../moves/math/spring.dart' show SpringOptions;
 import '../moves/stepped.dart';
 import 'jumps.dart';
 import 'turn.dart';
@@ -30,6 +31,9 @@ const List<String> _scaleKeys = ['scale', 'scaleX', 'scaleY', 'scaleZ'];
 abstract interface class MotionScene<N> {
   /// The engine the motion builds its elements on.
   Engine<N> get engine;
+
+  /// Whether the scene's engine reduces motion ([MotionPolicy.isReduced]).
+  bool get calm;
 
   /// A node named [name]. The same name may be asked for more than once.
   N node(String name, [Map<String, Object?>? props]);
@@ -75,6 +79,9 @@ final class _Scene<N> implements MotionScene<N> {
   final Engine<N> engine;
   final N Function(String name, Map<String, Object?>? props) _node;
   const _Scene(this.engine, this._node);
+
+  @override
+  bool get calm => engine.policy.isReduced;
 
   @override
   N node(String name, [Map<String, Object?>? props]) => _node(name, props);
@@ -484,6 +491,14 @@ final class _KeepingEngine<N> implements Engine<N> {
   _KeepingEngine(this._engine, this._keep);
 
   @override
+  MotionPolicy get policy => _engine.policy;
+
+  @override
+  set policy(MotionPolicy value) {
+    _engine.policy = value;
+  }
+
+  @override
   Element<N> element(N node, Pose rest) {
     final made = _engine.element(node, rest);
     _keep(node, made);
@@ -505,8 +520,17 @@ final class _KeepingEngine<N> implements Engine<N> {
   Value value(double initial) => _engine.value(initial);
 
   @override
-  Signal smooth(Value source, {double? stiffness, double? damping}) =>
-      _engine.smooth(source, stiffness: stiffness, damping: damping);
+  Signal smooth(
+    Value source, {
+    double? stiffness,
+    double? damping,
+    SpringOptions? spring,
+  }) => _engine.smooth(
+    source,
+    stiffness: stiffness,
+    damping: damping,
+    spring: spring,
+  );
 
   @override
   void draw() => _engine.draw();
@@ -530,8 +554,7 @@ final class _KeepingEngine<N> implements Engine<N> {
       _engine.pausableTime(running: running);
 
   @override
-  void Function() after(double ms, void Function() fn) =>
-      _engine.after(ms, fn);
+  void Function() after(double ms, void Function() fn) => _engine.after(ms, fn);
 
   @override
   void Function() onCall(void Function(Call<N> call) listener) =>
@@ -572,11 +595,16 @@ _PassResult _runPass(
   _PassPlan plan, {
   required double fps,
   required bool recordProbes,
+  required MotionPolicy policy,
 }) {
   final pass = _PassResult();
   final clock = ManualClock(0);
   final writer = CollectingWriter<MotionToken>(clock);
-  final engine = createEngine<MotionToken>(clock: clock, writer: writer);
+  final engine = createEngine<MotionToken>(
+    clock: clock,
+    writer: writer,
+    policy: policy,
+  );
   final elementNamesById = <int, String>{};
 
   engine.onCall((call) {
@@ -602,6 +630,7 @@ _PassResult _runPass(
           pose: const {},
           speed: const {},
           mode: LaneMode.replace,
+          calm: engine.policy.isReduced,
         );
         final pose = move(0, start, params, const _StubWorld());
         if (pose == null) return;
@@ -1255,7 +1284,8 @@ List<String> _collectFrameRate(_PassResult overlapping, _PassResult halfRate) {
   ];
 }
 
-/// Runs [motion] through three passes on a manual clock and reports what would look wrong on screen.
+/// Runs [motion] through three passes on a manual clock under [policy] and reports what would look
+/// wrong on screen.
 ///
 /// - **slow:** each step of a burst waits for the motion to rest (up to `settle`) first.
 /// - **overlapping:** the steps come at their script times, so motions overlap.
@@ -1263,24 +1293,31 @@ List<String> _collectFrameRate(_PassResult overlapping, _PassResult halfRate) {
 ///
 /// It reports jumps in the slow and overlapping passes, elements that settle somewhere else when
 /// inputs overlap, and poses that differ at half the frame rate.
-MotionReport checkMotion(Motion motion, MotionScript script) {
+MotionReport checkMotion(
+  Motion motion,
+  MotionScript script, {
+  MotionPolicy policy = MotionPolicy.full,
+}) {
   final slow = _runPass(
     motion,
     _ScriptPlan(script.bursts, slow: true, settle: script.settle),
     fps: 60,
     recordProbes: false,
+    policy: policy,
   );
   final overlapping = _runPass(
     motion,
     _ScriptPlan(script.bursts, slow: false, settle: script.settle),
     fps: 60,
     recordProbes: true,
+    policy: policy,
   );
   final halfRate = _runPass(
     motion,
     _CallsPlan(overlapping.actions, overlapping.burstEndTimes),
     fps: 30,
     recordProbes: false,
+    policy: policy,
   );
 
   final errorSet = <String>{

@@ -18,6 +18,7 @@ String kindOf<N>(Call<N> call) => switch (call) {
   SetCall() => 'set',
   PausableTimeCall() => 'pausable time',
   PauseCall() => 'pause',
+  PolicyCall() => 'policy',
 };
 
 void main() {

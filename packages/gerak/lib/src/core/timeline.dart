@@ -291,5 +291,8 @@ final class _BuildWriter<N> extends Writer<N> {
   }
 
   @override
+  void leaving(N node) => _timeline._writer.leaving(node);
+
+  @override
   void flush() => _timeline._showDirty = true;
 }
