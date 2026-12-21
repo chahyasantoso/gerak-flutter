@@ -105,7 +105,8 @@ void main() {
       stage.play(const Pick(Layout.wave, picked: 4));
       settle(clock, ms: 200);
       final spinning = stage.writer.poseOf(stage.blocks[4])!['rotateY']!;
-      expect(spinning, greaterThan(30));
+      // The pick kicks its spin the negative way about y.
+      expect(spinning, lessThan(-30));
       settle(clock, ms: 5000);
       expect(stage.writer.poseOf(stage.blocks[4])!['rotateY'], closeTo(0, 0.5));
       stage.play(const Pick(Layout.wave, dropped: 4));
