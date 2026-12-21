@@ -126,6 +126,11 @@ final engine = createEngine<Object>(clock: clock, writer: routeWriters(WidgetWri
   off). `minDigits: 2` keeps room for two digits, the number at the end of it, so going from 9 to 10 moves nothing
   beside it; with `pad: true` the room is filled with leading zeros instead (`7` shows as `07`). A new `style`, as on
   a theme switch, draws the number afresh rather than rolling it. `name:` names its digit nodes for the scene check.
+- `SwipeAside(child:, under:, onStart:, onMove:, onLetGo:)` makes a list row swipeable sideways. `onMove` gets each
+  step of the finger in px and `onLetGo` the finger's speed, while the row's motion stays the owner's: move it on a
+  node of its own, then on let go ask `swipedAside(offset, speed, distance:, fling:, left:, right:)` whether it went
+  far or fast enough to go aside, or springs back. `under` lies beneath the row and shows as it moves off (a "Later"
+  or "Remove" label). Without `onMove` the row can't be swiped, and its own taps and long presses work either way.
 - `RouteFlight(engine:, child: navigator)` above a `Navigator` (as `MaterialApp(builder:)` gives it) flies a widget
   from one page to the next, as an album cover flies from a grid to its page. Mark both places with
   `FlightSpot(tag:, child:)`, then call `RouteFlight.of(context).fly(tag, ms:, arcHeight:)` just before the push or
