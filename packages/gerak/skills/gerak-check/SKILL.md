@@ -82,6 +82,16 @@ that reads `MediaQuery.padding` is checked with a notch and home bar.
 
 For motion that starts late or not at all, a `probe` at that moment shows each element's runs and their state.
 
+## Pose-key hygiene (avoiding silent typos)
+
+- Prefer the typed `pose(...)` builder (e.g. `pose(x: 120, opacity: 1)`) and `PoseKey.*` constants (e.g. `PoseKey.x`,
+  `pose.valueOf(PoseKey.opacity)`) over raw string literals like `'opactiy'` or `'sacel'`, which gerak otherwise treats
+  as custom keys and silently ignores on standard renderers.
+- For code that still constructs raw `Pose` maps (or mixes standard keys with custom painter keys), opt in to typo
+  detection with `unknownPoseKeys(values, allowed: {...})`, `debugOnUnknownPoseKey`, or
+  `checkedPose(values, allowed: {'melt'})`. The check runs only inside `assert` when opted in, so custom painters never
+  hit false positives.
+
 ## When to stop
 
 - **`clean` is not a reason to ship: look at the sheet.** The rules find broken motion, not wrong motion. Open the
