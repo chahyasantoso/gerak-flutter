@@ -25,6 +25,14 @@ const double _hiddenOpacity = 0.05;
 const List<String> _positionKeys = ['x', 'y', 'z', 'depth'];
 const List<String> _turnKeys = ['rotate', 'rotateX', 'rotateY'];
 const List<String> _scaleKeys = ['scale', 'scaleX', 'scaleY', 'scaleZ'];
+const List<String> _sizeKeys = ['width', 'height'];
+const List<String> _radiusKeys = [
+  'radius',
+  'radiusTL',
+  'radiusTR',
+  'radiusBR',
+  'radiusBL',
+];
 
 // ---------------------------------------------------------------------------------------------------
 // The motion a check runs.
@@ -157,8 +165,8 @@ final class ProbeStep extends MotionStep {
   const ProbeStep(this.probe, {double after = 0}) : super(after);
 }
 
-/// What one element may do: the largest step of a key group (`position`, `turn`, `scale`, or any
-/// other key alone) before it can be a jump, and the keys that step on purpose.
+/// What one element may do: the largest step of a key group (`position`, `turn`, `scale`, `size`,
+/// `radius`, or any other key alone) before it can be a jump, and the keys that step on purpose.
 final class ElementLimits {
   /// The largest step per key group before it counts as a jump.
   final Map<String, double> groups;
@@ -863,17 +871,22 @@ _PassResult _runPass(
 
 double _keyValue(Pose pose, String key) => pose[key] ?? identity(key);
 
-/// A key group: position, turn and scale keys measured together, every other key alone.
+/// A key group: position, turn, scale, size and radius keys measured together, every other key
+/// alone.
 String _groupOf(String name) {
   if (name == 'position' || _positionKeys.contains(name)) return 'position';
   if (name == 'turn' || _turnKeys.contains(name)) return 'turn';
   if (name == 'scale' || _scaleKeys.contains(name)) return 'scale';
+  if (name == 'size' || _sizeKeys.contains(name)) return 'size';
+  if (name == 'radius' || _radiusKeys.contains(name)) return 'radius';
   return name;
 }
 
 List<String>? _groupKeys(String group) => switch (group) {
   'position' => _positionKeys,
   'scale' => _scaleKeys,
+  'size' => _sizeKeys,
+  'radius' => _radiusKeys,
   _ => null,
 };
 

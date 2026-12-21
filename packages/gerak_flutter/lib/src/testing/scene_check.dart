@@ -8,6 +8,7 @@ import 'package:gerak/gerak.dart' show Pose;
 import 'package:gerak/tools.dart' show JumpStep, formatNumber, jumpsIn;
 
 import '../clock.dart';
+import '../morph_box.dart';
 import '../widget.dart';
 import 'capture.dart';
 import 'scene_script.dart';
@@ -134,6 +135,8 @@ final class _Track {
     return samples.any(
       (s) =>
           _distance(first, s.drawn) > 0.5 ||
+          _sizeDistance(first, s.drawn) > 0.5 ||
+          _radiusDistance(first, s.drawn) > 0.5 ||
           _opacityStep(first, s.drawn) > 0.01,
     );
   }
@@ -146,6 +149,10 @@ final class _Track {
     for (var i = 1; i < tail.length; i += 1) {
       if (tail[i].frame != tail[i - 1].frame + 1) return false;
       if (_distance(tail[i - 1].drawn, tail[i].drawn) > 0.01) return false;
+      if (_sizeDistance(tail[i - 1].drawn, tail[i].drawn) > 0.01) return false;
+      if (_radiusDistance(tail[i - 1].drawn, tail[i].drawn) > 0.01) {
+        return false;
+      }
       // A node fading in place (a switcher's children, a veil) is still on the move, so what
       // it shows over is not held yet.
       if (_opacityStep(tail[i - 1].drawn, tail[i].drawn) > 0.001) return false;
@@ -158,6 +165,22 @@ double _distance(Pose a, Pose b) {
   final dx = (b['x'] ?? 0) - (a['x'] ?? 0);
   final dy = (b['y'] ?? 0) - (a['y'] ?? 0);
   return math.sqrt(dx * dx + dy * dy);
+}
+
+double _sizeDistance(Pose a, Pose b) {
+  if (!a.containsKey('width') || !b.containsKey('width')) return 0;
+  final dw = (b['width'] ?? 0) - (a['width'] ?? 0);
+  final dh = (b['height'] ?? 0) - (a['height'] ?? 0);
+  return math.sqrt(dw * dw + dh * dh);
+}
+
+double _radiusDistance(Pose a, Pose b) {
+  if (!a.containsKey('radiusTL') || !b.containsKey('radiusTL')) return 0;
+  final dtl = (b['radiusTL'] ?? 0) - (a['radiusTL'] ?? 0);
+  final dtr = (b['radiusTR'] ?? 0) - (a['radiusTR'] ?? 0);
+  final dbr = (b['radiusBR'] ?? 0) - (a['radiusBR'] ?? 0);
+  final dbl = (b['radiusBL'] ?? 0) - (a['radiusBL'] ?? 0);
+  return math.sqrt(dtl * dtl + dtr * dtr + dbr * dbr + dbl * dbl);
 }
 
 double _opacityStep(Pose a, Pose b) =>
@@ -270,13 +293,14 @@ bool _sameOwners(List<(String, String)>? a, List<(String, String)> b) {
   return true;
 }
 
-/// The box a `Moved` draws its child in: below its own transform, opacity, interaction gate and
-/// offstage.
+/// The box a `Moved` draws its child in: below its own transform, opacity, interaction gate,
+/// offstage and optional `MorphBox`.
 RenderBox? _drawnBox(Element moved) {
   var render = moved.renderObject;
   while (render != null &&
       (isLayoutProbe(render) ||
           isMovedInteraction(render) ||
+          isMorphBox(render) ||
           render is RenderTransform ||
           render is RenderOpacity ||
           render is RenderOffstage)) {
@@ -289,18 +313,44 @@ RenderBox? _drawnBox(Element moved) {
       : null;
 }
 
+/// The [MorphBox] render object directly inside a [Moved] driven by the same [node], if any.
+RenderBox? _morphBoxOf(Element moved, GerakNode node) {
+  var render = moved.renderObject;
+  while (render != null &&
+      (isLayoutProbe(render) ||
+          isMovedInteraction(render) ||
+          render is RenderTransform ||
+          render is RenderOpacity ||
+          render is RenderOffstage)) {
+    final child = (render as RenderObjectWithChildMixin<RenderObject>).child;
+    if (child == null) break;
+    render = child;
+  }
+  if (render is RenderBox &&
+      render.attached &&
+      render.hasSize &&
+      isMorphBox(render) &&
+      identical(morphBoxNodeOf(render), node)) {
+    return render;
+  }
+  return null;
+}
+
 /// Where [object] can be seen on screen, in global coordinates: its box cut by every clip above
-/// it (a `ClipRect`, a scroll view's edge), or null when nothing of it shows because it is
-/// offstage, under an opacity of 0, or clipped away.
+/// it (a `ClipRect`, a `MorphBox`, a scroll view's edge), or null when nothing of it shows because
+/// it is offstage, under an opacity of 0, or clipped away.
 ///
 /// With [unturned], the box is taken as if no turn applied about its own centre: scaled and moved
 /// as drawn, but upright. A round plate that spins keeps the room it has at rest, rather than the
 /// box round its turned square, which grows to about 1.4 times as wide at 45 degrees.
 Rect? _visibleRect(RenderBox object, {bool unturned = false}) {
   final toScreen = object.getTransformTo(null);
+  final morph = morphBoxBoundsOf(object);
+  final localRect = morph?.rect ?? (Offset.zero & object.size);
+  if (localRect.isEmpty) return null;
   var rect = unturned
-      ? _uprightRect(toScreen, object.size)
-      : MatrixUtils.transformRect(toScreen, Offset.zero & object.size);
+      ? _uprightRect(toScreen, localRect)
+      : MatrixUtils.transformRect(toScreen, localRect);
   RenderObject child = object;
   for (var parent = object.parent; parent != null; parent = parent.parent) {
     if (parent is RenderOffstage && parent.offstage) return null;
@@ -321,19 +371,15 @@ Rect? _visibleRect(RenderBox object, {bool unturned = false}) {
   return rect;
 }
 
-/// A box of [size] drawn by [transform], with any turn taken out: centred where the transform
+/// A box of [localRect] drawn by [transform], with any turn taken out: centred where the transform
 /// puts its centre, as wide and tall as the transform stretches its sides.
-Rect _uprightRect(Matrix4 transform, Size size) {
-  final centre = MatrixUtils.transformPoint(
-    transform,
-    size.center(Offset.zero),
-  );
+Rect _uprightRect(Matrix4 transform, Rect localRect) {
+  final centre = MatrixUtils.transformPoint(transform, localRect.center);
+  final origin = MatrixUtils.transformPoint(transform, localRect.topLeft);
   final across =
-      MatrixUtils.transformPoint(transform, Offset(size.width, 0)) -
-      MatrixUtils.transformPoint(transform, Offset.zero);
+      MatrixUtils.transformPoint(transform, localRect.topRight) - origin;
   final down =
-      MatrixUtils.transformPoint(transform, Offset(0, size.height)) -
-      MatrixUtils.transformPoint(transform, Offset.zero);
+      MatrixUtils.transformPoint(transform, localRect.bottomLeft) - origin;
   return Rect.fromCenter(
     center: centre,
     width: across.distance,
@@ -342,10 +388,16 @@ Rect _uprightRect(Matrix4 transform, Size size) {
 }
 
 /// The corners of [object] when it paints a solid colour over the whole of its box but for its
-/// rounded corners, as a `ColoredBox`, a `Container` with a colour, or a `Material` surface:
-/// [BorderRadius.zero] when they are square, and null when it paints no solid colour.
+/// rounded corners, as a `ColoredBox`, a `Container` with a colour, a `MorphBox` with an opaque
+/// colour, or a `Material` surface: [BorderRadius.zero] when they are square, and null when it
+/// paints no solid colour.
 BorderRadius? _solidCorners(RenderObject object) {
   if (object is! RenderBox || !object.hasSize) return null;
+  if (isMorphBox(object)) {
+    final color = morphBoxColorOf(object);
+    if (color == null || color.a < 1) return null;
+    return morphBoxBoundsOf(object)?.radius;
+  }
   if (object is RenderDecoratedBox) {
     final decoration = object.decoration;
     if (object.position != DecorationPosition.background ||
@@ -546,30 +598,21 @@ Future<SceneReport> checkScene(
   final view = Offset.zero & size;
 
   void record() {
-    for (final element in find.byType(Moved, skipOffstage: false).evaluate()) {
-      if ((element.widget as Moved).mirror) continue;
-      final node = (element.widget as Moved).node;
-      final was = seen[node];
-      final shown = node.state.isShown;
-      final box = shown ? _drawnBox(element) : null;
-      seen[node] = (
-        written: (was?.written ?? false) || node.writes > 0,
-        shown: (was?.shown ?? false) || shown,
-      );
-      if (!shown || box == null) continue;
+    final recordedNodes = Set<GerakNode>.identity();
+
+    void recordBareAndSample({
+      required GerakNode node,
+      required Element element,
+      required RenderBox sampleBox,
+      required Offset centre,
+      required Rect bounds,
+      required double opacity,
+      required Pose drawn,
+    }) {
       final track = trackOf(node, element);
-      final toScreen = box.getTransformTo(null);
-      final centre = MatrixUtils.transformPoint(
-        toScreen,
-        box.size.center(Offset.zero),
-      );
-      final bounds = MatrixUtils.transformRect(
-        toScreen,
-        Offset.zero & box.size,
-      );
-      final opacity = _effectiveOpacity(box);
       if (node.writes == 0) {
-        if (opacity >= 0.05 && (_visibleRect(box)?.overlaps(view) ?? false)) {
+        if (opacity >= 0.05 &&
+            (_visibleRect(sampleBox)?.overlaps(view) ?? false)) {
           bare[node] = (
             since: bare[node]?.since ?? at(),
             centre: centre,
@@ -594,13 +637,74 @@ Future<SceneReport> checkScene(
         }
       }
       track.samples.add(
-        _Sample(frame, timeMs(), {
+        _Sample(frame, timeMs(), drawn, _cutsWithAncestors(element, node)),
+      );
+    }
+
+    for (final element in find.byType(Moved, skipOffstage: false).evaluate()) {
+      if ((element.widget as Moved).mirror) continue;
+      final node = (element.widget as Moved).node;
+      final was = seen[node];
+      final shown = node.state.isShown;
+      final morphBox = shown ? _morphBoxOf(element, node) : null;
+      final box = shown ? _drawnBox(element) : null;
+      seen[node] = (
+        written: (was?.written ?? false) || node.writes > 0,
+        shown: (was?.shown ?? false) || shown,
+      );
+      if (!shown || (box == null && morphBox == null)) continue;
+      recordedNodes.add(node);
+      final morphBounds = morphBox == null ? null : morphBoxBoundsOf(morphBox);
+      final RenderBox sampleBox;
+      final Offset centre;
+      final Rect bounds;
+      final double opacity;
+      final Pose drawn;
+      if (morphBox != null && morphBounds != null) {
+        sampleBox = morphBox;
+        final toScreen = morphBox.getTransformTo(null);
+        final upright = _uprightRect(toScreen, morphBounds.rect);
+        centre = upright.center;
+        bounds = MatrixUtils.transformRect(toScreen, morphBounds.rect);
+        opacity = _effectiveOpacity(morphBox);
+        drawn = {
+          'x': centre.dx,
+          'y': centre.dy,
+          'width': upright.width,
+          'height': upright.height,
+          'radiusTL': morphBounds.radius.topLeft.x,
+          'radiusTR': morphBounds.radius.topRight.x,
+          'radiusBR': morphBounds.radius.bottomRight.x,
+          'radiusBL': morphBounds.radius.bottomLeft.x,
+          'opacity': opacity,
+          'inView': bounds.overlaps(view) ? 1 : 0,
+        };
+      } else {
+        sampleBox = box!;
+        final toScreen = box.getTransformTo(null);
+        centre = MatrixUtils.transformPoint(
+          toScreen,
+          box.size.center(Offset.zero),
+        );
+        bounds = MatrixUtils.transformRect(toScreen, Offset.zero & box.size);
+        opacity = _effectiveOpacity(box);
+        drawn = {
           'x': centre.dx,
           'y': centre.dy,
           'opacity': opacity,
           'inView': bounds.overlaps(view) ? 1 : 0,
-        }, _cutsWithAncestors(element, node)),
+        };
+      }
+      recordBareAndSample(
+        node: node,
+        element: element,
+        sampleBox: sampleBox,
+        centre: centre,
+        bounds: bounds,
+        opacity: opacity,
+        drawn: drawn,
       );
+      final track = trackOf(node, element);
       final owners = _ownersInside(element);
       final pose = node.pose;
       if (!track.reportedDrawn &&
@@ -621,6 +725,49 @@ Future<SceneReport> checkScene(
       }
       track.lastOwners = owners;
       track.lastPose = pose;
+    }
+
+    for (final element
+        in find.byType(MorphBox, skipOffstage: false).evaluate()) {
+      final node = (element.widget as MorphBox).node;
+      if (recordedNodes.contains(node)) continue;
+      final was = seen[node];
+      final shown = node.state.isShown;
+      final render = element.renderObject;
+      final morphBounds = shown && render != null
+          ? morphBoxBoundsOf(render)
+          : null;
+      seen[node] = (
+        written: (was?.written ?? false) || node.writes > 0,
+        shown: (was?.shown ?? false) || shown,
+      );
+      if (!shown || render is! RenderBox || morphBounds == null) continue;
+      recordedNodes.add(node);
+      final toScreen = render.getTransformTo(null);
+      final upright = _uprightRect(toScreen, morphBounds.rect);
+      final centre = upright.center;
+      final bounds = MatrixUtils.transformRect(toScreen, morphBounds.rect);
+      final opacity = _effectiveOpacity(render);
+      recordBareAndSample(
+        node: node,
+        element: element,
+        sampleBox: render,
+        centre: centre,
+        bounds: bounds,
+        opacity: opacity,
+        drawn: {
+          'x': centre.dx,
+          'y': centre.dy,
+          'width': upright.width,
+          'height': upright.height,
+          'radiusTL': morphBounds.radius.topLeft.x,
+          'radiusTR': morphBounds.radius.topRight.x,
+          'radiusBR': morphBounds.radius.bottomRight.x,
+          'radiusBL': morphBounds.radius.bottomLeft.x,
+          'opacity': opacity,
+          'inView': bounds.overlaps(view) ? 1 : 0,
+        },
+      );
     }
   }
 
@@ -671,7 +818,7 @@ Future<SceneReport> checkScene(
       if (track == null || !node.state.isShown) continue;
       if (!track.moved || !track.restingAt(frame)) continue;
       if (_allowed(allowOverlap, track)) continue;
-      final box = _drawnBox(element);
+      final box = _morphBoxOf(element, node) ?? _drawnBox(element);
       final boxOrder = box == null ? null : order[box];
       if (box == null || boxOrder == null) continue;
       final boxOpacity = _effectiveOpacity(box);
@@ -905,6 +1052,16 @@ Future<SceneReport> checkScene(
                       t.samples.last.drawn,
                     ) >
                     0.01 ||
+                _sizeDistance(
+                      t.samples[t.samples.length - 2].drawn,
+                      t.samples.last.drawn,
+                    ) >
+                    0.01 ||
+                _radiusDistance(
+                      t.samples[t.samples.length - 2].drawn,
+                      t.samples.last.drawn,
+                    ) >
+                    0.01 ||
                 _opacityStep(
                       t.samples[t.samples.length - 2].drawn,
                       t.samples.last.drawn,
@@ -994,6 +1151,22 @@ List<String> _jumpsOf(_Track track) {
   double? first;
   var blinks = 0;
   double? firstBlink;
+  var sizeCount = 0;
+  var largestSize = 0.0;
+  double? firstSize;
+  var sizeBlinks = 0;
+  double? firstSizeBlink;
+  var radiusCount = 0;
+  var largestRadius = 0.0;
+  double? firstRadius;
+  var radiusBlinks = 0;
+  double? firstRadiusBlink;
+
+  bool isHiddenStep(Pose a, Pose b) =>
+      (a['opacity'] ?? 1) < 0.05 ||
+      (b['opacity'] ?? 1) < 0.05 ||
+      (a['inView'] == 0 && b['inView'] == 0);
+
   for (final run in _runsOf(track)) {
     final poses = [for (final s in run) s.drawn];
     var span = 0.0;
@@ -1015,11 +1188,7 @@ List<String> _jumpsOf(_Track track) {
       // A step that no one sees is no jump: one end faded out, or both ends out of view, as a
       // looping part wrapping round off screen. Keeping real step sizes in `steps` avoids faking
       // zero velocity on the frame a moving node fades in.
-      if ((a['opacity'] ?? 1) < 0.05 ||
-          (b['opacity'] ?? 1) < 0.05 ||
-          (a['inView'] == 0 && b['inView'] == 0)) {
-        continue;
-      }
+      if (isHiddenStep(a, b)) continue;
       count += 1;
       largest = math.max(largest, steps[index].size);
       first ??= run[index + 1].time;
@@ -1037,6 +1206,64 @@ List<String> _jumpsOf(_Track track) {
         firstBlink ??= run[i].time;
       }
     }
+
+    if (poses.first.containsKey('width')) {
+      var sizeSpan = 0.0;
+      var radiusSpan = 0.0;
+      for (final pose in poses) {
+        sizeSpan = math.max(sizeSpan, _sizeDistance(poses.first, pose));
+        radiusSpan = math.max(radiusSpan, _radiusDistance(poses.first, pose));
+      }
+      final allowedSize = math.max(0.05 * sizeSpan, 2.0);
+      final allowedRadius = math.max(0.05 * radiusSpan, 2.0);
+      final sizeSteps = [
+        for (var i = 1; i < poses.length; i += 1)
+          JumpStep(
+            size: _sizeDistance(poses[i - 1], poses[i]),
+            frameLength: 1,
+            allowed: allowedSize,
+          ),
+      ];
+      for (final index in jumpsIn(sizeSteps)) {
+        if (isHiddenStep(poses[index], poses[index + 1])) continue;
+        sizeCount += 1;
+        largestSize = math.max(largestSize, sizeSteps[index].size);
+        firstSize ??= run[index + 1].time;
+      }
+      final radiusSteps = [
+        for (var i = 1; i < poses.length; i += 1)
+          JumpStep(
+            size: _radiusDistance(poses[i - 1], poses[i]),
+            frameLength: 1,
+            allowed: allowedRadius,
+          ),
+      ];
+      for (final index in jumpsIn(radiusSteps)) {
+        if (isHiddenStep(poses[index], poses[index + 1])) continue;
+        radiusCount += 1;
+        largestRadius = math.max(largestRadius, radiusSteps[index].size);
+        firstRadius ??= run[index + 1].time;
+      }
+      for (var i = 1; i + 1 < poses.length; i += 1) {
+        if ((poses[i]['opacity'] ?? 1) < 0.05) continue;
+        final sizeOut = _sizeDistance(poses[i - 1], poses[i]);
+        final sizeBack = _sizeDistance(poses[i], poses[i + 1]);
+        final sizeAcross = _sizeDistance(poses[i - 1], poses[i + 1]);
+        if (math.min(sizeOut, sizeBack) > allowedSize &&
+            sizeAcross < 0.25 * math.min(sizeOut, sizeBack)) {
+          sizeBlinks += 1;
+          firstSizeBlink ??= run[i].time;
+        }
+        final radiusOut = _radiusDistance(poses[i - 1], poses[i]);
+        final radiusBack = _radiusDistance(poses[i], poses[i + 1]);
+        final radiusAcross = _radiusDistance(poses[i - 1], poses[i + 1]);
+        if (math.min(radiusOut, radiusBack) > allowedRadius &&
+            radiusAcross < 0.25 * math.min(radiusOut, radiusBack)) {
+          radiusBlinks += 1;
+          firstRadiusBlink ??= run[i].time;
+        }
+      }
+    }
   }
   if (count > 0) {
     found.add(
@@ -1048,6 +1275,30 @@ List<String> _jumpsOf(_Track track) {
     found.add(
       '${track.label} is drawn somewhere else for one frame $blinks '
       '${blinks == 1 ? 'time' : 'times'}, the first at ${formatNumber(firstBlink!)} ms',
+    );
+  }
+  if (sizeCount > 0) {
+    found.add(
+      '${track.label} drawn size jumps $sizeCount ${sizeCount == 1 ? 'time' : 'times'}, the largest '
+      '${formatNumber(largestSize)} px, the first at ${formatNumber(firstSize!)} ms',
+    );
+  }
+  if (sizeBlinks > 0) {
+    found.add(
+      '${track.label} drawn size blinks for one frame $sizeBlinks '
+      '${sizeBlinks == 1 ? 'time' : 'times'}, the first at ${formatNumber(firstSizeBlink!)} ms',
+    );
+  }
+  if (radiusCount > 0) {
+    found.add(
+      '${track.label} drawn radius jumps $radiusCount ${radiusCount == 1 ? 'time' : 'times'}, the largest '
+      '${formatNumber(largestRadius)} px, the first at ${formatNumber(firstRadius!)} ms',
+    );
+  }
+  if (radiusBlinks > 0) {
+    found.add(
+      '${track.label} drawn radius blinks for one frame $radiusBlinks '
+      '${radiusBlinks == 1 ? 'time' : 'times'}, the first at ${formatNumber(firstRadiusBlink!)} ms',
     );
   }
   return found;
