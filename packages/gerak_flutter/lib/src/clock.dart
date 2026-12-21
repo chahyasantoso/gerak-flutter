@@ -29,7 +29,8 @@ final class FrameClock implements HoldingFrameClock {
   /// test that moves its own time.
   FrameClock({double Function()? now, this.binding})
     : _customNow = now,
-      _watch = now == null ? (Stopwatch()..start()) : null;
+      _watch = now == null ? (Stopwatch()..start()) : null,
+      _lastDilation = timeDilation;
 
   /// When set, every [FrameClock] reads its time from it instead, as the scene check and reel
   /// render do so an app that makes its own clock runs on the test's fake time. Tests only.
@@ -52,22 +53,44 @@ final class FrameClock implements HoldingFrameClock {
     return _frameNow;
   }
 
+  void _advanceIdleWatch() {
+    final watch = _watch;
+    if (watch == null) return;
+    final us = watch.elapsedMicroseconds;
+    final deltaUs = math.max(0, us - _lastWatchUs);
+    _lastWatchUs = us;
+    final dilation = _lastDilation > 0 ? _lastDilation : 1.0;
+    _lastNow += (deltaUs / 1000) / dilation;
+  }
+
   double _readIdle() {
     final custom = _customNow;
     if (custom != null) return custom();
-    final t = math.max(_lastNow, _watch!.elapsedMicroseconds / 1000);
-    _lastNow = t;
-    return t;
+    final dilation = timeDilation;
+    _advanceIdleWatch();
+    if (dilation != _lastDilation) {
+      _lastDilation = dilation;
+      _vsyncToClock = null;
+    }
+    return _lastNow;
   }
 
   double _readFrame(SchedulerBinding scheduler) {
     final custom = _customNow;
     if (custom != null) return custom();
     final vsyncMs = scheduler.currentFrameTimeStamp.inMicroseconds / 1000;
-    // Anchor the binding's monotonic vsync timeline onto this clock's stopwatch timeline on the
-    // first frame, so animated frames advance in exact vsync steps (matching AnimationController /
-    // Ticker) rather than jittering with UI thread wakeup latency.
-    _vsyncToClock ??= (_watch!.elapsedMicroseconds / 1000) - vsyncMs;
+    final dilation = timeDilation;
+    // Anchor (or re-anchor when timeDilation changes) the binding's already-dilated monotonic
+    // vsync timeline onto this clock's stopwatch timeline, so animated frames advance in exact
+    // vsync steps (matching AnimationController / Ticker) rather than jittering with UI thread
+    // wakeup latency.
+    if (dilation != _lastDilation || _vsyncToClock == null) {
+      _advanceIdleWatch();
+      _lastDilation = dilation;
+      _vsyncToClock = _lastNow - vsyncMs;
+    } else {
+      _lastWatchUs = _watch?.elapsedMicroseconds ?? 0;
+    }
     final t = math.max(_lastNow, vsyncMs + _vsyncToClock!);
     _lastNow = t;
     return t;
@@ -85,6 +108,8 @@ final class FrameClock implements HoldingFrameClock {
   double _frameNow = 0;
   double? _vsyncToClock;
   double _lastNow = 0;
+  double _lastDilation;
+  int _lastWatchUs = 0;
 
   SchedulerBinding? get _scheduler {
     if (binding case final binding?) return binding;

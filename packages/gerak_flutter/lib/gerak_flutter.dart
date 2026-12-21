@@ -36,6 +36,7 @@ export 'src/text.dart'
 export 'src/swap_text.dart' show SwapText;
 export 'src/switcher.dart' show GerakSwitcher;
 export 'src/swipe_aside.dart' show SwipeAside, swipedAside;
+export 'src/ticker_scope.dart' show GerakTickerScope;
 export 'src/transform.dart' show poseTransform;
 export 'src/typed_text.dart' show TypedText;
 export 'src/widget.dart'
