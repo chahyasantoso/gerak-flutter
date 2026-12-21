@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gerak/gerak.dart' hide Element;
-import 'package:gerak/moves.dart' show Ease;
+import 'package:gerak/moves.dart' show Ease, SpringOptions;
 
 import 'owner.dart';
 import 'widget.dart';
@@ -82,9 +82,10 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
   /// Passing [route] identifies the pushing (`reverse: false`) or popping/swiping (`reverse: true`)
   /// route unambiguously regardless of when `Navigator` flips `ModalRoute.isCurrent`.
   ///
-  /// When [animation] (or [route]) is set and [stiffness] or [damping] is given, the route
-  /// progress is smoothed through `engine.smooth`, and the flight waits for the spring to settle
-  /// after the route finishes before landing.
+  /// When [animation] (or [route]) is set and [spring], [stiffness], or [damping] is given, the
+  /// route progress is smoothed through `engine.smooth`, and the flight waits for the spring to
+  /// settle after the route finishes before landing. Explicit [stiffness] and [damping] values
+  /// override the corresponding fields on [spring].
   ///
   /// [flyer] builds what flies, the destination spot's child when null. Completes when it has
   /// landed, at once when no spot fits.
@@ -98,6 +99,7 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
     bool reverse = false,
     double? stiffness,
     double? damping,
+    SpringOptions? spring,
     WidgetBuilder? flyer,
   }) async {
     _flights.remove(tag)?.land();
@@ -174,9 +176,14 @@ class RouteFlightState extends State<RouteFlight> with GerakOwner<RouteFlight> {
       double progressOf(double v) => (reverse ? 1.0 - v : v).clamp(0.0, 1.0);
       final initial = progressOf(anim.value);
       final raw = widget.engine.value(initial);
-      final smoothed = stiffness != null || damping != null;
+      final smoothed = stiffness != null || damping != null || spring != null;
       final Signal signal = smoothed
-          ? widget.engine.smooth(raw, stiffness: stiffness, damping: damping)
+          ? widget.engine.smooth(
+              raw,
+              stiffness: stiffness,
+              damping: damping,
+              spring: spring,
+            )
           : raw;
       final params = _FlightParams(
         from: fromRect,
