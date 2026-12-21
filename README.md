@@ -62,6 +62,10 @@ gave it, so kerning and line breaks are those of the full text. Screen readers g
 one label. Give `split.nodes` to `engine.element` and offset their runs with `stagger`, and call
 `split.dispose()` when done.
 
+On top of it, `SwapText` changes a title letter by letter, and `TypedText` moves each letter as it
+is typed, on an unseen `EditableText`. Both take a `LetterMoves` (`riseLetters`, `dropLetters`,
+`fadeLetters`, `typewriterLetters`, or your own).
+
 ## Run
 
 ```sh

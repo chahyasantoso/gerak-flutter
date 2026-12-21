@@ -51,10 +51,13 @@ final _whiteSpace = RegExp(r'\s+');
 
 /// Cuts [text] into letters or words, each with its own [GerakNode] named `'$name i'`.
 /// Runs of white space become one space and the ends are trimmed, as in gerak's DOM `splitText`.
+/// [onRemoved] is each node's, as in [GerakNode]: `(node) => node.dispose()` lets each node go
+/// once the engine takes its element out, instead of [TextSplit.dispose].
 TextSplit splitText(
   String text, {
   SplitTextBy by = SplitTextBy.letters,
   String name = 'piece',
+  void Function(GerakNode node)? onRemoved,
 }) {
   final normal = text.replaceAll(_whiteSpace, ' ').trim();
   final pieces = <TextPiece>[];
@@ -62,7 +65,7 @@ TextSplit splitText(
     TextPiece(
       text: piece,
       range: TextRange(start: start, end: start + piece.length),
-      node: GerakNode(name: '$name ${pieces.length}'),
+      node: GerakNode(name: '$name ${pieces.length}', onRemoved: onRemoved),
     ),
   );
 
