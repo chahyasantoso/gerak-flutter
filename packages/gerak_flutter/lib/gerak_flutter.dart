@@ -7,6 +7,7 @@ export 'package:gerak/gerak.dart' hide Element;
 // The moves a route-driven page reaches for most, so it needs no second import.
 export 'package:gerak/moves.dart'
     show
+        ElementMotionShortcuts,
         GerakMotion,
         MotionSchemeKind,
         MotionSpringGroup,
@@ -42,6 +43,7 @@ export 'src/fade.dart' show FadeScope, fadeColour, fadeTextStyle;
 export 'src/morph_box.dart' show MorphBox;
 export 'src/motion_scope.dart' show GerakMotionScope;
 export 'src/combine.dart' show composeWriters, routeWriters;
+export 'src/pause_when_hidden.dart' show PauseWhenHidden;
 export 'src/presence.dart'
     show
         EnteringPresence,

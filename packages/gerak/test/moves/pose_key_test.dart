@@ -1,5 +1,4 @@
 import 'package:gerak/gerak.dart';
-import 'package:gerak/moves.dart';
 import 'package:test/test.dart';
 
 void main() {
