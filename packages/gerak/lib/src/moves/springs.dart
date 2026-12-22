@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../core/compose.dart';
 import '../core/types.dart';
 import 'check.dart';
+import 'math/numbers.dart';
 import 'math/spring.dart';
 
 /// Where each named property goes, sprung there from where it is and as fast as it is moving.
@@ -13,13 +14,27 @@ final class SpringToParams {
   /// Where each named property goes.
   final Pose to;
 
+  /// Reusable spring options token; overridden individually by explicit [stiffness] or [damping].
+  final SpringOptions? spring;
+
   /// Pull towards the target per second squared, per unit away; above 0. Default 170.
   final double? stiffness;
 
   /// Drag on the speed per second; above 0. Default 26.
   final double? damping;
 
-  const SpringToParams({required this.to, this.stiffness, this.damping});
+  /// Optional per-property modulus period above `0` (for example `{'rotate': 360}`) so each listed
+  /// key takes the shortest path to its target modulo that period.
+  final Map<String, double>? wrap;
+
+  /// Creates parameters for [springTo] targeting [to], tuned by [spring] or explicit [stiffness] and [damping].
+  const SpringToParams({
+    required this.to,
+    this.spring,
+    this.stiffness,
+    this.damping,
+    this.wrap,
+  });
 }
 
 /// Parameters for [kick].
@@ -31,15 +46,20 @@ final class KickParams {
   /// `replace` lane. Keys not in [speed] are ignored.
   final Pose? rest;
 
+  /// Reusable spring options token; overridden individually by explicit [stiffness] or [damping].
+  final SpringOptions? spring;
+
   /// Pull towards the rest per second squared, per unit away; above 0. Default 170.
   final double? stiffness;
 
   /// Drag on the speed per second; above 0. Default 26.
   final double? damping;
 
+  /// Creates parameters for [kick] adding [speed] toward [rest], tuned by [spring] or explicit [stiffness] and [damping].
   const KickParams({
     required this.speed,
     this.rest,
+    this.spring,
     this.stiffness,
     this.damping,
   });
@@ -53,24 +73,35 @@ final class ShiftParams {
   /// Offset in px added to `y` at the start, then sprung back to 0.
   final double? y;
 
+  /// Reusable spring options token; overridden individually by explicit [stiffness] or [damping].
+  final SpringOptions? spring;
+
   /// Pull back to 0 per second squared, per unit away; above 0. Default 170.
   final double? stiffness;
 
   /// Drag on the speed per second; above 0. Default 26.
   final double? damping;
 
-  const ShiftParams({this.x, this.y, this.stiffness, this.damping});
+  /// Creates parameters for [shift] offsetting [x] and [y], tuned by [spring] or explicit [stiffness] and [damping].
+  const ShiftParams({
+    this.x,
+    this.y,
+    this.spring,
+    this.stiffness,
+    this.damping,
+  });
 }
 
 SpringOptions _optionsOf(
   String name,
+  SpringOptions? spring,
   double? stiffness,
   double? damping,
   Pose targets,
 ) {
   final options = SpringOptions(
-    stiffness: stiffness ?? springStiffness,
-    damping: damping ?? springDamping,
+    stiffness: stiffness ?? spring?.stiffness ?? springStiffness,
+    damping: damping ?? spring?.damping ?? springDamping,
   );
   checkFinite(name, {
     ...targets,
@@ -83,14 +114,30 @@ SpringOptions _optionsOf(
   return options;
 }
 
-/// Each property springs from [from] at [speed] to [to]; it lands on [to] exactly once its motion
-/// is below a ten-thousandth of its size, holds there 1 ms, and then returns null.
-Pose? _settle(double t, Pose from, Pose speed, Pose to, SpringOptions options) {
+double _springEnd(Pose from, Pose speed, Pose to, SpringOptions options) {
   double end = 0;
   for (final MapEntry(key: name, value: target) in to.entries) {
     final offset = (from[name] ?? identity(name)) - target;
     end = math.max(end, springLanding(offset, speed[name] ?? 0, options));
   }
+  return end;
+}
+
+MoveTiming _springTiming(
+  Pose from,
+  Pose speed,
+  Pose to,
+  SpringOptions options,
+) {
+  final end = _springEnd(from, speed, to, options);
+  final settles = end == 0 ? 0.0 : math.min(end, options.settlesIn);
+  return (lands: end, settles: settles);
+}
+
+/// Each property springs from [from] at [speed] to [to]; it lands on [to] exactly once its motion
+/// is below a ten-thousandth of its size, holds there 1 ms, and then returns null.
+Pose? _settle(double t, Pose from, Pose speed, Pose to, SpringOptions options) {
+  final end = _springEnd(from, speed, to, options);
   if (t >= end + 1) return null;
   if (t >= end) return Pose.of(to);
   final Pose pose = {};
@@ -112,21 +159,47 @@ double _kickRest(LaneMode mode, String name, double began) {
   }
 }
 
-/// Springs each property of `to` there, from where it is and as fast as it is moving.
-final springTo = Move<SpringToParams>(
-  (t, start, params, _) => _settle(
-    t,
-    start.pose,
-    start.speed,
+({SpringOptions options, Pose to}) _resolveSpringTo(
+  Start start,
+  SpringToParams params,
+) {
+  final options = _optionsOf(
+    'springTo',
+    params.spring,
+    params.stiffness,
+    params.damping,
     params.to,
-    _optionsOf('springTo', params.stiffness, params.damping, params.to),
-  ),
-  name: 'springTo',
-);
+  );
+  final wrapPeriods = params.wrap;
+  final Pose resolvedTo;
+  if (wrapPeriods == null) {
+    resolvedTo = params.to;
+  } else {
+    for (final MapEntry(:key, :value) in wrapPeriods.entries) {
+      if (!(value.isFinite && value > 0)) {
+        throw RangeError(
+          'springTo: wrap[$key] must be a finite number above 0.',
+        );
+      }
+    }
+    resolvedTo = {
+      for (final MapEntry(:key, :value) in params.to.entries)
+        key: wrapPeriods[key] != null
+            ? shortestTarget(
+                start.pose[key] ?? identity(key),
+                value,
+                wrapPeriods[key]!,
+              )
+            : value,
+    };
+  }
+  return (options: options, to: resolvedTo);
+}
 
-/// Adds `speed` to each named property's speed and springs it to `rest`: its identity in an `add`
-/// lane, where it began in a `replace` lane. A knock that rings and settles.
-final kick = Move<KickParams>((t, start, params, _) {
+({Pose from, Pose speed, Pose to, SpringOptions options}) _resolveKick(
+  Start start,
+  KickParams params,
+) {
   final Pose speed = {};
   final Pose from = {};
   final Pose to = {};
@@ -138,16 +211,19 @@ final kick = Move<KickParams>((t, start, params, _) {
   }
   final options = _optionsOf(
     'kick',
+    params.spring,
     params.stiffness,
     params.damping,
     params.speed,
   );
   checkFinite('kick', to);
-  return _settle(t, from, speed, to, options);
-}, name: 'kick');
+  return (from: from, speed: speed, to: to, options: options);
+}
 
-/// Adds `x` and `y` at the start and springs each back to 0, keeping the speed it had.
-final shift = Move<ShiftParams>((t, start, params, _) {
+({Pose from, Pose to, SpringOptions options}) _resolveShift(
+  Start start,
+  ShiftParams params,
+) {
   final Pose from = {};
   final Pose to = {};
   final Pose targets = {};
@@ -163,11 +239,64 @@ final shift = Move<ShiftParams>((t, start, params, _) {
     from['y'] = (start.pose['y'] ?? 0) + y;
     to['y'] = 0;
   }
-  return _settle(
-    t,
-    from,
-    start.speed,
-    to,
-    _optionsOf('shift', params.stiffness, params.damping, targets),
+  final options = _optionsOf(
+    'shift',
+    params.spring,
+    params.stiffness,
+    params.damping,
+    targets,
   );
-}, name: 'shift');
+  return (from: from, to: to, options: options);
+}
+
+/// Springs each property of `to` there, from where it is and as fast as it is moving.
+///
+/// Under reduced motion (`start.calm`), snaps directly to `to` without writing `opacity`.
+final springTo = Move<SpringToParams>(
+  (t, start, params, _) {
+    final (:options, :to) = _resolveSpringTo(start, params);
+    if (start.calm) return t >= 1 ? null : Pose.of(to);
+    return _settle(t, start.pose, start.speed, to, options);
+  },
+  name: 'springTo',
+  timing: (start, params) {
+    final (:options, :to) = _resolveSpringTo(start, params);
+    if (start.calm) return const (lands: 0, settles: 0);
+    return _springTiming(start.pose, start.speed, to, options);
+  },
+);
+
+/// Adds `speed` to each named property's speed and springs it to `rest`: its identity in an `add`
+/// lane, where it began in a `replace` lane. A knock that rings and settles.
+///
+/// Under reduced motion (`start.calm`), ends immediately without moving.
+final kick = Move<KickParams>(
+  (t, start, params, _) {
+    final (:from, :speed, :to, :options) = _resolveKick(start, params);
+    if (start.calm) return null;
+    return _settle(t, from, speed, to, options);
+  },
+  name: 'kick',
+  timing: (start, params) {
+    final (:from, :speed, :to, :options) = _resolveKick(start, params);
+    if (start.calm) return const (lands: 0, settles: 0);
+    return _springTiming(from, speed, to, options);
+  },
+);
+
+/// Adds `x` and `y` at the start and springs each back to 0, keeping the speed it had.
+///
+/// Under reduced motion (`start.calm`), snaps the shifted keys straight to 0.
+final shift = Move<ShiftParams>(
+  (t, start, params, _) {
+    final (:from, :to, :options) = _resolveShift(start, params);
+    if (start.calm) return t >= 1 ? null : to;
+    return _settle(t, from, start.speed, to, options);
+  },
+  name: 'shift',
+  timing: (start, params) {
+    final (:from, :to, :options) = _resolveShift(start, params);
+    if (start.calm) return const (lands: 0, settles: 0);
+    return _springTiming(from, start.speed, to, options);
+  },
+);

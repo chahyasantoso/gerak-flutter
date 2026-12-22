@@ -1,11 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
-import 'package:provider/provider.dart';
-
-import '../../motion/shop_stage.dart';
 
 /// A price whose characters roll like an odometer's when it changes: gerak_flutter's
-/// [RollingCount] on the shop's engine, still under reduced motion.
+/// [RollingCount] on the ambient [GerakStageScope], still under reduced motion.
 class RollingPrice extends StatelessWidget {
   final String text;
   final TextStyle style;
@@ -21,14 +18,6 @@ class RollingPrice extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final stage = context.read<ShopStage>();
-    return RollingCount(
-      text,
-      engine: stage.engine,
-      style: style,
-      reduced: stage.reduced,
-      name: name,
-    );
-  }
+  Widget build(BuildContext context) =>
+      RollingCount(text, style: style, name: name);
 }

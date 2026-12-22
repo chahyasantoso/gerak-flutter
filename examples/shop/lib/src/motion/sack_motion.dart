@@ -39,23 +39,25 @@ double _backOut(double u, [double over = 1.70158]) {
 final lineEnter = Move<double>((t, _, delay, _) {
   if (t >= delay + lineEnterMs + 1) return null;
   final u = _clamp((t - delay) / lineEnterMs);
-  return {
-    'y': 36 * (1 - _backOut(u, 1.2)),
-    'opacity': _smooth(_clamp((t - delay) / 180)),
-  };
+  return pose(
+    y: 36 * (1 - _backOut(u, 1.2)),
+    opacity: _smooth(_clamp((t - delay) / 180)),
+  );
 }, name: 'line enter');
 
 /// A line taken out with reduced motion: it fades where it is, an exit for `removeWith`.
 final lineFade = Move<double>((t, start, ms, _) {
   if (t >= ms + 1) return null;
-  return {'opacity': (start.pose['opacity'] ?? 1) * (1 - _clamp(t / ms))};
+  return pose(
+    opacity: start.pose.valueOf(PoseKey.opacity) * (1 - _clamp(t / ms)),
+  );
 }, name: 'line fade');
 
 /// With reduced motion, a line that moved up into a place taken out: unseen for its first two
 /// frames, as the list lays out without the line, then fading in where it now is.
 final lineShow = Move<double>((t, _, ms, _) {
   if (t >= ms + 35) return null;
-  return {'opacity': _clamp((t - 34) / ms)};
+  return pose(opacity: _clamp((t - 34) / ms));
 }, name: 'line show');
 
 /// The throw a line taken out leaves with: off to the right and up, turning, falling and fading.
@@ -101,31 +103,31 @@ MotionInputs sackWith<N>(MotionScene<N> scene, {bool calm = false}) {
   void run(Element<N> element, Pose Function(double t) at, {String? lane}) =>
       element.run(onValue, at, lane: lane, time: route);
 
-  run(scrim, (double t) => {'opacity': _smooth(_span(t, 0, 0.7))});
+  run(scrim, (double t) => pose(opacity: _smooth(_span(t, 0, 0.7))));
   if (calm) {
-    run(sheet, (double t) => {'opacity': t});
-    run(back, (double t) => {'opacity': t});
-    run(header, (double t) => {'opacity': t});
-    run(title, (double t) => {'opacity': t});
+    run(sheet, (double t) => pose(opacity: t));
+    run(back, (double t) => pose(opacity: t));
+    run(header, (double t) => pose(opacity: t));
+    run(title, (double t) => pose(opacity: t));
   } else {
-    run(sheet, (double t) => {'y': drop * (1 - Eases.cubicOut(t))});
+    run(sheet, (double t) => pose(y: drop * (1 - Eases.cubicOut(t))));
     run(back, (double t) {
       final e = _smooth(_span(t, 0.45, 1));
-      return {'x': -20 * (1 - e), 'opacity': e};
+      return pose(x: -20 * (1 - e), opacity: e);
     });
     run(title, (double t) {
       final e = _smooth(_span(t, 0.4, 1));
-      return {'x': 18 * (1 - e), 'opacity': e};
+      return pose(x: 18 * (1 - e), opacity: e);
     });
     // It arcs up into the header, and grows a little past its size there and back.
     run(header, (double t) {
       final e = Eases.cubicInOut(_clamp(t));
       final g = _backOut(_span(t, 0.1, 1), 2.4);
-      return {
-        'x': dx * (1 - e),
-        'y': dy * (1 - e) - 70 * math.sin(math.pi * e),
-        'scale': from + (1 - from) * g,
-      };
+      return pose(
+        x: dx * (1 - e),
+        y: dy * (1 - e) - 70 * math.sin(math.pi * e),
+        scale: from + (1 - from) * g,
+      );
     });
   }
 

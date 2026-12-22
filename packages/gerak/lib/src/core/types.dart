@@ -1,8 +1,26 @@
+import '../moves/math/decay.dart' show decayRateNormal, decayRestSpeed;
+import '../moves/math/spring.dart' show SpringOptions;
+
 /// A number per property: x, y, rotate, scale, opacity or any custom name, as an offset from layout.
 typedef Pose = Map<String, double>;
 
 /// How a lane combines with what is below it.
 enum LaneMode { replace, add }
+
+/// Whether an engine runs full motion or honours a reduced-motion preference.
+enum MotionPolicy {
+  /// Runs every move in full.
+  full,
+
+  /// Honours reduced motion: spatial moves settle at once and ambient motion rests.
+  reduced;
+
+  /// Whether this policy reduces motion.
+  bool get isReduced => switch (this) {
+    MotionPolicy.full => false,
+    MotionPolicy.reduced => true,
+  };
+}
 
 /// When a run began (clock ms), the pose it began from, and the speed there in units per second.
 final class Start {
@@ -18,11 +36,16 @@ final class Start {
   /// The mode of the run's lane: an `add` lane's pose is an offset whose neutral is each key's identity.
   final LaneMode mode;
 
+  /// Whether the engine's [MotionPolicy] reduces motion for this segment.
+  final bool calm;
+
+  /// Creates the start state for a segment at [at] with [pose], [speed], [mode] and [calm].
   const Start({
     required this.at,
     required this.pose,
     required this.speed,
     required this.mode,
+    this.calm = false,
   });
 }
 
@@ -38,6 +61,13 @@ abstract interface class World {
   Pose poseOf(Identified element, double time);
 }
 
+/// Relative landing and perceptual settling durations in ms from a segment's start.
+typedef MoveTiming = ({double lands, double settles});
+
+/// Computes relative landing and settling durations in ms for a move given [start] and [params],
+/// or null if the move has no finite timing.
+typedef MoveTimingFn<P> = MoveTiming? Function(Start start, P params);
+
 /// The function a [Move] runs: pure in its own time [t] in ms, returning null once the run is finished.
 typedef MoveFn<P> = Pose? Function(
   double t,
@@ -49,15 +79,20 @@ typedef MoveFn<P> = Pose? Function(
 /// A named move: [element.run] calls it with the run's own time; `runs()` lists it by [name].
 base class Move<P> {
   final MoveFn<P> _fn;
+  final MoveTimingFn<P>? _timing;
 
   /// The move's name as `runs()` lists it.
   final String name;
 
-  const Move(this._fn, {this.name = 'anonymous'});
+  /// Creates a named move with optional [timing] metadata.
+  const Move(this._fn, {this.name = 'anonymous', this._timing});
 
   /// Runs the move at its own time [t] in ms; null once it is finished.
   Pose? call(double t, Start start, P params, World world) =>
       _fn(t, start, params, world);
+
+  /// Relative landing and settling durations in ms for [start] and [params], or null if unknown.
+  MoveTiming? timing(Start start, P params) => _timing?.call(start, params);
 }
 
 /// Where the engine reads time and asks for frames: [FrameClock] in Flutter, [ManualClock] in
@@ -99,6 +134,10 @@ abstract class Writer<N> {
   /// The next write of [node] is a cut: a jump on purpose, not a step of the motion.
   void cut(N node) {}
 
+  /// Called once when an element's exit run begins (e.g. `removeWith`), so writers can drop
+  /// hit-testing and semantics immediately while it remains visible.
+  void leaving(N node) {}
+
   /// With [keep], the writer takes the node out but keeps its place, so a later [write] puts it back there.
   void detach(N node, {bool keep = false});
 
@@ -123,11 +162,66 @@ abstract interface class Signal {
   double get speed;
 }
 
+/// How a [Value] or smoothed [Signal] is currently moving.
+sealed class ValueMotionState {
+  /// Base constructor for [ValueMotionState] variants.
+  const ValueMotionState();
+}
+
+/// The value is resting at its last manually set or settled number.
+final class ManualValue extends ValueMotionState {
+  /// Creates a resting manual motion state.
+  const ManualValue();
+}
+
+/// The value is coasting or snapping from a [Value.flingTo] call.
+final class FlingValue extends ValueMotionState {
+  /// Clock ms when the fling started.
+  final double at;
+
+  /// Final target number the fling will settle on.
+  final double to;
+
+  /// Clock ms when the fling lands on [to].
+  final double lands;
+
+  /// Creates an active fling motion state.
+  const FlingValue({required this.at, required this.to, required this.lands});
+}
+
+/// A smoothed signal springing toward [to], landing at clock ms [lands].
+final class SmoothValue extends ValueMotionState {
+  /// Target number the smoothed signal is springing toward.
+  final double to;
+
+  /// Clock ms when the smoothed signal lands on [to].
+  final double lands;
+
+  /// Creates a smoothed motion state.
+  const SmoothValue({required this.to, required this.lands});
+}
+
 /// A number the app sets.
 abstract interface class Value implements Signal {
+  /// How this value is currently moving: resting ([ManualValue]) or flinging ([FlingValue]).
+  ValueMotionState get motionState;
+
   /// Sets the number to [n]. A smoothed value springs after it; with [jump] it and every follower
   /// land at once and elements that use it are cut.
   void set(double n, {bool jump = false});
+
+  /// Flings the value from its current position and velocity, optionally snapping to [points] or
+  /// via [snap], or coasting under exponential drag at [rate] until [restSpeed].
+  ///
+  /// Throws an [ArgumentError] if both [points] and [snap] are provided.
+  void flingTo({
+    List<double>? points,
+    double Function(double projected)? snap,
+    double? speed,
+    double rate = decayRateNormal,
+    SpringOptions? spring,
+    double restSpeed = decayRestSpeed,
+  });
 }
 
 /// A time the app can pause: the ms that have passed on the engine's clock while it ran, from 0
@@ -146,6 +240,19 @@ abstract interface class PausableTime implements Signal {
 
 /// A move running on an element: change its params, or stop it.
 abstract interface class Run<P> {
+  /// Clock ms when this run lands, or null if waiting (`at > now`), stopped, dropped, the element
+  /// was removed, driven by a [Value] or [PausableTime], or the move lacks timing metadata.
+  ///
+  /// Recomputed after [change].
+  double? get lands;
+
+  /// Clock ms when this run perceptually settles, or null if waiting (`at > now`), stopped,
+  /// dropped, the element was removed, driven by a [Value] or [PausableTime], or the move lacks
+  /// timing metadata.
+  ///
+  /// Recomputed after [change].
+  double? get settles;
+
   /// Changes the run's params from now on; the move picks up from where and how fast it is.
   void change(P params);
 
@@ -179,6 +286,252 @@ final class RunInfo {
 
   @override
   String toString() => 'RunInfo($lane, $move, $at, ${state.name})';
+}
+
+/// An event fired by [Engine.cue] and delivered to [Engine.onCue] listeners.
+sealed class CueEvent {
+  /// Clock ms when the cue fired.
+  final double at;
+
+  /// The cue's name.
+  final String name;
+
+  /// Creates a cue event at [at] with [name].
+  const CueEvent({required this.at, required this.name});
+}
+
+/// A cue scheduled by time or fired immediately without binding to a [Run].
+final class TimedCue extends CueEvent {
+  /// Creates a timed cue event at [at] with [name].
+  const TimedCue({required super.at, required super.name});
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TimedCue && other.at == at && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(at, name);
+
+  @override
+  String toString() => 'TimedCue(at: $at, name: $name)';
+}
+
+/// A cue bound to a specific [Run], firing unless that run is cancelled before the cue fires.
+final class RunCue extends CueEvent {
+  /// The bound run's engine id.
+  final int runId;
+
+  /// The bound run's move name.
+  final String move;
+
+  /// Creates a run-bound cue event at [at] with [name], [runId] and [move].
+  const RunCue({
+    required super.at,
+    required super.name,
+    required this.runId,
+    required this.move,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RunCue &&
+          other.at == at &&
+          other.name == name &&
+          other.runId == runId &&
+          other.move == move;
+
+  @override
+  int get hashCode => Object.hash(at, name, runId, move);
+
+  @override
+  String toString() =>
+      'RunCue(at: $at, name: $name, runId: $runId, move: $move)';
+}
+
+/// A point-in-time snapshot of engine activity and write counts.
+final class EngineStats {
+  /// Number of live elements currently awake.
+  final int awakeElements;
+
+  /// Total number of live elements managed by the engine.
+  final int totalElements;
+
+  /// Number of non-dropped runs currently waiting or running across live elements.
+  final int activeRuns;
+
+  /// Number of writer writes performed during the last tick.
+  final int writesLastTick;
+
+  /// Total number of ticks drawn by the engine.
+  final int tickCount;
+
+  /// Clock ms of the most recent tick.
+  final double lastTickAt;
+
+  /// Creates an [EngineStats] snapshot.
+  const EngineStats({
+    required this.awakeElements,
+    required this.totalElements,
+    required this.activeRuns,
+    required this.writesLastTick,
+    required this.tickCount,
+    required this.lastTickAt,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EngineStats &&
+          other.awakeElements == awakeElements &&
+          other.totalElements == totalElements &&
+          other.activeRuns == activeRuns &&
+          other.writesLastTick == writesLastTick &&
+          other.tickCount == tickCount &&
+          other.lastTickAt == lastTickAt;
+
+  @override
+  int get hashCode => Object.hash(
+    awakeElements,
+    totalElements,
+    activeRuns,
+    writesLastTick,
+    tickCount,
+    lastTickAt,
+  );
+
+  @override
+  String toString() =>
+      'EngineStats(awakeElements: $awakeElements, '
+      'totalElements: $totalElements, activeRuns: $activeRuns, '
+      'writesLastTick: $writesLastTick, tickCount: $tickCount, '
+      'lastTickAt: $lastTickAt)';
+}
+
+/// Inspection snapshot of a single lane on an element.
+final class LaneInfo {
+  /// The lane's name (empty string for the internal exit lane).
+  final String name;
+
+  /// How the lane combines with lanes below it.
+  final LaneMode mode;
+
+  /// Stacking order of the lane.
+  final double order;
+
+  /// Effective clamped weight of the lane in `[0, 1]` at inspection time.
+  final double weight;
+
+  /// The lane's own pose at inspection time.
+  final Pose pose;
+
+  /// Creates a [LaneInfo] snapshot.
+  const LaneInfo({
+    required this.name,
+    required this.mode,
+    required this.order,
+    required this.weight,
+    required this.pose,
+  });
+
+  @override
+  String toString() =>
+      'LaneInfo(name: $name, mode: ${mode.name}, order: $order, '
+      'weight: $weight, pose: $pose)';
+}
+
+/// Complete inspection snapshot of an [Element] at the engine's current clock time.
+final class ElementInspection<N> {
+  /// The element's engine id.
+  final int id;
+
+  /// The node bound to this element.
+  final N node;
+
+  /// The element's composed pose at inspection time.
+  final Pose pose;
+
+  /// Approximate velocity of each property in units per second at inspection time.
+  final Pose speeds;
+
+  /// Snapshots of the element's lanes in stacking order.
+  final List<LaneInfo> lanes;
+
+  /// The element's held runs, oldest first.
+  final List<RunInfo> runs;
+
+  /// Whether the element is currently awake.
+  final bool awake;
+
+  /// Whether the element is leaving (scheduled for removal).
+  final bool leaving;
+
+  /// Creates an [ElementInspection] snapshot.
+  const ElementInspection({
+    required this.id,
+    required this.node,
+    required this.pose,
+    required this.speeds,
+    required this.lanes,
+    required this.runs,
+    required this.awake,
+    required this.leaving,
+  });
+
+  @override
+  String toString() =>
+      'ElementInspection(id: $id, node: $node, pose: $pose, '
+      'speeds: $speeds, lanes: $lanes, runs: $runs, '
+      'awake: $awake, leaving: $leaving)';
+}
+
+/// Non-generic inspection and debug surface implemented by every [Engine].
+abstract interface class InspectableEngine {
+  /// Whether the engine runs full or reduced motion; changing it updates live runs at once.
+  MotionPolicy get policy;
+
+  /// Sets the engine's [MotionPolicy], recording a [PolicyCall] and updating live runs.
+  set policy(MotionPolicy value);
+
+  /// Whether [Engine.dispose] was called, or the engine stopped because its writer was disposed.
+  bool get disposed;
+
+  /// When true, ticks and draws are suppressed until unfrozen.
+  bool get debugFrozen;
+
+  /// Freezes or unfreezes ticks and draws for debugging and inspection.
+  set debugFrozen(bool value);
+
+  /// Point-in-time snapshot of element, run, write, and tick statistics.
+  EngineStats stats();
+
+  /// Inspection snapshots of all live elements in the engine.
+  List<ElementInspection<Object?>> inspectAll();
+
+  /// Inspection snapshot for the live element bound to [node], or null if not found.
+  ElementInspection<Object?>? inspectNode(Object? node);
+}
+
+/// Global debug hook notified of engine lifecycle, cue events, and ticks.
+abstract class EngineObserver {
+  /// Optional global observer invoked by engines when set; null by default.
+  static EngineObserver? debugObserver;
+
+  /// Creates an [EngineObserver].
+  const EngineObserver();
+
+  /// Called when an engine is created.
+  void onEngineCreated(InspectableEngine engine) {}
+
+  /// Called when an engine is disposed.
+  void onEngineDisposed(InspectableEngine engine) {}
+
+  /// Called whenever a cue fires on [engine].
+  void onCue(InspectableEngine engine, CueEvent event) {}
+
+  /// Called at the end of each tick drawn by [engine].
+  void onTick(InspectableEngine engine, double now, EngineStats stats) {}
 }
 
 /// A node the engine moves: its lanes, runs and removal. [Engine.element] makes one.
@@ -235,6 +588,21 @@ abstract interface class Element<N> implements Identified {
 
   /// The runs the element holds at the clock's now, oldest first; reading it changes no pose.
   List<RunInfo> runs();
+
+  /// Inspection snapshots of the element's lanes in stacking order at the clock's now.
+  List<LaneInfo> lanes();
+
+  /// Approximate velocity of each property in units per second at the clock's now.
+  Pose speeds();
+
+  /// Complete inspection snapshot of this element at the clock's now.
+  ElementInspection<N> inspect();
+
+  /// Read-only [Signal] of this element's composed pose for [key], for [Engine.watch] and
+  /// [Engine.cross].
+  ///
+  /// Cannot be passed to [run] (`time:`), [lane] (`weightBy:`), or [Engine.smooth].
+  Signal signal(String key);
 }
 
 /// Which way a signal went over a [Engine.cross] point.
@@ -242,7 +610,7 @@ enum Direction { forward, back }
 
 /// Keeps every element's motion continuous, combined and timed, and writes the poses on the clock's
 /// frames. [createEngine] makes one.
-abstract interface class Engine<N> {
+abstract interface class Engine<N> implements InspectableEngine {
   /// Makes an element for [node] that rests at [rest] until a run moves it. Hand each node to the
   /// engine once.
   Element<N> element(N node, Pose rest);
@@ -256,11 +624,21 @@ abstract interface class Engine<N> {
   );
 
   /// A number the app sets, starting at [initial], for moves, lane weights and run time to read.
-  Value value(double initial);
+  ///
+  /// Optional [min] and [max] bound every set value: when [give] is omitted, values are hard-clamped;
+  /// when [give] is provided (requires [min] or [max]), overshoot past either edge is softened with
+  /// rubber-band resistance. Callers driving a rubber-banded [Value] from drag deltas must
+  /// accumulate the raw unclamped offset separately rather than feeding `value.current + delta`.
+  Value value(double initial, {double? min, double? max, double? give});
 
-  /// A number that springs after [source] each time it is set, with the given spring (defaults 170
-  /// and 26).
-  Signal smooth(Value source, {double? stiffness, double? damping});
+  /// A number that springs after [source] each time it is set, with [spring] or the given
+  /// [stiffness] and [damping] (defaults 170 and 26).
+  Signal smooth(
+    Value source, {
+    double? stiffness,
+    double? damping,
+    SpringOptions? spring,
+  });
 
   /// Composes and writes every element at the clock's now, without waiting for a frame and without
   /// a [Call].
@@ -290,18 +668,29 @@ abstract interface class Engine<N> {
   /// Pending callbacks do not run after [dispose].
   void Function() after(double ms, void Function() fn);
 
+  /// Schedules a named cue [name] at [at], when [run] lands, or on the next tick. A cue at a
+  /// landing follows the run: [Run.change] moves it to the new landing.
+  /// Returns a function that cancels the cue before it fires.
+  void Function() cue(String name, {double? at, Run<Object?>? run});
+
+  /// Calls [listener] whenever a cue fires on this engine. Returns a function that removes it.
+  void Function() onCue(void Function(CueEvent event) listener);
+
   /// Calls [listener] with every call made on the engine, its elements, runs and values; returns a
   /// function that stops it. [record] uses it.
   void Function() onCall(void Function(Call<N> call) listener);
+
+  @override
+  List<ElementInspection<N>> inspectAll();
+
+  @override
+  ElementInspection<N>? inspectNode(Object? node);
 
   /// Stops the engine for good, then disposes its writer: it never draws or asks the clock for a
   /// frame again, so a tick already asked for does nothing. Runs, values and removals after it
   /// change nothing; making an element after it throws. Call it where the screen that shows the
   /// engine closes, in place of stopping the clock and then disposing the writer.
   void dispose();
-
-  /// Whether [dispose] was called, or the engine stopped because its writer was disposed.
-  bool get disposed;
 }
 
 /// A move with its params, handed to a caller that works for any params type.
@@ -471,7 +860,61 @@ final class ValueCall<N> extends Call<N> {
 
   /// Its first number.
   final double initial;
-  const ValueCall(super.time, this.value, this.initial);
+
+  /// Optional lower bound on the value.
+  final double? min;
+
+  /// Optional upper bound on the value.
+  final double? max;
+
+  /// Optional rubber-band softness beyond [min] or [max]; null for a hard clamp.
+  final double? give;
+
+  /// Creates a recorded [Engine.value] call at [time].
+  const ValueCall(
+    super.time,
+    this.value,
+    this.initial, {
+    this.min,
+    this.max,
+    this.give,
+  });
+}
+
+/// [Value.flingTo] flung a value.
+final class FlingCall<N> extends Call<N> {
+  /// The value's id.
+  final int value;
+
+  /// Optional initial speed override in units per second, or null to inherit current speed.
+  final double? speed;
+
+  /// Per-millisecond deceleration rate in `(0, 1)`.
+  final double rate;
+
+  /// Candidate snap positions, if given.
+  final List<double>? points;
+
+  /// Custom snap rule evaluated on the projected landing position, if given.
+  final double Function(double projected)? snap;
+
+  /// Spring options used when snapping or returning to a bound, or null for the default spring.
+  final SpringOptions? spring;
+
+  /// Speed cutoff in units per second for free decay.
+  final double restSpeed;
+
+  /// Creates a recorded [Value.flingTo] call at [time].
+  const FlingCall(
+    super.time,
+    this.value, {
+    this.speed,
+    required this.rate,
+    this.points,
+    this.snap,
+    this.spring,
+    required this.restSpeed,
+  });
 }
 
 /// [Engine.smooth] made a smoothed value.
@@ -527,6 +970,30 @@ final class PauseCall<N> extends Call<N> {
   /// Whether it was resumed rather than paused.
   final bool running;
   const PauseCall(super.time, this.value, this.running);
+}
+
+/// [Engine.policy] set the motion policy.
+final class PolicyCall<N> extends Call<N> {
+  /// The policy set.
+  final MotionPolicy policy;
+
+  /// Creates a recorded [Engine.policy] call at [time] with [policy].
+  const PolicyCall(super.time, this.policy);
+}
+
+/// [Engine.cue] scheduled a cue.
+final class CueCall<N> extends Call<N> {
+  /// The cue's name.
+  final String name;
+
+  /// Clock ms the cue was scheduled for, or null if omitted.
+  final double? at;
+
+  /// The bound run's id, or null if unbound.
+  final int? run;
+
+  /// Creates a recorded [Engine.cue] call at [time].
+  const CueCall(super.time, this.name, {this.at, this.run});
 }
 
 /// [Element] by a name that does not clash with Flutter's own `Element`.

@@ -16,8 +16,11 @@ String kindOf<N>(Call<N> call) => switch (call) {
   ValueCall() => 'value',
   SmoothCall() => 'smooth',
   SetCall() => 'set',
+  FlingCall() => 'fling',
   PausableTimeCall() => 'pausable time',
   PauseCall() => 'pause',
+  PolicyCall() => 'policy',
+  CueCall() => 'cue',
 };
 
 void main() {
@@ -124,6 +127,64 @@ void main() {
           releases[1].ms,
           releases[1].at,
         ], equals(['walk', 80, 12]));
+      });
+
+      test('records ValueCall bounds and FlingCall parameters', () {
+        final b = bench();
+        final calls = <Call<Node>>[];
+        b.engine.onCall(calls.add);
+        b.clock.to(10);
+        final v = b.engine.value(5, min: 0, max: 100, give: 40);
+        b.clock.to(20);
+        v.flingTo(points: [0, 50, 100], speed: 400, rate: 0.99);
+
+        expect(
+          [
+            for (final c in calls) [kindOf(c), c.time],
+          ],
+          equals([
+            ['value', 10],
+            ['fling', 20],
+          ]),
+        );
+        final vc = calls[0] as ValueCall<Node>;
+        expect(vc.initial, equals(5));
+        expect(vc.min, equals(0));
+        expect(vc.max, equals(100));
+        expect(vc.give, equals(40));
+
+        final fc = calls[1] as FlingCall<Node>;
+        expect(fc.value, equals(vc.value));
+        expect(fc.points, equals([0, 50, 100]));
+        expect(fc.speed, equals(400));
+        expect(fc.rate, equals(0.99));
+        expect(fc.snap, isNull);
+        expect(fc.spring, isNull);
+      });
+
+      test('records CueCall with name, optional at and bound run id', () {
+        final b = bench();
+        final calls = <Call<Node>>[];
+        b.engine.onCall(calls.add);
+        b.clock.to(5);
+        final el = b.engine.element(Node('card'), {'x': 0});
+        final run = el.run(glide, const GlideParams({'x': 10}));
+        b.clock.to(12);
+        b.engine.cue('immediate');
+        b.engine.cue('scheduled', at: 50);
+        b.engine.cue('bound', at: 80, run: run);
+
+        final runCall = calls.whereType<RunCall<Node>>().single;
+        final cueCalls = calls.whereType<CueCall<Node>>().toList();
+        expect(cueCalls, hasLength(3));
+        expect(
+          [for (final c in cueCalls) (kindOf(c), c.time, c.name, c.at, c.run)],
+          equals([
+            ('cue', 12.0, 'immediate', null, null),
+            ('cue', 12.0, 'scheduled', 50.0, null),
+            ('cue', 12.0, 'bound', 80.0, runCall.run),
+          ]),
+        );
       });
     },
   );

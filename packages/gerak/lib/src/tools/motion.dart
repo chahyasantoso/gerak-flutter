@@ -6,7 +6,11 @@ import '../core/compose.dart';
 import '../core/engine.dart';
 import '../core/manual_clock.dart';
 import '../core/types.dart';
+import '../moves/decay.dart' show SnapToParams;
+import '../moves/math/spring.dart' show SpringOptions;
+import '../moves/springs.dart' show SpringToParams;
 import '../moves/stepped.dart';
+import '../moves/timed.dart' show EaseToParams;
 import 'jumps.dart';
 import 'turn.dart';
 
@@ -21,6 +25,14 @@ const double _hiddenOpacity = 0.05;
 const List<String> _positionKeys = ['x', 'y', 'z', 'depth'];
 const List<String> _turnKeys = ['rotate', 'rotateX', 'rotateY'];
 const List<String> _scaleKeys = ['scale', 'scaleX', 'scaleY', 'scaleZ'];
+const List<String> _sizeKeys = ['width', 'height'];
+const List<String> _radiusKeys = [
+  'radius',
+  'radiusTL',
+  'radiusTR',
+  'radiusBR',
+  'radiusBL',
+];
 
 // ---------------------------------------------------------------------------------------------------
 // The motion a check runs.
@@ -30,6 +42,9 @@ const List<String> _scaleKeys = ['scale', 'scaleX', 'scaleY', 'scaleZ'];
 abstract interface class MotionScene<N> {
   /// The engine the motion builds its elements on.
   Engine<N> get engine;
+
+  /// Whether the scene's engine reduces motion ([MotionPolicy.isReduced]).
+  bool get calm;
 
   /// A node named [name]. The same name may be asked for more than once.
   N node(String name, [Map<String, Object?>? props]);
@@ -75,6 +90,9 @@ final class _Scene<N> implements MotionScene<N> {
   final Engine<N> engine;
   final N Function(String name, Map<String, Object?>? props) _node;
   const _Scene(this.engine, this._node);
+
+  @override
+  bool get calm => engine.policy.isReduced;
 
   @override
   N node(String name, [Map<String, Object?>? props]) => _node(name, props);
@@ -147,8 +165,8 @@ final class ProbeStep extends MotionStep {
   const ProbeStep(this.probe, {double after = 0}) : super(after);
 }
 
-/// What one element may do: the largest step of a key group (`position`, `turn`, `scale`, or any
-/// other key alone) before it can be a jump, and the keys that step on purpose.
+/// What one element may do: the largest step of a key group (`position`, `turn`, `scale`, `size`,
+/// `radius`, or any other key alone) before it can be a jump, and the keys that step on purpose.
 final class ElementLimits {
   /// The largest step per key group before it counts as a jump.
   final Map<String, double> groups;
@@ -467,6 +485,7 @@ final class _PassResult {
   final Map<String, Map<String, Pose>> probes = {};
   final Map<String, Map<String, List<RunInfo>>> runs = {};
   final Map<String, Map<String, Set<double>>> steppedKeys = {};
+  final Map<String, Map<String, double>> wrappedKeys = {};
   final Map<String, List<String>> derivedFrom = {};
   final Map<String, List<double>> cuts = {};
 }
@@ -482,6 +501,14 @@ final class _KeepingEngine<N> implements Engine<N> {
   final Engine<N> _engine;
   final void Function(N node, Element<N> made) _keep;
   _KeepingEngine(this._engine, this._keep);
+
+  @override
+  MotionPolicy get policy => _engine.policy;
+
+  @override
+  set policy(MotionPolicy value) {
+    _engine.policy = value;
+  }
 
   @override
   Element<N> element(N node, Pose rest) {
@@ -502,11 +529,21 @@ final class _KeepingEngine<N> implements Engine<N> {
   }
 
   @override
-  Value value(double initial) => _engine.value(initial);
+  Value value(double initial, {double? min, double? max, double? give}) =>
+      _engine.value(initial, min: min, max: max, give: give);
 
   @override
-  Signal smooth(Value source, {double? stiffness, double? damping}) =>
-      _engine.smooth(source, stiffness: stiffness, damping: damping);
+  Signal smooth(
+    Value source, {
+    double? stiffness,
+    double? damping,
+    SpringOptions? spring,
+  }) => _engine.smooth(
+    source,
+    stiffness: stiffness,
+    damping: damping,
+    spring: spring,
+  );
 
   @override
   void draw() => _engine.draw();
@@ -530,8 +567,32 @@ final class _KeepingEngine<N> implements Engine<N> {
       _engine.pausableTime(running: running);
 
   @override
-  void Function() after(double ms, void Function() fn) =>
-      _engine.after(ms, fn);
+  void Function() after(double ms, void Function() fn) => _engine.after(ms, fn);
+
+  @override
+  void Function() cue(String name, {double? at, Run<Object?>? run}) =>
+      _engine.cue(name, at: at, run: run);
+
+  @override
+  void Function() onCue(void Function(CueEvent event) listener) =>
+      _engine.onCue(listener);
+
+  @override
+  EngineStats stats() => _engine.stats();
+
+  @override
+  List<ElementInspection<N>> inspectAll() => _engine.inspectAll();
+
+  @override
+  ElementInspection<N>? inspectNode(Object? node) => _engine.inspectNode(node);
+
+  @override
+  bool get debugFrozen => _engine.debugFrozen;
+
+  @override
+  set debugFrozen(bool value) {
+    _engine.debugFrozen = value;
+  }
 
   @override
   void Function() onCall(void Function(Call<N> call) listener) =>
@@ -572,49 +633,95 @@ _PassResult _runPass(
   _PassPlan plan, {
   required double fps,
   required bool recordProbes,
+  required MotionPolicy policy,
 }) {
   final pass = _PassResult();
   final clock = ManualClock(0);
   final writer = CollectingWriter<MotionToken>(clock);
-  final engine = createEngine<MotionToken>(clock: clock, writer: writer);
+  final engine = createEngine<MotionToken>(
+    clock: clock,
+    writer: writer,
+    policy: policy,
+  );
   final elementNamesById = <int, String>{};
+  final runElementNames = <int, String>{};
+
+  void recordWrap(String name, Object? params) {
+    final Map<String, double>? periods = switch (params) {
+      SpringToParams(:final wrap) => wrap,
+      EaseToParams(:final wrap) => wrap,
+      SnapToParams(:final key, :final wrap) when wrap != null => {key: wrap},
+      _ => null,
+    };
+    if (periods == null || periods.isEmpty) return;
+    final byKey = pass.wrappedKeys[name] ??= {};
+    for (final MapEntry(:key, :value) in periods.entries) {
+      if (value.isFinite && value > 0) byKey[key] = value;
+    }
+  }
 
   engine.onCall((call) {
-    if (call is ElementCall<MotionToken>) {
-      elementNamesById[call.element] = call.node.name;
-      return;
-    }
-    if (call is! RunCall<MotionToken>) return;
-    final name = elementNamesById[call.element];
-    if (name == null) return;
-    void inspect<P>(Move<P> move, P params) {
-      final inputIds = derivedInputs(params);
-      if (inputIds != null) {
-        pass.derivedFrom[name] = [
-          for (final id in inputIds) ?elementNamesById[id],
-        ];
-      }
-      final moveFps = gridOf(move);
-      if (moveFps == null) return;
-      try {
-        final start = Start(
-          at: call.at ?? call.time,
-          pose: const {},
-          speed: const {},
-          mode: LaneMode.replace,
-        );
-        final pose = move(0, start, params, const _StubWorld());
-        if (pose == null) return;
-        final byKey = pass.steppedKeys[name] ??= {};
-        for (final key in pose.keys) {
-          (byKey[key] ??= {}).add(moveFps);
+    switch (call) {
+      case ElementCall<MotionToken>(:final element, :final node):
+        elementNamesById[element] = node.name;
+      case RunCall<MotionToken>(
+        :final element,
+        :final run,
+        :final bound,
+        :final at,
+        :final time,
+      ):
+        final name = elementNamesById[element];
+        if (name == null) return;
+        runElementNames[run] = name;
+        void inspect<P>(Move<P> move, P params) {
+          recordWrap(name, params);
+          final inputIds = derivedInputs(params);
+          if (inputIds != null) {
+            pass.derivedFrom[name] = [
+              for (final id in inputIds) ?elementNamesById[id],
+            ];
+          }
+          final moveFps = gridOf(move);
+          if (moveFps == null) return;
+          try {
+            final start = Start(
+              at: at ?? time,
+              pose: const {},
+              speed: const {},
+              mode: LaneMode.replace,
+              calm: engine.policy.isReduced,
+            );
+            final pose = move(0, start, params, const _StubWorld());
+            if (pose == null) return;
+            final byKey = pass.steppedKeys[name] ??= {};
+            for (final key in pose.keys) {
+              (byKey[key] ??= {}).add(moveFps);
+            }
+          } catch (_) {
+            // A move that throws at t = 0 gets no stepped allowance.
+          }
         }
-      } catch (_) {
-        // A move that throws at t = 0 gets no stepped allowance.
-      }
-    }
 
-    call.bound<void>(inspect);
+        bound<void>(inspect);
+      case ChangeCall<MotionToken>(:final run, :final params):
+        final name = runElementNames[run];
+        if (name != null) recordWrap(name, params);
+      case LaneCall<MotionToken>():
+      case ReleaseCall<MotionToken>():
+      case StopCall<MotionToken>():
+      case CutCall<MotionToken>():
+      case RemoveCall<MotionToken>():
+      case ValueCall<MotionToken>():
+      case SmoothCall<MotionToken>():
+      case SetCall<MotionToken>():
+      case FlingCall<MotionToken>():
+      case PausableTimeCall<MotionToken>():
+      case PauseCall<MotionToken>():
+      case PolicyCall<MotionToken>():
+      case CueCall<MotionToken>():
+        break;
+    }
   });
 
   final counts = <String, int>{};
@@ -790,17 +897,22 @@ _PassResult _runPass(
 
 double _keyValue(Pose pose, String key) => pose[key] ?? identity(key);
 
-/// A key group: position, turn and scale keys measured together, every other key alone.
+/// A key group: position, turn, scale, size and radius keys measured together, every other key
+/// alone.
 String _groupOf(String name) {
   if (name == 'position' || _positionKeys.contains(name)) return 'position';
   if (name == 'turn' || _turnKeys.contains(name)) return 'turn';
   if (name == 'scale' || _scaleKeys.contains(name)) return 'scale';
+  if (name == 'size' || _sizeKeys.contains(name)) return 'size';
+  if (name == 'radius' || _radiusKeys.contains(name)) return 'radius';
   return name;
 }
 
 List<String>? _groupKeys(String group) => switch (group) {
   'position' => _positionKeys,
   'scale' => _scaleKeys,
+  'size' => _sizeKeys,
+  'radius' => _radiusKeys,
   _ => null,
 };
 
@@ -1129,13 +1241,27 @@ List<String> _collectJumps(
 // ---------------------------------------------------------------------------------------------------
 // Comparing passes.
 
-({String key, double diff})? _poseDiff(Pose a, Pose b) {
+({String key, double diff})? _poseDiff(
+  Pose a,
+  Pose b, {
+  Map<String, double>? wrapPeriods,
+}) {
   ({String key, double diff})? worst;
   for (final key in {...a.keys, ...b.keys}) {
     final va = _keyValue(a, key);
     final vb = _keyValue(b, key);
-    if (!_near(va, vb)) {
-      final diff = (va - vb).abs();
+    final period = wrapPeriods?[key];
+    final double diff;
+    final bool close;
+    if (period != null && period.isFinite && period > 0) {
+      final raw = (va - vb).abs() % period;
+      diff = math.min(raw, period - raw);
+      close = diff <= math.max(_nearTolerance, _nearTolerance * period);
+    } else {
+      diff = (va - vb).abs();
+      close = _near(va, vb);
+    }
+    if (!close) {
       if (worst == null || diff > worst.diff) worst = (key: key, diff: diff);
     }
   }
@@ -1205,7 +1331,13 @@ List<String> _collectSettledOff(_PassResult slow, _PassResult overlapping) {
         );
         continue;
       }
-      final diff = _poseDiff(oPose, sPose);
+      final slowWrap = slow.wrappedKeys[name];
+      final overlapWrap = overlapping.wrappedKeys[name];
+      final Map<String, double>? wrapPeriods =
+          (slowWrap == null && overlapWrap == null)
+          ? null
+          : {...?slowWrap, ...?overlapWrap};
+      final diff = _poseDiff(oPose, sPose, wrapPeriods: wrapPeriods);
       if (diff != null) _noteDiff(byElement, name, diff, 0);
     }
   }
@@ -1255,7 +1387,8 @@ List<String> _collectFrameRate(_PassResult overlapping, _PassResult halfRate) {
   ];
 }
 
-/// Runs [motion] through three passes on a manual clock and reports what would look wrong on screen.
+/// Runs [motion] through three passes on a manual clock under [policy] and reports what would look
+/// wrong on screen.
 ///
 /// - **slow:** each step of a burst waits for the motion to rest (up to `settle`) first.
 /// - **overlapping:** the steps come at their script times, so motions overlap.
@@ -1263,24 +1396,31 @@ List<String> _collectFrameRate(_PassResult overlapping, _PassResult halfRate) {
 ///
 /// It reports jumps in the slow and overlapping passes, elements that settle somewhere else when
 /// inputs overlap, and poses that differ at half the frame rate.
-MotionReport checkMotion(Motion motion, MotionScript script) {
+MotionReport checkMotion(
+  Motion motion,
+  MotionScript script, {
+  MotionPolicy policy = MotionPolicy.full,
+}) {
   final slow = _runPass(
     motion,
     _ScriptPlan(script.bursts, slow: true, settle: script.settle),
     fps: 60,
     recordProbes: false,
+    policy: policy,
   );
   final overlapping = _runPass(
     motion,
     _ScriptPlan(script.bursts, slow: false, settle: script.settle),
     fps: 60,
     recordProbes: true,
+    policy: policy,
   );
   final halfRate = _runPass(
     motion,
     _CallsPlan(overlapping.actions, overlapping.burstEndTimes),
     fps: 30,
     recordProbes: false,
+    policy: policy,
   );
 
   final errorSet = <String>{

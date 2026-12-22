@@ -1,0 +1,297 @@
+import 'package:gerak/gerak.dart' show CueEvent, RunCue, TimedCue;
+
+/// A structured finding reported by `checkScene`.
+sealed class SceneFinding {
+  /// Creates a [SceneFinding].
+  const SceneFinding();
+
+  /// Machine-readable kind identifier for this finding.
+  String get kind;
+
+  /// Human-readable message matching the corresponding entry in `SceneReport.findings`.
+  String get message;
+
+  /// JSON-friendly representation of this finding.
+  Map<String, Object?> toJson();
+
+  @override
+  String toString() => message;
+}
+
+/// Something other than the node's pose changed a transform or opacity inside a `Moved`.
+final class DrawnDiffersFinding extends SceneFinding {
+  /// The tracked node label.
+  final String label;
+
+  /// Scene clock time in ms when the mismatch was detected.
+  final double at;
+
+  /// Widgets whose transform or opacity changed while the pose stayed still.
+  final List<String> changed;
+
+  @override
+  final String message;
+
+  /// Creates a [DrawnDiffersFinding].
+  const DrawnDiffersFinding({
+    required this.label,
+    required this.at,
+    required this.changed,
+    required this.message,
+  });
+
+  @override
+  String get kind => 'drawnDiffers';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'label': label,
+    'at': at,
+    'changed': changed,
+    'message': message,
+  };
+}
+
+/// A node that moved came to rest over text it paints above.
+final class HeldOverTextFinding extends SceneFinding {
+  /// The tracked node label.
+  final String label;
+
+  /// The node's base name, for `allowOverlap`.
+  final String base;
+
+  /// The overlapped text snippet.
+  final String text;
+
+  /// Scene clock time in ms when the overlap was detected.
+  final double at;
+
+  @override
+  final String message;
+
+  /// Creates a [HeldOverTextFinding].
+  const HeldOverTextFinding({
+    required this.label,
+    required this.base,
+    required this.text,
+    required this.at,
+    required this.message,
+  });
+
+  @override
+  String get kind => 'heldOverText';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'label': label,
+    'base': base,
+    'text': text,
+    'at': at,
+    'message': message,
+  };
+}
+
+/// A `Moved` was drawn unmoved before its engine first wrote a pose that jumped or faded it.
+final class DrawnUnmovedFinding extends SceneFinding {
+  /// The tracked node label.
+  final String label;
+
+  /// Scene clock time in ms when the node was first seen unmoved.
+  final double since;
+
+  /// Scene clock time in ms when the engine first wrote the node.
+  final double at;
+
+  /// Short description of the jump or fade on first write.
+  final String detail;
+
+  @override
+  final String message;
+
+  /// Creates a [DrawnUnmovedFinding].
+  const DrawnUnmovedFinding({
+    required this.label,
+    required this.since,
+    required this.at,
+    required this.detail,
+    required this.message,
+  });
+
+  @override
+  String get kind => 'drawnUnmoved';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'label': label,
+    'since': since,
+    'at': at,
+    'detail': detail,
+    'message': message,
+  };
+}
+
+/// A node travelled, rotated, or scaled past reduced-motion thresholds in a continuous run.
+final class ReducedTravelFinding extends SceneFinding {
+  /// The tracked node label.
+  final String label;
+
+  /// Scene clock time in ms when the threshold was first exceeded.
+  final double at;
+
+  /// Maximum node-local translation displacement in logical pixels across a continuous run.
+  final double translationPx;
+
+  /// Maximum node-local rotation delta in degrees across `rotate`, `rotateX`, and `rotateY`.
+  final double rotationDeg;
+
+  /// Maximum node-local scale delta across `scaleX` and `scaleY`.
+  final double scaleDelta;
+
+  @override
+  final String message;
+
+  /// Creates a [ReducedTravelFinding].
+  const ReducedTravelFinding({
+    required this.label,
+    required this.at,
+    required this.translationPx,
+    required this.rotationDeg,
+    required this.scaleDelta,
+    required this.message,
+  });
+
+  @override
+  String get kind => 'reducedTravel';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'label': label,
+    'at': at,
+    'translationPx': translationPx,
+    'rotationDeg': rotationDeg,
+    'scaleDelta': scaleDelta,
+    'message': message,
+  };
+}
+
+/// A node kept moving continuously past the 5-second WCAG 2.2.2 auto-motion threshold under calm.
+final class AutoMotionFinding extends SceneFinding {
+  /// The tracked node label.
+  final String label;
+
+  /// Continuous active motion duration in ms.
+  final double durationMs;
+
+  @override
+  final String message;
+
+  /// Creates an [AutoMotionFinding].
+  const AutoMotionFinding({
+    required this.label,
+    required this.durationMs,
+    required this.message,
+  });
+
+  @override
+  String get kind => 'autoMotion';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'label': label,
+    'durationMs': durationMs,
+    'message': message,
+  };
+}
+
+/// A large `RenderOpacity` held a fractional opacity across too many consecutive frames.
+final class CostlyOpacityFinding extends SceneFinding {
+  /// The enclosing `Moved` node label, or `'RenderOpacity'` if none encloses it.
+  final String label;
+
+  /// Number of consecutive frames the fractional opacity was held.
+  final int frames;
+
+  /// Maximum painted area in logical square pixels during the streak.
+  final double area;
+
+  @override
+  final String message;
+
+  /// Creates a [CostlyOpacityFinding].
+  const CostlyOpacityFinding({
+    required this.label,
+    required this.frames,
+    required this.area,
+    required this.message,
+  });
+
+  @override
+  String get kind => 'costlyOpacity';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'label': label,
+    'frames': frames,
+    'area': area,
+    'message': message,
+  };
+}
+
+/// Live engines still had awake elements after the scene's settle window finished.
+final class AwakeAtRestFinding extends SceneFinding {
+  /// Number of awake elements remaining at rest.
+  final int awakeCount;
+
+  /// Maximum allowed awake elements at rest.
+  final int maxAllowed;
+
+  /// Names of the awake elements' nodes.
+  final List<String> nodes;
+
+  @override
+  final String message;
+
+  /// Creates an [AwakeAtRestFinding].
+  const AwakeAtRestFinding({
+    required this.awakeCount,
+    required this.maxAllowed,
+    required this.nodes,
+    required this.message,
+  });
+
+  @override
+  String get kind => 'awakeAtRest';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'awakeCount': awakeCount,
+    'maxAllowed': maxAllowed,
+    'nodes': nodes,
+    'message': message,
+  };
+}
+
+/// Serialises a [CueEvent] into a JSON-friendly map using an exhaustive switch.
+Map<String, Object?> cueToJson(CueEvent event, {int? frame}) => switch (event) {
+  TimedCue(:final name, :final at) => {
+    'name': name,
+    'at': at,
+    'frame': ?frame,
+    'kind': 'timed',
+  },
+  RunCue(:final name, :final at, :final runId, :final move) => {
+    'name': name,
+    'at': at,
+    'frame': ?frame,
+    'kind': 'run',
+    'runId': runId,
+    'move': move,
+  },
+};

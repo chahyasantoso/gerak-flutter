@@ -4,6 +4,13 @@ A `ListView` keeps doing layout, scrolling, keyboard and screen-reader support; 
 `Moved` only paints a transform, so it never fights the list's layout. Three ways combine them, and an app can use
 all three.
 
+## Ready-made lists
+
+- `GerakPresence` (or `SliverGerakPresence` in a `CustomScrollView`) keeps items until their exit ends and glides the
+  rest. Reach for it before writing the steps below by hand.
+- `GerakReorder` is drag to reorder on a long press. Return the `Future` from `onReorder` when the app saves before it
+  changes its list.
+
 ## Items that animate in and out
 
 - Each item's `State` owns its `GerakNode` and element: mix in `GerakOwner` and make it with `own(engine, rest)`, which

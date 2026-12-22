@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:gerak/gerak.dart' hide Element;
 import 'package:gerak/moves.dart' show LetterMoves, dropLetters;
 
+import 'stage.dart';
 import 'widget.dart';
 
 /// Text as it is typed, each letter moved on its own: by default ([dropLetters]) a new letter
@@ -31,8 +32,8 @@ class TypedText extends StatefulWidget {
   /// Called with the field's text each time the typing changes it.
   final ValueChanged<String> onChanged;
 
-  /// The engine the letters move on.
-  final Engine<Object?> engine;
+  /// The engine the letters move on. When omitted, reads from the nearest [GerakStageScope].
+  final Engine<Object?>? engine;
 
   /// The text style.
   final TextStyle style;
@@ -44,8 +45,9 @@ class TypedText extends StatefulWidget {
   final String hint;
   final TextStyle? hintStyle;
 
-  /// Whether motion is reduced: the moves only fade.
-  final bool reduced;
+  /// Whether motion is reduced: the moves only fade. When null, follows [engine]'s [MotionPolicy];
+  /// an explicit `true` or `false` overrides it.
+  final bool? reduced;
 
   /// How the letters come and go.
   final LetterMoves moves;
@@ -69,16 +71,17 @@ class TypedText extends StatefulWidget {
   /// Whether text too long for the room shrinks to fit; if not, it runs on past the edge.
   final bool fit;
 
+  /// Creates an animated typing field showing [text] on [engine] and reporting edits via [onChanged].
   TypedText({
     super.key,
     required this.text,
     required this.onChanged,
-    required this.engine,
+    this.engine,
     required this.style,
     required this.caret,
     this.hint = '',
     this.hintStyle,
-    this.reduced = false,
+    this.reduced,
     LetterMoves? moves,
     this.letterName = 'letter',
     this.fieldKey,
@@ -95,11 +98,7 @@ class TypedText extends StatefulWidget {
 }
 
 /// One letter on show: its character, its node and the element moving it.
-typedef _Letter = ({
-  String char,
-  GerakNode node,
-  GerakElement<Object?> moving,
-});
+typedef _Letter = ({String char, GerakNode node, GerakElement<Object?> moving});
 
 class _TypedTextState extends State<TypedText> {
   late final TextEditingController _field = TextEditingController(
@@ -118,15 +117,28 @@ class _TypedTextState extends State<TypedText> {
   /// Where the caret stands, in letters from the start.
   var _caretAt = 0;
 
+  late final Engine<Object?> _engine;
+  bool _initialized = false;
+
+  bool get _reduced => widget.reduced ?? _engine.policy.isReduced;
+
   @override
   void initState() {
     super.initState();
+    _focus.addListener(() => setState(() {}));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _engine = widget.engine ?? GerakStageScope.of(context).engine;
     // The letters already there when it opens stand still.
     for (final char in widget.text.characters) {
       _letters.add(_letter(char, place: 0, dropping: false));
     }
     _caretAt = _letters.length;
-    _focus.addListener(() => setState(() {}));
+    _initialized = true;
   }
 
   _Letter _letter(String char, {required int place, required bool dropping}) {
@@ -135,8 +147,8 @@ class _TypedTextState extends State<TypedText> {
       name: '${widget.letterName} ${_made++}',
       onRemoved: _dispose,
     );
-    final calm = widget.reduced;
-    final moving = widget.engine.element(
+    final calm = _reduced;
+    final moving = _engine.element(
       node,
       dropping ? widget.moves.from(calm: calm) : const {'opacity': 1},
     );
@@ -159,6 +171,7 @@ class _TypedTextState extends State<TypedText> {
   @override
   void didUpdateWidget(TypedText old) {
     super.didUpdateWidget(old);
+    if (!_initialized) return;
     if (widget.text != _field.text) {
       _field.value = TextEditingValue(
         text: widget.text,
@@ -224,7 +237,7 @@ class _TypedTextState extends State<TypedText> {
   void _fall(_Letter letter, double x, {required int place}) {
     final falling = (letter: letter, x: x);
     _falling.add(falling);
-    final cue = (place: place, calm: widget.reduced, delay: 0.0);
+    final cue = (place: place, calm: _reduced, delay: 0.0);
     final stand = GerakNode(
       name: '${letter.node.name} out',
       onRemoved: (node) {
@@ -234,7 +247,7 @@ class _TypedTextState extends State<TypedText> {
       },
     );
     letter.moving.removeWith(widget.moves.letterOut, cue);
-    widget.engine
+    _engine
         .element(stand, const {'opacity': 1})
         .removeWith(widget.moves.letterOut, cue);
   }
@@ -342,7 +355,11 @@ class _Caret extends StatefulWidget {
   final double height;
   final int typed;
 
-  const _Caret({required this.color, required this.height, required this.typed});
+  const _Caret({
+    required this.color,
+    required this.height,
+    required this.typed,
+  });
 
   @override
   State<_Caret> createState() => _CaretState();

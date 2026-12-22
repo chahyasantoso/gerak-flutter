@@ -27,6 +27,13 @@ final class _Composed<N> extends Writer<N> {
   }
 
   @override
+  void leaving(N node) {
+    for (final writer in writers) {
+      writer.leaving(node);
+    }
+  }
+
+  @override
   void detach(N node, {bool keep = false}) {
     for (final writer in writers) {
       writer.detach(node, keep: keep);
@@ -92,6 +99,18 @@ final class _Routed<A extends Object, B extends Object> extends Writer<Object> {
         a.cut(node);
       case final B node:
         b.cut(node);
+      default:
+        _unknown(node);
+    }
+  }
+
+  @override
+  void leaving(Object node) {
+    switch (node) {
+      case final A node:
+        a.leaving(node);
+      case final B node:
+        b.leaving(node);
       default:
         _unknown(node);
     }

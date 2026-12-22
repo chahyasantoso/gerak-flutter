@@ -31,11 +31,14 @@ final class OscillateParams {
 /// Swings each property of `by` around its start value on a sine wave of period `ms`; never ends.
 /// With a `phase`, it starts from rest and reaches its phase within a quarter period, unless
 /// `fromRest` is false.
+///
+/// Under reduced motion (`start.calm`), ends immediately so the engine sleeps.
 final oscillate = Move<OscillateParams>((t, start, params, _) {
   checkMs('oscillate', params.ms);
   final phase = params.phase;
   checkFinite('oscillate', params.by);
   checkNumber('oscillate', 'phase', phase);
+  if (start.calm) return null;
   final wrapped = wrap(t + phase * params.ms, params.ms);
   var factor = math.sin((2 * math.pi * wrapped) / params.ms);
   if (params.fromRest && phase != 0) {
@@ -56,12 +59,16 @@ final oscillate = Move<OscillateParams>((t, start, params, _) {
 /// Repeats [move] every [ms] (in the run's time units) from the run's start; never ends. When
 /// [move] ends before [ms], each round holds the pose it ended at until the next begins, so a
 /// short move with a wait after it is one loop.
+///
+/// Under reduced motion (`start.calm`), holds the wrapped move's first frame (or `start.pose` if it
+/// returns null).
 Move<P> loop<P>(Move<P> move, {required double ms}) {
   checkMs('loop', ms);
   // Where a run's move ends and the pose it holds, found once per start and params: the halving
   // takes some 40 calls, and a long wait would pay them on every frame of it.
   final ends = Expando<_LoopEnd<P>>();
   return Move<P>((t, start, params, world) {
+    if (start.calm) return move(0, start, params, world) ?? start.pose;
     final u = wrap(t, ms);
     final end = ends[start];
     if (end != null && identical(end.params, params) && u > end.at) {

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +54,42 @@ final class DragStep extends SceneStep {
   const DragStep(this.target, this.by, this.ms);
 }
 
+/// Flicks from the target's centre by [by] at approximately [speed] logical px/s, a frame at a
+/// time, releasing immediately after the last move so Flutter's velocity tracker measures the full
+/// release speed.
+final class FlingStep extends SceneStep {
+  /// The widget to fling from.
+  final SceneTarget target;
+
+  /// How far to flick, in logical px; must be non-zero.
+  final Offset by;
+
+  /// Target release speed in logical px/s; defaults to `1000`.
+  final double speed;
+  const FlingStep(this.target, this.by, {this.speed = 1000});
+}
+
+/// How many move events a [FlingStep] of [by] at [speed] px/s emits at [fps] frames per second.
+///
+/// Always returns at least `2` so Flutter's velocity tracker receives at least 3 distinct
+/// timestamped samples (the initial pointer down plus 2 or more moves).
+int flingMoveCount(Offset by, double speed, double fps) {
+  if (!by.isFinite || by == Offset.zero) {
+    throw RangeError.value(
+      by.distance,
+      'by',
+      'must be a finite non-zero offset',
+    );
+  }
+  if (!speed.isFinite || speed <= 0) {
+    throw RangeError.value(speed, 'speed', 'must be a finite number above 0');
+  }
+  if (!fps.isFinite || fps <= 0) {
+    throw RangeError.value(fps, 'fps', 'must be a finite number above 0');
+  }
+  return math.max(2, ((by.distance / speed) * fps).round());
+}
+
 /// Taps the target, then types [text] into it one letter at a time over [ms], a frame at a time,
 /// as a person on a keyboard. The text is added after what the field already holds.
 final class TypeStep extends SceneStep {
@@ -105,6 +142,7 @@ final class FrameStep extends SceneStep {
 
 /// What the scene check plays: `{"steps": [...], "settle": 3000}`. A step is
 /// `{"tap": {"key": "add"}}`, `{"drag": {"text": "Card 1"}, "by": [0, -300], "ms": 300}`,
+/// `{"fling": {"key": "list"}, "by": [0, -200], "speed": 1200}`,
 /// `{"type": {"key": "name"}, "text": "Back day", "ms": 600}`,
 /// `{"hold": {"text": "Card 1"}, "ms": 700, "by": [0, 120], "moveMs": 300}`, `{"wait": 500}` or
 /// `{"frame": "after add"}`; a target is `key`, `text`, `tooltip` or `semantics`.
@@ -168,6 +206,28 @@ SceneStep _step(Object? raw, int index) {
       number('ms', 300),
     );
   }
+  if (raw.containsKey('fling')) {
+    final by = raw['by'];
+    if (by is! List ||
+        by.length != 2 ||
+        by.any((v) => v is! num || !v.isFinite)) {
+      throw FormatException('$where: "by" must be a non-zero [dx, dy]');
+    }
+    final dx = (by[0] as num).toDouble();
+    final dy = (by[1] as num).toDouble();
+    if (dx == 0 && dy == 0) {
+      throw FormatException('$where: "by" must be a non-zero [dx, dy]');
+    }
+    final speed = raw['speed'] ?? 1000;
+    if (speed is! num || !speed.isFinite || speed <= 0) {
+      throw FormatException('$where: "speed" must be a number above 0');
+    }
+    return FlingStep(
+      _target(raw['fling'], where),
+      Offset(dx, dy),
+      speed: speed.toDouble(),
+    );
+  }
   if (raw.containsKey('type')) {
     final text = raw['text'];
     if (text is! String || text.isEmpty) {
@@ -201,7 +261,7 @@ SceneStep _step(Object? raw, int index) {
     return FrameStep(label);
   }
   throw FormatException(
-    '$where must have "tap", "drag", "type", "hold", "wait" or "frame"',
+    '$where must have "tap", "drag", "fling", "type", "hold", "wait" or "frame"',
   );
 }
 

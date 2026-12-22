@@ -62,6 +62,14 @@ class ShopApp extends StatelessWidget {
   /// one, to get past the steps that need it.
   final CheckoutForm? form;
 
+  /// Shows the live [GerakPerfOverlay] pill; enabled via `--dart-define=GERAK_PERF=true` by
+  /// default.
+  final bool showPerfOverlay;
+
+  /// Shows the live [GerakInspector] toolbar and node inspector; enabled via
+  /// `--dart-define=GERAK_INSPECTOR=true` by default.
+  final bool showInspector;
+
   const ShopApp({
     super.key,
     this.clock,
@@ -72,6 +80,8 @@ class ShopApp extends StatelessWidget {
     this.models,
     this.loading,
     this.form,
+    this.showPerfOverlay = const bool.fromEnvironment('GERAK_PERF'),
+    this.showInspector = const bool.fromEnvironment('GERAK_INSPECTOR'),
   });
 
   @override
@@ -121,7 +131,12 @@ class ShopApp extends StatelessWidget {
             },
           ),
         ],
-        child: _Screen(followPhone: night == null, loading: waits),
+        child: _Screen(
+          followPhone: night == null,
+          loading: waits,
+          showPerfOverlay: showPerfOverlay,
+          showInspector: showInspector,
+        ),
       );
     },
   );
@@ -139,8 +154,15 @@ class ShopApp extends StatelessWidget {
 class _Screen extends StatefulWidget {
   final bool followPhone;
   final bool loading;
+  final bool showPerfOverlay;
+  final bool showInspector;
 
-  const _Screen({required this.followPhone, required this.loading});
+  const _Screen({
+    required this.followPhone,
+    required this.loading,
+    required this.showPerfOverlay,
+    required this.showInspector,
+  });
 
   @override
   State<_Screen> createState() => _ScreenState();
@@ -257,51 +279,78 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
     final look = ShopLook.of(context);
     // The look's Material theme, at once: the melt shows the change. Text outside a Material
     // widget gets the shop's own style, not Material's warning style.
-    return RepaintBoundary(
-      key: _boundary,
-      child: Theme(
-        data: shopTheme(look),
-        child: DefaultTextStyle(
-          style: TextStyle(fontFamily: 'Roboto', color: look.ink),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              RouteFlight(
-                engine: _stage.engine,
-                child: HeroControllerScope(
-                  controller: _heroes,
-                  child: NotificationListener<NavigationNotification>(
-                    onNotification: _pagesChanged,
-                    child: Navigator(
-                    pages: [
-                      const _ShopRoutePage(),
-                      if (open != null)
-                        ProductRoutePage(toy: toyById(open), calm: calm),
-                      if (sack) SackRoutePage(calm: calm),
-                      if (checkout) CheckoutRoutePage(calm: calm),
-                    ],
-                    // A page popped by a swipe is closed here too.
-                    onDidRemovePage: (page) {
-                      final shop = context.read<ShopController>();
-                      if (page is CheckoutRoutePage) shop.closeCheckout();
-                      if (page is SackRoutePage) shop.closeSack();
-                      if (page is ProductRoutePage) shop.closeProduct();
-                    },
+    return GerakStageScope(
+      stage: _stage.gerakStage,
+      child: GerakMotionScope(
+        engine: _stage.engine,
+        policy: calm ? MotionPolicy.reduced : MotionPolicy.full,
+        child: GerakHapticCueSink(
+          engine: _stage.engine,
+          child: GerakPerfOverlay(
+            enabled: widget.showPerfOverlay,
+            alignment: Alignment.topLeft,
+            child: GerakInspector(
+              enabled: widget.showInspector,
+              child: RepaintBoundary(
+                key: _boundary,
+                child: Theme(
+                  data: shopTheme(look),
+                  child: DefaultTextStyle(
+                    style: TextStyle(fontFamily: 'Roboto', color: look.ink),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        RouteFlight(
+                          engine: _stage.engine,
+                          child: HeroControllerScope(
+                            controller: _heroes,
+                            child: NotificationListener<NavigationNotification>(
+                              onNotification: _pagesChanged,
+                              child: Navigator(
+                                pages: [
+                                  const _ShopRoutePage(),
+                                  if (open != null)
+                                    ProductRoutePage(
+                                      toy: toyById(open),
+                                      calm: calm,
+                                    ),
+                                  if (sack) SackRoutePage(calm: calm),
+                                  if (checkout) CheckoutRoutePage(calm: calm),
+                                ],
+                                // A page popped by a swipe is closed here too.
+                                onDidRemovePage: (page) {
+                                  final shop = context.read<ShopController>();
+                                  if (page is CheckoutRoutePage) {
+                                    shop.closeCheckout();
+                                  }
+                                  if (page is SackRoutePage) shop.closeSack();
+                                  if (page is ProductRoutePage) {
+                                    shop.closeProduct();
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                        const PresentLayer(),
+                        RepaintBoundary(
+                          child: GerakCanvas(writer: _stage.melt),
+                        ),
+                        if (_loading)
+                          LoadingPage(
+                            onGone: () {
+                              _stage.setLoadingCovered(false);
+                              setState(() => _loading = false);
+                            },
+                          ),
+                        if (const bool.fromEnvironment('PERF_HUD'))
+                          const PerfHud(),
+                      ],
+                    ),
                   ),
                 ),
-                ),
               ),
-              const PresentLayer(),
-              RepaintBoundary(child: GerakCanvas(writer: _stage.melt)),
-              if (_loading)
-                LoadingPage(
-                  onGone: () {
-                    _stage.setLoadingCovered(false);
-                    setState(() => _loading = false);
-                  },
-                ),
-              if (const bool.fromEnvironment('PERF_HUD')) const PerfHud(),
-            ],
+            ),
           ),
         ),
       ),

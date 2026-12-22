@@ -16,7 +16,17 @@ final class EaseToParams {
   /// `Eases.cubicInOut`.
   final Ease? ease;
 
-  const EaseToParams({required this.to, required this.ms, this.ease});
+  /// Optional per-property modulus period above `0` (for example `{'rotate': 360}`) so each listed
+  /// key takes the shortest path to its target modulo that period.
+  final Map<String, double>? wrap;
+
+  /// Creates parameters for [easeTo] targeting [to] over [ms] milliseconds.
+  const EaseToParams({
+    required this.to,
+    required this.ms,
+    this.ease,
+    this.wrap,
+  });
 }
 
 /// Parameters for [arc].
@@ -67,54 +77,32 @@ final class ThrowOutParams {
 double? _shareAt(double t, double ms) =>
     t >= ms + 1 ? null : clamp(t / ms, 0, 1);
 
-/// Eases each property of `to` there over `ms`, from where it is; it sets its own speed.
-final easeTo = Move<EaseToParams>((t, start, params, _) {
+Pose _resolveEaseTo(Start start, EaseToParams params) {
   checkMs('easeTo', params.ms);
   checkFinite('easeTo', params.to);
-  final u = _shareAt(t, params.ms);
-  if (u == null) return null;
-  if (u == 1) return Pose.of(params.to);
-  final eased = (params.ease ?? Eases.cubicInOut)(u);
+  final wrapPeriods = params.wrap;
+  if (wrapPeriods == null) return params.to;
+  for (final MapEntry(:key, :value) in wrapPeriods.entries) {
+    if (!(value.isFinite && value > 0)) {
+      throw RangeError('easeTo: wrap[$key] must be a finite number above 0.');
+    }
+  }
   final from = start.pose;
-  final Pose pose = {};
-  params.to.forEach((name, target) {
-    pose[name] = mix(from[name] ?? identity(name), target, eased);
-  });
-  return pose;
-}, name: 'easeTo');
+  return {
+    for (final MapEntry(:key, :value) in params.to.entries)
+      key: wrapPeriods[key] != null
+          ? shortestTarget(from[key] ?? identity(key), value, wrapPeriods[key]!)
+          : value,
+  };
+}
 
-/// Travels to `to` over `ms` along a path lifted by `height`, leaving at the speed it had and arriving
-/// at rest. It always moves `y`, so it takes `y` over even when `to` has none.
-final arc = Move<ArcParams>((t, start, params, _) {
+void _validateArc(ArcParams params) {
   checkMs('arc', params.ms);
   checkFinite('arc', params.to);
   checkNumber('arc', 'height', params.height);
-  final u = _shareAt(t, params.ms);
-  if (u == null) return null;
-  if (u == 1) {
-    return {...params.to, 'y': params.to['y'] ?? start.pose['y'] ?? 0};
-  }
-  final seconds = params.ms / 1000;
-  final u2 = u * u;
-  final u3 = u2 * u;
-  final h00 = 2 * u3 - 3 * u2 + 1;
-  final h10 = u3 - 2 * u2 + u;
-  final h01 = -2 * u3 + 3 * u2;
-  final Pose pose = {};
-  final names = {...params.to.keys, 'y'};
-  for (final name in names) {
-    final from = start.pose[name] ?? identity(name);
-    final target = params.to[name] ?? from;
-    pose[name] =
-        h00 * from + h10 * seconds * (start.speed[name] ?? 0) + h01 * target;
-  }
-  pose['y'] = (pose['y'] ?? 0) - params.height * 16 * u * u * (1 - u) * (1 - u);
-  return pose;
-}, name: 'arc');
+}
 
-/// Flies off from where it is with its own speed plus `vx`, `vy`, falling under gravity, turning by
-/// `spin` and fading out, over `ms`: an exit for `removeWith`.
-final throwOut = Move<ThrowOutParams>((t, start, params, _) {
+({double gravity, double spin}) _validateThrowOut(ThrowOutParams params) {
   checkMs('throwOut', params.ms);
   final gravity = params.gravity ?? 1200;
   final spin = params.spin ?? 0;
@@ -122,20 +110,100 @@ final throwOut = Move<ThrowOutParams>((t, start, params, _) {
   checkNumber('throwOut', 'vy', params.vy);
   checkNumber('throwOut', 'gravity', gravity);
   checkNumber('throwOut', 'spin', spin);
-  final u = _shareAt(t, params.ms);
-  if (u == null) return null;
-  final s = (u * params.ms) / 1000;
-  final Pose pose = {
-    'x': (start.pose['x'] ?? 0) + ((start.speed['x'] ?? 0) + params.vx) * s,
-    'y':
-        (start.pose['y'] ?? 0) +
-        ((start.speed['y'] ?? 0) + params.vy) * s +
-        0.5 * gravity * s * s,
-  };
-  if (params.spin != null) {
-    pose['rotate'] =
-        (start.pose['rotate'] ?? 0) + ((start.speed['rotate'] ?? 0) + spin) * s;
-  }
-  if (params.fade) pose['opacity'] = (start.pose['opacity'] ?? 1) * (1 - u);
-  return pose;
-}, name: 'throwOut');
+  return (gravity: gravity, spin: spin);
+}
+
+/// Eases each property of `to` there over `ms`, from where it is; it sets its own speed.
+final easeTo = Move<EaseToParams>(
+  (t, start, params, _) {
+    final resolvedTo = _resolveEaseTo(start, params);
+    final from = start.pose;
+    final u = _shareAt(t, params.ms);
+    if (u == null) return null;
+    if (u == 1) return Pose.of(resolvedTo);
+    final eased = (params.ease ?? Eases.cubicInOut)(u);
+    final Pose pose = {};
+    resolvedTo.forEach((name, target) {
+      pose[name] = mix(from[name] ?? identity(name), target, eased);
+    });
+    return pose;
+  },
+  name: 'easeTo',
+  timing: (start, params) {
+    _resolveEaseTo(start, params);
+    return (lands: params.ms, settles: params.ms);
+  },
+);
+
+/// Travels to `to` over `ms` along a path lifted by `height`, leaving at the speed it had and arriving
+/// at rest. It always moves `y`, so it takes `y` over even when `to` has none.
+///
+/// Under reduced motion (`start.calm`), snaps directly to the target pose without writing `opacity`.
+final arc = Move<ArcParams>(
+  (t, start, params, _) {
+    _validateArc(params);
+    if (start.calm) {
+      if (t >= 1) return null;
+      return {...params.to, 'y': params.to['y'] ?? start.pose['y'] ?? 0};
+    }
+    final u = _shareAt(t, params.ms);
+    if (u == null) return null;
+    if (u == 1) {
+      return {...params.to, 'y': params.to['y'] ?? start.pose['y'] ?? 0};
+    }
+    final seconds = params.ms / 1000;
+    final u2 = u * u;
+    final u3 = u2 * u;
+    final h00 = 2 * u3 - 3 * u2 + 1;
+    final h10 = u3 - 2 * u2 + u;
+    final h01 = -2 * u3 + 3 * u2;
+    final Pose pose = {};
+    final names = {...params.to.keys, 'y'};
+    for (final name in names) {
+      final from = start.pose[name] ?? identity(name);
+      final target = params.to[name] ?? from;
+      pose[name] =
+          h00 * from + h10 * seconds * (start.speed[name] ?? 0) + h01 * target;
+    }
+    pose['y'] =
+        (pose['y'] ?? 0) - params.height * 16 * u * u * (1 - u) * (1 - u);
+    return pose;
+  },
+  name: 'arc',
+  timing: (start, params) {
+    _validateArc(params);
+    return start.calm
+        ? const (lands: 0, settles: 0)
+        : (lands: params.ms, settles: params.ms);
+  },
+);
+
+/// Flies off from where it is with its own speed plus `vx`, `vy`, falling under gravity, turning by
+/// `spin` and fading out, over `ms`: an exit for `removeWith`.
+final throwOut = Move<ThrowOutParams>(
+  (t, start, params, _) {
+    final (:gravity, :spin) = _validateThrowOut(params);
+    final u = _shareAt(t, params.ms);
+    if (u == null) return null;
+    final s = (u * params.ms) / 1000;
+    final Pose pose = {
+      'x': (start.pose['x'] ?? 0) + ((start.speed['x'] ?? 0) + params.vx) * s,
+      'y':
+          (start.pose['y'] ?? 0) +
+          ((start.speed['y'] ?? 0) + params.vy) * s +
+          0.5 * gravity * s * s,
+    };
+    if (params.spin != null) {
+      pose['rotate'] =
+          (start.pose['rotate'] ?? 0) +
+          ((start.speed['rotate'] ?? 0) + spin) * s;
+    }
+    if (params.fade) pose['opacity'] = (start.pose['opacity'] ?? 1) * (1 - u);
+    return pose;
+  },
+  name: 'throwOut',
+  timing: (_, params) {
+    _validateThrowOut(params);
+    return (lands: params.ms, settles: params.ms);
+  },
+);

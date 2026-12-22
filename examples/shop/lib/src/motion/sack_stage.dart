@@ -84,7 +84,10 @@ final class SackBadge {
 final class SackSheetStage {
   final bool reduced;
   final WidgetWriter _widgets = WidgetWriter();
-  late final Engine<Object> engine;
+  late final GerakStage gerakStage;
+
+  /// The route-scoped gerak engine owned by [gerakStage].
+  Engine<Object?> get engine => gerakStage.engine;
 
   /// The page's nodes, as `sackWith` names them.
   final GerakNode scrim = GerakNode(name: 'sack scrim');
@@ -113,12 +116,16 @@ final class SackSheetStage {
     required this.reduced,
     this.onSceneState,
   }) {
-    engine = createEngine(clock: clock, writer: _widgets);
+    gerakStage = GerakStage(
+      clock: clock,
+      writer: _widgets,
+      policy: reduced ? MotionPolicy.reduced : MotionPolicy.full,
+    );
     final nodes = {
       for (final node in [scrim, sheet, back, header, title]) node.name: node,
     };
-    _sack = sackWith<Object>(
-      motionScene(
+    _sack = sackWith<Object?>(
+      motionScene<Object?>(
         engine,
         (name, _) =>
             nodes[name] ??
@@ -178,7 +185,7 @@ final class SackSheetStage {
     _open = false;
     _route = 0;
     onUnbag = null;
-    engine.dispose();
+    gerakStage.dispose();
     for (final node in [scrim, sheet, back, header, title]) {
       node.dispose();
     }

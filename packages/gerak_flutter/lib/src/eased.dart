@@ -3,6 +3,7 @@ import 'package:gerak/gerak.dart' hide Element;
 import 'package:gerak/moves.dart';
 
 import 'owner.dart';
+import 'stage.dart';
 import 'widget.dart';
 
 /// A fade, slide or scale to a value, as `AnimatedOpacity`, `AnimatedSlide` and `AnimatedScale`
@@ -23,8 +24,8 @@ import 'widget.dart';
 /// )
 /// ```
 class Eased extends StatefulWidget {
-  /// The engine that runs it.
-  final Engine<Object?> engine;
+  /// The engine that runs it. When omitted, reads from the nearest [GerakStageScope].
+  final Engine<Object?>? engine;
 
   /// The opacity to end at, from 0 to 1.
   final double opacity;
@@ -45,8 +46,9 @@ class Eased extends StatefulWidget {
   /// The curve; default `Eases.cubicInOut`.
   final Ease? ease;
 
-  /// Jumps to each new value instead of easing there, as for reduced motion.
-  final bool reduced;
+  /// Jumps to each new value instead of easing there, as for reduced motion. When null, follows
+  /// [engine]'s [MotionPolicy]; an explicit `true` or `false` overrides it.
+  final bool? reduced;
 
   /// The point the scale is about.
   final AlignmentGeometry alignment;
@@ -54,18 +56,20 @@ class Eased extends StatefulWidget {
   /// The node's name, for the scene check's findings.
   final String name;
 
+  /// The widget that eases between poses.
   final Widget child;
 
+  /// Creates a widget that eases [child] to [opacity], [offset], and [scale] on [engine].
   const Eased({
     super.key,
-    required this.engine,
+    this.engine,
     this.opacity = 1,
     this.offset = Offset.zero,
     this.scale = 1,
     this.from,
     this.ms = 250,
     this.ease,
-    this.reduced = false,
+    this.reduced,
     this.alignment = Alignment.center,
     this.name = 'eased',
     required this.child,
@@ -76,11 +80,9 @@ class Eased extends StatefulWidget {
 }
 
 class _EasedState extends State<Eased> with GerakOwner<Eased> {
-  late final GerakElement<Object?> _element = own(
-    widget.engine,
-    widget.from ?? _target(widget),
-    name: widget.name,
-  );
+  late final Engine<Object?> _engine;
+  late final GerakElement<Object?> _element;
+  bool _initialized = false;
 
   static Pose _target(Eased w) => {
     'opacity': w.opacity,
@@ -90,14 +92,19 @@ class _EasedState extends State<Eased> with GerakOwner<Eased> {
   };
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _engine = widget.engine ?? GerakStageScope.of(context).engine;
+    _element = own(_engine, widget.from ?? _target(widget), name: widget.name);
+    _initialized = true;
     if (widget.from != null) _go();
   }
 
   @override
   void didUpdateWidget(Eased old) {
     super.didUpdateWidget(old);
+    if (!_initialized) return;
     if (old.opacity != widget.opacity ||
         old.offset != widget.offset ||
         old.scale != widget.scale) {
@@ -105,13 +112,16 @@ class _EasedState extends State<Eased> with GerakOwner<Eased> {
     }
   }
 
+  bool get _reduced => widget.reduced ?? _engine.policy.isReduced;
+
   void _go() {
-    if (widget.reduced) _element.cut();
+    final reduced = _reduced;
+    if (reduced) _element.cut();
     _element.run(
       easeTo,
       EaseToParams(
         to: _target(widget),
-        ms: widget.reduced ? 1 : widget.ms,
+        ms: reduced ? 1 : widget.ms,
         ease: widget.ease,
       ),
     );

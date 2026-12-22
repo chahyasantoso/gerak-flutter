@@ -23,7 +23,7 @@ const presentInSackPx = 26.0;
 /// and the present flies into the sack ([presentWith]). The present on the turntable is in the 3D
 /// scene, behind the page; its twin flies in a 3D view of its own over the page.
 final class PresentStage {
-  final Engine<Object> engine;
+  final Engine<Object?> engine;
   final bool reduced;
   final ScreenPlace? Function(vm.Vector3 world) _place;
 
@@ -81,8 +81,8 @@ final class PresentStage {
       'present flyer': flyer,
       'present spin': spin,
     };
-    _present = presentWith<Object>(
-      motionScene(
+    _present = presentWith<Object?>(
+      motionScene<Object?>(
         engine,
         (name, _) =>
             nodes[name] ??

@@ -59,6 +59,19 @@ void dispose() {
 }
 ```
 
+`GerakStage` does this for you. It owns the clock, the writer, the engine and the nodes and pausable times made
+through it, and `dispose()` lets go of them all:
+
+```dart
+final stage = GerakStage();
+final box = stage.engine.element(stage.node('box'), const {'x': 0});
+
+GerakStageScope(stage: stage, child: const JarScreen());
+```
+
+Gerak's own widgets below a `GerakStageScope` find the engine there, so `engine:` can be left out.
+`GerakStageScope.of(context)` reads the stage.
+
 ## Pose
 
 A pose (`Pose`, a `Map<String, double>`) is numbers by name, as an offset from where Flutter's layout puts the widget:
@@ -172,6 +185,20 @@ onTap: () {
 },
 ```
 
+### Items, shapes and gestures
+
+- `GerakPresence(items:, itemKey:, builder:, layout:)` keeps an item on screen until its exit ends. `enterRest`,
+  `enter` and `exit` set the moves, `staggerMs` spreads a batch out, and the other items glide to their new places. A
+  leaving item takes no taps and is hidden from screen readers. `SliverGerakPresence` does the same in a
+  `CustomScrollView` and builds only the items in view.
+- `GerakReorder(items:, itemKey:, onReorder:, builder:)` lifts an item on a long press and moves the others aside as it
+  is dragged. `onReorder(oldIndex, newIndex)` changes the app's list. When the app saves first, return the `Future`:
+  the item waits in its new slot until it completes, and springs back if the list has not changed by then. Screen
+  readers get "Move up" and "Move down" actions, and the builder's `ReorderItemContext` has `moveUp`, `moveDown` and
+  `moveTo` for buttons.
+- `MorphBox(node:, child:)` draws a box whose size and corners come from the pose keys `width`, `height` and `radius`
+  (or `radiusTL`, `radiusTR`, `radiusBR`, `radiusBL`), clipping its child instead of stretching it.
+
 ## Elements and runs
 
 ```dart
@@ -284,6 +311,14 @@ Wrappers and helpers:
 - `spring`, `springMemory` and `springLanding` give a spring's position, how long it remembers a push, and when it
   lands, for moves of your own.
 
+- `SpringOptions.feel(ms:, bounce:)` makes a spring from how long it takes and how much it bounces (0 is none).
+  `GerakMotion.standardDefaults` and `expressiveDefaults` hold ready ones: `spatial` for places and sizes, `effects` for
+  fades and colours, each `fast`, `normal` or `slow`. Every API that takes `stiffness` and `damping` takes `spring` too.
+- `decay` coasts to a stop and `snapTo` coasts to the nearest of its `points`, both from the speed the property has.
+  `wrap: {'rotate': 360}` on `springTo` or `easeTo`, or `wrap: 360` on `snapTo`, turns the short way round.
+- `element.springTo({'x': 60})`, `easeTo`, `kick`, `shift`, `snapTo` and `decay` are short for `run` with the params
+  class, and take whole numbers. `pose(x: 60, opacity: 1)` builds a pose whose keys the compiler checks.
+
 In `keyframes`, each stop's ease starts from rest, so speed drops to 0 at an inner stop unless `smooth` is set. Physics
 between elements (collisions, stacking) is not covered, since a step that carries state from frame to frame breaks
 seek, replay and same-frames; work a collision out ahead of time into `keyframes` or a `path`.
@@ -329,6 +364,23 @@ drag.set(details.localPosition.dx / width - 0.5);
 - A run started while Flutter builds a frame (in `build`, `didUpdateWidget`, a listener the build calls) is drawn in
   that same frame, so its first pose shows with the new layout. A run started between frames, as from a tap, is drawn
   at the next frame. `engine.draw()` composes and writes every element now; it is rarely needed by hand.
+
+- `value.flingTo(speed:, points:, snap:)` lets a value go on by itself after a drag: it coasts to a stop, or lands on one
+  of `points`. A smoothed value trails it all the way, as it trails a finger. `engine.value(0, min:, max:, give:)`
+  bounds a value; with `give` it stretches past the edge like a rubber band, so add up the raw drag yourself.
+- `run.lands` is when a run ends and `run.settles` when it looks still. `engine.cue('land', run: run)` fires a named cue
+  at the landing, and follows it when `run.change` moves it. `engine.onCue` listens, and `GerakHapticCueSink` turns
+  cues into haptics.
+
+## Reduced motion
+
+`engine.policy = MotionPolicy.reduced` (or `policy:` on `createEngine` and `GerakStage`) asks every move for less.
+`GerakMotionScope(engine:, child:)` keeps it in step with the phone's setting.
+
+- `springTo`, `arc` and `snapTo` go straight to their goal, `loop` holds its first frame, and route flights appear at
+  their destination. `easeTo` still plays, since a fade is welcome.
+- A move of your own reads `start.calm`.
+- A `record`ing keeps the policy it began with, so `replay` draws the same frames.
 
 ## Rigs
 
@@ -445,6 +497,14 @@ ScrollValueRefresh(scroll: [progress, section], child: ListView(controller: cont
 - `reducedMotion(context)` is true when the platform asks for less motion; jump to the end pose instead of moving.
   `scrollShare(position)` is the 0 to 1 share of a `ScrollPosition`, for custom wiring.
 
+- `scroll.overscroll` is how far the view is pulled past an edge, in px (below 0 at the start). `scrollSpeed(scroll)` is
+  the smoothed speed in px a second. `scroll.value.speed` is in shares a second, so it depends on the list's length.
+- `nestedScrollValue(engine, outer:, inner:)` is one number across a `NestedScrollView`'s header and body. Without
+  `inner`, wrap the view in `ScrollValueRefresh`.
+- `CollapsingHeader(controller:, expandedHeight:, collapsedHeight:, builder:, slivers:)` is a header that shrinks as
+  its `slivers` scroll. It makes the scroll view itself, so the content moves as far as the finger. `builder` gets the
+  progress from 0 to 1 and the overscroll, and `snap` finishes a half collapse on release.
+
 ## Routes and swipe-back
 
 A page that opens is motion like any other: its route's animation goes from 0 to 1 as it opens and back as it closes.
@@ -520,6 +580,15 @@ void dispose() {
 
 The shop example builds every page on these: `examples/shop/lib/src/ui/product_route.dart`, `sack_route.dart` and
 `checkout_route.dart`.
+
+### Ready-made transitions
+
+`GerakPageRoute(motion: RouteMotion.cupertino(), builder: ...)` draws a standard transition instead of a bare page.
+The others are `RouteMotion.sharedAxis(...)`, `fadeThrough()`, `predictiveBack()` and `custom(...)`. With `HandSwipe` on
+the route, the cupertino page stays under the finger. Under reduced motion they only fade.
+
+`RouteFlightState.fly` also takes `morph: true`, which changes the widget's size and corners without stretching it, and
+`retarget` sends a flight that is under way to another place with no jump.
 
 ## Layout moves
 
@@ -623,6 +692,12 @@ are what made the difference in the shop example.
 - **Measure on the phone.** Run a profile build on the slowest device you target, and judge by the frames the screen
   shows. Compare two builds by running them in turn, A B A B, since a phone that warms up slows down by more than most
   changes save.
+
+- `PauseWhenHidden(time: ambient, child: ...)` pauses a pausable time by itself while its child is scrolled away, covered
+  by a page, in a hidden tab or in the background. `GerakTickerScope` does so for `TickerMode` alone.
+- `GerakPerfOverlay` shows frame times and `engine.stats()`: the elements awake, the runs and the writes.
+- `GerakInspector` slows motion down, freezes and scrubs the last few seconds, and shows a tapped node's lanes and runs.
+  It is off outside debug builds.
 
 ## Same calls, same frames
 
@@ -746,6 +821,12 @@ testWidgets('jar scene is clean', (tester) async {
 - `size` sets the window (check a phone size too), `padding` its notch and home bar (`MediaQuery.padding`), `fps` the
   frame rate, and `sheet` saves a PNG contact sheet of the `frame` steps to look at once. `renderReel` takes `padding`
   too.
+
+- `calm: true` checks the scene under reduced motion and reports nodes that still travel, turn or grow
+  (`allowReducedTravel`), and motion that plays for over 5 s (`allowAutoMotion`).
+- `checkCost: true` reports large fades that draw offscreen for many frames and elements still awake at rest.
+- `structuredFindings` has each finding as a typed `SceneFinding`, and `cues` the cues that fired. A `fling` step lets a
+  drag go at speed.
 
 ## Rendering a reel
 

@@ -9,9 +9,18 @@ final class Recording<N> {
 }
 
 /// Keeps every call the engine makes from now on, in order, until `stop`.
+///
+/// On an engine under reduced motion the first call kept is a [PolicyCall] that says so, at the
+/// time of the call after it, since [replay] starts under [MotionPolicy.full].
 Recording<N> record<N>(Engine<N> engine) {
   final calls = <Call<N>>[];
-  final stop = engine.onCall(calls.add);
+  final policy = engine.policy;
+  final stop = engine.onCall((call) {
+    if (calls.isEmpty && policy.isReduced) {
+      calls.add(PolicyCall<N>(call.time, policy));
+    }
+    calls.add(call);
+  });
   return Recording(calls, stop);
 }
 
@@ -105,8 +114,14 @@ void replay<N>(
                 el.removeWith<P>(move, params, at: at),
           );
         }
-      case ValueCall<N>(:final value, :final initial):
-        final created = engine.value(initial);
+      case ValueCall<N>(
+        :final value,
+        :final initial,
+        :final min,
+        :final max,
+        :final give,
+      ):
+        final created = engine.value(initial, min: min, max: max, give: give);
         values[value] = created;
         signals[value] = created;
       case SmoothCall<N>(
@@ -122,6 +137,23 @@ void replay<N>(
         );
       case SetCall<N>(:final value, :final n, :final jump):
         _known(values, value, 'value').set(n, jump: jump);
+      case FlingCall<N>(
+        :final value,
+        :final speed,
+        :final rate,
+        :final points,
+        :final snap,
+        :final spring,
+        :final restSpeed,
+      ):
+        _known(values, value, 'value').flingTo(
+          points: points,
+          snap: snap,
+          speed: speed,
+          rate: rate,
+          spring: spring,
+          restSpeed: restSpeed,
+        );
       case PausableTimeCall<N>(:final value, :final running):
         final created = engine.pausableTime(running: running);
         pausables[value] = created;
@@ -133,6 +165,14 @@ void replay<N>(
         } else {
           time.pause();
         }
+      case PolicyCall<N>(:final policy):
+        engine.policy = policy;
+      case CueCall<N>(:final name, :final at, :final run):
+        engine.cue(
+          name,
+          at: at,
+          run: run == null ? null : _known(runs, run, 'run'),
+        );
     }
   }
 

@@ -222,13 +222,18 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// The line under the chosen topic in the panel's index, which springs from one topic to the
   /// next: its `x`, and its `scaleX` times [indexLineWidth].
   final GerakNode indexLine = GerakNode(name: 'index line');
-  GerakElement<Object>? _indexLine;
+  GerakElement<Object?>? _indexLine;
 
   // The carousel's page as a value, counted from [carouselBase]: the toy pages' drift and fade
   // run on it.
   late final Value _pageAt;
   int _centrePage = 0;
-  late final Engine<Object> engine;
+
+  /// The app-level gerak stage owning the main engine and cached pausable times.
+  late final GerakStage gerakStage;
+
+  /// The main gerak engine owned by [gerakStage].
+  Engine<Object?> get engine => gerakStage.engine;
 
   /// The sign's letters, each with its own node.
   final TextSplit sign = splitText(signText, name: 'sign');
@@ -312,7 +317,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       draw: (canvas, thing, pose) =>
           drawSky(canvas, thing, pose, _night, opacity: product.snow.opacity),
     );
-    engine = createEngine(
+    gerakStage = GerakStage(
       clock: _clock,
       writer: routeWriters<GerakNode, Object>(
         _widgets,
@@ -328,6 +333,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           ),
         ),
       ),
+      policy: reduced ? MotionPolicy.reduced : MotionPolicy.full,
     );
     for (final (i, toy) in catalogue.indexed) {
       final slot = slotOf(i);
@@ -355,13 +361,13 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     product.sink.add(shelf);
     sack = SackBadge(reduced: reduced);
     present = PresentStage(engine: engine, reduced: reduced, place: _place)
-      ..onLanded = sack.land;
+      ..onLanded = _landInSack;
     product.wrapped = () => present.flying;
     _updateScenePacing();
     _pageAt = engine.value(0);
     final letters = sign.nodes;
-    _front = shopFrontWith<Object>(
-      motionScene(engine, (name, _) {
+    _front = shopFrontWith<Object?>(
+      motionScene<Object?>(engine, (name, _) {
         if (name == 'shelf') return shelf;
         if (name == 'hat') return hat;
         if (name.startsWith('toy ')) return _slots[name.substring(4)]!;
@@ -373,8 +379,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       calm: reduced,
       time: ambient,
     );
-    skyWith<Object>(
-      motionScene(
+    skyWith<Object?>(
+      motionScene<Object?>(
         engine,
         (name, props) => switch (name) {
           'sleigh' => Sleigh(),
@@ -386,8 +392,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       calm: reduced,
       time: skyTime,
     );
-    _melt = meltWith<Object>(
-      motionScene(
+    _melt = meltWith<Object?>(
+      motionScene<Object?>(
         engine,
         (name, _) =>
             _nextSheet ??
@@ -486,30 +492,30 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           );
         }
       }
-      final scene = motionScene<Object>(engine, _sceneNode);
-      _lights = festiveLightsWith<Object>(scene, calm: reduced, time: ambient);
+      final scene = motionScene<Object?>(engine, _sceneNode);
+      _lights = festiveLightsWith<Object?>(scene, calm: reduced, time: ambient);
       _moves.addAll({
-        'digger': diggerDigWith<Object>(
+        'digger': diggerDigWith<Object?>(
           scene,
           calm: reduced,
           time: idleTimeOf('digger'),
         ),
-        'train': trainRunWith<Object>(
+        'train': trainRunWith<Object?>(
           scene,
           calm: reduced,
           time: idleTimeOf('train'),
         ),
-        'top': topSpinWith<Object>(
+        'top': topSpinWith<Object?>(
           scene,
           calm: reduced,
           time: idleTimeOf('top'),
         ),
-        'rings': ringsHopWith<Object>(
+        'rings': ringsHopWith<Object?>(
           scene,
           calm: reduced,
           time: idleTimeOf('rings'),
         ),
-        'robot': robotMarchWith<Object>(
+        'robot': robotMarchWith<Object?>(
           scene,
           calm: reduced,
           time: idleTimeOf('robot'),
@@ -569,6 +575,11 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
 
   bool get pauseHiddenScenes => _pauseHiddenScenes;
 
+  void _landInSack() {
+    sack.land();
+    engine.cue('land');
+  }
+
   /// Marks whether the opaque loading curtain hides the 3D views below it.
   void setLoadingCovered(bool covered) {
     if (_loadingCovered == covered) return;
@@ -620,10 +631,10 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   }
 
   /// The time the tree's lights and star run on. It stops while no 3D view draws.
-  late final PausableTime ambient = engine.pausableTime();
+  late final PausableTime ambient = gerakStage.pausable('ambient');
 
   /// The time the 2D sky (snow, sleigh, shooting stars) runs on. It pauses while covered.
-  late final PausableTime skyTime = engine.pausableTime();
+  late final PausableTime skyTime = gerakStage.pausable('sky');
 
   /// The time toy [id]'s idle runs on. It runs while the toy idles at the front of the shelf, or
   /// fades out of it, and a 3D view draws; else it holds, so the toys nobody sees idling give a
@@ -631,7 +642,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   PausableTime idleTimeOf(String id) => _idleTimes[id]!;
 
   late final Map<String, PausableTime> _idleTimes = {
-    for (final toy in catalogue) toy.id: engine.pausableTime(running: false),
+    for (final toy in catalogue)
+      toy.id: gerakStage.pausable('idle ${toy.id}', running: false),
   };
 
   // The toy that idles at the front, and, for each toy that left the front, the clock time its
@@ -979,15 +991,19 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           carousel.jumpToPage(carouselBase + page);
           _goingTo = null;
         }
+        engine.cue('tick');
         _idleCentre();
       case Picked(:final id):
         _lights?['cheer']!();
         _moves[id]?['play']!();
         _burst(id);
+        engine.cue('tap');
       case TreeShaken():
         _lights?['shake']!();
+        engine.cue('tap');
       case Dug(:final angle, :final distance):
         _moves['digger']?['dig']!(angle, distance);
+        engine.cue('tap');
       case LookChanged(:final night):
         _changeLook(night);
       case ProductOpen(:final id, :final size):
@@ -1003,7 +1019,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       case Bagged(:final rgb, :final count):
         // The sack buttons count it once its present has flown in; at once when none flies.
         sack.count(count, shown: false);
-        if (!present.drop(rgb: rgb, to: sack.landing)) sack.land();
+        if (!present.drop(rgb: rgb, to: sack.landing)) _landInSack();
       case SackOpen():
         claimSack();
       case SackClose():
@@ -1054,7 +1070,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         // Its page comes over the checkout's sheet as the state shows it, and the QRIS ticket, if
         // any, drops away under it.
         _activeCheckout?.placed(number);
-      case CheckoutClose() || StepTo() || Retotalled() || Placing():
+      case StepTo():
+        _activeCheckout?.stepChanged();
+      case CheckoutClose() || Retotalled() || Placing():
         // The pages follow the state: the routes, the steps' pages and the totals.
         return;
     }
@@ -1164,26 +1182,32 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// [width] px wide. The first time it is simply there, from the frame it is first drawn. With
   /// reduced motion it fades out, moves while unseen, and fades back in.
   void underline(double x, double width) {
-    final to = {'x': x, 'scaleX': width / indexLineWidth};
+    final to = pose(x: x, scaleX: width / indexLineWidth);
     final line = _indexLine;
     if (line == null) {
-      _indexLine = engine.element(indexLine, {...to, 'opacity': 1});
+      _indexLine = engine.element(indexLine, {...to, PoseKey.opacity: 1});
       return;
     }
     if (reduced) {
+      final current = indexLine.pose;
+      final held = pose(
+        x: current[PoseKey.x] ?? x,
+        scaleX: current[PoseKey.scaleX] ?? (width / indexLineWidth),
+        opacity: 0,
+      );
       line.run(
         keyframes,
         KeyframesParams(
           stops: [
-            const Keyframe(at: 120, to: {'opacity': 0}),
-            Keyframe(at: 121, to: to),
-            const Keyframe(at: 240, to: {'opacity': 1}),
+            Keyframe(at: 120, to: held),
+            Keyframe(at: 121, to: {...to, PoseKey.opacity: 0}),
+            Keyframe(at: 240, to: {...to, PoseKey.opacity: 1}),
           ],
         ),
       );
       return;
     }
-    line.run(springTo, SpringToParams(to: to, stiffness: 210, damping: 24));
+    line.springTo(to, stiffness: 210, damping: 24);
   }
 
   /// Lets the toy at the front idle, and the one that was there stop.
@@ -1281,7 +1305,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       return known.node;
     }
     final node = GerakNode(name: 'card $slot');
-    final GerakElement<Object> element;
+    final GerakElement<Object?> element;
     if (!reduced && _clock.now() < _entryUntil) {
       element = engine.element(node, const {'y': 48, 'opacity': 0})
         ..run(
@@ -1361,10 +1385,11 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     _clock.stop();
     _shelfDrag?.cancel();
     _carousel?.removeListener(_followCarousel);
-    _widgets.dispose();
-    _sheets.dispose();
     product.snow.removeListener(_onSnowFade);
     product.dim.removeListener(_syncDimVeil);
+    gerakStage.dispose();
+    _widgets.dispose();
+    _sheets.dispose();
     sparkles.dispose();
     sky.dispose();
     hat.dispose();
@@ -1431,7 +1456,7 @@ const indexLineWidth = 100.0;
 /// A toy page's headline: its node, and the element that moves it.
 final class _Parts {
   final GerakNode node;
-  final GerakElement<Object> headline;
+  final GerakElement<Object?> headline;
 
   const _Parts(this.node, this.headline);
 
@@ -1444,7 +1469,7 @@ final class _Parts {
 
 final class _Card {
   final GerakNode node;
-  final GerakElement<Object> element;
+  final GerakElement<Object?> element;
 
   /// The carousel page the card is on, counted from [carouselBase].
   final int page;

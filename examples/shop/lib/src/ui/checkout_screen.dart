@@ -150,190 +150,215 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final keyboard = media.viewInsets.bottom > 0;
     final total = totalOf(cart, checkout.form);
     final first = checkout.step == CheckoutStep.delivery;
-    return Stack(
-      children: [
-        // The sack's page below dims.
-        Positioned.fill(
-          child: Moved(
-            node: _stage.scrim,
-            selfFade: true,
-            builder: (context, _, _) {
-              final alpha = _stage.scrim.opacity;
-              if (alpha <= 0) return const SizedBox.shrink();
-              final base = look.night
-                  ? const Color(0x99050818)
-                  : const Color(0x662B2A33);
-              return AbsorbPointer(
-                child: ColoredBox(
-                  color: base.withValues(alpha: base.a * alpha),
-                ),
-              );
-            },
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: layout.sheetTop,
-          bottom: 0,
-          child: Moved(
-            node: _stage.sheet,
-            child: RepaintBoundary(
-              child: Material(
-              color: look.page,
-              elevation: 8,
-              shadowColor: look.shadow,
-              shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    return GerakStageScope(
+      stage: _stage.gerakStage,
+      child: GerakHapticCueSink(
+        child: Stack(
+          children: [
+            // The sack's page below dims.
+            Positioned.fill(
+              child: Moved(
+                node: _stage.scrim,
+                selfFade: true,
+                builder: (context, _, _) {
+                  final alpha = _stage.scrim.opacity;
+                  if (alpha <= 0) return const SizedBox.shrink();
+                  final base = look.night
+                      ? const Color(0x99050818)
+                      : const Color(0x662B2A33);
+                  return AbsorbPointer(
+                    child: ColoredBox(
+                      color: base.withValues(alpha: base.a * alpha),
+                    ),
+                  );
+                },
               ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: layout.sheetTop,
+              bottom: 0,
+              child: Moved(
+                node: _stage.sheet,
+                child: RepaintBoundary(
+                  child: Material(
+                    color: look.page,
+                    elevation: 8,
+                    shadowColor: look.shadow,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(28),
+                      ),
+                    ),
+                    child: Stack(
+                      clipBehavior: Clip.none,
                       children: [
-                        _header(look, cart, checkout),
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                          child: Moved(
-                            node: _stage.bar,
-                            child: StepBar(
-                              stage: _stage,
-                              step: checkout.step,
-                              look: look,
-                              calm: _stage.reduced,
-                              onTap: shop.chooseStep,
-                            ),
+                          padding: EdgeInsets.only(
+                            bottom: media.viewInsets.bottom,
                           ),
-                        ),
-                        Expanded(
-                          child: Moved(
-                            node: _stage.pagesNode,
-                            child: ScrollValueRefresh(
-                              scroll: [_stage.steps],
-                              child: NotificationListener<ScrollEndNotification>(
-                                onNotification: _settled,
-                                child: PageView(
-                                  key: const ValueKey<String>('checkout pages'),
-                                  controller: _stage.pages,
-                                  children: [
-                                    DeliveryStep(
-                                      stage: _stage,
-                                      checkout: checkout,
-                                      text: _text,
-                                      shop: shop,
-                                      look: look,
-                                    ),
-                                    PaymentStep(
-                                      stage: _stage,
-                                      checkout: checkout,
-                                      text: _text,
-                                      cvv: _cvv,
-                                      shop: shop,
-                                      look: look,
-                                    ),
-                                    ReviewStep(
-                                      checkout: checkout,
-                                      cart: cart,
-                                      shop: shop,
-                                      look: look,
-                                    ),
-                                  ],
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _header(look, cart, checkout),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  14,
+                                  20,
+                                  0,
+                                ),
+                                child: Moved(
+                                  node: _stage.bar,
+                                  child: StepBar(
+                                    stage: _stage,
+                                    step: checkout.step,
+                                    look: look,
+                                    calm: _stage.reduced,
+                                    onTap: shop.chooseStep,
+                                  ),
                                 ),
                               ),
-                            ),
+                              Expanded(
+                                child: Moved(
+                                  node: _stage.pagesNode,
+                                  child: ScrollValueRefresh(
+                                    scroll: [_stage.steps],
+                                    child:
+                                        NotificationListener<
+                                          ScrollEndNotification
+                                        >(
+                                          onNotification: _settled,
+                                          child: PageView(
+                                            key: const ValueKey<String>(
+                                              'checkout pages',
+                                            ),
+                                            controller: _stage.pages,
+                                            children: [
+                                              DeliveryStep(
+                                                stage: _stage,
+                                                checkout: checkout,
+                                                text: _text,
+                                                shop: shop,
+                                                look: look,
+                                              ),
+                                              PaymentStep(
+                                                stage: _stage,
+                                                checkout: checkout,
+                                                text: _text,
+                                                cvv: _cvv,
+                                                shop: shop,
+                                                look: look,
+                                              ),
+                                              ReviewStep(
+                                                checkout: checkout,
+                                                cart: cart,
+                                                shop: shop,
+                                                look: look,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                  ),
+                                ),
+                              ),
+                              // Out of the way while the keyboard is up: its own buttons move on.
+                              if (!keyboard)
+                                _footer(
+                                  look,
+                                  shop,
+                                  checkout,
+                                  total,
+                                  media.padding.bottom,
+                                ),
+                            ],
                           ),
                         ),
-                        // Out of the way while the keyboard is up: its own buttons move on.
-                        if (!keyboard)
-                          _footer(
-                            look,
-                            shop,
-                            checkout,
-                            total,
-                            media.padding.bottom,
-                          ),
-                      ],
-                    ),
-                  ),
-                  // While the order's QRIS code shows, its ticket stands over the steps.
-                  ValueListenableBuilder<bool>(
-                    valueListenable: _stage.ticketUp,
-                    builder: (context, up, _) => up
-                        ? Positioned(
+                        // While the order's QRIS code shows, its ticket stands over the steps.
+                        ValueListenableBuilder<bool>(
+                          valueListenable: _stage.ticketUp,
+                          builder: (context, up, _) => up
+                              ? Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  top: checkoutHeaderHeight,
+                                  bottom: 0,
+                                  child: _qris(
+                                    look,
+                                    shop,
+                                    checkout,
+                                    cart,
+                                    media,
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        // Once the order goes through, its page covers the steps.
+                        if (placed)
+                          Positioned(
                             left: 0,
                             right: 0,
                             top: checkoutHeaderHeight,
                             bottom: 0,
-                            child: _qris(look, shop, checkout, cart, media),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  // Once the order goes through, its page covers the steps.
-                  if (placed)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: checkoutHeaderHeight,
-                      bottom: 0,
-                      child: OrderPanel(
-                        stage: _stage.order,
-                        things: _stage.orderThings,
-                        checkout: checkout,
-                        count: cart.count,
-                        bottom: media.padding.bottom,
-                        look: look,
-                        onHome: shop.finishOrder,
-                      ),
+                            child: OrderPanel(
+                              stage: _stage.order,
+                              things: _stage.orderThings,
+                              checkout: checkout,
+                              count: cart.count,
+                              bottom: media.padding.bottom,
+                              look: look,
+                              onHome: shop.finishOrder,
+                            ),
+                          ),
+                      ],
                     ),
-                ],
-              ),
-            ),
-            ),
-          ),
-        ),
-        // The total, which lifts out of the sack's subtotal into the header.
-        Positioned(
-          right: 20,
-          top: layout.total.dy - 15,
-          height: 30,
-          child: IgnorePointer(
-            child: Moved(
-              node: _stage.total,
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: RollingPrice(
-                  key: const ValueKey<String>('checkout total'),
-                  formatPrice(total),
-                  style: totalStyle(look.ink),
-                  name: 'checkout total',
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
-        Positioned(
-          left: 14,
-          top: media.padding.top + 8,
-          child: Moved(
-            node: _stage.back,
-            child: PageBackButton(
-              label: placed
-                  ? 'Back to the shop'
-                  : (first ? 'Back to the sack' : 'Back a step'),
-              buttonKey: const ValueKey<String>('checkout back'),
-              onTap: placed ? shop.finishOrder : shop.checkoutBack,
+            // The total, which lifts out of the sack's subtotal into the header.
+            Positioned(
+              right: 20,
+              top: layout.total.dy - 15,
+              height: 30,
+              child: IgnorePointer(
+                child: Moved(
+                  node: _stage.total,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: RollingPrice(
+                      key: const ValueKey<String>('checkout total'),
+                      formatPrice(total),
+                      style: totalStyle(look.ink),
+                      name: 'checkout total',
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
+            Positioned(
+              left: 14,
+              top: media.padding.top + 8,
+              child: Moved(
+                node: _stage.back,
+                child: PageBackButton(
+                  label: placed
+                      ? 'Back to the shop'
+                      : (first ? 'Back to the sack' : 'Back a step'),
+                  buttonKey: const ValueKey<String>('checkout back'),
+                  onTap: placed ? shop.finishOrder : shop.checkoutBack,
+                ),
+              ),
+            ),
+            if (first && !placed)
+              EdgeSwipe(
+                route: widget.route,
+                stripKey: const ValueKey<String>('checkout edge'),
+              ),
+          ],
         ),
-        if (first && !placed)
-          EdgeSwipe(
-            route: widget.route,
-            stripKey: const ValueKey<String>('checkout edge'),
-          ),
-      ],
+      ),
     );
   }
 
@@ -357,9 +382,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ? const Color(0xD9050818)
                 : const Color(0xB32B2A33);
             return AbsorbPointer(
-              child: ColoredBox(
-                color: base.withValues(alpha: base.a * alpha),
-              ),
+              child: ColoredBox(color: base.withValues(alpha: base.a * alpha)),
             );
           },
         ),
@@ -495,8 +518,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               : SwapText(
                   label,
                   key: const ValueKey<String>('checkout label'),
-                  engine: _stage.engine,
-                  reduced: _stage.reduced,
                   enter: false,
                   name: 'checkout label',
                 ),

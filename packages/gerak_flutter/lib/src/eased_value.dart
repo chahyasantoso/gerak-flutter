@@ -3,6 +3,7 @@ import 'package:gerak/gerak.dart' hide Element;
 import 'package:gerak/moves.dart';
 
 import 'owner.dart';
+import 'stage.dart';
 import 'widget.dart';
 
 /// Eases any value that can be blended, such as a colour, a border or a decoration, as
@@ -23,8 +24,8 @@ import 'widget.dart';
 /// )
 /// ```
 class EasedValue<T> extends StatefulWidget {
-  /// The engine that runs it.
-  final Engine<Object?> engine;
+  /// The engine that runs it. When omitted, reads from the nearest [GerakStageScope].
+  final Engine<Object?>? engine;
 
   /// The value to end at.
   final T value;
@@ -47,15 +48,17 @@ class EasedValue<T> extends StatefulWidget {
   /// The curve; default `Eases.cubicInOut`.
   final Ease? ease;
 
-  /// Jumps to each new value instead of easing there, as for reduced motion.
-  final bool reduced;
+  /// Jumps to each new value instead of easing there, as for reduced motion. When null, follows
+  /// [engine]'s [MotionPolicy]; an explicit `true` or `false` overrides it.
+  final bool? reduced;
 
   /// The node's name, for the scene check's findings.
   final String name;
 
+  /// Creates a widget that blends [value] using [lerp] on [engine] and builds with [builder].
   const EasedValue({
     super.key,
-    required this.engine,
+    this.engine,
     required this.value,
     required this.lerp,
     required this.builder,
@@ -63,14 +66,15 @@ class EasedValue<T> extends StatefulWidget {
     this.child,
     this.ms = 250,
     this.ease,
-    this.reduced = false,
+    this.reduced,
     this.name = 'eased value',
   });
 
-  /// A colour, blended by `Color.lerp`.
+  /// A colour, blended by `Color.lerp`. When [engine] is omitted, reads from the nearest
+  /// [GerakStageScope]. When [reduced] is null, follows the engine's [MotionPolicy].
   static EasedValue<Color> color({
     Key? key,
-    required Engine<Object?> engine,
+    Engine<Object?>? engine,
     required Color value,
     required Widget Function(BuildContext context, Color value, Widget? child)
     builder,
@@ -78,7 +82,7 @@ class EasedValue<T> extends StatefulWidget {
     Widget? child,
     double ms = 250,
     Ease? ease,
-    bool reduced = false,
+    bool? reduced,
     String name = 'eased colour',
   }) => EasedValue<Color>(
     key: key,
@@ -109,12 +113,10 @@ final _blend = Move<({double ms, Ease ease})>((t, _, p, _) {
 
 class _EasedValueState<T> extends State<EasedValue<T>>
     with GerakOwner<EasedValue<T>> {
+  late final Engine<Object?> _engine;
   // `t` runs from 0 at [_start] to 1 at [_end] for each change.
-  late final GerakElement<Object?> _element = own(
-    widget.engine,
-    const {'t': 1},
-    name: widget.name,
-  );
+  late final GerakElement<Object?> _element;
+  bool _initialized = false;
   late T _start = widget.from ?? widget.value;
   late T _end = widget.value;
 
@@ -123,14 +125,19 @@ class _EasedValueState<T> extends State<EasedValue<T>>
   int? _changedAt;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _engine = widget.engine ?? GerakStageScope.of(context).engine;
+    _element = own(_engine, const {'t': 1}, name: widget.name);
+    _initialized = true;
     if (widget.from != null) _go();
   }
 
   @override
   void didUpdateWidget(EasedValue<T> old) {
     super.didUpdateWidget(old);
+    if (!_initialized) return;
     if (old.value == widget.value) return;
     // From what shows now, so a change midway carries on from there.
     _start = _shown;
@@ -147,8 +154,11 @@ class _EasedValueState<T> extends State<EasedValue<T>>
     return widget.lerp(_start, _end, t);
   }
 
+  bool get _reduced => widget.reduced ?? _engine.policy.isReduced;
+
   void _go() {
-    if (widget.reduced) {
+    final reduced = _reduced;
+    if (reduced) {
       // Shows the new value at once, whatever `t` reads; the run only ends any blend still going.
       _start = _end;
       _changedAt = null;
@@ -156,7 +166,7 @@ class _EasedValueState<T> extends State<EasedValue<T>>
       _changedAt = _element.gerakNode.writes;
     }
     _element.run(_blend, (
-      ms: widget.reduced ? 1.0 : widget.ms,
+      ms: reduced ? 1.0 : widget.ms,
       ease: widget.ease ?? Eases.cubicInOut,
     ));
   }

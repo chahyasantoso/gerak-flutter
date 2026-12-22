@@ -17,12 +17,16 @@ is [`doc/guide.md`](doc/guide.md).
   an add lane combine; a hover on a replace lane with a higher order takes over, and `release`
   hands back smoothly.
 - **Moves:** `springTo`, `kick`, `shift`, `easeTo`, `arc`, `throwOut`, `keyframes`, `follow`,
-  `oscillate`, `along` a `path`, and the wrappers `loop`, `scrub`, `stepped` and `stagger`. A move
+  `oscillate`, `decay`, `snapTo`, `along` a `path`, and the wrappers `loop`, `scrub`, `stepped` and `stagger`. A move
   is a pure function of time, so you can write your own with `Move`.
 - **Values:** `engine.value` for input such as a slider or the pointer, `engine.smooth` to follow
   it on a spring, `watch` and `cross` to react to it, and `derive` for an element whose pose comes
   from other elements. `engine.pausableTime` is a time to run ambient motion on, which pauses
   where it is and goes on from there.
+- **Springs by feel:** `SpringOptions.feel(ms:, bounce:)`, and the ready springs in `GerakMotion`.
+- **Flings and cues:** `value.flingTo` coasts or snaps after a drag, `run.lands` says when a run
+  ends, and `engine.cue` fires a named event there.
+- **Reduced motion:** one `MotionPolicy` per engine, which every built-in move and a replay honour.
 - **Timeline:** `createTimeline` builds a scene once and plays, pauses, seeks and loops it, giving
   the same frame at a time however it was reached.
 - **Rig:** `package:gerak/rig.dart` chains joints with forward kinematics and two-bone IK.

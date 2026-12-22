@@ -22,6 +22,9 @@ final class Learned {
   /// For a run on a value, the time of the set that made the move return null.
   double? endedAt;
 
+  /// Whether learning this segment under reduced motion snapped its pose at `t = 0`.
+  bool calmCut;
+
   Learned({
     required this.start,
     required this.props,
@@ -29,6 +32,7 @@ final class Learned {
     required this.rest,
     required this.endedAt,
     required this.seen,
+    this.calmCut = false,
   });
 }
 
@@ -53,12 +57,13 @@ sealed class Segment {
 
 final class MoveSegment extends Segment {
   final Step step;
+  final MoveTiming? Function(Start start)? timing;
   Learned? learned;
 
   /// On a pausable time, what it read at [from], once the engine has fixed it: the time may
   /// forget so far back.
   double? base;
-  MoveSegment(super.from, this.step);
+  MoveSegment(super.from, this.step, {this.timing});
 }
 
 final class StopSegment extends Segment {
@@ -117,6 +122,8 @@ final class ElementState<N> {
   Pose? written;
   bool drawn = false;
   bool awake = true;
+  bool calm;
+  bool notifiedLeaving = false;
   List<LaneState<N>>? orderedLanes;
 
   ElementState({
@@ -125,6 +132,7 @@ final class ElementState<N> {
     required this.rest,
     required this.lanes,
     required this.exit,
+    this.calm = false,
   });
 }
 
@@ -307,6 +315,73 @@ int _segmentAt<N>(RunState<N> run, double time, int limit) {
     if (run.segments[i].from <= time) return i;
   }
   return -1;
+}
+
+/// Whether [run]'s active segment at [time] is a [StopSegment].
+bool isRunStopped<N>(RunState<N> run, double time) {
+  final i = _segmentAt(run, time, run.segments.length);
+  return i >= 0 && run.segments[i] is StopSegment;
+}
+
+/// Snapshots of [element]'s lanes in stacking order at [time], including the exit lane when active.
+List<LaneInfo> inspectLanes<N>(ElementState<N> element, double time) {
+  final out = <LaneInfo>[];
+  for (final lane in lanesInOrder(element)) {
+    final isExit = identical(lane, element.exit);
+    var fade = 1.0;
+    var epoch = lane.epoch;
+    if (lane.events.isNotEmpty) {
+      final envelope = envelopeAt(lane.events, time, lane.epoch);
+      fade = envelope.weight;
+      epoch = envelope.epoch;
+    }
+    final own = lane.runs.isEmpty
+        ? _none
+        : lanePose(element, lane, time, null, epoch);
+    if (isExit && lane.runs.isEmpty && own.isEmpty) continue;
+    final weight = math.min(1.0, math.max(0.0, _weightAt(lane, time) * fade));
+    out.add(
+      LaneInfo(
+        name: lane.name,
+        mode: lane.mode,
+        order: lane.order,
+        weight: weight,
+        pose: Pose.of(own),
+      ),
+    );
+  }
+  return out;
+}
+
+/// Approximate velocity of each property of [element] at [time], in units per second.
+///
+/// Falls back to a forward 1 ms difference or `0.0` if sampling before [time] hits the engine
+/// horizon.
+Pose elementSpeeds<N>(ElementState<N> element, double time) {
+  final Pose cur;
+  try {
+    cur = compose(element, time);
+  } on RangeError {
+    final fallback = element.written ?? element.rest;
+    return {for (final key in fallback.keys) key: 0.0};
+  }
+  try {
+    final prev = withSample(time, () => compose(element, time - 1));
+    return {
+      for (final MapEntry(:key, :value) in cur.entries)
+        key: (value - (prev[key] ?? identity(key))) * 1000,
+    };
+  } on RangeError {
+    try {
+      final next = withSample(time, () => compose(element, time + 1));
+      return {
+        for (final MapEntry(:key, :value) in cur.entries)
+          key: ((next[key] ?? identity(key)) - value) * 1000,
+      };
+    } on RangeError {
+      return {for (final key in cur.keys) key: 0.0};
+    }
+  }
 }
 
 /// The run's own pose at [time] from its segments before [limit], or null before it starts.
@@ -526,16 +601,19 @@ Learned _learnMove<N>(
       speed[name] = (value - (before[name] ?? value)) * 1000;
     }
     final mode = lane.mode;
+    final calm = element.calm;
     final probe = segment.step(
       0,
-      Start(at: at, pose: now, speed: speed, mode: mode),
+      Start(at: at, pose: now, speed: speed, mode: mode, calm: calm),
     );
     final props = probe == null ? <String>{} : probe.keys.toSet();
     // A key the move returns that nothing has written starts at its identity, at rest.
+    var addedIdentity = false;
     for (final name in props) {
       if (!now.containsKey(name)) {
         now[name] = identity(name);
         speed[name] = 0;
+        addedIdentity = true;
       }
     }
     final Pose held = {};
@@ -551,12 +629,29 @@ Learned _learnMove<N>(
       pose: _pick(now, props),
       speed: _pick(speed, props),
       mode: mode,
+      calm: calm,
     );
     final on = run.time;
-    final done =
-        on != null &&
-        on is! PausableTimeState &&
-        segment.step(readValue(on, at), begun) == null;
+    final isValueRun = on != null && on is! PausableTimeState;
+    final valuePose = isValueRun
+        ? segment.step(readValue(on, at), begun)
+        : null;
+    final done = isValueRun && valuePose == null;
+    var calmCut = false;
+    if (calm && props.isNotEmpty) {
+      final initial = isValueRun
+          ? valuePose
+          : (addedIdentity ? segment.step(0, begun) : probe);
+      if (initial != null) {
+        for (final MapEntry(key: name, :value) in initial.entries) {
+          final fromValue = begun.pose[name] ?? identity(name);
+          if ((value - fromValue).abs() > 1e-9) {
+            calmCut = true;
+            break;
+          }
+        }
+      }
+    }
     final learned = Learned(
       start: begun,
       props: props,
@@ -564,6 +659,7 @@ Learned _learnMove<N>(
       rest: null,
       endedAt: done ? at : null,
       seen: 0,
+      calmCut: calmCut,
     );
     segment.learned = learned;
     return learned;
@@ -613,6 +709,123 @@ void learnStarted<N>(ElementState<N> element, double now) {
       }
     }
   }
+}
+
+/// Clears and returns whether any started segment of [element] snapped under reduced motion.
+bool takeCalmCuts<N>(ElementState<N> element, double now) {
+  var cut = false;
+  for (final lane in lanesInOrder(element)) {
+    for (final run in lane.runs) {
+      for (final segment in run.segments) {
+        if (segment.from > now) continue;
+        if (segment is MoveSegment) {
+          final learned = segment.learned;
+          if (learned != null && learned.calmCut) {
+            learned.calmCut = false;
+            cut = true;
+          }
+        }
+      }
+    }
+  }
+  return cut;
+}
+
+/// Transitions [element]'s active runs at [now] to [calm], splitting running timed segments at
+/// [now] and refreshing value-driven segments' [Start.calm] in place.
+void updateElementPolicy<N>(
+  ElementState<N> element,
+  double now, {
+  required bool calm,
+  required void Function(double at, ElementState<N> element) onStart,
+}) {
+  element.calm = calm;
+  for (final lane in lanesInOrder(element)) {
+    for (final run in lane.runs) {
+      if (run.dropped || run.startAt > now) continue;
+      final i = _segmentAt(run, now, run.segments.length);
+      if (i < 0) continue;
+      final segment = run.segments[i];
+      if (segment is! MoveSegment || segment.from == now) continue;
+      if (runStatus(element, run, now) != RunStatus.running) continue;
+      final on = run.time;
+      if (on == null || on is PausableTimeState) {
+        final next = MoveSegment(now, segment.step, timing: segment.timing);
+        if (on is PausableTimeState) next.base = readingAt(on, now);
+        run.segments.add(next);
+        run.lastEvalTime = null;
+        onStart(now, element);
+      } else {
+        _refreshValueSegmentCalm(element, run, i, segment, on, now);
+      }
+    }
+  }
+}
+
+void _refreshValueSegmentCalm<N>(
+  ElementState<N> element,
+  RunState<N> run,
+  int i,
+  MoveSegment segment,
+  ValueState on,
+  double now,
+) {
+  final old = learn(element, run, i);
+  final currentVal = readValue(on, now);
+  final before = segment.step(currentVal, old.start);
+  final s = old.start;
+  final nextStart = Start(
+    at: s.at,
+    pose: s.pose,
+    speed: s.speed,
+    mode: s.mode,
+    calm: element.calm,
+  );
+  final after = segment.step(currentVal, nextStart);
+  run.lastEvalTime = null;
+  if (after == null) {
+    segment.learned = Learned(
+      start: nextStart,
+      props: old.props,
+      held: old.held,
+      rest: before ?? _pick(s.pose, old.props),
+      endedAt: now,
+      seen: old.seen,
+    );
+    return;
+  }
+  var calmCut = false;
+  for (final MapEntry(key: name, :value) in after.entries) {
+    final prev = before?[name] ?? s.pose[name] ?? identity(name);
+    if ((value - prev).abs() > 1e-9) {
+      calmCut = true;
+      break;
+    }
+  }
+  final nextProps = {...old.props, ...after.keys};
+  final nextPose = Pose.of(s.pose);
+  final nextSpeed = Pose.of(s.speed);
+  for (final name in after.keys) {
+    nextPose.putIfAbsent(name, () => identity(name));
+    nextSpeed.putIfAbsent(name, () => 0);
+  }
+  segment.learned = Learned(
+    start: nextProps.length == old.props.length
+        ? nextStart
+        : Start(
+            at: s.at,
+            pose: nextPose,
+            speed: nextSpeed,
+            mode: s.mode,
+            calm: element.calm,
+          ),
+    props: nextProps,
+    held: old.held,
+    rest: null,
+    endedAt: null,
+    seen: old.seen,
+    calmCut: calmCut,
+  );
 }
 
 /// Whether every property the run has claimed by [time] has been claimed by a later run in its lane.

@@ -29,7 +29,8 @@ class ShopPage extends StatelessWidget {
         carouselHeight +
         math.max(insets.bottom, 8);
     final look = ShopLook.of(context);
-    final product = context.read<ShopStage>().product;
+    final stage = context.read<ShopStage>();
+    final product = stage.product;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: const Color(0x00000000),
@@ -48,10 +49,13 @@ class ShopPage extends StatelessWidget {
           children: [
             // The shelf stands in the middle of the whole screen, its foot behind the toy pages.
             Positioned.fill(
-              child: StageView(
-                bottomInset: panel,
-                // The masthead's capitals level with the top bar's buttons.
-                mastheadTop: insets.top + TopBar.buttonsTop,
+              child: PauseWhenHidden(
+                times: [stage.ambient, stage.skyTime],
+                child: StageView(
+                  bottomInset: panel,
+                  // The masthead's capitals level with the top bar's buttons.
+                  mastheadTop: insets.top + TopBar.buttonsTop,
+                ),
               ),
             ),
             Positioned(
