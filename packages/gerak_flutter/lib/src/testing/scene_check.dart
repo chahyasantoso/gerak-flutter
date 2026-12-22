@@ -648,6 +648,7 @@ Future<SceneReport> checkScene(
   double costlyOpacityArea = 40000,
   Set<String> allowCostlyOpacity = const {},
   Set<String> allowAutoMotion = const {},
+  Set<String> allowReducedTravel = const {},
 }) async {
   final errors = <String>[];
   final structuredFindings = <SceneFinding>[];
@@ -1304,7 +1305,11 @@ Future<SceneReport> checkScene(
     }
     checkOverText();
     if (calm) {
-      _checkReducedTravel(tracks.values, structuredFindings);
+      _checkReducedTravel(
+        tracks.values,
+        allowReducedTravel,
+        structuredFindings,
+      );
       _checkAutoMotion(
         tracks: tracks,
         engines: observer.engines,
@@ -1603,8 +1608,13 @@ List<String> _jumpsOf(_Track track) {
 
 /// Checks each tracked node's continuous non-cut runs for translation, rotation, or scale
 /// exceeding reduced-motion thresholds (`> 8 px`, `> 15 deg`, `> 10%`).
-void _checkReducedTravel(Iterable<_Track> tracks, List<SceneFinding> out) {
+void _checkReducedTravel(
+  Iterable<_Track> tracks,
+  Set<String> allowReducedTravel,
+  List<SceneFinding> out,
+) {
   for (final track in tracks) {
+    if (_allowed(allowReducedTravel, track)) continue;
     var maxTranslation = 0.0;
     var maxRotation = 0.0;
     var maxScale = 0.0;
@@ -1614,7 +1624,10 @@ void _checkReducedTravel(Iterable<_Track> tracks, List<SceneFinding> out) {
       for (final s in run) {
         final visible =
             (s.drawn['opacity'] ?? 1) >= 0.05 && s.drawn['inView'] != 0;
-        if (!visible) continue;
+        if (!visible) {
+          origin = null;
+          continue;
+        }
         if (origin == null) {
           origin = s;
           continue;
@@ -1664,6 +1677,8 @@ void _checkReducedTravel(Iterable<_Track> tracks, List<SceneFinding> out) {
     }
   }
 }
+
+const _reactiveBindings = {'onValue', 'valueAsPose', 'follow', 'derived'};
 
 /// Checks for WCAG 2.2.2 continuous auto-playing motion exceeding 5 seconds under calm mode.
 void _checkAutoMotion({
@@ -1747,6 +1762,7 @@ void _checkAutoMotion({
     if (engine.disposed) continue;
     final stats = engine.stats();
     for (final el in engine.inspectAll()) {
+      if (!el.awake) continue;
       final Object? rawNode = el.node;
       if (rawNode is! GerakNode) continue;
       if (reportedNodes.contains(rawNode)) continue;
@@ -1758,6 +1774,7 @@ void _checkAutoMotion({
       var maxElapsed = 0.0;
       for (final run in el.runs) {
         if (run.state != RunStatus.running) continue;
+        if (_reactiveBindings.contains(run.move)) continue;
         final nowMs =
             stats.tickCount > 0 && stats.lastTickAt < startClockMs - 1000
             ? stats.lastTickAt

@@ -367,5 +367,100 @@ void main() {
         expect(stopped.structuredFindings, isEmpty);
       },
     );
+
+    testWidgets(
+      'passes clean when repositioning while invisible (opacity < 0.05) under calm mode',
+      (tester) async {
+        final script = SceneScript.parse(
+          '{"steps": [{"wait": 400}], "settle": 100}',
+        );
+        final report = await checkScene(
+          tester,
+          () => _MotionBox(
+            name: 'underline',
+            rest: const {'x': 0, 'opacity': 1},
+            onStart: (el, _) => el.run(
+              keyframes,
+              const KeyframesParams(
+                stops: [
+                  Keyframe(at: 120, to: {'x': 0, 'opacity': 0}),
+                  Keyframe(at: 121, to: {'x': 200, 'opacity': 0}),
+                  Keyframe(at: 240, to: {'x': 200, 'opacity': 1}),
+                ],
+              ),
+            ),
+          ),
+          script,
+          calm: true,
+          fps: 60,
+          loadFonts: false,
+        );
+        expect(
+          report.structuredFindings.whereType<ReducedTravelFinding>(),
+          isEmpty,
+          reason: '$report',
+        );
+        expect(report.clean, isTrue, reason: '$report');
+      },
+    );
+
+    testWidgets(
+      'does not flag resting onValue-bound node as AutoMotionFinding under calm mode',
+      (tester) async {
+        final longScript = SceneScript.parse(
+          '{"steps": [{"wait": 5400}], "settle": 100}',
+        );
+        final report = await checkScene(
+          tester,
+          () => _MotionBox(
+            name: 'sheet',
+            rest: const {'opacity': 1},
+            onStart: (el, engine) {
+              final route = engine.value(1);
+              el.run(onValue, (double v) => {'opacity': v}, time: route);
+            },
+          ),
+          longScript,
+          calm: true,
+          fps: 30,
+          loadFonts: false,
+        );
+        expect(
+          report.structuredFindings.whereType<AutoMotionFinding>(),
+          isEmpty,
+          reason: '$report',
+        );
+        expect(report.clean, isTrue, reason: '$report');
+      },
+    );
+
+    testWidgets(
+      'allowReducedTravel allows an explicitly named node under calm mode',
+      (tester) async {
+        final script = SceneScript.parse(
+          '{"steps": [{"wait": 300}], "settle": 100}',
+        );
+        final report = await checkScene(
+          tester,
+          () => _MotionBox(
+            name: 'header name',
+            rest: const {'scale': 1},
+            onStart: (el, _) =>
+                el.run(_ungatedLinear('scale', 1.0, 0.65, 200), null),
+          ),
+          script,
+          calm: true,
+          allowReducedTravel: const {'header name'},
+          fps: 60,
+          loadFonts: false,
+        );
+        expect(
+          report.structuredFindings.whereType<ReducedTravelFinding>(),
+          isEmpty,
+          reason: '$report',
+        );
+        expect(report.clean, isTrue, reason: '$report');
+      },
+    );
   });
 }
