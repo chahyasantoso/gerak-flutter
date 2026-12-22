@@ -1302,18 +1302,27 @@ Pose _morphPoseAt(double u, _MorphFlightParams p) {
 }
 
 /// From the source rect to where the destination is drawn now, as an offset and scale of a box
-/// laid out at the source rect, so it follows a page that is still sliding in.
-final _flightMove = Move<_FlightParams>((t, _, p, _) {
+/// laid out at the source rect, so it follows a page that is still sliding in. Under reduced motion
+/// (`start.calm`), snaps directly to destination.
+final _flightMove = Move<_FlightParams>((t, start, p, _) {
+  if (start.calm) {
+    if (t >= 1) {
+      p.onEnd();
+      return null;
+    }
+    return _targetPose(p.from, p.to());
+  }
   if (t >= p.ms) p.onEnd();
   if (t > p.ms + 1) return null;
   return _poseAt((t / p.ms).clamp(0.0, 1.0), p);
 }, name: 'flight');
 
-/// Scrubbed variant driven directly by a route's [Animation] (or spring-smoothed signal).
-final _scrubFlightMove = Move<_FlightParams>(
-  (t, _, p, _) => _poseAt(p.smoothed ? t : t.clamp(0.0, 1.0), p),
-  name: 'flight',
-);
+/// Scrubbed variant driven directly by a route's [Animation] (or spring-smoothed signal). Under
+/// reduced motion (`start.calm`), holds the destination.
+final _scrubFlightMove = Move<_FlightParams>((t, start, p, _) {
+  if (start.calm) return _targetPose(p.from, p.to());
+  return _poseAt(p.smoothed ? t : t.clamp(0.0, 1.0), p);
+}, name: 'flight');
 
 /// Timed container-transform flight driving size, per-corner radii, and fade-through progress
 /// without scaling children. Under reduced motion (`start.calm`), snaps directly to destination.

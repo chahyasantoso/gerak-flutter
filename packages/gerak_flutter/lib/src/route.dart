@@ -403,6 +403,8 @@ class _GerakRouteMotionTransitionState
               secondary: widget.secondaryAnimation.value,
               viewportSize: size,
               calm: calm,
+              dragged:
+                  Navigator.maybeOf(context)?.userGestureInProgress ?? false,
             );
 
             final matrix = poseTransform(frame.pose) ?? Matrix4.identity();

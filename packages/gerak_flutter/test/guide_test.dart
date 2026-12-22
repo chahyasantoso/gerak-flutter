@@ -97,4 +97,24 @@ void main() {
     }
     controller.dispose();
   });
+
+  testWidgets('the stage from the guide', (tester) async {
+    final stage = GerakStage();
+    addTearDown(stage.dispose);
+    final box = stage.engine.element(stage.node('box'), const {'x': 0});
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: GerakStageScope(
+          stage: stage,
+          child: Moved(node: stage.node('box'), child: const SizedBox()),
+        ),
+      ),
+    );
+
+    box.springTo({'x': 60}, spring: SpringOptions.feel(ms: 300));
+    await tester.pumpAndSettle();
+
+    expect(stage.node('box').pose['x'], closeTo(60, 0.01));
+  });
 }

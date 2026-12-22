@@ -133,11 +133,15 @@ sealed class RouteMotion {
   /// When [calm] is `true`, built-in presets return a fade-only frame with
   /// `x: 0`, `y: 0`, `scale: 1`, `borderRadius: 0`, `shadows: const []`, and
   /// `scrimOpacity: 0`.
+  ///
+  /// [dragged] says a finger moves the route now, as in a swipe back. [CupertinoRouteMotion] then
+  /// keeps the page under the finger instead of easing its place; the other presets ignore it.
   RouteMotionFrame evaluate({
     required double open,
     required double secondary,
     required Size viewportSize,
     bool calm = false,
+    bool dragged = false,
   });
 
   /// Material 3 shared-axis transition along [axis] (`Axis.horizontal` or `Axis.vertical`).
@@ -266,6 +270,7 @@ final class SharedAxisRouteMotion extends RouteMotion {
     required double secondary,
     required Size viewportSize,
     bool calm = false,
+    bool dragged = false,
   }) {
     final o = _clamp01(open);
     final s = _clamp01(secondary);
@@ -328,6 +333,7 @@ final class FadeThroughRouteMotion extends RouteMotion {
     required double secondary,
     required Size viewportSize,
     bool calm = false,
+    bool dragged = false,
   }) {
     final o = _clamp01(open);
     final s = _clamp01(secondary);
@@ -382,13 +388,16 @@ final class CupertinoRouteMotion extends RouteMotion {
     required double secondary,
     required Size viewportSize,
     bool calm = false,
+    bool dragged = false,
   }) {
     final o = _clamp01(open);
     final s = _clamp01(secondary);
     if (calm) return _calmFrame(o, s);
 
-    final enterX = viewportSize.width * (1.0 - Eases.cubicOut(o));
-    final coveredX = -(viewportSize.width / 3.0) * Eases.cubicOut(s);
+    // Under a finger the page stays where the finger is, so nothing eases it.
+    double eased(double share) => dragged ? share : Eases.cubicOut(share);
+    final enterX = viewportSize.width * (1.0 - eased(o));
+    final coveredX = -(viewportSize.width / 3.0) * eased(s);
     final scrimOpacity = (s * maxScrimOpacity).clamp(0.0, 1.0);
     final shadows = o > 0.0 && o < 1.0
         ? _cupertinoLeadingShadow
@@ -445,6 +454,7 @@ final class PredictiveBackRouteMotion extends RouteMotion {
     required double secondary,
     required Size viewportSize,
     bool calm = false,
+    bool dragged = false,
   }) {
     final o = _clamp01(open);
     final s = _clamp01(secondary);
@@ -496,6 +506,7 @@ final class CustomRouteMotion extends RouteMotion {
     required double secondary,
     required Size viewportSize,
     bool calm = false,
+    bool dragged = false,
   }) => _evaluate(
     open: _clamp01(open),
     secondary: _clamp01(secondary),

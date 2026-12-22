@@ -450,14 +450,15 @@ void main() {
                   child: Center(child: Text('${(progress * 100).round()}%')),
                 );
               },
-              child: ListView.builder(
-                controller: scrollController,
-                physics: physics ?? const ClampingScrollPhysics(),
-                itemCount: 40,
-                itemExtent: 50,
-                itemBuilder: (_, i) =>
-                    SizedBox(height: 50, child: Text('Item $i')),
-              ),
+              physics: physics ?? const ClampingScrollPhysics(),
+              slivers: [
+                SliverFixedExtentList.builder(
+                  itemCount: 40,
+                  itemExtent: 50,
+                  itemBuilder: (_, i) =>
+                      SizedBox(height: 50, child: Text('Item $i')),
+                ),
+              ],
             ),
           ),
         );
@@ -506,6 +507,29 @@ void main() {
           expect(lastProgress, closeTo(1, 1e-9));
         },
       );
+
+      testWidgets('moves the content as far as the finger while it collapses', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          buildHeaderApp(
+            scrollController: controller,
+            explicitEngine: engine,
+            snap: false,
+            onBuild: (_, _) {},
+          ),
+        );
+        await tester.pump();
+        double itemTop() => tester.getTopLeft(find.text('Item 5')).dy;
+        final start = itemTop();
+        expect(tester.getTopLeft(find.text('Item 0')).dy, 200);
+
+        for (final offset in [35.0, 70.0, 140.0, 200.0]) {
+          controller.jumpTo(offset);
+          await tester.pump();
+          expect(start - itemTop(), closeTo(offset, 1e-6));
+        }
+      });
 
       testWidgets('propagates overscroll stretch to builder on pull-down', (
         tester,

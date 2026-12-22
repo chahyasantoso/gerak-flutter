@@ -12,6 +12,10 @@ import 'stage.dart';
 /// [expandedHeight] to [collapsedHeight] as [controller] scrolls, propagating overscroll for
 /// stretch effects and optionally snapping open or shut on scroll release.
 ///
+/// It makes the scroll view for [slivers] itself, under the header and with room for the header's
+/// collapse before the first sliver, so the content moves exactly as far as the finger while the
+/// header shrinks.
+///
 /// Uses [GerakStageScope.of] when [engine] is omitted. When [snap] is enabled and a scroll ends
 /// while the header is partially collapsed (`0 < pixels < expandedHeight - collapsedHeight`), it
 /// projects the landing offset with [projectedEnd] and snaps to the nearest endpoint via
@@ -23,7 +27,7 @@ class CollapsingHeader extends StatefulWidget {
   /// When omitted, resolved from [GerakStageScope.of] in `didChangeDependencies`.
   final Engine<Object?>? engine;
 
-  /// Scroll controller attached to the scrollable [child].
+  /// Scroll controller of the scroll view that holds [slivers].
   final ScrollController controller;
 
   /// Header height in logical pixels when fully expanded (`progress == 0`).
@@ -48,8 +52,11 @@ class CollapsingHeader extends StatefulWidget {
   )
   builder;
 
-  /// Scrollable body displayed beneath the header.
-  final Widget child;
+  /// The scrolling content below the header.
+  final List<Widget> slivers;
+
+  /// Physics of the scroll view that holds [slivers].
+  final ScrollPhysics? physics;
 
   /// Creates a [CollapsingHeader].
   ///
@@ -63,7 +70,8 @@ class CollapsingHeader extends StatefulWidget {
     this.snap = true,
     this.snapDuration = const Duration(milliseconds: 240),
     required this.builder,
-    required this.child,
+    this.physics,
+    required this.slivers,
   }) : assert(collapsedHeight >= 0, 'collapsedHeight must be >= 0'),
        assert(
          expandedHeight > collapsedHeight,
@@ -265,13 +273,26 @@ class _CollapsingHeaderState extends State<CollapsingHeader> {
       },
       child: NotificationListener<ScrollNotification>(
         onNotification: _handleScrollNotification,
-        child: Column(
+        child: Stack(
           children: [
-            SizedBox(
+            Positioned.fill(
+              top: widget.collapsedHeight,
+              child: CustomScrollView(
+                controller: widget.controller,
+                physics: widget.physics,
+                slivers: [
+                  SliverToBoxAdapter(child: SizedBox(height: _collapseRange)),
+                  ...widget.slivers,
+                ],
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
               height: headerHeight,
               child: widget.builder(context, _progress, _overscroll),
             ),
-            Expanded(child: widget.child),
           ],
         ),
       ),

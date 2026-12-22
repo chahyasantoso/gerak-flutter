@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1084,6 +1086,100 @@ void main() {
       await gesture.up();
       await advanceMs(400);
       expect(compositedItemOrder(), equals(['a', 'b', 'c']));
+    });
+  });
+
+  group('a reorder that saves before the list changes', () {
+    late GerakStage stage;
+    late List<String> items;
+    late StateSetter rebuild;
+    late Completer<void> saved;
+    late int calls;
+
+    setUp(() {
+      items = ['a', 'b', 'c'];
+      calls = 0;
+    });
+
+    Future<void> pumpList(WidgetTester tester) async {
+      saved = Completer<void>();
+      stage = GerakStage();
+      addTearDown(stage.dispose);
+      await tester.pumpWidget(
+        _host(
+          StatefulBuilder(
+            builder: (context, setState) {
+              rebuild = setState;
+              return GerakReorder<String>(
+                engine: stage.engine,
+                items: items,
+                itemKey: (id) => id,
+                onReorder: (oldIndex, newIndex) {
+                  calls += 1;
+                  return saved.future;
+                },
+                builder: (_, id, _, _) => _tile(id: id),
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    double topOf(WidgetTester tester, String id) =>
+        tester.getTopLeft(find.byKey(ValueKey('tile-$id'))).dy;
+
+    Future<void> frames(WidgetTester tester, int count) async {
+      for (var i = 0; i < count; i += 1) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    Future<void> dragToEnd(WidgetTester tester, String id) async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(ValueKey('tile-$id'))),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 8; i += 1) {
+        await gesture.moveBy(const Offset(0, 11));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await frames(tester, 60);
+    }
+
+    testWidgets('holds the item in its new slot until the save is done', (
+      tester,
+    ) async {
+      await pumpList(tester);
+      await dragToEnd(tester, 'a');
+      expect(calls, 1);
+      expect(topOf(tester, 'a'), closeTo(80, 0.5));
+
+      // No second reorder starts while the first one waits.
+      await dragToEnd(tester, 'b');
+      expect(calls, 1);
+
+      rebuild(() => items = ['b', 'c', 'a']);
+      saved.complete();
+      for (var i = 0; i < 40; i += 1) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(topOf(tester, 'a'), closeTo(80, 0.5));
+        expect(topOf(tester, 'b'), closeTo(0, 0.5));
+      }
+    });
+
+    testWidgets('springs back when the save ends without a change', (
+      tester,
+    ) async {
+      await pumpList(tester);
+      await dragToEnd(tester, 'a');
+      expect(topOf(tester, 'a'), closeTo(80, 0.5));
+
+      saved.complete();
+      await frames(tester, 60);
+      expect(topOf(tester, 'a'), closeTo(0, 0.5));
+      expect(topOf(tester, 'b'), closeTo(40, 0.5));
     });
   });
 }

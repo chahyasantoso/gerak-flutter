@@ -566,4 +566,75 @@ void main() {
       expect(overriddenSlowX, lessThan(fastX));
     },
   );
+
+  for (final scrubbed in [false, true]) {
+    final kind = scrubbed ? 'route-driven' : 'timed';
+
+    testWidgets('a $kind flight does not travel under reduced motion', (
+      tester,
+    ) async {
+      final stage = GerakStage(policy: MotionPolicy.reduced);
+      addTearDown(stage.dispose);
+      final navigator = GlobalKey<NavigatorState>();
+      final flyer = GlobalKey();
+      Widget page(Offset at) => Stack(
+        children: [
+          Positioned(
+            left: at.dx,
+            top: at.dy,
+            child: const FlightSpot(
+              tag: 'dot',
+              child: SizedBox(width: 60, height: 60),
+            ),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(size: Size(800, 600)),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: RouteFlight(
+              engine: stage.engine,
+              child: Navigator(
+                key: navigator,
+                onGenerateRoute: (_) => PageRouteBuilder<void>(
+                  pageBuilder: (_, _, _) => page(Offset.zero),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final route = PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 300),
+        pageBuilder: (_, _, _) => page(const Offset(500, 400)),
+      );
+      void fly() {
+        RouteFlight.of(navigator.currentContext!).fly(
+          'dot',
+          ms: 300,
+          animation: scrubbed ? route.animation : null,
+          route: scrubbed ? route : null,
+          flyer: (_) => SizedBox.expand(key: flyer),
+        );
+      }
+
+      if (!scrubbed) fly();
+      navigator.currentState!.push(route);
+      if (scrubbed) fly();
+
+      final drawnAt = <double>{};
+      for (var i = 0; i < 30; i += 1) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final box = flyer.currentContext?.findRenderObject() as RenderBox?;
+        if (box != null) drawnAt.add(box.localToGlobal(Offset.zero).dx);
+      }
+      expect(drawnAt, isNotEmpty);
+      if (scrubbed) expect(drawnAt, contains(500));
+      expect(drawnAt.difference({0, 500}), isEmpty);
+      await tester.pumpAndSettle();
+      expect(flyer.currentContext, isNull);
+    });
+  }
 }

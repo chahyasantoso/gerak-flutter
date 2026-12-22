@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -172,7 +173,12 @@ final class DroppingReorder extends ReorderState {
 /// representing the item's current index and its destination index after
 /// removal and re-insertion (`final item = items.removeAt(oldIndex);
 /// items.insert(newIndex, item);`).
-typedef ReorderCallback = void Function(int oldIndex, int newIndex);
+///
+/// Change the list before it returns, or return a [Future] that completes once
+/// the list has changed, as when the app saves first: the item then waits in
+/// its new slot until the future completes, and no other reorder starts. If the
+/// list has not changed by then, the item springs back.
+typedef ReorderCallback = FutureOr<void> Function(int oldIndex, int newIndex);
 
 /// Returns a concise human-readable label for [item], used to build
 /// descriptive WCAG 2.5.7 custom semantics reorder actions (for example
@@ -493,6 +499,9 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
       _resetAllReorderOffsets(animate: false);
       _slots = const [];
       _siblingTargets.clear();
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _suppressPresenceRelayout = false;
+      });
       return;
     }
 
@@ -915,7 +924,9 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
   }
 
   void _handleLongPressStart(Object key, LongPressStartDetails details) {
-    if (_closing || !mounted || _state.isActive) return;
+    if (_closing || !mounted || _state.isActive || _pendingCommit != null) {
+      return;
+    }
     final index = _indexByKey[key];
     final entry = _entries[key];
     if (index == null || entry == null) return;
@@ -1106,11 +1117,12 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
   }) {
     if (_closing || !mounted) return;
 
-    final reordered = fromIndex != toIndex;
-    if (reordered) {
-      _pendingCommit = _PendingCommit(
+    _PendingCommit? pending;
+    if (fromIndex != toIndex) {
+      pending = _PendingCommit(
         expectedKeys: _expectedOrderAfter(fromIndex, toIndex),
       );
+      _pendingCommit = pending;
     } else {
       _slots = const [];
       _siblingTargets.clear();
@@ -1121,26 +1133,41 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
       _state = const IdleReorder();
     });
 
-    if (reordered) {
-      widget.onReorder(fromIndex, toIndex);
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (_closing || !mounted) return;
-        if (_pendingCommit != null) {
-          _pendingCommit = null;
-          _suppressPresenceRelayout = false;
-          _slots = const [];
-          _siblingTargets.clear();
-          _latestSiblingSettles = 0;
-          _resetAllReorderOffsets(animate: !_reduced);
-        } else {
-          _suppressPresenceRelayout = false;
-        }
-      });
+    if (pending == null) return;
+    final commit = pending;
+    final FutureOr<void> result;
+    try {
+      result = widget.onReorder(fromIndex, toIndex);
+    } catch (_) {
+      _endCommit(commit);
+      rethrow;
     }
+    if (result is Future<void>) {
+      unawaited(result.whenComplete(() => _endCommit(commit)));
+    } else {
+      _endCommit(commit);
+    }
+  }
+
+  /// Springs the items back after the next frame, unless [commit]'s new order
+  /// has reached the widget by then.
+  void _endCommit(_PendingCommit commit) {
+    if (_closing || !mounted) return;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        if (_closing || !mounted || !identical(_pendingCommit, commit)) return;
+        _pendingCommit = null;
+        _slots = const [];
+        _siblingTargets.clear();
+        _latestSiblingSettles = 0;
+        _resetAllReorderOffsets(animate: !_reduced);
+      })
+      ..ensureVisualUpdate();
   }
 
   void _moveItem(int fromIndex, int targetIndex) {
     if (_closing || !mounted || widget.items.isEmpty) return;
+    if (_pendingCommit != null) return;
     final clamped = targetIndex.clamp(0, widget.items.length - 1);
     if (clamped == fromIndex) return;
     if (_state.isActive) {

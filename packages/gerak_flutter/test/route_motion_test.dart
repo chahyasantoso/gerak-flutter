@@ -26,6 +26,10 @@ Widget _testApp({
   );
 }
 
+class _SwipedRoute extends GerakPageRoute<void> with HandSwipe<void> {
+  _SwipedRoute({super.builder, super.motion});
+}
+
 void main() {
   group('RouteMotionFrame', () {
     test('clamps scrimOpacity to [0, 1] and borderRadius to >= 0', () {
@@ -983,6 +987,49 @@ void main() {
         }
       },
     );
+  });
+
+  testWidgets('a cupertino page stays under the finger on a swipe back', (
+    tester,
+  ) async {
+    final navigator = GlobalKey<NavigatorState>();
+    const page = ValueKey('swiped page');
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(size: Size(800, 600)),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Navigator(
+            key: navigator,
+            onGenerateRoute: (_) => GerakPageRoute<void>(
+              motion: RouteMotion.cupertino(),
+              builder: (_) => const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+    final route = _SwipedRoute(
+      motion: RouteMotion.cupertino(),
+      builder: (_) => const SizedBox.expand(key: page),
+    );
+    navigator.currentState!.push(route);
+    await tester.pumpAndSettle();
+    double x() => tester.getTopLeft(find.byKey(page)).dx;
+
+    route.swipeStart();
+    for (final share in [0.1, 0.25, 0.5, 0.75]) {
+      route.swipeTo(share);
+      await tester.pump();
+      expect(x(), closeTo(share * 800, 0.01));
+    }
+
+    // Letting go carries on from the finger, with no jump.
+    route.swipeSettle(close: false);
+    await tester.pump();
+    expect(x(), closeTo(600, 0.01));
+    await tester.pumpAndSettle();
+    expect(x(), 0);
   });
 }
 
