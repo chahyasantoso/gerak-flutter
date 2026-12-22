@@ -361,10 +361,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     product.sink.add(shelf);
     sack = SackBadge(reduced: reduced);
     present = PresentStage(engine: engine, reduced: reduced, place: _place)
-      ..onLanded = () {
-        sack.land();
-        engine.cue('land');
-      };
+      ..onLanded = _landInSack;
     product.wrapped = () => present.flying;
     _updateScenePacing();
     _pageAt = engine.value(0);
@@ -577,6 +574,11 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   }
 
   bool get pauseHiddenScenes => _pauseHiddenScenes;
+
+  void _landInSack() {
+    sack.land();
+    engine.cue('land');
+  }
 
   /// Marks whether the opaque loading curtain hides the 3D views below it.
   void setLoadingCovered(bool covered) {
@@ -1017,7 +1019,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       case Bagged(:final rgb, :final count):
         // The sack buttons count it once its present has flown in; at once when none flies.
         sack.count(count, shown: false);
-        if (!present.drop(rgb: rgb, to: sack.landing)) sack.land();
+        if (!present.drop(rgb: rgb, to: sack.landing)) _landInSack();
       case SackOpen():
         claimSack();
       case SackClose():
@@ -1180,26 +1182,32 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// [width] px wide. The first time it is simply there, from the frame it is first drawn. With
   /// reduced motion it fades out, moves while unseen, and fades back in.
   void underline(double x, double width) {
-    final to = {'x': x, 'scaleX': width / indexLineWidth};
+    final to = pose(x: x, scaleX: width / indexLineWidth);
     final line = _indexLine;
     if (line == null) {
-      _indexLine = engine.element(indexLine, {...to, 'opacity': 1});
+      _indexLine = engine.element(indexLine, {...to, PoseKey.opacity: 1});
       return;
     }
     if (reduced) {
+      final current = indexLine.pose;
+      final held = pose(
+        x: current[PoseKey.x] ?? x,
+        scaleX: current[PoseKey.scaleX] ?? (width / indexLineWidth),
+        opacity: 0,
+      );
       line.run(
         keyframes,
         KeyframesParams(
           stops: [
-            const Keyframe(at: 120, to: {'opacity': 0}),
-            Keyframe(at: 121, to: to),
-            const Keyframe(at: 240, to: {'opacity': 1}),
+            Keyframe(at: 120, to: held),
+            Keyframe(at: 121, to: {...to, PoseKey.opacity: 0}),
+            Keyframe(at: 240, to: {...to, PoseKey.opacity: 1}),
           ],
         ),
       );
       return;
     }
-    line.run(springTo, SpringToParams(to: to, stiffness: 210, damping: 24));
+    line.springTo(to, stiffness: 210, damping: 24);
   }
 
   /// Lets the toy at the front idle, and the one that was there stop.
