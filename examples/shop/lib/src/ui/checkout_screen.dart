@@ -18,12 +18,16 @@ import 'parts/back_button.dart';
 import 'parts/qris_ticket.dart';
 import 'parts/rolling_price.dart';
 import 'parts/step_bar.dart';
+import 'parts/step_physics.dart';
 import 'type.dart';
+
+/// How far a drag pulls against a step that is not right yet before its fields say so, in px.
+const _pullPx = 24.0;
 
 /// The checkout: three steps, Delivery, Payment and Review, as pages that swipe sideways under a
 /// step bar that follows them. Its sheet slides in over the sack's page, which dims, and the total
 /// lifts out of the sack's subtotal into the header. A step with problems will not let the pages
-/// past it: they come back to it and its fields shake. Back goes a step back, and from the first
+/// past it: a swipe stops there and its fields shake. Back goes a step back, and from the first
 /// step to the sack. Paid with QRIS, the order's code comes up on a ticket over the steps before
 /// the order goes through, and back takes it away.
 class CheckoutScreen extends StatefulWidget {
@@ -51,6 +55,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   CheckoutStep? _shown;
 
   void Function()? _cancelTurning;
+
+  /// How far this drag has pulled the pages against a step that is not right yet, in px. Null once
+  /// it was told so.
+  double? _pulled = 0;
 
   @override
   void initState() {
@@ -111,6 +119,45 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
+  /// The furthest page a swipe reaches: that of the first step with something wrong in it.
+  int _furthest() {
+    final checkout = context.read<ShopController>().state.checkout ?? _last;
+    if (checkout == null) return 0;
+    return furthestStep(checkout.form, today: checkout.today).index;
+  }
+
+  /// A drag against a step that is not right yet asks for the next one, once: its fields shake and
+  /// say what is wrong, as "Next" does.
+  bool _scrolled(ScrollNotification scroll) {
+    if (scroll.depth != 0) return false;
+    switch (scroll) {
+      case ScrollStartNotification():
+        _pulled = 0;
+      case OverscrollNotification(
+        :final overscroll,
+        dragDetails: DragUpdateDetails(),
+      ):
+        final pulled = _pulled;
+        final page = _stage.pages.page?.round();
+        if (pulled == null ||
+            overscroll <= 0 ||
+            page == null ||
+            page != _furthest() ||
+            page == CheckoutStep.review.index) {
+          return false;
+        }
+        _pulled = pulled + overscroll;
+        if (_pulled! < _pullPx) return false;
+        _pulled = null;
+        context.read<ShopController>().chooseStep(
+          CheckoutStep.values[page + 1],
+        );
+      case ScrollEndNotification():
+        return _settled(scroll);
+    }
+    return false;
+  }
+
   /// The pages came to rest after a swipe: the step they show is asked for. One past a step with
   /// problems is not given, and the pages go back.
   bool _settled(ScrollEndNotification end) {
@@ -125,7 +172,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final now = shop.state.checkout?.step;
     if (now != null && now.index != page) {
       _shown = now;
-      _go(now);
+      // Not from within the scroll's end, which would end the way back too.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _go(now));
     }
     return false;
   }
@@ -227,14 +275,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     scroll: [_stage.steps],
                                     child:
                                         NotificationListener<
-                                          ScrollEndNotification
+                                          ScrollNotification
                                         >(
-                                          onNotification: _settled,
+                                          onNotification: _scrolled,
                                           child: PageView(
                                             key: const ValueKey<String>(
                                               'checkout pages',
                                             ),
                                             controller: _stage.pages,
+                                            physics: StepPhysics(
+                                              furthest: _furthest,
+                                            ),
                                             children: [
                                               DeliveryStep(
                                                 stage: _stage,
