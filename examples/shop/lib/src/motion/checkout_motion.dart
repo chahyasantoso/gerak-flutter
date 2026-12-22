@@ -22,8 +22,19 @@ const stepCount = 3;
 /// How many fields the checkout's form has, each with its own node to shake.
 const fieldCount = 9;
 
+const _fieldShakeSpring = SpringOptions(stiffness: 1100, damping: 15);
+const _stepCalmSpring = SpringOptions(stiffness: 900, damping: 60);
+const _calmFadeSpring = SpringOptions(stiffness: 400, damping: 40);
+const _cardFlipSpring = SpringOptions(stiffness: 170, damping: 22);
+const _ticketSpring = SpringOptions(stiffness: 190, damping: 21);
+const _paidPopSpring = SpringOptions(stiffness: 420, damping: 15);
+const _pickSpring = SpringOptions(stiffness: 260, damping: 24);
+
 /// A field with a problem shakes: knocked sideways, it rings and settles in about half a second.
-const fieldShake = KickParams(speed: {'x': -380}, stiffness: 1100, damping: 15);
+const fieldShake = KickParams(
+  speed: {PoseKey.x: -380},
+  spring: _fieldShakeSpring,
+);
 
 /// How much later each field shakes than the one above it, in ms.
 const shakeStaggerMs = 45.0;
@@ -52,7 +63,7 @@ double _smooth(double u) => u * u * (3 - 2 * u);
 /// pages change, and in over the second.
 final pagesTurn = Move<double>((t, _, ms, _) {
   if (t >= ms + 1) return null;
-  return {'opacity': (1 - 2 * _clamp(t / ms)).abs()};
+  return pose(opacity: (1 - 2 * _clamp(t / ms)).abs());
 }, name: 'pages turn');
 
 /// The gift note comes in under the switch: from a little above, fading in. Before it shows its
@@ -60,10 +71,10 @@ final pagesTurn = Move<double>((t, _, ms, _) {
 final noteEnter = Move<double>((t, _, ms, _) {
   if (t >= ms + 1) return null;
   final u = _clamp(t / ms);
-  return {
-    'y': -14 * (1 - Eases.cubicOut(u)),
-    'opacity': _smooth(_span(t, 0, ms * 0.7)),
-  };
+  return pose(
+    y: -14 * (1 - Eases.cubicOut(u)),
+    opacity: _smooth(_span(t, 0, ms * 0.7)),
+  );
 }, name: 'note enter');
 
 /// The QRIS code prints in: its shutter waits over the code for the [delay] in ms, then slides
@@ -71,7 +82,7 @@ final noteEnter = Move<double>((t, _, ms, _) {
 final qrisPrint = Move<double>((t, _, delay, _) {
   final end = delay + qrisPrintMs;
   if (t >= end + 1) return null;
-  return {'y': qrisShutterTravel * Eases.cubicInOut(_span(t, delay, end))};
+  return pose(y: qrisShutterTravel * Eases.cubicInOut(_span(t, delay, end)));
 }, name: 'qris print');
 
 /// The checkout's motion. Like the sack's page, its opening and closing are poses of its route's
@@ -135,14 +146,13 @@ MotionInputs checkoutWith<N>(
   final share = steps ?? engine.value(0);
   // With reduced motion the step bar crossfades as quickly as the pages; the pages scroll, and
   // the pill follows them, otherwise.
-  final shown = calm
-      ? engine.smooth(share, stiffness: 900, damping: 60)
-      : share;
+  final shown = calm ? engine.smooth(share, spring: _stepCalmSpring) : share;
   final side = engine.value(0);
   // With reduced motion the card's faces crossfade, quickly and without overshoot.
-  final turned = calm
-      ? engine.smooth(side, stiffness: 400, damping: 40)
-      : engine.smooth(side, stiffness: 170, damping: 22);
+  final turned = engine.smooth(
+    side,
+    spring: calm ? _calmFadeSpring : _cardFlipSpring,
+  );
   var width = 400.0, slot = 100.0;
   var dx = 0.0, dy = 0.0;
   // Whether the page is closing from fully open: the total then rides out with the sheet,
@@ -165,17 +175,19 @@ MotionInputs checkoutWith<N>(
   final payPick = on('pay pick');
   var payBody = on('pay body');
   // Its rest is off the code, which shows whole without a run.
-  final shutter = on('qris shutter', const {'y': qrisShutterTravel});
+  final shutter = on('qris shutter', const {PoseKey.y: qrisShutterTravel});
   final qris = engine.value(0);
   final paid = engine.value(0);
   // The ticket rises on a spring that overshoots a little; the tick pops on a bouncier one. With
   // reduced motion both only fade, quickly.
-  final ticketUp = calm
-      ? engine.smooth(qris, stiffness: 400, damping: 40)
-      : engine.smooth(qris, stiffness: 190, damping: 21);
-  final paidUp = calm
-      ? engine.smooth(paid, stiffness: 400, damping: 40)
-      : engine.smooth(paid, stiffness: 420, damping: 15);
+  final ticketUp = engine.smooth(
+    qris,
+    spring: calm ? _calmFadeSpring : _ticketSpring,
+  );
+  final paidUp = engine.smooth(
+    paid,
+    spring: calm ? _calmFadeSpring : _paidPopSpring,
+  );
   var drop = 800.0;
   final fields = [
     for (var i = 0; i < fieldCount; i++)
@@ -186,40 +198,40 @@ MotionInputs checkoutWith<N>(
   void run(Element<N> element, Pose Function(double t) at, {Signal? time}) =>
       element.run(onValue, at, time: time ?? route);
 
-  run(scrim, (t) => {'opacity': _smooth(_span(t, 0, 0.7))});
+  run(scrim, (t) => pose(opacity: _smooth(_span(t, 0, 0.7))));
   if (calm) {
     for (final element in [sheet, back, title, total, bar]) {
-      run(element, (t) => {'opacity': t});
+      run(element, (t) => pose(opacity: t));
     }
   } else {
-    run(sheet, (t) => {'x': width * (1 - Eases.cubicOut(t))});
+    run(sheet, (t) => pose(x: width * (1 - Eases.cubicOut(t))));
     run(back, (t) {
       final e = _smooth(_span(t, 0.45, 1));
-      return {'x': -20 * (1 - e), 'opacity': e};
+      return pose(x: -20 * (1 - e), opacity: e);
     });
     run(title, (t) {
       final e = _smooth(_span(t, 0.4, 1));
-      return {'x': 18 * (1 - e), 'opacity': e};
+      return pose(x: 18 * (1 - e), opacity: e);
     });
     run(bar, (t) {
       final e = _smooth(_span(t, 0.5, 1));
-      return {'y': 10 * (1 - e), 'opacity': e};
+      return pose(y: 10 * (1 - e), opacity: e);
     });
     run(total, (t) {
       if (leaving) {
         // Out with the sheet, fading as it nears the edge, so nothing shows where it lands.
-        return {
-          'x': width * (1 - Eases.cubicOut(t)),
-          'opacity': _smooth(_span(t, 0, 0.4)),
-        };
+        return pose(
+          x: width * (1 - Eases.cubicOut(t)),
+          opacity: _smooth(_span(t, 0, 0.4)),
+        );
       }
       final e = Eases.cubicInOut(_clamp(t));
       final arc = math.sin(math.pi * e);
-      return {
-        'x': dx * (1 - e),
-        'y': dy * (1 - e) - 60 * arc,
-        'scale': 1 + 0.15 * arc,
-      };
+      return pose(
+        x: dx * (1 - e),
+        y: dy * (1 - e) - 60 * arc,
+        scale: 1 + 0.15 * arc,
+      );
     });
   }
 
@@ -227,7 +239,7 @@ MotionInputs checkoutWith<N>(
   for (var i = 0; i < stepCount; i++) {
     run(
       on('step on $i'),
-      (s) => {'opacity': _clamp(1 - (s * (stepCount - 1) - i).abs())},
+      (s) => pose(opacity: _clamp(1 - (s * (stepCount - 1) - i).abs())),
       time: shown,
     );
   }
@@ -235,7 +247,7 @@ MotionInputs checkoutWith<N>(
     for (var i = 0; i < stepCount; i++) {
       run(
         on('step pill $i'),
-        (s) => {'opacity': _clamp(1 - (s * (stepCount - 1) - i).abs())},
+        (s) => pose(opacity: _clamp(1 - (s * (stepCount - 1) - i).abs())),
         time: shown,
       );
     }
@@ -243,37 +255,47 @@ MotionInputs checkoutWith<N>(
     run(on('step pill'), (s) {
       final at = s * (stepCount - 1);
       final between = at - at.floorToDouble();
-      return {'x': at * slot, 'scaleX': 1 + 0.45 * math.sin(math.pi * between)};
+      return pose(x: at * slot, scaleX: 1 + 0.45 * math.sin(math.pi * between));
     }, time: shown);
   }
 
-  run(on('qris veil'), (s) => {'opacity': _clamp(s)}, time: ticketUp);
+  run(on('qris veil'), (s) => pose(opacity: _clamp(s)), time: ticketUp);
   run(
     on('qris ticket'),
     (s) => calm
-        ? {'opacity': _clamp(s)}
-        : {'y': drop * (1 - s), 'opacity': _smooth(_span(s, 0, 0.2))},
+        ? pose(opacity: _clamp(s))
+        : pose(y: drop * (1 - s), opacity: _smooth(_span(s, 0, 0.2))),
     time: ticketUp,
   );
   run(
     on('qris paid'),
     (p) => calm
-        ? {'opacity': _clamp(p)}
-        : {'scale': math.max(0, p), 'opacity': _smooth(_span(p, 0, 0.3))},
+        ? pose(opacity: _clamp(p))
+        : pose(scale: math.max(0, p), opacity: _smooth(_span(p, 0, 0.3))),
     time: paidUp,
   );
-  run(on('qris waiting'), (p) => {'opacity': 1 - _clamp(2 * p)}, time: paidUp);
+  run(
+    on('qris waiting'),
+    (p) => pose(opacity: 1 - _clamp(2 * p)),
+    time: paidUp,
+  );
 
   // The card's faces: the front turned by the side's angle, the back half a turn on from it.
   run(front, (s) {
-    if (calm) return {'opacity': 1 - s};
+    if (calm) return pose(opacity: 1 - s);
     final turn = 180 * s;
-    return {'rotateY': turn, 'depth': math.cos(turn * math.pi / 180)};
+    return pose(
+      rotateY: turn,
+      custom: {'depth': math.cos(turn * math.pi / 180)},
+    );
   }, time: turned);
   run(rear, (s) {
-    if (calm) return {'opacity': s};
+    if (calm) return pose(opacity: s);
     final turn = 180 * s - 180;
-    return {'rotateY': turn, 'depth': math.cos(turn * math.pi / 180)};
+    return pose(
+      rotateY: turn,
+      custom: {'depth': math.cos(turn * math.pi / 180)},
+    );
   }, time: turned);
 
   return {
@@ -292,10 +314,9 @@ MotionInputs checkoutWith<N>(
     if (steps == null) 'steps': (double at) => share.set(at),
     'turn': (double _) => pages.run(pagesTurn, stepCalmMs.toDouble()),
     'shake': (double field, double delay) {
-      final element = fields[field.round()];
-      element.run(
-        kick,
-        fieldShake,
+      fields[field.round()].kick(
+        fieldShake.speed,
+        spring: fieldShake.spring,
         lane: 'shake',
         at: engine.time().current + delay,
       );
@@ -306,23 +327,19 @@ MotionInputs checkoutWith<N>(
       ..cut()
       ..run(lineShow, lineFadeMs, lane: 'show'),
     'pick': (double offset, double jump) {
+      final target = pose(y: offset);
       if (jump == 1) {
-        pick.set({'y': offset});
+        pick.set(target);
       } else {
-        pick.run(
-          springTo,
-          SpringToParams(to: {'y': offset}, stiffness: 260, damping: 24),
-        );
+        pick.springTo(target, spring: _pickSpring);
       }
     },
     'payPick': (double offset, double jump) {
+      final target = pose(x: offset);
       if (jump == 1) {
-        payPick.set({'x': offset});
+        payPick.set(target);
       } else {
-        payPick.run(
-          springTo,
-          SpringToParams(to: {'x': offset}, stiffness: 260, damping: 24),
-        );
+        payPick.springTo(target, spring: _pickSpring);
       }
     },
     'payShow': (double _) {
