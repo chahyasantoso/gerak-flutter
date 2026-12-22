@@ -129,7 +129,8 @@ section's start entering the view to its end leaving it, and `ScrollSpan.pin` fr
 meeting the view's start to its end meeting the view's end. `cross` fires once per direction at
 a threshold, never at creation, and `stop` lets go of the controller. `scrollShare` is the same
 math on plain numbers, and `reducedMotion(context)` reads the platform's setting to turn
-animations off.
+animations off. `scroll.overscroll` and `scrollSpeed(scroll)` are in px, `nestedScrollValue` covers
+a `NestedScrollView`, and `CollapsingHeader` is a header that shrinks as its slivers scroll.
 
 ## Layout moves
 
@@ -261,7 +262,8 @@ about a second. The skills ship in `packages/gerak/skills`.
 ## A Dart note
 
 `element.run(move, params)` infers its params type from both arguments, so write `1000.0` rather
-than `1000`, and `<String, double>{'x': 60}` for a pose literal passed as params.
+than `1000`, and `<String, double>{'x': 60}` for a pose literal passed as params. The short calls,
+such as `element.springTo({'x': 60})`, take whole numbers.
 
 ## Not ported yet
 

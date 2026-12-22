@@ -13,6 +13,8 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
 - **Widgets:** `GerakNode` holds a pose, and `Moved` paints its child with that pose's transform
   and opacity, without touching layout. `WidgetWriter` writes the poses, and `FrameClock` ticks
   the engine once a frame.
+- **Stage:** `GerakStage` owns the clock, writer, engine and nodes, and `GerakStageScope` hands them
+  to the widgets below.
 - **Fades without a layer:** `Moved(selfFade: true)` leaves the fade to the child, and
   `Moved(fadeScope: true)` passes it down in a `FadeScope` for the child's own colours to read,
   with `fadeColour` and `fadeTextStyle`. Either keeps a fade from drawing offscreen first. See
@@ -22,16 +24,26 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
 - **Text:** `splitText` cuts text into letters or words, each with a node, and `SplitText` lays the
   whole text out once and places each piece at its measured box.
 - **Timelines:** the `Scrubber` widget plays, pauses and drags through a gerak `Timeline`.
-- **Scroll:** `scrollValue` turns a `ScrollController` into a 0 to 1 value that motion can follow.
+- **Scroll:** `scrollValue` turns a `ScrollController` into a 0 to 1 value that motion can follow,
+  with overscroll and speed; `nestedScrollValue` covers a `NestedScrollView`, and
+  `CollapsingHeader` is a header that shrinks as its slivers scroll.
 - **Routes and swipe-back:** `GerakPageRoute` is a page route that gerak moves, and `routeValue` puts
   any route's animation on the engine. `HandSwipe` with `EdgeSwipe` and `BackGesture` lets a finger
-  drag a page back, by the screen's edge or Android's predictive back gesture.
+  drag a page back, by the screen's edge or Android's predictive back gesture. `RouteMotion` has
+  standard transitions.
+- **Lists:** `GerakPresence` and `SliverGerakPresence` keep items until their exit ends, and
+  `GerakReorder` is drag to reorder.
 - **Layout moves:** `place` and `relayout` let widgets glide from their old layout spot to the new
   one, such as on a reorder.
 - **Depth:** `Perspective` gives a 3D camera, and `DepthStack` paints children back to front.
 - **Ready-made widgets:** `Eased` fades, slides or scales to a value in place of Flutter's
   `AnimatedOpacity` and its kin, `RollingCount` rolls a number's changed digits like an odometer,
   and `RouteFlight` with `FlightSpot` flies a widget from one page to the next.
+- **Shapes:** `MorphBox` animates size and corners without stretching its child.
+- **Less motion, less work:** `GerakMotionScope` follows the phone's reduced motion setting,
+  `PauseWhenHidden` pauses what nobody sees, and `GerakHapticCueSink` plays haptics on cues.
+- **Debugging:** `GerakInspector` slows, freezes and inspects motion, and `GerakPerfOverlay` shows
+  frame times.
 - **Testing:** `package:gerak_flutter/testing.dart` has `checkScene`, which drives an app in a
   widget test (tap, drag, type, hold and wait steps) and reports jumps, drawing that differs from
   the pose and motion held over text, and `renderReel`, which saves PNG frames, a contact sheet and

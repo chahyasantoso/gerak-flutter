@@ -16,6 +16,7 @@ plays, when a finger drags it, and when it turns round half way, with no jump.
 | Need | Use |
 | --- | --- |
 | A page whose open and close gerak draws | `GerakPageRoute(builder:, transitionDuration:, onRoute: openValue.set)`, then runs on `time: openValue` |
+| A standard transition | `GerakPageRoute(motion: RouteMotion.cupertino(), builder:)`, or `sharedAxis`, `fadeThrough`, `predictiveBack` |
 | Page motion kept with its route | subclass `GerakPageRoute` and override `onRoute`, `onGone`, `onDispose` and `buildPage` |
 | Motion that follows any route (`MaterialPageRoute`, a bottom sheet) | `routeValue(engine, ModalRoute.of(context)!)` in `didChangeDependencies`, `stop()` in `dispose` |
 | Motion on a page while another page covers it | `onSecondary` on `GerakPageRoute`, or `RouteValue.secondary` |

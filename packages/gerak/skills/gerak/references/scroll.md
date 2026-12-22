@@ -28,10 +28,15 @@ engine the one owner of every pose: the motion starts and stops continuously, co
 | A scroll view that goes away and comes back at another place | `scroll.reset(to)`: jumps the value past any smoothing |
 | Each list item's tilt, scale or fade from its distance to the view's centre | a cover flow: `references/lists.md` |
 | The platform asks for less motion | `reducedMotion(context)`, read in build; the app decides what to leave out |
+| One number across a `NestedScrollView`'s header and body | `nestedScrollValue(engine, outer:, inner:)` |
+| A stretch as the view is pulled past its edge | `scroll.overscroll`, in px, below 0 at the start |
+| A tilt or blur from how fast it scrolls | `scrollSpeed(scroll)`, smoothed, in px a second |
+| A header that shrinks as the content scrolls | `CollapsingHeader(controller:, builder:, slivers:)` |
 | The pure share for given numbers (a test, a custom scroll) | `scrollShare` |
 
 ## How the pieces go together
 
+- **Direction.** All four axis directions work, `reverse: true` included: 0 is always where the scroll starts.
 - **Units.** A run on a scroll value measures in the value's units, so `ms: 1` spans the whole travel and a stop's
   `at` is between 0 and 1. A move that can end inside the range (`easeTo`, `arc`) needs `scrub(move, ms: 1)`, or
   scrolling back ends the run instead of playing it backwards; `keyframes` with stops up to 1 and a move that always
@@ -60,7 +65,6 @@ The motion's value then trails the scroll by one frame, since the watch runs aft
 
 ## What scroll does not cover
 
-- The view's axis must run down or right, as in a scroll view that is not `reverse`.
 - A smoothed scroll can differ by a few px between 60 and 30 fps in the motion check; a time-driven motion does not.
-- A `NestedScrollView` or a controller with several positions reads as nothing yet (0); give each scroll view its
-  own controller.
+- A controller with several positions reads as nothing yet (0); give each scroll view its own controller. For a
+  `NestedScrollView` use `nestedScrollValue`.
