@@ -1,18 +1,23 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:gerak/tools.dart' show MotionInputs, motionScene;
 import 'package:gerak_flutter/gerak_flutter.dart';
 
 import 'sack_motion.dart';
 
-/// Where the sack's page puts things on a screen: its sheet's top, the middle of the header's big
-/// sack, and the middle of the top bar's sack button, which the page grows from when nothing says
-/// otherwise; and the screen's height. All in global px.
+/// Where the sack's page puts things on a screen: the highest its sheet's top goes, the middle of
+/// the header's big sack across, and the middle of the top bar's sack button, which the page grows
+/// from when nothing says otherwise; and the screen's height. All in global px.
 typedef SackLayout = ({
   double sheetTop,
-  Offset header,
+  double header,
   Offset button,
   double height,
 });
+
+/// How fast a flick closes the sheet, in px a second.
+const sackPullFling = 700.0;
 
 /// How big the header's sack is drawn, and how big a sack button's, in px.
 const sackHeaderSize = 72.0;
@@ -23,7 +28,7 @@ SackLayout sackLayout(Size size, EdgeInsets padding) {
   final sheetTop = padding.top + 64;
   return (
     sheetTop: sheetTop,
-    header: Offset(20 + sackHeaderSize / 2, sheetTop + 18 + sackHeaderSize / 2),
+    header: 20 + sackHeaderSize / 2,
     button: Offset(size.width - 14 - 24, padding.top + 8 + 24),
     height: size.height,
   );
@@ -66,10 +71,10 @@ final class SackBadge {
     if (shown) this.shown.value = count;
   }
 
-  /// Something dropped into the sack: the buttons show its count, and bump unless motion is
-  /// reduced.
-  void land() {
-    shown.value = _count;
+  /// Something dropped into the sack: the buttons show its count, less the [flying] that have not
+  /// landed yet, and bump unless motion is reduced.
+  void land({int flying = 0}) {
+    shown.value = _count - flying;
     if (!reduced) bumps.value++;
   }
 
@@ -101,8 +106,19 @@ final class SackSheetStage {
   /// The page's layout on the screen as it is now.
   SackLayout? layout;
 
-  /// The page's line [key], which stood at [index], was taken out: the page throws it out.
-  void Function(String key, int index)? onUnbag;
+  /// How tall the sheet is asked to be, and how tall it is as it springs there.
+  late final Value _fit;
+  late final Signal _size;
+
+  /// How far a finger has pulled the sheet down, in px.
+  late final Value _pull;
+
+  /// How tall the sheet is now, in px; 0 until it is first asked for.
+  final ValueNotifier<double> height = ValueNotifier(0);
+  bool _fitted = false;
+
+  /// The sheet was let go to close it: the page closes the sack.
+  VoidCallback? onPulledShut;
 
   /// Called when the page opens, changes route progress, or finishes closing.
   VoidCallback? onSceneState;
@@ -121,6 +137,10 @@ final class SackSheetStage {
       writer: _widgets,
       policy: reduced ? MotionPolicy.reduced : MotionPolicy.full,
     );
+    _fit = engine.value(0, min: 0);
+    _size = engine.smooth(_fit, spring: sackSizeSpring);
+    _pull = engine.value(0, min: 0);
+    engine.watch(_size, (px) => height.value = px);
     final nodes = {
       for (final node in [scrim, sheet, back, header, title]) node.name: node,
     };
@@ -132,6 +152,8 @@ final class SackSheetStage {
             (throw ArgumentError('sack stage: no node named "$name"')),
       ),
       calm: reduced,
+      size: _size,
+      pulled: _pull,
     );
   }
 
@@ -151,13 +173,72 @@ final class SackSheetStage {
     final current = this.layout;
     final at = from ?? current?.button;
     if (current == null || at == null) return;
-    final away = at - current.header;
+    if (!_fitted) _sizeTo(current.height - current.sheetTop, jump: true);
     _sack['open']!(
-      current.height - current.sheetTop,
-      away.dx,
-      away.dy,
+      current.height,
+      at.dx - current.header,
+      at.dy,
       sackButtonSize / sackHeaderSize,
     );
+  }
+
+  /// What the sheet holds is [content] px tall: the sheet is as tall, up to its highest. The first
+  /// time it is so at once, and then it springs there as lines come and go.
+  void fit(double content) {
+    final layout = this.layout;
+    if (_disposed || layout == null) return;
+    _sizeTo(
+      math.min(content, layout.height - layout.sheetTop),
+      jump: reduced || !_fitted,
+    );
+    _fitted = true;
+  }
+
+  void _sizeTo(double px, {required bool jump}) {
+    _fit.set(px, jump: jump);
+    if (!jump || height.value == px) return;
+    height.value = px;
+    _sack['cut']!();
+  }
+
+  /// How far the sheet is pulled down now, in px.
+  double get pulled => _pull.current;
+
+  /// A finger moves the sheet [dy] px, down when positive. What it cannot use is given back: a
+  /// sheet at its top goes no further up.
+  double pull(double dy) {
+    if (_disposed || !_open) return 0;
+    final now = _pull.current;
+    final next = math.max(0.0, now + dy);
+    if (next != now) _pull.set(next);
+    return now + dy - next;
+  }
+
+  /// The finger let the sheet go at [speed] px a second, down when positive: past a good part of
+  /// its height, or flicked down, it closes; else it springs back up.
+  void letGo(double speed) {
+    if (_disposed || !_open || _pull.current <= 0) return;
+    final shut =
+        speed > -sackPullFling &&
+        swipedAside(
+          _pull.current,
+          speed,
+          distance: height.value * 0.4,
+          fling: sackPullFling,
+          left: false,
+        );
+    if (shut) {
+      // With reduced motion it fades where it is.
+      if (!reduced) {
+        _pull.flingTo(
+          points: [math.max(height.value, _pull.current)],
+          speed: speed,
+        );
+      }
+      onPulledShut?.call();
+    } else {
+      _pull.flingTo(points: const [0], speed: speed);
+    }
   }
 
   /// The route is gone.
@@ -176,16 +257,14 @@ final class SackSheetStage {
     onSceneState?.call();
   }
 
-  /// Line [key], which stood at [index], was taken out: tell the page to throw it out.
-  void unbag(String key, int index) => onUnbag?.call(key, index);
-
   void dispose() {
     if (_disposed) return;
     _disposed = true;
     _open = false;
     _route = 0;
-    onUnbag = null;
+    onPulledShut = null;
     gerakStage.dispose();
+    height.dispose();
     for (final node in [scrim, sheet, back, header, title]) {
       node.dispose();
     }

@@ -83,6 +83,16 @@ final class Cart {
           ]),
         );
 
+  /// Puts [line] back at [index], as it was before it was taken out; the same cart when it holds
+  /// that line already.
+  Cart restore(CartLine line, int index) => lineOf(line.key) != null
+      ? this
+      : Cart(
+          List.unmodifiable(
+            [...lines]..insert(index.clamp(0, lines.length), line),
+          ),
+        );
+
   /// Sets the quantity of the line with [key], at most [maxQuantity]; 0 or less takes it out.
   Cart setQuantity(String key, int quantity) {
     if (quantity <= 0) return remove(key);

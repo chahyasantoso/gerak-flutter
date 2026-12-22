@@ -127,11 +127,8 @@ class _ProductScreenState extends State<ProductScreen> {
         dots.localToGlobal(Offset.zero).dy >= layout.sheetTop + header - 2;
   }
 
-  /// "Add to sack": one present at a time flies into the sack.
-  void _addToSack() {
-    if (context.read<ShopStage>().present.flying) return;
-    context.read<ShopController>().addToBag();
-  }
+  /// "Add to sack": every tap counts, also while a present is still flying into the sack.
+  void _addToSack() => context.read<ShopController>().addToBag();
 
   void _aim() {
     if (!mounted) return;

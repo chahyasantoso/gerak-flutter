@@ -125,6 +125,21 @@ final class Recounted extends ShopEffect {
   });
 }
 
+/// The line [key] taken out last is back in the sack at [index]; the sack holds [count] toys for
+/// [subtotal] rupiah.
+final class Rebagged extends ShopEffect {
+  final String key;
+  final int index;
+  final int count;
+  final int subtotal;
+  const Rebagged(
+    this.key, {
+    required this.index,
+    required this.count,
+    required this.subtotal,
+  });
+}
+
 /// The sack's line [key], which stood at [index], was taken out; the sack holds [count] toys for
 /// [subtotal] rupiah, and is empty when [count] is 0.
 final class Unbagged extends ShopEffect {
