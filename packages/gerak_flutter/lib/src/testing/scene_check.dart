@@ -4,13 +4,22 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gerak/gerak.dart' show Pose;
+import 'package:gerak/gerak.dart'
+    show
+        CueEvent,
+        EngineObserver,
+        EngineStats,
+        InspectableEngine,
+        MotionPolicy,
+        Pose,
+        RunStatus;
 import 'package:gerak/tools.dart' show JumpStep, formatNumber, jumpsIn;
 
 import '../clock.dart';
 import '../morph_box.dart';
 import '../widget.dart';
 import 'capture.dart';
+import 'scene_finding.dart';
 import 'scene_script.dart';
 import 'script_input.dart';
 
@@ -33,11 +42,20 @@ final class SceneReport {
   final List<String> jumps;
 
   /// "drawn differs" (something other than the pose changed a transform or opacity inside a
-  /// `Moved`), "held over text" (a node that moved came to rest over text it paints over), and
+  /// `Moved`), "held over text" (a node that moved came to rest over text it paints over),
   /// "drawn unmoved" (a `Moved` drawn as it is until the engine first wrote its node, whose first
   /// pose then put it somewhere else or faded it in one frame, as a veil whose element only comes
-  /// when its motion starts).
+  /// when its motion starts), and optional reduced-motion or frame-cost findings.
   final List<String> findings;
+
+  /// Typed, structured counterpart to [findings].
+  final List<SceneFinding> structuredFindings;
+
+  /// Cue events fired by engines observed during the check.
+  final List<CueEvent> cues;
+
+  /// Number of non-idle elements still awake across live engines after settle.
+  final int awakeAtRest;
 
   /// Nodes still moving when the final wait reached `settle`: reported, but not a fault.
   final List<String> stillMoving;
@@ -61,6 +79,9 @@ final class SceneReport {
     required this.moved,
     required this.jumps,
     required this.findings,
+    this.structuredFindings = const [],
+    this.cues = const [],
+    this.awakeAtRest = 0,
     required this.stillMoving,
     this.warnings = const [],
     required this.frames,
@@ -74,6 +95,9 @@ final class SceneReport {
     'followed': {'nodes': nodes, 'moved': moved},
     'jumps': jumps,
     'findings': findings,
+    'structuredFindings': [for (final f in structuredFindings) f.toJson()],
+    'cues': [for (final c in cues) cueToJson(c)],
+    'awakeAtRest': awakeAtRest,
     'stillMoving': stillMoving,
     'warnings': warnings,
     'frames': frames,
@@ -109,7 +133,77 @@ final class _Sample {
   final double time;
   final Pose drawn;
   final int cuts;
-  const _Sample(this.frame, this.time, this.drawn, this.cuts);
+  final double poseX;
+  final double poseY;
+  final double poseRotate;
+  final double poseRotateX;
+  final double poseRotateY;
+  final double poseScaleX;
+  final double poseScaleY;
+
+  const _Sample(
+    this.frame,
+    this.time,
+    this.drawn,
+    this.cuts, {
+    required this.poseX,
+    required this.poseY,
+    required this.poseRotate,
+    required this.poseRotateX,
+    required this.poseRotateY,
+    required this.poseScaleX,
+    required this.poseScaleY,
+  });
+}
+
+final class _SceneEngineObserver extends EngineObserver {
+  final bool calm;
+  final EngineObserver? previous;
+  final Set<InspectableEngine> engines = Set<InspectableEngine>.identity();
+  final List<CueEvent> cues = [];
+
+  _SceneEngineObserver({required this.calm, this.previous});
+
+  @override
+  void onEngineCreated(InspectableEngine engine) {
+    engines.add(engine);
+    if (calm && !engine.disposed) {
+      engine.policy = MotionPolicy.reduced;
+    }
+    previous?.onEngineCreated(engine);
+  }
+
+  @override
+  void onEngineDisposed(InspectableEngine engine) {
+    engines.remove(engine);
+    previous?.onEngineDisposed(engine);
+  }
+
+  @override
+  void onCue(InspectableEngine engine, CueEvent event) {
+    cues.add(event);
+    previous?.onCue(engine, event);
+  }
+
+  @override
+  void onTick(InspectableEngine engine, double now, EngineStats stats) {
+    previous?.onTick(engine, now, stats);
+  }
+}
+
+final class _OpacityTracker {
+  String name;
+  String base;
+  String label;
+  int streak = 0;
+  int maxStreak = 0;
+  double maxArea = 0;
+
+  _OpacityTracker({
+    required this.name,
+    required this.base,
+    required this.label,
+  });
 }
 
 final class _Track {
@@ -547,9 +641,16 @@ Future<SceneReport> checkScene(
   Set<String> idle = const {},
   bool loadFonts = true,
   Future<void> Function(String label)? atFrame,
+  bool calm = false,
+  bool checkCost = false,
+  int maxAwakeAtRest = 0,
+  int costlyOpacityFrames = 10,
+  double costlyOpacityArea = 40000,
+  Set<String> allowCostlyOpacity = const {},
+  Set<String> allowAutoMotion = const {},
 }) async {
   final errors = <String>[];
-  final findings = <String>[];
+  final structuredFindings = <SceneFinding>[];
   final seen =
       LinkedHashMap<GerakNode, ({bool written, bool shown})>.identity();
   // Nodes seen on screen before the engine first wrote them: when first seen, and how they were
@@ -557,9 +658,11 @@ Future<SceneReport> checkScene(
   final bare =
       LinkedHashMap<
         GerakNode,
-        ({String since, Offset centre, double opacity})
+        ({double sinceMs, Offset centre, double opacity})
       >.identity();
   final tracks = LinkedHashMap<GerakNode, _Track>.identity();
+  final opacityTrackers =
+      LinkedHashMap<RenderOpacity, _OpacityTracker>.identity();
   final nameCounts = <String, int>{};
   final captured = <CapturedFrame>[];
   final boundaryKey = GlobalKey();
@@ -570,8 +673,7 @@ Future<SceneReport> checkScene(
   double timeMs() => frame * 1000 / fps;
   String at() => '${formatNumber(timeMs())} ms';
 
-  bool isIdle(_Track track) =>
-      idle.contains(track.name) || idle.contains(track.base);
+  bool isIdle(_Track track) => _allowed(idle, track);
 
   _Track trackOf(GerakNode node, Element element) =>
       tracks.putIfAbsent(node, () {
@@ -614,7 +716,7 @@ Future<SceneReport> checkScene(
         if (opacity >= 0.05 &&
             (_visibleRect(sampleBox)?.overlaps(view) ?? false)) {
           bare[node] = (
-            since: bare[node]?.since ?? at(),
+            sinceMs: bare[node]?.sinceMs ?? timeMs(),
             centre: centre,
             opacity: opacity,
           );
@@ -627,17 +729,42 @@ Future<SceneReport> checkScene(
         final moved = (centre - was.centre).distance;
         final faded = (opacity - was.opacity).abs();
         if (moved > 24 || faded > 0.3) {
-          findings.add(
-            'drawn unmoved: ${track.label} shows as it is from ${was.since}, before the engine '
-            'first writes it at ${at()} '
-            '(${faded > 0.3 ? 'opacity ${_number(was.opacity)} to ${_number(opacity)}' : 'moved ${formatNumber(moved)} px'}); '
-            'make its element at once with its rest pose, or give the node a starting pose '
-            '(GerakNode(rest: {\'opacity\': 0}))',
+          final nowMs = timeMs();
+          final detail = faded > 0.3
+              ? 'opacity ${_number(was.opacity)} to ${_number(opacity)}'
+              : 'moved ${formatNumber(moved)} px';
+          final message =
+              'drawn unmoved: ${track.label} shows as it is from ${formatNumber(was.sinceMs)} ms, '
+              'before the engine first writes it at ${at()} ($detail); '
+              'make its element at once with its rest pose, or give the node a starting pose '
+              '(GerakNode(rest: {\'opacity\': 0}))';
+          structuredFindings.add(
+            DrawnUnmovedFinding(
+              label: track.label,
+              since: was.sinceMs,
+              at: nowMs,
+              detail: detail,
+              message: message,
+            ),
           );
         }
       }
+      final nodePose = node.pose;
+      final baseScale = nodePose['scale'] ?? 1.0;
       track.samples.add(
-        _Sample(frame, timeMs(), drawn, _cutsWithAncestors(element, node)),
+        _Sample(
+          frame,
+          timeMs(),
+          drawn,
+          _cutsWithAncestors(element, node),
+          poseX: nodePose['x'] ?? 0.0,
+          poseY: nodePose['y'] ?? 0.0,
+          poseRotate: nodePose['rotate'] ?? 0.0,
+          poseRotateX: nodePose['rotateX'] ?? 0.0,
+          poseRotateY: nodePose['rotateY'] ?? 0.0,
+          poseScaleX: baseScale * (nodePose['scaleX'] ?? 1.0),
+          poseScaleY: baseScale * (nodePose['scaleY'] ?? 1.0),
+        ),
       );
     }
 
@@ -717,10 +844,18 @@ Future<SceneReport> checkScene(
           for (final label in changed)
             ?_implicitAnimation.allMatches(label).lastOrNull?.group(0),
         };
-        findings.add(
-          'drawn differs: ${track.label} has a transform or opacity inside its Moved that changed '
-          'at ${at()} while its pose did not (${changed.join(', ')}); '
-          '${flutters.isEmpty ? 'let the pose carry it, or give that widget a still node of its own' : '${flutters.join(' and ')} animates on its own ticker, beside gerak\'s frames: use Eased in its place, or let the pose carry it'}',
+        final nowMs = timeMs();
+        final message =
+            'drawn differs: ${track.label} has a transform or opacity inside its Moved that changed '
+            'at ${at()} while its pose did not (${changed.join(', ')}); '
+            '${flutters.isEmpty ? 'let the pose carry it, or give that widget a still node of its own' : '${flutters.join(' and ')} animates on its own ticker, beside gerak\'s frames: use Eased in its place, or let the pose carry it'}';
+        structuredFindings.add(
+          DrawnDiffersFinding(
+            label: track.label,
+            at: nowMs,
+            changed: changed,
+            message: message,
+          ),
         );
       }
       track.lastOwners = owners;
@@ -768,6 +903,68 @@ Future<SceneReport> checkScene(
           'inView': bounds.overlaps(view) ? 1 : 0,
         },
       );
+    }
+
+    if (checkCost) {
+      final root = boundaryKey.currentContext;
+      if (root is Element) {
+        final seenThisFrame = Set<RenderOpacity>.identity();
+
+        void visitOpacity(Element element, GerakNode? enclosingNode) {
+          final widget = element.widget;
+          final nextNode = widget is Moved ? widget.node : enclosingNode;
+          if (element is RenderObjectElement) {
+            final render = element.renderObject;
+            if (render is RenderOffstage && render.offstage) return;
+            if (render is RenderOpacity &&
+                render.attached &&
+                seenThisFrame.add(render)) {
+              final opacity = render.opacity;
+              final area = render.hasSize
+                  ? render.size.width * render.size.height
+                  : 0.0;
+              final track = nextNode == null ? null : tracks[nextNode];
+              final base =
+                  track?.base ??
+                  (nextNode == null
+                      ? 'RenderOpacity'
+                      : (nextNode.name.isEmpty ? 'node' : nextNode.name));
+              final name = track?.name ?? base;
+              final label = track?.label ?? name;
+              final tracker = opacityTrackers.putIfAbsent(
+                render,
+                () => _OpacityTracker(name: name, base: base, label: label),
+              );
+              tracker
+                ..name = name
+                ..base = base
+                ..label = label;
+              if (opacity > 0.001 &&
+                  opacity < 0.999 &&
+                  area >= costlyOpacityArea) {
+                tracker.streak += 1;
+                if (tracker.streak > tracker.maxStreak) {
+                  tracker.maxStreak = tracker.streak;
+                }
+                if (area > tracker.maxArea) {
+                  tracker.maxArea = area;
+                }
+              } else {
+                tracker.streak = 0;
+              }
+            }
+          }
+          element.visitChildElements((child) => visitOpacity(child, nextNode));
+        }
+
+        visitOpacity(root, null);
+        for (final MapEntry(key: render, value: tracker)
+            in opacityTrackers.entries) {
+          if (!seenThisFrame.contains(render)) {
+            tracker.streak = 0;
+          }
+        }
+      }
     }
   }
 
@@ -899,9 +1096,18 @@ Future<SceneReport> checkScene(
         if (overlap.width * overlap.height < 0.2 * smaller) continue;
         final shown = text.length > 24 ? '${text.substring(0, 24)}…' : text;
         if (!track.reportedOver.add(shown)) continue;
-        findings.add(
-          'held over text: ${track.label} rests over "$shown" at ${at()}; move its path or the '
-          'text, or pass "${track.base}" in allowOverlap if it is meant',
+        final nowMs = timeMs();
+        final message =
+            'held over text: ${track.label} rests over "$shown" at ${at()}; move its path or the '
+            'text, or pass "${track.base}" in allowOverlap if it is meant';
+        structuredFindings.add(
+          HeldOverTextFinding(
+            label: track.label,
+            base: track.base,
+            text: shown,
+            at: nowMs,
+            message: message,
+          ),
         );
       }
     }
@@ -926,9 +1132,26 @@ Future<SceneReport> checkScene(
     ..devicePixelRatio = 1;
   setViewPadding(tester, padding);
   FrameClock.debugNowOverride = () => fakeNowMicros(tester) / 1000;
+  final previousObserver = EngineObserver.debugObserver;
+  final observer = _SceneEngineObserver(calm: calm, previous: previousObserver);
+  EngineObserver.debugObserver = observer;
   try {
     if (loadFonts) await loadSdkFonts(tester);
-    await tester.pumpWidget(captureBoundary(boundaryKey, app()));
+    final child = app();
+    final rootApp = calm
+        ? Builder(
+            builder: (context) {
+              final data =
+                  MediaQuery.maybeOf(context) ??
+                  MediaQueryData.fromView(tester.view);
+              return MediaQuery(
+                data: data.copyWith(disableAnimations: true),
+                child: child,
+              );
+            },
+          )
+        : child;
+    await tester.pumpWidget(captureBoundary(boundaryKey, rootApp));
     startMicros = fakeNowMicros(tester);
     takeErrors();
     record();
@@ -1080,6 +1303,75 @@ Future<SceneReport> checkScene(
       }
     }
     checkOverText();
+    if (calm) {
+      _checkReducedTravel(tracks.values, structuredFindings);
+      _checkAutoMotion(
+        tracks: tracks,
+        engines: observer.engines,
+        allowAutoMotion: allowAutoMotion,
+        clockNowMs: fakeNowMicros(tester) / 1000,
+        startClockMs: startMicros / 1000,
+        sceneTimeMs: timeMs(),
+        out: structuredFindings,
+      );
+    }
+
+    final awakeNodes = <String>[];
+    for (final engine in observer.engines) {
+      if (engine.disposed) continue;
+      for (final el in engine.inspectAll()) {
+        if (!el.awake) continue;
+        final Object? rawNode = el.node;
+        if (rawNode is GerakNode) {
+          final track = tracks[rawNode];
+          final base =
+              track?.base ?? (rawNode.name.isEmpty ? 'node' : rawNode.name);
+          final name = track?.name ?? base;
+          if (_allowedName(idle, name, base)) continue;
+          awakeNodes.add(track?.label ?? name);
+        } else {
+          final label = rawNode == null ? 'element#${el.id}' : '$rawNode';
+          if (idle.contains(label)) continue;
+          awakeNodes.add(label);
+        }
+      }
+    }
+    final awakeAtRest = awakeNodes.length;
+    if (checkCost) {
+      for (final tracker in opacityTrackers.values) {
+        if (tracker.maxStreak > costlyOpacityFrames &&
+            !_allowedName(allowCostlyOpacity, tracker.name, tracker.base) &&
+            !allowCostlyOpacity.contains(tracker.label)) {
+          structuredFindings.add(
+            CostlyOpacityFinding(
+              label: tracker.label,
+              frames: tracker.maxStreak,
+              area: tracker.maxArea,
+              message:
+                  'costly opacity: ${tracker.label} held fractional opacity over '
+                  '${formatNumber(tracker.maxArea)} px² for ${tracker.maxStreak} consecutive '
+                  'frames (limit $costlyOpacityFrames); use fadeScope or selfFade, or pass '
+                  '"${tracker.base}" in allowCostlyOpacity',
+            ),
+          );
+        }
+      }
+      if (awakeAtRest > maxAwakeAtRest) {
+        structuredFindings.add(
+          AwakeAtRestFinding(
+            awakeCount: awakeAtRest,
+            maxAllowed: maxAwakeAtRest,
+            nodes: awakeNodes,
+            message:
+                'awake at rest: $awakeAtRest '
+                '${awakeAtRest == 1 ? 'element' : 'elements'} remained awake after settle '
+                '(max $maxAwakeAtRest): ${awakeNodes.join(', ')}; stop infinite runs when '
+                'idle or pass their names in idle',
+          ),
+        );
+      }
+    }
+
     if (sheet != null && captured.isEmpty) await capture('end');
     if (sheet != null) await writeSheet(tester, captured, sheet);
 
@@ -1106,6 +1398,7 @@ Future<SceneReport> checkScene(
         );
       }
     }
+    final findings = [for (final f in structuredFindings) f.message];
     return SceneReport(
       clean: errors.isEmpty && jumps.isEmpty && findings.isEmpty,
       errors: errors,
@@ -1113,6 +1406,9 @@ Future<SceneReport> checkScene(
       moved: moved,
       jumps: jumps,
       findings: findings,
+      structuredFindings: structuredFindings,
+      cues: List.of(observer.cues),
+      awakeAtRest: awakeAtRest,
       stillMoving: stillMoving,
       warnings: warnings,
       frames: frame + 1,
@@ -1123,6 +1419,7 @@ Future<SceneReport> checkScene(
     await tester.pumpWidget(const SizedBox.shrink());
     FrameClock.debugCancelPending();
     FrameClock.debugNowOverride = null;
+    EngineObserver.debugObserver = previousObserver;
     for (final shot in captured) {
       shot.image.dispose();
     }
@@ -1304,13 +1601,201 @@ List<String> _jumpsOf(_Track track) {
   return found;
 }
 
-/// Whether [allow] lets [track] rest over text: by its name, its base name, or a `prefix *` entry.
-bool _allowed(Set<String> allow, _Track track) {
-  if (allow.contains(track.name) || allow.contains(track.base)) return true;
+/// Checks each tracked node's continuous non-cut runs for translation, rotation, or scale
+/// exceeding reduced-motion thresholds (`> 8 px`, `> 15 deg`, `> 10%`).
+void _checkReducedTravel(Iterable<_Track> tracks, List<SceneFinding> out) {
+  for (final track in tracks) {
+    var maxTranslation = 0.0;
+    var maxRotation = 0.0;
+    var maxScale = 0.0;
+    double? violatedAt;
+    for (final run in _runsOf(track)) {
+      _Sample? origin;
+      for (final s in run) {
+        final visible =
+            (s.drawn['opacity'] ?? 1) >= 0.05 && s.drawn['inView'] != 0;
+        if (!visible) continue;
+        if (origin == null) {
+          origin = s;
+          continue;
+        }
+        final dx = s.poseX - origin.poseX;
+        final dy = s.poseY - origin.poseY;
+        final translation = math.sqrt(dx * dx + dy * dy);
+        final rotation = math.max(
+          (s.poseRotate - origin.poseRotate).abs(),
+          math.max(
+            (s.poseRotateX - origin.poseRotateX).abs(),
+            (s.poseRotateY - origin.poseRotateY).abs(),
+          ),
+        );
+        final scale = math.max(
+          (s.poseScaleX - origin.poseScaleX).abs(),
+          (s.poseScaleY - origin.poseScaleY).abs(),
+        );
+        if (translation > maxTranslation) maxTranslation = translation;
+        if (rotation > maxRotation) maxRotation = rotation;
+        if (scale > maxScale) maxScale = scale;
+        if (violatedAt == null &&
+            (translation > 8.0 || rotation > 15.0 || scale > 0.10)) {
+          violatedAt = s.time;
+        }
+      }
+    }
+    if (violatedAt != null) {
+      final details = <String>[
+        if (maxTranslation > 8.0) 'moved ${formatNumber(maxTranslation)} px',
+        if (maxRotation > 15.0) 'rotated ${formatNumber(maxRotation)} deg',
+        if (maxScale > 0.10) 'scaled by ${formatNumber(maxScale)}',
+      ];
+      out.add(
+        ReducedTravelFinding(
+          label: track.label,
+          at: violatedAt,
+          translationPx: maxTranslation,
+          rotationDeg: maxRotation,
+          scaleDelta: maxScale,
+          message:
+              'reduced travel: ${track.label} ${details.join(', ')} under reduced motion '
+              'at ${formatNumber(violatedAt)} ms; honour MotionPolicy.reduced with a fade, '
+              'cut, or <= 8 px / <= 15 deg / <= 10% scale',
+        ),
+      );
+    }
+  }
+}
+
+/// Checks for WCAG 2.2.2 continuous auto-playing motion exceeding 5 seconds under calm mode.
+void _checkAutoMotion({
+  required Map<GerakNode, _Track> tracks,
+  required Set<InspectableEngine> engines,
+  required Set<String> allowAutoMotion,
+  required double clockNowMs,
+  required double startClockMs,
+  required double sceneTimeMs,
+  required List<SceneFinding> out,
+}) {
+  final reportedNodes = Set<GerakNode>.identity();
+  for (final MapEntry(key: node, value: track) in tracks.entries) {
+    if (_allowed(allowAutoMotion, track)) continue;
+    double? streakStart;
+    var restFrames = 0;
+    var maxDuration = 0.0;
+    for (var i = 1; i < track.samples.length; i += 1) {
+      final prev = track.samples[i - 1];
+      final curr = track.samples[i];
+      final frameGap = curr.frame - prev.frame;
+      if (frameGap > 3) {
+        streakStart = null;
+        restFrames = 0;
+        continue;
+      }
+      if (frameGap > 1) {
+        restFrames += frameGap - 1;
+        if (restFrames >= 3) {
+          streakStart = null;
+          restFrames = 0;
+        }
+      }
+      final rotDelta = math.max(
+        (curr.poseRotate - prev.poseRotate).abs(),
+        math.max(
+          (curr.poseRotateX - prev.poseRotateX).abs(),
+          (curr.poseRotateY - prev.poseRotateY).abs(),
+        ),
+      );
+      final scaleDelta = math.max(
+        (curr.poseScaleX - prev.poseScaleX).abs(),
+        (curr.poseScaleY - prev.poseScaleY).abs(),
+      );
+      final moving =
+          _distance(prev.drawn, curr.drawn) > 0.01 ||
+          _sizeDistance(prev.drawn, curr.drawn) > 0.01 ||
+          _radiusDistance(prev.drawn, curr.drawn) > 0.01 ||
+          _opacityStep(prev.drawn, curr.drawn) > 0.001 ||
+          rotDelta > 0.01 ||
+          scaleDelta > 0.001;
+      if (moving) {
+        streakStart ??= prev.time;
+        restFrames = 0;
+        final duration = curr.time - streakStart;
+        if (duration > maxDuration) maxDuration = duration;
+      } else if (streakStart != null) {
+        restFrames += 1;
+        if (restFrames >= 3) {
+          streakStart = null;
+          restFrames = 0;
+        }
+      }
+    }
+    if (maxDuration > 5000.0) {
+      reportedNodes.add(node);
+      out.add(
+        AutoMotionFinding(
+          label: track.label,
+          durationMs: maxDuration,
+          message:
+              'auto motion: ${track.label} kept moving for ${formatNumber(maxDuration)} ms '
+              'under reduced motion (limit 5000 ms); pause or stop it under MotionPolicy.reduced, '
+              'or pass "${track.base}" in allowAutoMotion',
+        ),
+      );
+    }
+  }
+
+  for (final engine in engines) {
+    if (engine.disposed) continue;
+    final stats = engine.stats();
+    for (final el in engine.inspectAll()) {
+      final Object? rawNode = el.node;
+      if (rawNode is! GerakNode) continue;
+      if (reportedNodes.contains(rawNode)) continue;
+      final track = tracks[rawNode];
+      final base =
+          track?.base ?? (rawNode.name.isEmpty ? 'node' : rawNode.name);
+      final name = track?.name ?? base;
+      if (_allowedName(allowAutoMotion, name, base)) continue;
+      var maxElapsed = 0.0;
+      for (final run in el.runs) {
+        if (run.state != RunStatus.running) continue;
+        final nowMs =
+            stats.tickCount > 0 && stats.lastTickAt < startClockMs - 1000
+            ? stats.lastTickAt
+            : (run.at >= startClockMs - 1000
+                  ? math.max(stats.lastTickAt, clockNowMs)
+                  : (stats.tickCount > 0 ? stats.lastTickAt : sceneTimeMs));
+        final elapsed = nowMs - run.at;
+        if (elapsed > maxElapsed) maxElapsed = elapsed;
+      }
+      if (maxElapsed > 5000.0) {
+        reportedNodes.add(rawNode);
+        final label = track?.label ?? name;
+        out.add(
+          AutoMotionFinding(
+            label: label,
+            durationMs: maxElapsed,
+            message:
+                'auto motion: $label kept a run active for ${formatNumber(maxElapsed)} ms '
+                'under reduced motion (limit 5000 ms); pause or stop it under '
+                'MotionPolicy.reduced, or pass "$base" in allowAutoMotion',
+          ),
+        );
+      }
+    }
+  }
+}
+
+/// Whether [allow] matches [name] or [base], including `prefix *` patterns.
+bool _allowedName(Set<String> allow, String name, String base) {
+  if (allow.contains(name) || allow.contains(base)) return true;
   for (final entry in allow) {
     if (!entry.endsWith(' *')) continue;
     final stem = entry.substring(0, entry.length - 2);
-    if (track.base == stem || track.base.startsWith('$stem ')) return true;
+    if (base == stem || base.startsWith('$stem ')) return true;
   }
   return false;
 }
+
+/// Whether [allow] lets [track] pass: by its name, its base name, or a `prefix *` entry.
+bool _allowed(Set<String> allow, _Track track) =>
+    _allowedName(allow, track.name, track.base);

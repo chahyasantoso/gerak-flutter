@@ -9,6 +9,16 @@ library;
 export 'src/testing/capture.dart' show loadSdkFonts;
 export 'src/testing/reel.dart' show ReelReport, renderReel;
 export 'src/testing/scene_check.dart' show SceneReport, checkScene;
+export 'src/testing/scene_finding.dart'
+    show
+        AutoMotionFinding,
+        AwakeAtRestFinding,
+        CostlyOpacityFinding,
+        DrawnDiffersFinding,
+        DrawnUnmovedFinding,
+        HeldOverTextFinding,
+        ReducedTravelFinding,
+        SceneFinding;
 export 'src/testing/scene_script.dart'
     show
         DragStep,

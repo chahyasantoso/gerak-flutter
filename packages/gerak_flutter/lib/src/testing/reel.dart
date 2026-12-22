@@ -1,12 +1,16 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gerak/gerak.dart'
+    show CueEvent, EngineObserver, EngineStats, InspectableEngine;
 import 'package:gerak/tools.dart' show formatNumber;
 
 import '../clock.dart';
 import 'capture.dart';
+import 'scene_finding.dart';
 import 'scene_script.dart';
 import 'script_input.dart';
 
@@ -39,6 +43,12 @@ final class ReelReport {
   /// The contact sheet's path, when one was asked for.
   final String? sheet;
 
+  /// Cue events fired during the first render pass.
+  final List<CueEvent> cues;
+
+  /// Path to the written `cues.json` sidecar file when any cue fired.
+  final String? cuesFile;
+
   const ReelReport({
     required this.clean,
     required this.errors,
@@ -49,6 +59,8 @@ final class ReelReport {
     required this.differences,
     this.mp4,
     this.sheet,
+    this.cues = const [],
+    this.cuesFile,
   });
 
   /// The report as JSON-friendly data, for a test or an agent to print.
@@ -62,6 +74,8 @@ final class ReelReport {
     'differences': differences,
     'mp4': ?mp4,
     'sheet': ?sheet,
+    'cues': [for (final c in cues) cueToJson(c)],
+    'cuesFile': ?cuesFile,
   };
 
   @override
@@ -75,6 +89,7 @@ final class ReelReport {
     ...errors.map((e) => 'error: $e'),
     if (mp4 != null) 'mp4: $mp4',
     if (sheet != null) 'sheet: $sheet',
+    if (cuesFile != null) 'cues: $cuesFile',
   ].join('\n');
 }
 
@@ -103,6 +118,7 @@ Future<ReelReport> renderReel(
   Size size = const Size(800, 600),
   EdgeInsets padding = EdgeInsets.zero,
   bool loadFonts = true,
+  String? cuesPath,
 }) async {
   final errors = <String>[];
   final frameMs = 1000 / fps;
@@ -198,91 +214,108 @@ Future<ReelReport> renderReel(
   Future<List<String>> render({
     required bool write,
     List<CapturedFrame>? keep,
+    _ReelCueObserver? cueObserver,
   }) async {
     final key = GlobalKey();
     final hashes = <String>[];
     TestGesture? gesture;
     var gestureStamped = false;
     String? typedOn;
-    await tester.pumpWidget(captureBoundary(key, app()));
-    final start = fakeNowMicros(tester);
-    Duration pointerTime() =>
-        Duration(microseconds: fakeNowMicros(tester) - start);
-    for (var frame = 0; frame < count; frame += 1) {
-      for (final step in inputs[frame] ?? const <_Input>[]) {
-        switch (step) {
-          case _Input(kind: _InputKind.tap, :final target!, :final at):
-          case _Input(kind: _InputKind.press, :final target!, :final at):
-            final found = target.finder.hitTestable();
-            if (found.evaluate().isEmpty) {
-              final what = step.what;
-              errors.add(
-                '$what at ${formatNumber(at)} ms: no widget to $what with $target',
+    final previousObserver = cueObserver == null
+        ? null
+        : EngineObserver.debugObserver;
+    if (cueObserver != null) {
+      cueObserver.currentFrame = 0;
+      EngineObserver.debugObserver = cueObserver;
+    }
+    try {
+      await tester.pumpWidget(captureBoundary(key, app()));
+      final start = fakeNowMicros(tester);
+      Duration pointerTime() =>
+          Duration(microseconds: fakeNowMicros(tester) - start);
+      for (var frame = 0; frame < count; frame += 1) {
+        cueObserver?.currentFrame = frame;
+        for (final step in inputs[frame] ?? const <_Input>[]) {
+          switch (step) {
+            case _Input(kind: _InputKind.tap, :final target!, :final at):
+            case _Input(kind: _InputKind.press, :final target!, :final at):
+              final found = target.finder.hitTestable();
+              if (found.evaluate().isEmpty) {
+                final what = step.what;
+                errors.add(
+                  '$what at ${formatNumber(at)} ms: no widget to $what with $target',
+                );
+                continue;
+              }
+              final centre = tester.getCenter(found.first);
+              if (step.kind == _InputKind.tap) {
+                await tester.tapAt(centre);
+              } else if (step.what == 'fling') {
+                gesture = await tester.createGesture();
+                gestureStamped = true;
+                await gesture.down(centre, timeStamp: pointerTime());
+              } else {
+                gesture = await tester.startGesture(centre);
+                gestureStamped = false;
+              }
+            case _Input(kind: _InputKind.focus, :final target!, :final at):
+              final field = typingField(target);
+              if (field == null) {
+                errors.add(
+                  'type at ${formatNumber(at)} ms: no text field to type in with $target',
+                );
+                typedOn = null;
+                continue;
+              }
+              typedOn = await startTyping(tester, field);
+            case _Input(kind: _InputKind.type, :final text):
+              if (typedOn != null) {
+                tester.testTextInput.enterText(typedOn + text);
+              }
+            case _Input(kind: _InputKind.move, :final by):
+              await gesture?.moveBy(
+                by,
+                timeStamp: gestureStamped ? pointerTime() : Duration.zero,
               );
-              continue;
-            }
-            final centre = tester.getCenter(found.first);
-            if (step.kind == _InputKind.tap) {
-              await tester.tapAt(centre);
-            } else if (step.what == 'fling') {
-              gesture = await tester.createGesture();
-              gestureStamped = true;
-              await gesture.down(centre, timeStamp: pointerTime());
-            } else {
-              gesture = await tester.startGesture(centre);
+            case _Input(kind: _InputKind.lift):
+              await gesture?.up(
+                timeStamp: gestureStamped ? pointerTime() : Duration.zero,
+              );
+              gesture = null;
               gestureStamped = false;
-            }
-          case _Input(kind: _InputKind.focus, :final target!, :final at):
-            final field = typingField(target);
-            if (field == null) {
-              errors.add(
-                'type at ${formatNumber(at)} ms: no text field to type in with $target',
-              );
-              typedOn = null;
-              continue;
-            }
-            typedOn = await startTyping(tester, field);
-          case _Input(kind: _InputKind.type, :final text):
-            if (typedOn != null) tester.testTextInput.enterText(typedOn + text);
-          case _Input(kind: _InputKind.move, :final by):
-            await gesture?.moveBy(
-              by,
-              timeStamp: gestureStamped ? pointerTime() : Duration.zero,
-            );
-          case _Input(kind: _InputKind.lift):
-            await gesture?.up(
-              timeStamp: gestureStamped ? pointerTime() : Duration.zero,
-            );
-            gesture = null;
-            gestureStamped = false;
+          }
+        }
+        if (frame > 0) {
+          final target = start + (frame * frameMicros).round();
+          final now = fakeNowMicros(tester);
+          await tester.pump(Duration(microseconds: math.max(0, target - now)));
+        }
+        takeErrors(frame);
+        final image = await captureBoundaryImage(tester, key);
+        hashes.add(await pixelHash(tester, image));
+        if (write) {
+          await writePng(tester, image, '${dir.path}/${name(frame)}.png');
+        }
+        if (keep != null && sampled.contains(frame)) {
+          keep.add(
+            CapturedFrame(
+              image,
+              '${name(frame)} · ${formatNumber(frame * 1000 / fps)} ms',
+            ),
+          );
+        } else {
+          image.dispose();
         }
       }
-      if (frame > 0) {
-        final target = start + (frame * frameMicros).round();
-        final now = fakeNowMicros(tester);
-        await tester.pump(Duration(microseconds: math.max(0, target - now)));
-      }
-      takeErrors(frame);
-      final image = await captureBoundaryImage(tester, key);
-      hashes.add(await pixelHash(tester, image));
-      if (write) {
-        await writePng(tester, image, '${dir.path}/${name(frame)}.png');
-      }
-      if (keep != null && sampled.contains(frame)) {
-        keep.add(
-          CapturedFrame(
-            image,
-            '${name(frame)} · ${formatNumber(frame * 1000 / fps)} ms',
-          ),
-        );
-      } else {
-        image.dispose();
+      await gesture?.up();
+      await tester.pumpWidget(const SizedBox.shrink());
+      FrameClock.debugCancelPending();
+      return hashes;
+    } finally {
+      if (cueObserver != null) {
+        EngineObserver.debugObserver = previousObserver;
       }
     }
-    await gesture?.up();
-    await tester.pumpWidget(const SizedBox.shrink());
-    FrameClock.debugCancelPending();
-    return hashes;
   }
 
   tester.view
@@ -293,7 +326,28 @@ Future<ReelReport> renderReel(
   final kept = <CapturedFrame>[];
   try {
     if (loadFonts) await loadSdkFonts(tester);
-    final first = await render(write: true, keep: sheet == null ? null : kept);
+    final cueObserver = _ReelCueObserver(
+      previous: EngineObserver.debugObserver,
+    );
+    final first = await render(
+      write: true,
+      keep: sheet == null ? null : kept,
+      cueObserver: cueObserver,
+    );
+    String? writtenCuesFile;
+    if (cueObserver.captured.isNotEmpty) {
+      final targetPath = cuesPath ?? '${dir.path}/cues.json';
+      final payload = [
+        for (final entry in cueObserver.captured)
+          cueToJson(entry.event, frame: entry.frame),
+      ];
+      final file = File(targetPath);
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(
+        const JsonEncoder.withIndent('  ').convert(payload),
+      );
+      writtenCuesFile = targetPath;
+    }
     final differences = <String>[];
     bool? same;
     if (verify) {
@@ -355,6 +409,8 @@ Future<ReelReport> renderReel(
       differences: differences,
       mp4: video,
       sheet: sheet,
+      cues: [for (final entry in cueObserver.captured) entry.event],
+      cuesFile: writtenCuesFile,
     );
   } finally {
     FrameClock.debugNowOverride = null;
@@ -365,6 +421,35 @@ Future<ReelReport> renderReel(
 }
 
 enum _InputKind { tap, press, move, lift, focus, type }
+
+final class _ReelCueObserver extends EngineObserver {
+  final EngineObserver? previous;
+  final List<({CueEvent event, int frame})> captured = [];
+  int currentFrame = 0;
+
+  _ReelCueObserver({this.previous});
+
+  @override
+  void onEngineCreated(InspectableEngine engine) {
+    previous?.onEngineCreated(engine);
+  }
+
+  @override
+  void onEngineDisposed(InspectableEngine engine) {
+    previous?.onEngineDisposed(engine);
+  }
+
+  @override
+  void onCue(InspectableEngine engine, CueEvent event) {
+    captured.add((event: event, frame: currentFrame));
+    previous?.onCue(engine, event);
+  }
+
+  @override
+  void onTick(InspectableEngine engine, double now, EngineStats stats) {
+    previous?.onTick(engine, now, stats);
+  }
+}
 
 /// One of a script's inputs, played before a frame of the reel.
 final class _Input {
