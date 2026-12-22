@@ -437,4 +437,41 @@ void main() {
       expect(replayedEvents, equals(liveEvents));
     });
   });
+
+  group('a cue at a run landing', () {
+    test('follows the landing when the run changes', () {
+      final b = bench();
+      final fired = <double>[];
+      b.engine.onCue((event) => fired.add(event.at));
+      final run = b.engine
+          .element(Node('card'), {'x': 0})
+          .run(easeTo, const EaseToParams(to: {'x': 100}, ms: 200));
+      b.engine.cue('arrived', run: run);
+
+      b.clock.to(100);
+      run.change(const EaseToParams(to: {'x': 100}, ms: 1000));
+      b.clock.to(1099);
+      expect(fired, isEmpty);
+
+      b.clock.to(1100);
+      expect(fired, equals([1100]));
+    });
+
+    test('waits for a run that has not started yet', () {
+      final b = bench();
+      final fired = <double>[];
+      b.engine.onCue((event) => fired.add(event.at));
+      final run = b.engine
+          .element(Node('card'), {'x': 0})
+          .run(easeTo, const EaseToParams(to: {'x': 100}, ms: 200), at: 50);
+      b.engine.cue('arrived', run: run);
+
+      b.clock.to(16);
+      b.clock.to(249);
+      expect(fired, isEmpty);
+
+      b.clock.to(250);
+      expect(fired, equals([250]));
+    });
+  });
 }

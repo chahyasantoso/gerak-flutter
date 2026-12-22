@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../moves/math/decay.dart';
 import '../moves/math/numbers.dart' show rubberBand;
 import '../moves/math/spring.dart';
@@ -69,7 +71,29 @@ final class SmoothSegment {
   final double speed;
   final double to;
   final double lands;
-  const SmoothSegment(this.at, this.offset, this.speed, this.to, this.lands);
+
+  /// The steps it follows a flinging source by, or null when it springs straight to [to].
+  final List<FollowStep>? follow;
+
+  const SmoothSegment(
+    this.at,
+    this.offset,
+    this.speed,
+    this.to,
+    this.lands, [
+    this.follow,
+  ]);
+}
+
+/// From [at] on, a smoothed value springs after a source that reads [base] then and moves by
+/// [slope] a second: [offset] and [speed] are what is left to settle around that line.
+final class FollowStep {
+  final double at;
+  final double base;
+  final double slope;
+  final double offset;
+  final double speed;
+  const FollowStep(this.at, this.base, this.slope, this.offset, this.speed);
 }
 
 /// One history entry on a [SetValueState]: a manual set or an active fling.
@@ -196,6 +220,10 @@ final class SmoothValueState extends ValueState {
         ),
       ] {
     source.smoothed.add(this);
+    if (_setEntryAt(source.history, at) case final FlingEntry fling
+        when at < fling.lands) {
+      _followFling(this, fling, at, at);
+    }
   }
 }
 
@@ -217,6 +245,9 @@ SmoothSegment _smoothSegmentAt(SmoothValueState value, double time) {
 ({double n, double speed}) _smoothStateAt(SmoothValueState value, double time) {
   final segment = _smoothSegmentAt(value, time);
   if (time >= segment.lands) return (n: segment.to, speed: 0);
+  if (segment.follow case final steps?) {
+    return _followStateAt(steps, time, value.options);
+  }
   final state = spring(
     segment.offset,
     segment.speed,
@@ -224,6 +255,38 @@ SmoothSegment _smoothSegmentAt(SmoothValueState value, double time) {
     value.options,
   );
   return (n: segment.to + state.offset, speed: state.speed);
+}
+
+/// How far a spring trails a source that moves by [slope] a second, once it has settled.
+double _lagBehind(double slope, SpringOptions options) =>
+    options.damping * slope / options.stiffness;
+
+({double n, double speed}) _followStateAt(
+  List<FollowStep> steps,
+  double time,
+  SpringOptions options,
+) {
+  var low = 0;
+  var high = steps.length - 1;
+  while (low < high) {
+    final mid = (low + high + 1) >> 1;
+    if (steps[mid].at <= time) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  final step = steps[low];
+  final seconds = math.max(0.0, time - step.at) / 1000;
+  final state = spring(step.offset, step.speed, seconds, options);
+  return (
+    n:
+        step.base +
+        step.slope * seconds -
+        _lagBehind(step.slope, options) +
+        state.offset,
+    speed: step.slope + state.speed,
+  );
 }
 
 ValueEntry _setEntryAt(List<ValueEntry> history, double time) {
@@ -403,23 +466,88 @@ void _setSmooth(
   double keepFrom,
   bool jump,
 ) {
+  _dropSegmentAt(value, at);
+  if (jump) {
+    _addSmoothSegment(value, SmoothSegment(at, 0, 0, to, at), keepFrom);
+    return;
+  }
+  final current = _smoothStateAt(value, at);
+  final offset = current.n - to;
+  final speed = current.speed;
+  final lands = at + springLanding(offset, speed, value.options);
+  _addSmoothSegment(
+    value,
+    SmoothSegment(at, offset, speed, to, lands),
+    keepFrom,
+  );
+}
+
+/// Drops the segment made at [at], if any, so another one at that time takes its place.
+void _dropSegmentAt(SmoothValueState value, double at) {
   if (value.segments.isNotEmpty && value.segments.last.at == at) {
     value.segments.removeLast();
   }
-  if (jump) {
-    value.segments.add(SmoothSegment(at, 0, 0, to, at));
-  } else {
-    final current = _smoothStateAt(value, at);
-    final offset = current.n - to;
-    final speed = current.speed;
-    final lands = at + springLanding(offset, speed, value.options);
-    value.segments.add(SmoothSegment(at, offset, speed, to, lands));
-  }
+}
+
+/// Adds [segment] and forgets those before [keepFrom].
+void _addSmoothSegment(
+  SmoothValueState value,
+  SmoothSegment segment,
+  double keepFrom,
+) {
+  value.segments.add(segment);
   var first = 0;
   for (var i = 0; i < value.segments.length; i += 1) {
     if (value.segments[i].at < keepFrom) first = i;
   }
   if (first > 0) value.segments = value.segments.sublist(first);
+}
+
+/// How long each straight piece of a fling is that a smoothed value follows, in ms.
+const _followStepMs = 16.0;
+
+/// Makes [value] spring after [fling]'s path from [at] on, then settle where the fling lands.
+///
+/// The path is cut into straight pieces, each with an exact spring response, so a past or future
+/// time still reads the same number whatever frames were drawn.
+void _followFling(
+  SmoothValueState value,
+  FlingEntry fling,
+  double at,
+  double keepFrom,
+) {
+  _dropSegmentAt(value, at);
+  final options = value.options;
+  var (:n, :speed) = _smoothStateAt(value, at);
+  final steps = <FollowStep>[];
+  final count = math.max(1, ((fling.lands - at) / _followStepMs).ceil());
+  var from = at;
+  var base = _flingValueAt(fling, at);
+  for (var i = 1; i <= count; i += 1) {
+    final until = i == count ? fling.lands : at + i * _followStepMs;
+    final next = _flingValueAt(fling, until);
+    final slope = (next - base) / (until - from) * 1000;
+    steps.add(
+      FollowStep(
+        from,
+        base,
+        slope,
+        n - base + _lagBehind(slope, options),
+        speed - slope,
+      ),
+    );
+    (:n, :speed) = _followStateAt([steps.last], until, options);
+    from = until;
+    base = next;
+  }
+  final offset = n - fling.to;
+  steps.add(FollowStep(fling.lands, fling.to, 0, offset, speed));
+  final lands = fling.lands + springLanding(offset, speed, options);
+  _addSmoothSegment(
+    value,
+    SmoothSegment(at, 0, 0, fling.to, lands, steps),
+    keepFrom,
+  );
 }
 
 void _pruneSetHistory(SetValueState value, double at, double keepFrom) {
@@ -602,21 +730,24 @@ void validateFling({
   final lands = springOpt != null
       ? at + springLanding(from - target, v0, springOpt)
       : at + duration;
-  state.history.add(
-    FlingEntry(
-      at,
-      from: from,
-      speed: v0,
-      to: target,
-      lands: lands,
-      spring: springOpt,
-      rate: rate,
-      restSpeed: restSpeed,
-    ),
+  final fling = FlingEntry(
+    at,
+    from: from,
+    speed: v0,
+    to: target,
+    lands: lands,
+    spring: springOpt,
+    rate: rate,
+    restSpeed: restSpeed,
   );
+  state.history.add(fling);
   _pruneSetHistory(state, at, keepFrom);
   for (final child in state.smoothed) {
-    _setSmooth(child, at, target, keepFrom, false);
+    if (lands > at) {
+      _followFling(child, fling, at, keepFrom);
+    } else {
+      _setSmooth(child, at, target, keepFrom, false);
+    }
   }
   return (to: target, cut: false, active: lands > at);
 }

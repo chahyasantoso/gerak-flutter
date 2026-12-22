@@ -48,15 +48,27 @@ final class _AfterTimer {
 
 final class _PendingCue<N> {
   final String name;
-  final double fireAt;
+
+  /// When it fires, or null for when [run] lands.
+  final double? fireAt;
+  final Run<Object?>? run;
   final ElementState<N>? element;
   final RunState<N>? runState;
   const _PendingCue({
     required this.name,
     required this.fireAt,
+    this.run,
     this.element,
     this.runState,
   });
+
+  /// Whether it fires by [now]. A cue at a run's landing reads it afresh, since a change moves it;
+  /// a run that has not started has no landing yet, and one that never says when it lands fires.
+  bool isDue(double now) {
+    if (fireAt case final at?) return at <= now;
+    if ((runState?.startAt ?? now) > now) return false;
+    return (run?.lands ?? now) <= now;
+  }
 }
 
 final class _Watcher<N> {
@@ -549,7 +561,7 @@ final class _Engine<N> implements Engine<N> {
         _pendingCues.remove(cue);
         continue;
       }
-      if (cue.fireAt > now) continue;
+      if (!cue.isDue(now)) continue;
       _pendingCues.remove(cue);
       final runState = cue.runState;
       final CueEvent event = runState == null
@@ -1560,10 +1572,10 @@ final class _Engine<N> implements Engine<N> {
         return () {};
       }
     }
-    final double fireAt = at ?? (run != null ? (run.lands ?? now) : now);
     final pending = _PendingCue<N>(
       name: name,
-      fireAt: fireAt,
+      fireAt: at ?? (run == null ? now : null),
+      run: run,
       element: runEntry?.element,
       runState: runEntry?.runState,
     );

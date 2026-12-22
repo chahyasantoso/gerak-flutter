@@ -179,12 +179,12 @@ void main() {
       el.run(follow, 1000.0, time: s);
 
       v.flingTo(points: const [0, 300], speed: 1200);
-      for (var t = 16.0; t <= 2000; t += 16) {
+      for (var t = 16.0; t <= 3000; t += 16) {
         b.clock.to(t);
       }
       expect(v.current, closeTo(300, 1e-6));
       expect(s.current, closeTo(300, 1e-6));
-      expect(b.writer.poseAt(el.node, 2000)?['x'], closeTo(300, 1e-3));
+      expect(b.writer.poseAt(el.node, 3000)?['x'], closeTo(300, 1e-3));
 
       // Direct verification of SmoothValue variant in ValueMotionState.
       final rawSource = SetValueState(10, 0);
@@ -271,6 +271,59 @@ void main() {
       );
       expect(() => v.flingTo(points: const []), throwsArgumentError);
       expect(() => v.flingTo(snap: (_) => double.nan), throwsRangeError);
+    });
+  });
+
+  group('a smoothed value after a flung one', () {
+    for (final points in [
+      null,
+      const [0.0, 600.0],
+    ]) {
+      final kind = points == null ? 'coasting' : 'snapping';
+
+      test('trails a $kind fling as it trails a value set every ms', () {
+        final b = bench();
+        final flung = b.engine.value(0);
+        final byHand = b.engine.value(0);
+        final smoothed = b.engine.smooth(flung);
+        final expected = b.engine.smooth(byHand);
+
+        flung.flingTo(speed: 2000, points: points);
+        for (var t = 1.0; t <= 6000; t += 1) {
+          b.clock.to(t);
+          byHand.set(flung.current);
+          expect(smoothed.current, closeTo(expected.current, 2), reason: '$t');
+        }
+        expect(smoothed.current, closeTo(flung.current, 0.01));
+      });
+    }
+
+    test('keeps its place and speed when a set interrupts the fling', () {
+      final b = bench();
+      final value = b.engine.value(0);
+      final smoothed = b.engine.smooth(value);
+      value.flingTo(speed: 2000);
+      b.clock.to(200);
+      final place = smoothed.current;
+      final speed = smoothed.speed;
+
+      value.set(0);
+
+      expect(smoothed.current, closeTo(place, 1e-9));
+      expect(smoothed.speed, closeTo(speed, 1e-9));
+      b.clock.to(3000);
+      expect(smoothed.current, closeTo(0, 1e-6));
+    });
+
+    test('follows a fling that was already under way when it was made', () {
+      final b = bench();
+      final value = b.engine.value(0)..flingTo(speed: 2000);
+      b.clock.to(100);
+      final smoothed = b.engine.smooth(value);
+      expect(smoothed.current, closeTo(value.current, 1e-9));
+
+      b.clock.to(6000);
+      expect(smoothed.current, closeTo(value.current, 1e-6));
     });
   });
 }

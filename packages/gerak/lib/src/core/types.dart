@@ -668,7 +668,8 @@ abstract interface class Engine<N> implements InspectableEngine {
   /// Pending callbacks do not run after [dispose].
   void Function() after(double ms, void Function() fn);
 
-  /// Schedules a named cue [name] at [at], at [run]'s landing time, or on the next tick.
+  /// Schedules a named cue [name] at [at], when [run] lands, or on the next tick. A cue at a
+  /// landing follows the run: [Run.change] moves it to the new landing.
   /// Returns a function that cancels the cue before it fires.
   void Function() cue(String name, {double? at, Run<Object?>? run});
 

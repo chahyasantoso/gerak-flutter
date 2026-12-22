@@ -432,6 +432,29 @@ void main() {
       );
     });
 
+    test('replays an engine that was reduced before the recording', () {
+      final clock = ManualClock(0);
+      final writer = CollectingWriter<String>(clock);
+      final engine = createEngine(
+        clock: clock,
+        writer: writer,
+        policy: MotionPolicy.reduced,
+      );
+      final rec = record(engine);
+      engine
+          .element('card', const {'x': 0})
+          .run(_calmSlide, const _CalmSlideParams(to: {'x': 120}, ms: 300));
+      final times = [for (double t = 16; t <= 400; t += 16) t];
+      times.forEach(clock.to);
+
+      final replayClock = ManualClock(0);
+      final replayWriter = CollectingWriter<String>(replayClock);
+      replay(rec.calls, clock: replayClock, writer: replayWriter, times: times);
+
+      expect(_writesOf(replayWriter), equals(_writesOf(writer)));
+      expect(_cutsOf(replayWriter), equals(_cutsOf(writer)));
+    });
+
     group('Engine.smooth with $SpringOptions', () {
       late ManualClock clock;
       late CollectingWriter<String> writer;

@@ -9,9 +9,18 @@ final class Recording<N> {
 }
 
 /// Keeps every call the engine makes from now on, in order, until `stop`.
+///
+/// On an engine under reduced motion the first call kept is a [PolicyCall] that says so, at the
+/// time of the call after it, since [replay] starts under [MotionPolicy.full].
 Recording<N> record<N>(Engine<N> engine) {
   final calls = <Call<N>>[];
-  final stop = engine.onCall(calls.add);
+  final policy = engine.policy;
+  final stop = engine.onCall((call) {
+    if (calls.isEmpty && policy.isReduced) {
+      calls.add(PolicyCall<N>(call.time, policy));
+    }
+    calls.add(call);
+  });
   return Recording(calls, stop);
 }
 
