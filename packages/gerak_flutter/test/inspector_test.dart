@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak/moves.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
-import 'package:gerak_flutter/src/inspector.dart';
 
 const _speed1xKey = ValueKey('gerak inspector speed 1x');
 const _speed025xKey = ValueKey('gerak inspector speed 0.25x');

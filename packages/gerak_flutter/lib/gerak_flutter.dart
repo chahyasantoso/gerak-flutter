@@ -40,10 +40,19 @@ export 'src/flight.dart'
 export 'src/eased.dart' show Eased;
 export 'src/eased_value.dart' show EasedValue;
 export 'src/fade.dart' show FadeScope, fadeColour, fadeTextStyle;
+export 'src/inspector.dart'
+    show
+        FrozenPlayback,
+        GerakInspector,
+        InspectorPlayback,
+        InspectorSpeed,
+        LivePlayback;
 export 'src/morph_box.dart' show MorphBox;
 export 'src/motion_scope.dart' show GerakMotionScope;
 export 'src/combine.dart' show composeWriters, routeWriters;
+export 'src/cue_sink.dart' show GerakHapticCueSink, GerakHapticKind;
 export 'src/pause_when_hidden.dart' show PauseWhenHidden;
+export 'src/perf_overlay.dart' show GerakPerfOverlay;
 export 'src/presence.dart'
     show
         EnteringPresence,

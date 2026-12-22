@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak/moves.dart' show EaseToParams, easeTo;
 import 'package:gerak_flutter/gerak_flutter.dart';
-import 'package:gerak_flutter/src/perf_overlay.dart';
 
 Widget _host(Widget child) => MediaQuery(
   data: const MediaQueryData(),
