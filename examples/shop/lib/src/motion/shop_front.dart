@@ -16,21 +16,40 @@ const dropHeight = 2.6;
 
 /// Where a toy the filter hides goes: down inside the shelf, and small. Out of sight there, it is
 /// not drawn: its `visible` reaches 0 as it gets there.
-const Pose sunk = {'y': -1.25, 'scale': 0.35, 'visible': 0};
+const Pose sunk = {PoseKey.y: -1.25, PoseKey.scale: 0.35, 'visible': 0};
 
 /// Where a shown toy stands.
 /// The shelf turned by the time's turn forward, in degrees: forward brings the next slot round
 /// to the front, which is a turn the negative way about y.
-final _shelfTurn = Move<void>((t, _, _, _) => {'rotateY': -t}, name: 'shelfTurn');
+final _shelfTurn = Move<void>(
+  (t, _, _, _) => pose(rotateY: -t),
+  name: 'shelfTurn',
+);
 
-const Pose standing = {'y': 0, 'scale': 1, 'visible': 1};
+const Pose standing = {PoseKey.y: 0, PoseKey.scale: 1, 'visible': 1};
 
 // Each letter waits below the masthead's mask, and rises into place.
-const Pose _signAway = {'y': 90, 'opacity': 0};
-const Pose _signIn = {'y': 0, 'opacity': 1};
+const Pose _signAway = {PoseKey.y: 90, PoseKey.opacity: 0};
+const Pose _signIn = {PoseKey.y: 0, PoseKey.opacity: 1};
 
-const Pose _hatAway = {'y': -40, 'rotate': -60, 'opacity': 0, 'scale': 0.5};
-const Pose _hatOn = {'y': 0, 'rotate': 0, 'opacity': 1, 'scale': 1};
+const Pose _hatAway = {
+  PoseKey.y: -40,
+  PoseKey.rotate: -60,
+  PoseKey.opacity: 0,
+  PoseKey.scale: 0.5,
+};
+const Pose _hatOn = {
+  PoseKey.y: 0,
+  PoseKey.rotate: 0,
+  PoseKey.opacity: 1,
+  PoseKey.scale: 1,
+};
+
+const _shelfTurnSpring = SpringOptions(stiffness: 90, damping: 19);
+const _toyDropSpring = SpringOptions(stiffness: 170, damping: 14);
+const _hatLandSpring = SpringOptions(stiffness: 220, damping: 11);
+const _filterSpring = SpringOptions(stiffness: 190, damping: 21);
+const _filterCalmSpring = SpringOptions(stiffness: 2000, damping: 90);
 
 /// The shop front's motion, for `dart run gerak_flutter:check`: see [shopFrontWith].
 MotionInputs shopFront<N>(MotionScene<N> scene) => shopFrontWith(scene);
@@ -57,18 +76,18 @@ MotionInputs shopFrontWith<N>(
   final engine = scene.engine;
   final count = catalogue.length;
 
-  final shelf = engine.element(scene.node('shelf'), const {'rotateY': 0});
+  final shelf = engine.element(scene.node('shelf'), const {PoseKey.rotateY: 0});
   final turn = engine.value(0);
   shelf.run(
     _shelfTurn,
     null,
-    time: calm ? turn : engine.smooth(turn, stiffness: 90, damping: 19),
+    time: calm ? turn : engine.smooth(turn, spring: _shelfTurnSpring),
   );
   if (!calm) {
     shelf.lane('sway', mode: LaneMode.add, order: 1);
     shelf.run(
       oscillate,
-      const OscillateParams(by: {'rotateY': -4}, ms: 9000),
+      const OscillateParams(by: {PoseKey.rotateY: -4}, ms: 9000),
       lane: 'sway',
       time: time,
     );
@@ -78,7 +97,7 @@ MotionInputs shopFrontWith<N>(
     for (final toy in catalogue)
       engine.element(
         scene.node('toy ${toy.id}'),
-        calm ? standing : const {'y': dropHeight, 'scale': 0.01},
+        calm ? standing : const {PoseKey.y: dropHeight, PoseKey.scale: 0.01},
       ),
   ];
 
@@ -105,30 +124,27 @@ MotionInputs shopFrontWith<N>(
       if (calm) return;
       final now = engine.time().current;
       for (final (i, toy) in toys.indexed) {
-        toy.run(
-          springTo,
-          const SpringToParams(to: standing, stiffness: 170, damping: 14),
+        toy.springTo(
+          standing,
+          spring: _toyDropSpring,
           at: now + stagger(i, count, each: 120),
         );
       }
       for (final (i, letter) in letters.indexed) {
-        letter.run(
-          easeTo,
-          EaseToParams(to: _signIn, ms: 900, ease: Eases.quartOut),
+        letter.easeTo(
+          _signIn,
+          ms: 900,
+          ease: Eases.quartOut,
           at: now + 250 + stagger(i, signLetters, each: 80),
         );
       }
       final landed =
           now + 250 + stagger(signLetters - 1, signLetters, each: 80) + 600;
       hat
-        ..run(
-          springTo,
-          const SpringToParams(to: _hatOn, stiffness: 220, damping: 11),
-          at: landed,
-        )
+        ..springTo(_hatOn, spring: _hatLandSpring, at: landed)
         ..run(
           oscillate,
-          const OscillateParams(by: {'rotate': 5}, ms: 3000),
+          const OscillateParams(by: {PoseKey.rotate: 5}, ms: 3000),
           lane: 'wobble',
           at: landed + 500,
         );
@@ -146,13 +162,9 @@ MotionInputs shopFrontWith<N>(
       ];
       final now = engine.time().current;
       for (final (i, toy) in toys.indexed) {
-        toy.run(
-          springTo,
-          SpringToParams(
-            to: shown.contains(i) ? standing : sunk,
-            stiffness: calm ? 2000 : 190,
-            damping: calm ? 90 : 21,
-          ),
+        toy.springTo(
+          shown.contains(i) ? standing : sunk,
+          spring: calm ? _filterCalmSpring : _filterSpring,
           at: now + (calm ? 0 : stagger(i, count, each: 40)),
         );
       }
