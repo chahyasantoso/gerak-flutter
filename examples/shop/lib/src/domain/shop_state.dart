@@ -37,6 +37,10 @@ final class ShopState {
   /// Whether the sack's page is open, over the shop front or over the open product page.
   final bool sack;
 
+  /// The line taken out of the sack last and where it stood, which "Undo" puts back; null when
+  /// there is none to put back.
+  final ({CartLine line, int index})? takenOut;
+
   /// The checkout, open over the sack's page; null when it is closed.
   final Checkout? checkout;
 
@@ -55,6 +59,7 @@ final class ShopState {
     this.sizes = const {},
     this.feature,
     this.sack = false,
+    this.takenOut,
     this.checkout,
     this.form = const CheckoutForm(),
   });
@@ -80,6 +85,7 @@ final class ShopState {
     Map<String, int>? sizes,
     Object? feature = _keep,
     bool? sack,
+    Object? takenOut = _keep,
     Object? checkout = _keep,
     CheckoutForm? form,
   }) => ShopState(
@@ -94,6 +100,9 @@ final class ShopState {
     sizes: sizes ?? this.sizes,
     feature: identical(feature, _keep) ? this.feature : feature as int?,
     sack: sack ?? this.sack,
+    takenOut: identical(takenOut, _keep)
+        ? this.takenOut
+        : takenOut as ({CartLine line, int index})?,
     checkout: identical(checkout, _keep)
         ? this.checkout
         : checkout as Checkout?,
@@ -114,6 +123,7 @@ final class ShopState {
       _sameMap(other.sizes, sizes) &&
       other.feature == feature &&
       other.sack == sack &&
+      other.takenOut == takenOut &&
       other.checkout == checkout &&
       other.form == form;
 
@@ -130,6 +140,7 @@ final class ShopState {
     Object.hashAllUnordered(sizes.entries.map((e) => (e.key, e.value))),
     feature,
     sack,
+    takenOut,
     checkout,
     form,
   );

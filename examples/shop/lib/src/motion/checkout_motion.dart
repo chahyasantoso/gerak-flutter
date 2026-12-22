@@ -19,6 +19,9 @@ const stepCalmMs = 240;
 /// How many steps the checkout has.
 const stepCount = 3;
 
+/// How far the step bar's highlight stands in from its step, in px.
+const stepPillInset = 3.0;
+
 /// How many fields the checkout's form has, each with its own node to shake.
 const fieldCount = 9;
 
@@ -243,6 +246,7 @@ MotionInputs checkoutWith<N>(
       time: shown,
     );
   }
+  void Function()? sizePill;
   if (calm) {
     for (var i = 0; i < stepCount; i++) {
       run(
@@ -252,11 +256,24 @@ MotionInputs checkoutWith<N>(
       );
     }
   } else {
-    run(on('step pill'), (s) {
+    final pill = on('step pill');
+    Pose under(double s) {
       final at = s * (stepCount - 1);
       final between = at - at.floorToDouble();
-      return pose(x: at * slot, scaleX: 1 + 0.45 * math.sin(math.pi * between));
-    }, time: shown);
+      return pose(
+        x: at * slot,
+        width:
+            (slot - 2 * stepPillInset) *
+            (1 + 0.45 * math.sin(math.pi * between)),
+      );
+    }
+
+    run(pill, under, time: shown);
+    // It is as wide as its step, so another width shows at once.
+    sizePill = () {
+      pill.cut();
+      run(pill, under, time: shown);
+    };
   }
 
   run(on('qris veil'), (s) => pose(opacity: _clamp(s)), time: ticketUp);
@@ -300,7 +317,11 @@ MotionInputs checkoutWith<N>(
 
   return {
     'route': (double t) => route.set(t),
-    'size': (double step) => slot = step,
+    'size': (double step) {
+      if (step == slot) return;
+      slot = step;
+      sizePill?.call();
+    },
     'open': (double screen, double fromDx, double fromDy) {
       width = screen;
       dx = fromDx;

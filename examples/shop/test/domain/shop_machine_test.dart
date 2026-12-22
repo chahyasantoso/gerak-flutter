@@ -389,6 +389,33 @@ void main() {
         isA<Unchanged>(),
       );
     });
+
+    test('Undo puts the line taken out last back where it stood, once', () {
+      final open = transition(filled(), const SackOpened()).state;
+      expect(
+        transition(open, const LineRestored()).effect,
+        isA<Unchanged>(),
+        reason: 'nothing was taken out',
+      );
+      final digger = open.cart.lines.first;
+      final out = transition(open, LineRemoved(digger.key)).state;
+      final back = transition(out, const LineRestored());
+      expect(back.state.cart, open.cart);
+      expect((back.effect as Rebagged).key, digger.key);
+      expect((back.effect as Rebagged).index, 0);
+      expect((back.effect as Rebagged).count, open.cart.count);
+      expect(
+        transition(back.state, const LineRestored()).effect,
+        isA<Unchanged>(),
+      );
+      // Closing the sack leaves it out for good.
+      final shut = transition(out, const SackClosed()).state;
+      final again = transition(shut, const SackOpened()).state;
+      expect(
+        transition(again, const LineRestored()).effect,
+        isA<Unchanged>(),
+      );
+    });
   });
 
   group('the checkout', () {

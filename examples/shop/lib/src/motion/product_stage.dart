@@ -36,10 +36,6 @@ ProductLayout productLayout(Size size, EdgeInsets padding) {
   );
 }
 
-/// What flies from a card to the product page's header: the toy, and the centres of the card's
-/// name and price in global px.
-typedef Flight = ({Toy toy, Offset nameAt, Offset priceAt});
-
 /// The card's name and price sizes, and the header's: a flyer starts at the card's.
 const cardNameSize = 28.0;
 const cardPriceSize = 18.0;
@@ -63,7 +59,7 @@ const tourMs = 8000.0;
 const turnPerPx = 0.45;
 
 /// The product page's side of the stage: the 3D nodes the toy hops to, the widgets' nodes that
-/// make way and rise, the flight of the name and price, the labels, the 360 tour, the parts
+/// make way and rise, the labels, the 360 tour, the parts
 /// pulling apart, and the toy's paint and size. The shop stage hands it its effects.
 final class ProductStage {
   final Engine<Object?> engine;
@@ -103,8 +99,6 @@ final class ProductStage {
   final GerakNode headerName = GerakNode(name: 'header name');
   final GerakNode headerPrice = GerakNode(name: 'header price');
   final GerakNode headerSubtitle = GerakNode(name: 'header subtitle');
-  final GerakNode flyerName = GerakNode(name: 'flyer name');
-  final GerakNode flyerPrice = GerakNode(name: 'flyer price');
   final GerakNode dotsFlight = GerakNode(name: 'dots flight');
 
   /// The veil that dims the shelf and the sky behind the toy, and the snow over them, which thins.
@@ -132,14 +126,9 @@ final class ProductStage {
   /// pause and scrub.
   late final Timeline tour;
 
-  /// The flight from the card that opened the page, while one is on.
-  final ValueNotifier<Flight?> flight = ValueNotifier(null);
-
-  GerakNode? _cardName, _cardPrice;
   Toy? _open;
   bool _closing = false;
   double _route = 0;
-  double _flightValue = 0;
   double _dragFrom = 0, _dragPx = 0;
   void Function()? _stopSpots;
   Toy? _spotsToy;
@@ -186,8 +175,6 @@ final class ProductStage {
         headerName,
         headerPrice,
         headerSubtitle,
-        flyerName,
-        flyerPrice,
         dotsFlight,
         dim,
         snow,
@@ -198,8 +185,6 @@ final class ProductStage {
       for (final toy in catalogue) 'shelved ${toy.id}': _slotOf(toy.id),
     };
     final scene = motionScene<Object?>(engine, (name, _) {
-      if (name == 'card name') return _cardName!;
-      if (name == 'card price') return _cardPrice!;
       return nodes[name] ??
           (throw ArgumentError('product stage: no node named "$name"'));
     });
@@ -207,7 +192,6 @@ final class ProductStage {
       scene,
       calm: reduced,
       shelved: [for (final toy in catalogue) 'shelved ${toy.id}'],
-      onFlight: _onFlight,
     );
     _labels = labelsWith<Object?>(scene);
     tour = createTimeline<Node>(
@@ -274,20 +258,6 @@ final class ProductStage {
     }
   }
 
-  /// The card the next page opens from: its name and price fly to the page's header.
-  void flyFrom({
-    required Toy toy,
-    required GerakNode name,
-    required GerakNode price,
-  }) {
-    final nameAt = place(name);
-    final priceAt = place(price);
-    if (reduced || nameAt == null || priceAt == null) return;
-    _cardName = name;
-    _cardPrice = price;
-    flight.value = (toy: toy, nameAt: nameAt, priceAt: priceAt);
-  }
-
   /// Toy [toy]'s page opens: it is hung on the carrier, from where it stands on the shelf, and the
   /// route brings it to the turntable.
   void openFor(Toy toy, {required int size}) {
@@ -328,7 +298,6 @@ final class ProductStage {
       layout == null ? 900.0 : layout.height - layout.sheetTop + 24,
     );
     _product['others']!(catalogue.indexWhere((t) => t.id == toy.id).toDouble());
-    if (flight.value != null) _product['fly']!();
     _labels['pick']!(-1.0);
     _spotsToy = null;
     _spotsModel = null;
@@ -340,31 +309,6 @@ final class ProductStage {
     _turntableTour.localTransform = vm.Matrix4.identity();
     _stopSpots ??= engine.watch(engine.time(), (_) => _placeSpots());
     onSceneState?.call();
-  }
-
-  /// Once the page is laid out: the name and price aim at where the header shows them, given as
-  /// the centres of its name and price in global px.
-  /// [nameScale] and [priceScale] are the header's own scale of them, less than 1 once shrunk.
-  void aim({
-    required Offset name,
-    required Offset price,
-    double nameScale = 1,
-    double priceScale = 1,
-  }) {
-    final from = flight.value;
-    if (from == null) return;
-    final toName = name - from.nameAt;
-    final toPrice = price - from.priceAt;
-    _product['aim']!(
-      toName.dx,
-      toName.dy,
-      toPrice.dx,
-      toPrice.dy,
-      cardNameSize / headerNameSize,
-      cardPriceSize / headerPriceSize,
-      nameScale,
-      priceScale,
-    );
   }
 
   /// The page closes: the tour stops and hands its turn on, and the turn and size unwind with
@@ -382,7 +326,7 @@ final class ProductStage {
   }
 
   /// Closes and resets the product page at once (e.g. under a closing checkout after an order),
-  /// returning the toy to its shelf slot and clearing any title/price flight immediately.
+  /// returning the toy to its shelf slot.
   void snapGone() {
     if (_open == null) return;
     _closing = true;
@@ -390,9 +334,7 @@ final class ProductStage {
       ..pause()
       ..seek(0);
     _route = 0;
-    _flightValue = 0;
     _product['snap']!();
-    _clearFlight();
     gone();
     engine.draw();
   }
@@ -424,30 +366,11 @@ final class ProductStage {
     _open = null;
     _closing = false;
     showing.value = false;
-    // The name and price flight trails the route on a spring: keep FlightLayer alive after route
-    // dismissal until the spring actually lands at the card (f <= 0.001), so the flyers never
-    // vanish mid-air while the card's own text is still hidden.
-    if (_flightValue <= 0.001 || _route > 0.001) {
-      _clearFlight();
-    }
     onSceneState?.call();
-  }
-
-  void _onFlight(double f) {
-    _flightValue = f;
-    if (_open == null && flight.value != null && f <= 0.001) {
-      _clearFlight();
-    }
-  }
-
-  void _clearFlight() {
-    _cardName = _cardPrice = null;
-    flight.value = null;
   }
 
   /// The route's number, as the page route's animation plays or a finger swipes it.
   void routeTo(double t) {
-    if (_route >= 1 && t < 1) onLeaving?.call();
     _route = t;
     _product['route']!(t);
     _explode();
@@ -481,10 +404,6 @@ final class ProductStage {
 
   /// Whether the open toy is wrapped as a present now: its labels hide meanwhile.
   bool Function()? wrapped;
-
-  /// Called as the route starts to leave the open page, by a back button, the system's back or a
-  /// swipe: the page aims the name and price at its header as it shows then.
-  void Function()? onLeaving;
 
   /// Called when the page opens, changes route progress, or finishes closing.
   VoidCallback? onSceneState;
@@ -714,7 +633,6 @@ final class ProductStage {
     _stopSpots?.call();
     _stopSpots = null;
     tour.dispose();
-    flight.dispose();
     showing.dispose();
     for (final node in [
       panel,
@@ -725,8 +643,6 @@ final class ProductStage {
       headerName,
       headerPrice,
       headerSubtitle,
-      flyerName,
-      flyerPrice,
       dotsFlight,
       dim,
       snow,

@@ -31,8 +31,8 @@ const _gap = 30.0;
 const _inset = 20.0;
 
 class _TopicIndexState extends State<TopicIndex> {
-  ToyCategory? _underlined;
-  bool _placed = false;
+  /// Where the line was last sent.
+  ({double x, double width})? _underlined;
 
   /// Every topic's label, All first; null stands for All.
   static final _topics = <(ToyCategory?, String)>[
@@ -41,17 +41,15 @@ class _TopicIndexState extends State<TopicIndex> {
       (category, category.label.toUpperCase()),
   ];
 
-  /// Where each topic starts across the index, and how wide it is, from its words.
-  List<({double x, double width})> _spans(TextScaler scaler) {
+  /// Where each topic starts across the index, and how wide it is, from its words in the [style]
+  /// they are drawn in.
+  List<({double x, double width})> _spans(TextStyle style, TextScaler scaler) {
     var x = 0.0;
     return [
       for (final (_, label) in _topics)
         () {
           final painter = TextPainter(
-            text: TextSpan(
-              text: label,
-              style: _topicStyle(const Color(0xFF000000)),
-            ),
+            text: TextSpan(text: label, style: style),
             textDirection: TextDirection.ltr,
             textScaler: scaler,
           )..layout();
@@ -66,12 +64,18 @@ class _TopicIndexState extends State<TopicIndex> {
   }
 
   /// Springs the line to [filter]'s topic; the first time it is simply there.
-  void _underline(ToyCategory? filter, TextScaler scaler) {
-    if (_placed && filter == _underlined) return;
-    _placed = true;
-    _underlined = filter;
+  void _underline(ToyCategory? filter) {
+    // As a [Text] makes its style: over the font and size it inherits, and bold if asked for.
+    var style = DefaultTextStyle.of(
+      context,
+    ).style.merge(_topicStyle(const Color(0xFF000000)));
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
+    }
     final index = _topics.indexWhere((topic) => topic.$1 == filter);
-    final span = _spans(scaler)[index];
+    final span = _spans(style, MediaQuery.textScalerOf(context))[index];
+    if (span == _underlined) return;
+    _underlined = span;
     context.read<ShopStage>().underline(span.x, span.width);
   }
 
@@ -82,8 +86,7 @@ class _TopicIndexState extends State<TopicIndex> {
     );
     final look = ShopLook.of(context);
     final fade = FadeScope.of(context);
-    final scaler = MediaQuery.textScalerOf(context);
-    _underline(filter, scaler);
+    _underline(filter);
     final stage = context.read<ShopStage>();
     return SizedBox(
       height: TopicIndex.height,

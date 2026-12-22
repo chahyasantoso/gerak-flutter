@@ -180,6 +180,8 @@ const sackOverlap = {
   'sack back',
   'sack header',
   'sack title',
+  // On its way back to its button it crosses the note that stands in for the 3D shelf.
+  'sack fill',
 };
 
 /// "Add to sack" on the 3D turntable: the present drops round the toy, closes, hops and flies

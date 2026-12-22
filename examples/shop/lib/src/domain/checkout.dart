@@ -180,6 +180,14 @@ Map<Field, String> problemsOf(
     field: ?problemOf(field, form[field], today: today),
 };
 
+/// The furthest step [form] lets the person go to: the first one with something wrong in it, or
+/// the last.
+CheckoutStep furthestStep(CheckoutForm form, {required DateTime today}) =>
+    CheckoutStep.values.firstWhere(
+      (step) => problemsOf(form, step, today: today).isNotEmpty,
+      orElse: () => CheckoutStep.values.last,
+    );
+
 /// What the order costs in rupiah: the sack's toys, the delivery and the gift wrap.
 int totalOf(Cart cart, CheckoutForm form) =>
     cart.subtotal + form.delivery.price + (form.giftWrap ? giftWrapPrice : 0);

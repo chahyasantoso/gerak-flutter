@@ -93,18 +93,12 @@ class _ProductScreenState extends State<ProductScreen> {
     );
     _stopInside = _stage.engine.watch(_inside.value, _product.inside);
     _scroll.addListener(_scrolled);
-    _product.onLeaving = _aimBack;
-    // Once laid out, the name and price aim at where the header shows them.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _aim();
-      _showLater();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showLater());
   }
 
   @override
   void dispose() {
     _scroll.removeListener(_scrolled);
-    if (_product.onLeaving == _aimBack) _product.onLeaving = null;
     _stopInside();
     _inside.stop();
     _scroll.dispose();
@@ -127,48 +121,8 @@ class _ProductScreenState extends State<ProductScreen> {
         dots.localToGlobal(Offset.zero).dy >= layout.sheetTop + header - 2;
   }
 
-  /// "Add to sack": one present at a time flies into the sack.
-  void _addToSack() {
-    if (context.read<ShopStage>().present.flying) return;
-    context.read<ShopController>().addToBag();
-  }
-
-  void _aim() {
-    if (!mounted) return;
-    final layout = _product.layout;
-    // From the sheet's own place, not where it is on its way up.
-    final name = place(_product.headerName, origin: _product.sheet);
-    final price = place(_product.headerPrice, origin: _product.sheet);
-    if (layout == null || name == null || price == null) return;
-    // A place inside the sheet counts the sheet's own pose, which has it well down still.
-    final top = Offset(0, layout.sheetTop - (_product.sheet.pose['y'] ?? 0));
-    _product.aim(name: top + name, price: top + price);
-  }
-
-  /// As the page starts to close, the name and price aim again, at the header as it shows now: a
-  /// shrunk header's name sits left in its box and its price right, as they scale about there.
-  void _aimBack() {
-    final layout = _product.layout;
-    // Where they are drawn, scaled about their own sides.
-    final name = place(
-      _product.headerName,
-      origin: _product.sheet,
-      drawn: true,
-    );
-    final price = place(
-      _product.headerPrice,
-      origin: _product.sheet,
-      drawn: true,
-    );
-    if (layout == null || name == null || price == null) return;
-    final top = Offset(0, layout.sheetTop - (_product.sheet.pose['y'] ?? 0));
-    _product.aim(
-      name: top + name,
-      price: top + price,
-      nameScale: _product.headerName.pose['scale'] ?? 1,
-      priceScale: _product.headerPrice.pose['scale'] ?? 1,
-    );
-  }
+  /// "Add to sack": every tap counts, also while a present is still flying into the sack.
+  void _addToSack() => context.read<ShopController>().addToBag();
 
   @override
   Widget build(BuildContext context) {
@@ -897,52 +851,6 @@ class _BagBar extends StatelessWidget {
           ),
         ],
       ),
-    ),
-  );
-}
-
-/// The card's name and price on their way to the header, over every page.
-class FlightLayer extends StatelessWidget {
-  const FlightLayer({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final product = context.read<ShopStage>().product;
-    return ValueListenableBuilder<Flight?>(
-      valueListenable: product.flight,
-      builder: (context, flight, _) {
-        if (flight == null) return const SizedBox.shrink();
-        final look = ShopLook.of(context);
-        final state = context.read<ShopController>().state;
-        final toy = flight.toy;
-        final price = formatPrice(toy.priceFor(state.sizeOf(toy.id)));
-        return IgnorePointer(
-          child: Stack(
-            children: [
-              _flyer(
-                flight.nameAt,
-                product.flyerName,
-                Text(toy.name, maxLines: 1, style: productNameStyle(look)),
-              ),
-              _flyer(
-                flight.priceAt,
-                product.flyerPrice,
-                Text(price, style: productPriceStyle(look)),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _flyer(Offset at, GerakNode node, Widget child) => Positioned(
-    left: at.dx - 200,
-    top: at.dy - 30,
-    width: 400,
-    height: 60,
-    child: Center(
-      child: Moved(node: node, child: child),
     ),
   );
 }

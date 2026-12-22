@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 
 import '../../domain/checkout.dart';
+import '../../motion/checkout_motion.dart' show stepPillInset;
 import '../../motion/checkout_stage.dart';
 import '../look.dart';
 
@@ -46,13 +47,14 @@ class StepBar extends StatelessWidget {
         height: height,
         child: Moved(
           node: node,
+          // Its pose's width stretches it, and its ends stay round.
           child: Padding(
-            padding: const EdgeInsets.all(3),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: look.accent,
-                borderRadius: BorderRadius.circular(height / 2),
-              ),
+            padding: const EdgeInsets.all(stepPillInset),
+            child: MorphBox(
+              node: node,
+              color: look.accent,
+              fallbackRadius: BorderRadius.circular(height / 2),
+              child: const SizedBox.expand(),
             ),
           ),
         ),

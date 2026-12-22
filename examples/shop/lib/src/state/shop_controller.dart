@@ -59,6 +59,7 @@ final class ShopController extends ChangeNotifier {
   void chooseQuantity(String key, int quantity) =>
       _dispatch(QuantityChosen(key, quantity));
   void removeLine(String key) => _dispatch(LineRemoved(key));
+  void restoreLine() => _dispatch(const LineRestored());
   void openCheckout() => _dispatch(CheckoutOpened(_today()));
   void checkoutBack() => _dispatch(const CheckoutBack());
   void closeCheckout() => _dispatch(const CheckoutClosed());

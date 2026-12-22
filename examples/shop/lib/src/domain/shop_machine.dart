@@ -153,7 +153,7 @@ import 'shop_state.dart';
         return (state: state, effect: const Unchanged());
       }
       return (
-        state: state.copyWith(sack: true),
+        state: state.copyWith(sack: true, takenOut: null),
         effect: SackOpen(overProduct: state.open != null),
       );
     case SackClosed():
@@ -161,18 +161,37 @@ import 'shop_state.dart';
       if (!state.sack || state.checkout != null) {
         return (state: state, effect: const Unchanged());
       }
-      return (state: state.copyWith(sack: false), effect: const SackClose());
+      return (
+        state: state.copyWith(sack: false, takenOut: null),
+        effect: const SackClose(),
+      );
     case QuantityChosen(:final key, :final quantity):
       return _recount(state, key, quantity);
     case LineRemoved(:final key):
       return _recount(state, key, 0);
+    case LineRestored():
+      final takenOut = state.takenOut;
+      if (!state.sack || state.checkout != null || takenOut == null) {
+        return (state: state, effect: const Unchanged());
+      }
+      final (:line, :index) = takenOut;
+      final cart = state.cart.restore(line, index);
+      return (
+        state: state.copyWith(cart: cart, takenOut: null),
+        effect: Rebagged(
+          line.key,
+          index: index,
+          count: cart.count,
+          subtotal: cart.subtotal,
+        ),
+      );
     case CheckoutOpened(:final today):
       if (!state.sack || state.checkout != null || state.cart.isEmpty) {
         return (state: state, effect: const Unchanged());
       }
       final checkout = Checkout(today: today, form: state.form);
       return (
-        state: state.copyWith(checkout: checkout),
+        state: state.copyWith(checkout: checkout, takenOut: null),
         effect: CheckoutOpen(total: totalOf(state.cart, state.form)),
       );
     case CheckoutBack():
@@ -416,7 +435,9 @@ Checkout? _filling(ShopState state) {
   final line = cart.lineOf(key);
   if (line == null) {
     return (
-      state: next,
+      state: next.copyWith(
+        takenOut: (line: state.cart.lines[index], index: index),
+      ),
       effect: Unbagged(
         key,
         index: index,

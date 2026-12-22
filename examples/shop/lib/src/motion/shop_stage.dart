@@ -575,8 +575,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
 
   bool get pauseHiddenScenes => _pauseHiddenScenes;
 
-  void _landInSack() {
-    sack.land();
+  void _landInSack({int flying = 0}) {
+    sack.land(flying: flying);
     engine.cue('land');
   }
 
@@ -1019,7 +1019,12 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       case Bagged(:final rgb, :final count):
         // The sack buttons count it once its present has flown in; at once when none flies.
         sack.count(count, shown: false);
-        if (!present.drop(rgb: rgb, to: sack.landing)) _landInSack();
+        // One present flies at a time: a toy added meanwhile counts at once too.
+        if (present.flying) {
+          _landInSack(flying: 1);
+        } else if (!present.drop(rgb: rgb, to: sack.landing)) {
+          _landInSack();
+        }
       case SackOpen():
         claimSack();
       case SackClose():
@@ -1027,9 +1032,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         return;
       case Recounted(:final count):
         sack.count(count);
-      case Unbagged(:final key, :final index, :final count):
+      case Unbagged(:final count) || Rebagged(:final count):
         sack.count(count);
-        _activeSack?.unbag(key, index);
       case CheckoutOpen():
         claimCheckout();
       case Shaken(:final step, :final from, :final fields):

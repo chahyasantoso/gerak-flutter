@@ -106,6 +106,11 @@ final class LineRemoved extends ShopEvent {
   const LineRemoved(this.key);
 }
 
+/// "Undo" on the sack's page: the line taken out last goes back where it stood.
+final class LineRestored extends ShopEvent {
+  const LineRestored();
+}
+
 /// "Checkout" on the sack's page was tapped, on [today]: the checkout opens at its first step.
 final class CheckoutOpened extends ShopEvent {
   final DateTime today;
