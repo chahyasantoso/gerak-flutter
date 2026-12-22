@@ -110,13 +110,10 @@ class _LoadingPageState extends State<LoadingPage>
     if (fade) {
       _motion.fade();
       shop.start();
-      _cancelLeaving = _stage.engine.after(
-        (loadingFadeMs + 40).toDouble(),
-        () {
-          _cancelLeaving = null;
-          widget.onGone();
-        },
-      );
+      _cancelLeaving = _stage.engine.after((loadingFadeMs + 40).toDouble(), () {
+        _cancelLeaving = null;
+        widget.onGone();
+      });
       return;
     }
     // Past the top of the screen, from the dip it starts with.
@@ -164,41 +161,41 @@ class _LoadingPageState extends State<LoadingPage>
                       ),
                     ),
                   ),
-                // Where the launch screen draws it, as big.
-                Positioned(
-                  left: middle.dx - launchSackSize / 2,
-                  top: middle.dy - launchSackSize / 2,
-                  child: Moved(
-                    node: _sack,
-                    alignment: Alignment.bottomCenter,
-                    child: const CustomPaint(
-                      size: Size.square(launchSackSize),
-                      painter: SackPainter(),
+                  // Where the launch screen draws it, as big.
+                  Positioned(
+                    left: middle.dx - launchSackSize / 2,
+                    top: middle.dy - launchSackSize / 2,
+                    child: Moved(
+                      node: _sack,
+                      alignment: Alignment.bottomCenter,
+                      child: const CustomPaint(
+                        size: Size.square(launchSackSize),
+                        painter: SackPainter(),
+                      ),
                     ),
                   ),
-                ),
-                Positioned(
-                  left: middle.dx - string.width / 2,
-                  top: stringTop,
-                  child: string,
-                ),
-                Positioned(
-                  left: 24,
-                  right: 24,
-                  top: stringTop + _BulbString.height + 14,
-                  child: Text(
-                    'Wrapping the toys…',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: serif,
-                      fontStyle: FontStyle.italic,
-                      fontSize: 17,
-                      color: look.skyInk,
+                  Positioned(
+                    left: middle.dx - string.width / 2,
+                    top: stringTop,
+                    child: string,
+                  ),
+                  Positioned(
+                    left: 24,
+                    right: 24,
+                    top: stringTop + _BulbString.height + 14,
+                    child: Text(
+                      'Wrapping the toys…',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: serif,
+                        fontStyle: FontStyle.italic,
+                        fontSize: 17,
+                        color: look.skyInk,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
             ),
           ),
         ),
