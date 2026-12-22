@@ -231,16 +231,16 @@ final class _GerakInspectorState extends State<GerakInspector>
   void didUpdateWidget(GerakInspector oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.enabled && widget.enabled) {
+      final next = widget.engine ?? GerakStageScope.of(context).engine;
       if (_initialized) {
-        if (widget.engine != null && !identical(widget.engine, _engine)) {
-          _switchEngine(widget.engine!);
+        if (!identical(next, _engine)) {
+          _switchEngine(next);
         }
-        _activate();
-      } else if (widget.engine != null) {
-        _engine = widget.engine;
+      } else {
+        _engine = next;
         _initialized = true;
-        _activate();
       }
+      _activate();
       return;
     }
     if (!_initialized) return;
@@ -249,8 +249,11 @@ final class _GerakInspectorState extends State<GerakInspector>
       return;
     }
     if (!widget.enabled) return;
-    if (widget.engine != null && !identical(widget.engine, _engine)) {
-      _switchEngine(widget.engine!);
+    if (!identical(oldWidget.engine, widget.engine)) {
+      final next = widget.engine ?? GerakStageScope.of(context).engine;
+      if (!identical(next, _engine)) {
+        _switchEngine(next);
+      }
     }
     if (oldWidget.bufferMs != widget.bufferMs) {
       _pruneBuffer(_lastSampleMs);

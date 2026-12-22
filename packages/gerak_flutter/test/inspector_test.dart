@@ -503,6 +503,98 @@ void main() {
       });
 
       testWidgets(
+        'clearing engine to null rebinds to GerakStageScope and enable resolves scope',
+        (tester) async {
+          final clock = ManualClock();
+          final stage = GerakStage(clock: clock);
+          final explicitEngine = createEngine<Object?>(
+            clock: clock,
+            writer: WidgetWriter(),
+          );
+          final node = stage.node('scoped', rest: const {'x': 0});
+          addTearDown(() {
+            if (!explicitEngine.disposed) explicitEngine.dispose();
+            stage.dispose();
+          });
+          stage.engine.element(node, const {'x': 0});
+
+          // Start enabled with an explicit engine, then clear engine to null.
+          await tester.pumpWidget(
+            _wrap(
+              GerakStageScope(
+                stage: stage,
+                child: GerakInspector(
+                  engine: explicitEngine,
+                  clock: clock,
+                  enabled: true,
+                  child: Moved(
+                    node: node,
+                    child: const SizedBox(width: 24, height: 24),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpWidget(
+            _wrap(
+              GerakStageScope(
+                stage: stage,
+                child: GerakInspector(
+                  clock: clock,
+                  enabled: true,
+                  child: Moved(
+                    node: node,
+                    child: const SizedBox(width: 24, height: 24),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          await tester.tap(find.byKey(_freezeKey));
+          await tester.pump();
+          expect(stage.engine.debugFrozen, isTrue);
+          expect(explicitEngine.debugFrozen, isFalse);
+
+          // Resume, unmount, then start disabled with engine: null and enable.
+          await tester.tap(find.byKey(_freezeKey));
+          await tester.pump();
+          expect(stage.engine.debugFrozen, isFalse);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpWidget(
+            _wrap(
+              GerakStageScope(
+                stage: stage,
+                child: GerakInspector(
+                  clock: clock,
+                  enabled: false,
+                  child: const SizedBox(width: 24, height: 24),
+                ),
+              ),
+            ),
+          );
+          expect(find.byKey(_freezeKey), findsNothing);
+
+          await tester.pumpWidget(
+            _wrap(
+              GerakStageScope(
+                stage: stage,
+                child: GerakInspector(
+                  clock: clock,
+                  enabled: true,
+                  child: const SizedBox(width: 24, height: 24),
+                ),
+              ),
+            ),
+          );
+          await tester.tap(find.byKey(_freezeKey));
+          await tester.pump();
+          expect(stage.engine.debugFrozen, isTrue);
+        },
+      );
+
+      testWidgets(
         'throws FlutterError when enabled without engine or GerakStageScope and disposes cleanly',
         (tester) async {
           await tester.pumpWidget(

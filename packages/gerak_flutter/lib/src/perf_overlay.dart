@@ -60,6 +60,7 @@ class _GerakPerfOverlayState extends State<GerakPerfOverlay> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!widget.enabled) return;
     final next = widget.engine ?? GerakStageScope.of(context).engine;
     _rebindEngine(next);
     _initialized = true;
@@ -69,13 +70,21 @@ class _GerakPerfOverlayState extends State<GerakPerfOverlay> {
   @override
   void didUpdateWidget(GerakPerfOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_initialized) return;
+    if (!oldWidget.enabled && widget.enabled) {
+      final next = widget.engine ?? GerakStageScope.of(context).engine;
+      _rebindEngine(next);
+      _initialized = true;
+      _syncRegistration();
+      return;
+    }
+    if (oldWidget.enabled && !widget.enabled) {
+      _syncRegistration();
+      return;
+    }
+    if (!widget.enabled || !_initialized) return;
     if (!identical(oldWidget.engine, widget.engine)) {
       final next = widget.engine ?? GerakStageScope.of(context).engine;
       _rebindEngine(next);
-    }
-    if (oldWidget.enabled != widget.enabled) {
-      _syncRegistration();
     }
   }
 

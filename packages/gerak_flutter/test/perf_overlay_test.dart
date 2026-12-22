@@ -266,5 +266,52 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'skips GerakStageScope lookup when disabled and resolves on enable',
+      (tester) async {
+        await tester.pumpWidget(
+          _host(
+            const GerakPerfOverlay(
+              enabled: false,
+              child: Text('standalone', textDirection: TextDirection.ltr),
+            ),
+          ),
+        );
+        expect(find.text('standalone'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        final stage = GerakStage(clock: clock);
+        addTearDown(stage.dispose);
+        final node = stage.node('card', rest: const {'x': 0});
+        stage.engine.element(node, const {'x': 0});
+
+        await tester.pumpWidget(
+          _host(
+            GerakStageScope(
+              stage: stage,
+              child: const GerakPerfOverlay(
+                enabled: false,
+                child: SizedBox.expand(),
+              ),
+            ),
+          ),
+        );
+        expect(find.textContaining('awake'), findsNothing);
+
+        await tester.pumpWidget(
+          _host(
+            GerakStageScope(
+              stage: stage,
+              child: const GerakPerfOverlay(
+                enabled: true,
+                child: SizedBox.expand(),
+              ),
+            ),
+          ),
+        );
+        expect(find.textContaining('awake 1/1'), findsOneWidget);
+      },
+    );
   });
 }
