@@ -56,7 +56,7 @@ class _LoadingPageState extends State<LoadingPage>
       'loading sack': _sack,
       for (final (i, bulb) in _bulbs.indexed) 'loading bulb $i': bulb,
     };
-    _motion = loadingWith<Object>(
+    _motion = loadingWith<Object?>(
       ownScene(_stage.engine, (name, _) => nodes[name]!),
       bulbs: shopModelCount,
       calm: _stage.reduced,

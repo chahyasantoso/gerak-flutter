@@ -1,7 +1,7 @@
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/widgets.dart';
-import 'package:gerak/moves.dart' show KickParams, kick;
+import 'package:gerak/moves.dart' show Eases;
 import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
@@ -161,18 +161,17 @@ class Sack extends StatelessWidget {
   const Sack({super.key, required this.full, required this.size});
 
   @override
-  Widget build(BuildContext context) {
-    final reduced = context.read<ShopStage>().reduced;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: full ? 1 : 0),
-      duration: Duration(milliseconds: reduced ? 0 : 520),
-      curve: Curves.elasticOut,
-      builder: (context, fill, _) => CustomPaint(
-        size: Size.square(size),
-        painter: SackPainter(fill: fill),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => EasedValue<double>(
+    value: full ? 1.0 : 0.0,
+    ms: 520,
+    ease: Eases.cubicOut,
+    lerp: (a, b, t) => lerpDouble(a, b, t)!,
+    name: 'sack fill',
+    builder: (context, fill, _) => CustomPaint(
+      size: Size.square(size),
+      painter: SackPainter(fill: fill),
+    ),
+  );
 }
 
 /// The gift sack's button: a round button with the sack in it, and how many toys are in it on a
@@ -196,11 +195,11 @@ class SackButton extends StatefulWidget {
 
 class _SackButtonState extends State<SackButton> with GerakOwner<SackButton> {
   late final ShopStage _stage;
-  late final GerakElement<Object> _element;
+  late final GerakElement<Object?> _element;
   GerakNode get _node => _element.gerakNode;
 
   // The badge's count, which fades in anew when it changes with reduced motion.
-  late final GerakElement<Object> _badgeElement;
+  late final GerakElement<Object?> _badgeElement;
   GerakNode get _badge => _badgeElement.gerakNode;
 
   @override
@@ -224,13 +223,10 @@ class _SackButtonState extends State<SackButton> with GerakOwner<SackButton> {
   }
 
   /// Something dropped in: the sack swells and wobbles, and settles.
-  void _bump() => _element.run(
-    kick,
-    const KickParams(
-      speed: {'scale': 7, 'rotate': -260},
-      stiffness: 420,
-      damping: 13,
-    ),
+  void _bump() => _element.kick(
+    pose(scale: 7, rotate: -260),
+    stiffness: 420,
+    damping: 13,
     lane: 'bump',
   );
 

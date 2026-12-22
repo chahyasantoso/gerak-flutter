@@ -66,7 +66,7 @@ class ProductRoute extends GerakPageRoute<void> with HandSwipe<void> {
   void swipeBy(double share) {
     super.swipeBy(share);
     if (!_page.calm && (animation?.value ?? 1) < 1) {
-      _flyText(reverse: true, skipIfFlying: true);
+      _flyText(reverse: true);
     }
   }
 
@@ -74,48 +74,42 @@ class ProductRoute extends GerakPageRoute<void> with HandSwipe<void> {
   void swipeTo(double progress) {
     super.swipeTo(progress);
     if (!_page.calm && (animation?.value ?? 1) < 1) {
-      _flyText(reverse: true, skipIfFlying: true);
+      _flyText(reverse: true);
     }
   }
 
   @override
   bool didPop(void result) {
     final popped = super.didPop(result);
-    if (popped && !_page.calm) _flyText(reverse: true, skipIfFlying: true);
+    if (popped && !_page.calm) _flyText(reverse: true);
     return popped;
   }
 
-  void _flyText({required bool reverse, bool skipIfFlying = false}) {
+  void _flyText({required bool reverse}) {
     final navContext = navigator?.context;
     final anim = animation;
     if (navContext == null || anim == null) return;
     final flights = RouteFlight.of(navContext);
-    final nameTag = 'name ${_page.toy.id}';
-    final priceTag = 'price ${_page.toy.id}';
-    if (!skipIfFlying || !flights.isFlying(nameTag)) {
-      flights.fly(
-        nameTag,
+    const spring = SpringOptions(stiffness: 320, damping: 36);
+    flights
+      ..fly(
+        'name ${_page.toy.id}',
         animation: anim,
         route: this,
         reverse: reverse,
         arcHeight: 60,
-        stiffness: 320,
-        damping: 36,
+        spring: spring,
         flyer: _nameFlyer,
-      );
-    }
-    if (!skipIfFlying || !flights.isFlying(priceTag)) {
-      flights.fly(
-        priceTag,
+      )
+      ..fly(
+        'price ${_page.toy.id}',
         animation: anim,
         route: this,
         reverse: reverse,
         arcHeight: 90,
-        stiffness: 320,
-        damping: 36,
+        spring: spring,
         flyer: _priceFlyer,
       );
-    }
   }
 
   // The flyers are made as the flight starts, outside a build, so each reads the look in a

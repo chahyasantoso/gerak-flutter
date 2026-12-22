@@ -44,7 +44,7 @@ typedef _Ghost = ({CartLine line, Rect at, GerakNode node});
 class _SackScreenState extends State<SackScreen> {
   late final ShopStage _stage;
   final Map<String, GerakNode> _nodes = {};
-  final Map<String, GerakElement<Object>> _elements = {};
+  final Map<String, GerakElement<Object?>> _elements = {};
 
   /// On the subtotal: the checkout's total flies from it.
   final GlobalKey _subtotal = GlobalKey();
@@ -93,7 +93,7 @@ class _SackScreenState extends State<SackScreen> {
     super.dispose();
   }
 
-  GerakElement<Object> _elementOf(String key) => _elements.putIfAbsent(
+  GerakElement<Object?> _elementOf(String key) => _elements.putIfAbsent(
     key,
     () => _sack.engine.element(_nodeOf(key), const {}),
   );
@@ -145,7 +145,11 @@ class _SackScreenState extends State<SackScreen> {
         _elements[below]!.run(lineShow, lineFadeMs);
       }
     } else {
-      relayout(rest, () {});
+      relayout(
+        rest,
+        () {},
+        spring: GerakMotion.standardDefaults.spatial.normal,
+      );
     }
   }
 
@@ -160,114 +164,117 @@ class _SackScreenState extends State<SackScreen> {
       ..clear()
       ..addEntries(cart.lines.map((line) => MapEntry(line.key, line)));
     final count = cart.count;
-    return Stack(
-      key: _box,
-      children: [
-        // The page below dims; a tap on it closes the sack.
-        Positioned.fill(
-          child: Moved(
-            node: _sack.scrim,
-            selfFade: true,
-            builder: (context, _, _) {
-              final alpha = _sack.scrim.opacity;
-              final base = look.night
-                  ? const Color(0x99050818)
-                  : const Color(0x662B2A33);
-              return GestureDetector(
-                key: const ValueKey<String>('sack scrim'),
-                behavior: HitTestBehavior.opaque,
-                onTap: shop.closeSack,
-                child: alpha <= 0
-                    ? const SizedBox.expand()
-                    : ColoredBox(
-                        color: base.withValues(alpha: base.a * alpha),
-                      ),
-              );
-            },
+    return GerakStageScope(
+      stage: _sack.gerakStage,
+      child: Stack(
+        key: _box,
+        children: [
+          // The page below dims; a tap on it closes the sack.
+          Positioned.fill(
+            child: Moved(
+              node: _sack.scrim,
+              selfFade: true,
+              builder: (context, _, _) {
+                final alpha = _sack.scrim.opacity;
+                final base = look.night
+                    ? const Color(0x99050818)
+                    : const Color(0x662B2A33);
+                return GestureDetector(
+                  key: const ValueKey<String>('sack scrim'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: shop.closeSack,
+                  child: alpha <= 0
+                      ? const SizedBox.expand()
+                      : ColoredBox(
+                          color: base.withValues(alpha: base.a * alpha),
+                        ),
+                );
+              },
+            ),
           ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: layout.sheetTop,
-          bottom: 0,
-          child: Moved(
-            node: _sack.sheet,
-            child: RepaintBoundary(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: look.page,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(28),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: layout.sheetTop,
+            bottom: 0,
+            child: Moved(
+              node: _sack.sheet,
+              child: RepaintBoundary(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: look.page,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(28),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: look.shadow,
+                        blurRadius: 20,
+                        offset: const Offset(0, -4),
+                      ),
+                    ],
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: look.shadow,
-                      blurRadius: 20,
-                      offset: const Offset(0, -4),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _header(look, count),
-                    Expanded(
-                      child: cart.isEmpty
-                          ? _Empty(look: look, onFind: shop.closeSack)
-                          : _list(look, shop, cart),
-                    ),
-                    _Footer(
-                      look: look,
-                      subtotal: cart.subtotal,
-                      bottom: math.max(media.padding.bottom, 12),
-                      subtotalKey: _subtotal,
-                      onCheckout: cart.isEmpty ? null : () => _checkout(shop),
-                    ),
-                  ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _header(look, count),
+                      Expanded(
+                        child: cart.isEmpty
+                            ? _Empty(look: look, onFind: shop.closeSack)
+                            : _list(look, shop, cart),
+                      ),
+                      _Footer(
+                        look: look,
+                        subtotal: cart.subtotal,
+                        bottom: math.max(media.padding.bottom, 12),
+                        subtotalKey: _subtotal,
+                        onCheckout: cart.isEmpty ? null : () => _checkout(shop),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        // The big sack in the header, which grows out of the button that was tapped.
-        Positioned(
-          left: layout.header.dx - sackHeaderSize / 2,
-          top: layout.header.dy - sackHeaderSize / 2,
-          child: IgnorePointer(
-            child: Moved(
-              node: _sack.header,
-              child: Sack(full: count > 0, size: sackHeaderSize),
-            ),
-          ),
-        ),
-        Positioned(
-          left: 16,
-          top: media.padding.top + 8,
-          child: Moved(
-            node: _sack.back,
-            child: PageBackButton(
-              label: 'Close the sack',
-              buttonKey: const ValueKey<String>('sack back'),
-              onTap: shop.closeSack,
-            ),
-          ),
-        ),
-        EdgeSwipe(
-          route: widget.route,
-          stripKey: const ValueKey<String>('sack edge'),
-        ),
-        for (final ghost in _ghosts)
-          Positioned.fromRect(
-            rect: ghost.at,
+          // The big sack in the header, which grows out of the button that was tapped.
+          Positioned(
+            left: layout.header.dx - sackHeaderSize / 2,
+            top: layout.header.dy - sackHeaderSize / 2,
             child: IgnorePointer(
               child: Moved(
-                node: ghost.node,
-                child: _LineTile(line: ghost.line, look: look),
+                node: _sack.header,
+                child: Sack(full: count > 0, size: sackHeaderSize),
               ),
             ),
           ),
-      ],
+          Positioned(
+            left: 16,
+            top: media.padding.top + 8,
+            child: Moved(
+              node: _sack.back,
+              child: PageBackButton(
+                label: 'Close the sack',
+                buttonKey: const ValueKey<String>('sack back'),
+                onTap: shop.closeSack,
+              ),
+            ),
+          ),
+          EdgeSwipe(
+            route: widget.route,
+            stripKey: const ValueKey<String>('sack edge'),
+          ),
+          for (final ghost in _ghosts)
+            Positioned.fromRect(
+              rect: ghost.at,
+              child: IgnorePointer(
+                child: Moved(
+                  node: ghost.node,
+                  child: _LineTile(line: ghost.line, look: look),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -289,8 +296,6 @@ class _SackScreenState extends State<SackScreen> {
                   ? 'Nothing in it yet'
                   : '$count ${count == 1 ? 'toy' : 'toys'} for Christmas',
               key: const ValueKey<String>('sack toys'),
-              engine: _stage.engine,
-              reduced: _stage.reduced,
               enter: false,
               textAlign: TextAlign.start,
               name: 'sack count',

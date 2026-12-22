@@ -23,7 +23,7 @@ final class OrderSleigh extends OrderThing {}
 /// sleigh that comes for the sack (`orderWith`). It opens over the checkout's sheet once the
 /// order goes through, and goes with the checkout.
 final class OrderStage {
-  final Engine<Object> engine;
+  final Engine<Object?> engine;
   final bool reduced;
 
   final GerakNode panel = GerakNode(name: 'order panel');
@@ -48,8 +48,8 @@ final class OrderStage {
   late final MotionInputs _motion;
 
   OrderStage({required this.engine, required this.reduced}) {
-    _motion = orderWith<Object>(
-      motionScene(engine, (name, _) => _node(name)),
+    _motion = orderWith<Object?>(
+      motionScene<Object?>(engine, (name, _) => _node(name)),
       calm: reduced,
     );
   }

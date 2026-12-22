@@ -103,6 +103,12 @@ class _PerfHudState extends State<PerfHud> {
         '$rateLabel  ui ${_avgBuildMs.toStringAsFixed(1)}/${_p95BuildMs.toStringAsFixed(1)}ms'
         '  gpu ${_avgRasterMs.toStringAsFixed(1)}/${_p95RasterMs.toStringAsFixed(1)}ms',
       );
+    final engineStats = stage.engine.stats();
+    buffer.write(
+      '\nawake ${engineStats.awakeElements}/${engineStats.totalElements}'
+      '  runs ${engineStats.activeRuns}'
+      '  writes ${engineStats.writesLastTick}',
+    );
     if (shelf != null) {
       final shelfCpuMs = (shelfStats?.cpuMicros ?? 0) / 1000.0;
       buffer.write(

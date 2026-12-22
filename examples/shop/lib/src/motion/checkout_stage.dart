@@ -43,7 +43,10 @@ final class CheckoutStage {
   final bool reduced;
   final WidgetWriter _widgets = WidgetWriter();
   late final CanvasWriter<OrderThing> orderThings;
-  late final Engine<Object> engine;
+  late final GerakStage gerakStage;
+
+  /// The route-scoped gerak engine owned by [gerakStage].
+  Engine<Object?> get engine => gerakStage.engine;
   late final OrderStage order;
 
   /// The steps' pages. Their scroll drives the step bar (`scrollValue`).
@@ -109,8 +112,8 @@ final class CheckoutStage {
   ];
 
   late final MotionInputs _motion;
-  late final GerakElement<Object> _delivery;
-  late final List<GerakElement<Object>> _choices;
+  late final GerakElement<Object?> _delivery;
+  late final List<GerakElement<Object?>> _choices;
 
   /// The page's layout on the screen as it is now.
   CheckoutLayout? layout;
@@ -143,15 +146,16 @@ final class CheckoutStage {
       selfFade: true,
       draw: (canvas, thing, pose) => drawOrder(canvas, thing, pose, isNight()),
     );
-    engine = createEngine(
+    gerakStage = GerakStage(
       clock: clock,
       writer: routeWriters<GerakNode, Object>(_widgets, orderThings),
+      policy: reduced ? MotionPolicy.reduced : MotionPolicy.full,
     );
     order = OrderStage(engine: engine, reduced: reduced);
     final nodes = {for (final node in _all) node.name: node};
     _steps = scrollValue(engine, pages);
-    _motion = checkoutWith<Object>(
-      motionScene(
+    _motion = checkoutWith<Object?>(
+      motionScene<Object?>(
         engine,
         (name, _) =>
             nodes[name] ??
@@ -264,8 +268,13 @@ final class CheckoutStage {
   /// With reduced motion, the pages fade out and in for another step.
   void turn() => _motion['turn']!(0.0);
 
+  /// Emits a subtle selection cue when the checkout moves to another step.
+  void stepChanged() => engine.cue('tick');
+
   /// [shaken] shake one after another, after [delay] ms.
   void shake(List<Field> shaken, {double delay = 0}) {
+    if (shaken.isEmpty) return;
+    engine.cue('impact');
     // With reduced motion a field with a problem only turns red and says what is wrong.
     if (reduced) return;
     for (final (i, field) in shaken.indexed) {
@@ -278,6 +287,7 @@ final class CheckoutStage {
 
   /// The delivery's highlight springs to [index]'s choice, or is put there at once with [jump].
   void pickDelivery(int index, {bool jump = false}) {
+    if (!jump) engine.cue('tick');
     final first = place(choices.first, origin: delivery);
     final chosen = place(choices[index], origin: delivery);
     final offset = first == null || chosen == null
@@ -305,6 +315,7 @@ final class CheckoutStage {
 
   /// The way to pay's highlight springs to [index]'s choice, or is put there at once with [jump].
   void pickPay(int index, {bool jump = false}) {
+    if (!jump) engine.cue('tick');
     final first = place(payChoices.first, origin: pay);
     final chosen = place(payChoices[index], origin: pay);
     final offset = first == null || chosen == null ? 0.0 : chosen.dx - first.dx;
@@ -353,7 +364,7 @@ final class CheckoutStage {
     _steps.stop();
     pages.dispose();
     order.dispose();
-    engine.dispose();
+    gerakStage.dispose();
     orderThings.dispose();
     for (final node in _all) {
       node.dispose();

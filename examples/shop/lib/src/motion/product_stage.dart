@@ -66,7 +66,7 @@ const turnPerPx = 0.45;
 /// make way and rise, the flight of the name and price, the labels, the 360 tour, the parts
 /// pulling apart, and the toy's paint and size. The shop stage hands it its effects.
 final class ProductStage {
-  final Engine<Object> engine;
+  final Engine<Object?> engine;
   final SceneWriter _models;
   final Clock _clock;
   final bool reduced;
@@ -197,19 +197,19 @@ final class ProductStage {
         node.name: node,
       for (final toy in catalogue) 'shelved ${toy.id}': _slotOf(toy.id),
     };
-    final scene = motionScene<Object>(engine, (name, _) {
+    final scene = motionScene<Object?>(engine, (name, _) {
       if (name == 'card name') return _cardName!;
       if (name == 'card price') return _cardPrice!;
       return nodes[name] ??
           (throw ArgumentError('product stage: no node named "$name"'));
     });
-    _product = productWith<Object>(
+    _product = productWith<Object?>(
       scene,
       calm: reduced,
       shelved: [for (final toy in catalogue) 'shelved ${toy.id}'],
       onFlight: _onFlight,
     );
-    _labels = labelsWith<Object>(scene);
+    _labels = labelsWith<Object?>(scene);
     tour = createTimeline<Node>(
       clock: _clock,
       writer: _KeepWriter(_models, mirror: _turntableTour),
@@ -266,8 +266,8 @@ final class ProductStage {
         parent.add(wrapper);
         wrappers['explode $part'] = wrapper;
       }
-      _explodes[id] = explodeWith<Object>(
-        motionScene<Object>(engine, (name, _) => wrappers[name]!),
+      _explodes[id] = explodeWith<Object?>(
+        motionScene<Object?>(engine, (name, _) => wrappers[name]!),
         exploded: toy.exploded,
       );
       _paint[id] = Node(name: 'paint $id');
@@ -553,7 +553,7 @@ final class ProductStage {
       ..run(_fadeTint, repaintMs);
   }
 
-  final Map<String, GerakElement<Object>> _paintElements = {};
+  final Map<String, GerakElement<Object?>> _paintElements = {};
 
   /// The scene writer's `tint` key: mixes a toy's paint from its last colour to its new one.
   void writeTint(Node node, double v) => _writeTint(node, v);
@@ -791,11 +791,16 @@ final class BlueprintWriter extends Writer<Node> with ChangeNotifier {
   ToyModel? _toy;
   final Set<Node> _parts = {};
   bool _dirty = false;
+  bool _disposed = false;
+
+  @override
+  bool get disposed => _disposed;
 
   /// The toy whose parts it watches, or null.
   ToyModel? get toy => _toy;
 
   void watch(ToyModel? toy) {
+    if (_disposed) return;
     _toy = toy;
     _parts
       ..clear()
@@ -813,6 +818,7 @@ final class BlueprintWriter extends Writer<Node> with ChangeNotifier {
 
   @override
   void write(Node node, Pose pose) {
+    if (_disposed) return;
     if (_parts.contains(node)) _dirty = true;
   }
 
@@ -821,8 +827,18 @@ final class BlueprintWriter extends Writer<Node> with ChangeNotifier {
 
   @override
   void flush() {
-    if (!_dirty) return;
+    if (_disposed || !_dirty) return;
     _dirty = false;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _toy = null;
+    _parts.clear();
+    _dirty = false;
+    super.dispose();
   }
 }
