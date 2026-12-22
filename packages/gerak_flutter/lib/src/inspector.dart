@@ -812,9 +812,15 @@ final class _GerakInspectorState extends State<GerakInspector>
           top: 8,
           left: 8,
           right: 8,
-          child: Directionality(
-            textDirection: textDirection,
-            child: Align(alignment: Alignment.topRight, child: _buildToolbar()),
+          child: SafeArea(
+            bottom: false,
+            child: Directionality(
+              textDirection: textDirection,
+              child: Align(
+                alignment: Alignment.topRight,
+                child: _buildToolbar(),
+              ),
+            ),
           ),
         ),
         if (_selectedNode != null || scrubber != null)
@@ -822,21 +828,24 @@ final class _GerakInspectorState extends State<GerakInspector>
             left: 8,
             right: 8,
             bottom: 8,
-            child: Directionality(
-              textDirection: textDirection,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_selectedNode case final node?)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        bottom: scrubber != null ? 8 : 0,
+            child: SafeArea(
+              top: false,
+              child: Directionality(
+                textDirection: textDirection,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_selectedNode case final node?)
+                      Padding(
+                        padding: EdgeInsets.only(
+                          bottom: scrubber != null ? 8 : 0,
+                        ),
+                        child: _buildInspectionPanel(node),
                       ),
-                      child: _buildInspectionPanel(node),
-                    ),
-                  ?scrubber,
-                ],
+                    ?scrubber,
+                  ],
+                ),
               ),
             ),
           ),

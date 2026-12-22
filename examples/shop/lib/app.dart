@@ -288,6 +288,7 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
           engine: _stage.engine,
           child: GerakPerfOverlay(
             enabled: widget.showPerfOverlay,
+            alignment: Alignment.topLeft,
             child: GerakInspector(
               enabled: widget.showInspector,
               child: RepaintBoundary(
