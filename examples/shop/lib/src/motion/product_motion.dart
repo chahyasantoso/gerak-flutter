@@ -121,8 +121,6 @@ Pose _sinking(double share) => {
 /// - `sheet`, `back`: the product sheet, which rises, and the back button.
 /// - `header name`, `header price`, `header subtitle`: the sheet's header, which shrinks as
 ///   the sheet scrolls up under it.
-/// - `flyer name`, `flyer price`: the name and price flying from the card to the header, and
-///   `card name`, `card price` on the card they leave.
 /// - `dots flight`: the colour dots while Flutter's `Hero` flies them, spun by the route.
 /// - `dim`, `snow`: the veil that dims the shelf and the sky behind the toy, which darkens, and
 ///   the snow over them, which thins.
@@ -135,11 +133,6 @@ Pose _sinking(double share) => {
 /// - `open(dx, dy, dz, turn, scale, drop)`: a page opens; the toy stands `dx`, `dy`, `dz`
 ///   from the turntable, turned by `turn` degrees; `scale` is its size on the turntable and
 ///   `drop` how far below its place the sheet starts, in px.
-/// - `fly()` and `aim(nameDx, nameDy, priceDx, priceDy, nameFrom, priceFrom, nameTo, priceTo)`:
-///   the name and price leave the card; once the page is laid out, they aim at the header, starting
-///   at the card's size of them (`nameFrom` and `priceFrom` of the header's) and ending at the
-///   header's own scale (`nameTo`, `priceTo`). As the page starts to close they aim again, at the
-///   header as it shows then, shrunk or not.
 /// - `absorb(by)`: the 360 tour stops and hands its turn of `by` degrees to `turn`, in one frame.
 /// - `close()`: the page closes: the turn and the size unwind with the route.
 /// - `reset()`: the page is gone: the header's shrink settles back, unseen, for the next page.
@@ -153,13 +146,12 @@ MotionInputs productWith<N>(
   MotionScene<N> scene, {
   bool calm = false,
   List<String> shelved = const [],
-  void Function(double f)? onFlight,
 }) {
   final engine = scene.engine;
   final route = engine.value(0);
-  // The flights trail the route a little, as on a stiff spring that does not ring.
+  // The header's name and price come in a little after the route, as on a stiff spring that does
+  // not ring.
   final flight = engine.smooth(route, stiffness: 320, damping: 36);
-  if (onFlight != null) engine.watch(flight, onFlight);
   final shrink = engine.value(0);
   final shrunk = engine.smooth(shrink, stiffness: 300, damping: 15);
 
@@ -179,15 +171,10 @@ MotionInputs productWith<N>(
   final headerName = on('header name');
   final headerPrice = on('header price');
   final subtitle = on('header subtitle');
-  // Their opacity is the 'shown' lane's alone, which hides them on the shop front.
-  final flyerName = on('flyer name', const {});
-  final flyerPrice = on('flyer price', const {});
   final dots = on('dots flight');
   final dim = on('dim');
   final snow = on('snow');
   final places = [for (final name in shelved) on(name)];
-  final cards = <N, Element<N>>{};
-  List<Element<N>> flown = const [];
   // Where the finger last turned the toy to.
   var dragged = 0.0;
   var drop = 900.0;
@@ -240,10 +227,8 @@ MotionInputs productWith<N>(
     (double t) => calm ? {'opacity': t} : {'y': drop * (1 - Eases.cubicOut(t))},
   );
 
-  // The name and price fly from the card to the header on the flight's number. Each flyer fades
-  // in over its first few hundredths as the card's own text fades out, and hands over to the
-  // header's own text over its last few, so the swap is a crossfade of one picture.
-  double leaving(double f) => _smooth(_span(f, 0, 0.03));
+  // The name and price fly from the card in `RouteFlight`'s flyers. The header's own text comes in
+  // over the last few hundredths, under them.
   double landed(double f) => _smooth(_span(f, 0.97, 1));
   if (calm) {
     for (final element in [headerName, headerPrice]) {
@@ -255,14 +240,6 @@ MotionInputs productWith<N>(
         onValue,
         (double f) => {'opacity': landed(f)},
         lane: 'flight',
-        time: flight,
-      );
-    }
-    for (final flyer in [flyerName, flyerPrice]) {
-      flyer.run(
-        onValue,
-        (double f) => {'opacity': leaving(f) * (1 - landed(f))},
-        lane: 'shown',
         time: flight,
       );
     }
@@ -286,9 +263,6 @@ MotionInputs productWith<N>(
     (double t) => {'opacity': _clamp(1 - 1.6 * t), 'y': -6 * t},
     time: shrunk,
   );
-
-  Element<N> cardElement(N node) =>
-      cards.putIfAbsent(node, () => engine.element(node, const {}));
 
   return {
     'route': (double t) => route.set(t),
@@ -365,59 +339,6 @@ MotionInputs productWith<N>(
               'rotateY': turned * rest + 360 * e,
             };
           }, lane: 'hop');
-        },
-    'fly': () {
-      if (calm) return;
-      final leaving = [
-        cardElement(scene.node('card name')),
-        cardElement(scene.node('card price')),
-      ];
-      // A card that flew before keeps its text from now on.
-      for (final element in flown) {
-        if (!leaving.contains(element)) {
-          element.set(const {'opacity': 1.0}, lane: 'flight');
-        }
-      }
-      flown = leaving;
-      for (final element in leaving) {
-        element.run(
-          onValue,
-          (double f) => {'opacity': 1 - _smooth(_span(f, 0, 0.03))},
-          lane: 'flight',
-          time: flight,
-        );
-      }
-    },
-    'aim':
-        (
-          double nameDx,
-          double nameDy,
-          double priceDx,
-          double priceDy,
-          double nameFrom,
-          double priceFrom,
-          double nameTo,
-          double priceTo,
-        ) {
-          if (calm) return;
-          for (final (flyer, dx, dy, lift, from, to) in [
-            (flyerName, nameDx, nameDy, 60.0, nameFrom, nameTo),
-            (flyerPrice, priceDx, priceDy, 90.0, priceFrom, priceTo),
-          ]) {
-            flyer.run(
-              onValue,
-              (double t) {
-                final e = _clamp(t);
-                return {
-                  'x': dx * e,
-                  'y': dy * e - lift * math.sin(math.pi * e),
-                  'scale': from + (to - from) * e,
-                };
-              },
-              lane: 'flight',
-              time: flight,
-            );
-          }
         },
     'absorb': (double by) {
       if (by == 0) return;

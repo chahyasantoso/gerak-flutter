@@ -78,27 +78,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('pulled down far enough it closes, and short it goes back$how', (
-      tester,
-    ) async {
-      final (:shop, :stage) = await _openSack(tester, reduced: reduced);
-      final top = _top(tester);
-      final grip = Offset(_screen.width / 2, top + 12);
+    testWidgets(
+      'pulled down far enough it closes, and short it goes back$how',
+      (tester) async {
+        final (:shop, :stage) = await _openSack(tester, reduced: reduced);
+        final top = _top(tester);
+        final grip = Offset(_screen.width / 2, top + 12);
 
-      final short = await _pull(tester, grip, const Offset(0, 80));
-      expect(_top(tester), closeTo(top + 80, 20));
-      await short.up();
-      await frames(tester, 800);
-      expect(shop.state.sack, isTrue);
-      expect(_top(tester), closeTo(top, 0.5));
+        final short = await _pull(tester, grip, const Offset(0, 80));
+        expect(_top(tester), closeTo(top + 80, 20));
+        await short.up();
+        await frames(tester, 800);
+        expect(shop.state.sack, isTrue);
+        expect(_top(tester), closeTo(top, 0.5));
 
-      final far = await _pull(tester, grip, const Offset(0, 320));
-      await far.up();
-      await frames(tester, 900);
-      expect(shop.state.sack, isFalse);
-      expect(stage.activeSack, isNull);
-      expect(find.text('Your sack'), findsNothing);
-    });
+        final far = await _pull(tester, grip, const Offset(0, 320));
+        await far.up();
+        await frames(tester, 900);
+        expect(shop.state.sack, isFalse);
+        expect(stage.activeSack, isNull);
+        expect(find.text('Your sack'), findsNothing);
+      },
+    );
   }
 
   testWidgets('a flick down closes it, by its header or its list', (

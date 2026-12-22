@@ -51,9 +51,9 @@ value, `route`, from 0 to 1, and everything on the screen moves by it
 
 - The toy hops from the shelf onto a turntable, the shelf sinks, the panel makes way and the sheet
   rises.
-- The name and the price fly from the card to the page's header. They are gerak flyers: `place`
-  gives the card's and the header's boxes, and a spring takes each flyer from one to the other, so
-  a flight that is cut short turns round from where it is.
+- The name and the price fly from the card to the page's header. `RouteFlight` carries
+  each from one `FlightSpot` to the other, so a flight that is cut short turns round from where it
+  is.
 - The colour dots fly as a Flutter `Hero` whose flight is wrapped in `Moved`, so they spin on
   the way.
 
@@ -92,14 +92,22 @@ the product page.
   point (`project3d`) and flies on an arc into the sack, spinning, and the toy grows back on the
   turntable. The sack counts the toy only when the present lands, and bumps (a `kick` on an add
   lane). The moves are in `lib/src/motion/present_flight.dart`.
-- The sack button opens the sack's page (`lib/src/ui/sack_route.dart`). Like the product page, its
-  route sets one gerak value: the sack flies from the button to the page's header on an arc and
-  grows, the sheet rises, and the lines come in one after another.
-- A line's stepper rolls its price and the subtotal. The × (or − at one) throws the line out
-  (`throwOut` via `removeWith`), and the lines below glide up into its place (`relayout`). When
-  the last line goes, the page says "Your sack is empty" and the sack's mouth flops.
-- Back closes the sack first, then the product page, by the same ways as the product page: its
-  back button, a back key, the back gesture or the edge swipe (`lib/src/ui/page_swipe.dart`).
+- A tap on "Add to sack" while a present is still flying counts at once: one present flies at a
+  time.
+- The sack button opens the sack as a bottom sheet (`lib/src/ui/sack_route.dart`), as tall as what
+  is in it. Like the product page, its route sets one gerak value: the sack flies from the button
+  to the sheet's header on an arc and grows, the sheet rises, and the lines come in one after
+  another.
+- The sheet follows a finger that pulls it down, by its header or from the top of its list
+  (`lib/src/ui/parts/sheet_scroll.dart`), and let go past a good part of its height, or flicked, it
+  closes; short of that it springs back (`flingTo`).
+- The lines are a `GerakPresence`. A line's stepper rolls its price and the subtotal. The × (or −
+  at one) throws the line out (`throwOut`), or a swipe to the left takes it out (`SwipeAside`). The
+  lines below glide up into its place, the sheet shrinks with them on the same spring, and "Undo"
+  puts the line back where it stood. When the last line goes, the sheet says "Your sack is empty"
+  with a button to find a toy, and the sack's mouth flops.
+- Back closes the sack first, then the product page: its close button, a back key, the back gesture
+  or the edge swipe.
 - With reduced motion no present flies, and the count, the page and the lines only fade.
 
 The checks:
@@ -117,8 +125,10 @@ The sack's Checkout opens the checkout over the sack (`lib/src/ui/checkout_route
 flies up from the sack's subtotal into the checkout's header.
 
 - Three steps, Delivery, Payment and Review, are pages you can swipe. The step bar follows the
-  swipe (`scrollValue` on the `PageController`): its pill slides and stretches, and finished steps
-  get ticks. Next checks the step, and a field with a problem shakes.
+  swipe (`scrollValue` on the `PageController`): its pill slides and stretches with its ends round
+  (`MorphBox`), and finished steps get ticks. Next checks the step, and a field with a problem
+  shakes. A swipe stops at a step that is not right yet, and shows its problems too
+  (`lib/src/ui/parts/step_physics.dart`).
 - Delivery: name, address, town and postcode; Sleigh express or Reindeer post, with a highlight
   that springs to the pick (`place`); gift wrap opens a note, and what is below glides down
   (`relayout`).
