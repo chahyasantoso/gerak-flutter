@@ -5,10 +5,11 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak/gerak.dart'
-    show CueEvent, EngineObserver, EngineStats, InspectableEngine;
+    show CueEvent, DroppedKeys, EngineObserver, EngineStats, InspectableEngine;
 import 'package:gerak/tools.dart' show formatNumber;
 
 import '../clock.dart';
+import 'calm_switch.dart';
 import 'capture.dart';
 import 'scene_finding.dart';
 import 'scene_script.dart';
@@ -176,6 +177,9 @@ Future<ReelReport> renderReel(
         scriptMs += (still + moves + 1) * frameMs;
       case WaitStep(ms: final waitMs):
         scriptMs += waitMs;
+      case CalmStep(:final on):
+        input(scriptMs, _Input.calm(on: on));
+        scriptMs += frameMs;
       case FrameStep():
         break;
     }
@@ -214,27 +218,31 @@ Future<ReelReport> renderReel(
   Future<List<String>> render({
     required bool write,
     List<CapturedFrame>? keep,
-    _ReelCueObserver? cueObserver,
+    required _ReelCueObserver cueObserver,
   }) async {
     final key = GlobalKey();
     final hashes = <String>[];
     TestGesture? gesture;
     var gestureStamped = false;
     String? typedOn;
-    final previousObserver = cueObserver == null
-        ? null
-        : EngineObserver.debugObserver;
-    if (cueObserver != null) {
-      cueObserver.currentFrame = 0;
-      EngineObserver.debugObserver = cueObserver;
-    }
+    final previousObserver = EngineObserver.debugObserver;
+    cueObserver
+      ..currentFrame = 0
+      ..calm = CalmSwitch();
+    EngineObserver.debugObserver = cueObserver;
+    final switches = script?.steps.any((step) => step is CalmStep) ?? false;
     try {
-      await tester.pumpWidget(captureBoundary(key, app()));
+      await tester.pumpWidget(
+        captureBoundary(
+          key,
+          switches ? cueObserver.calm.wrap(tester, app()) : app(),
+        ),
+      );
       final start = fakeNowMicros(tester);
       Duration pointerTime() =>
           Duration(microseconds: fakeNowMicros(tester) - start);
       for (var frame = 0; frame < count; frame += 1) {
-        cueObserver?.currentFrame = frame;
+        cueObserver.currentFrame = frame;
         for (final step in inputs[frame] ?? const <_Input>[]) {
           switch (step) {
             case _Input(kind: _InputKind.tap, :final target!, :final at):
@@ -283,6 +291,8 @@ Future<ReelReport> renderReel(
               );
               gesture = null;
               gestureStamped = false;
+            case _Input(kind: _InputKind.calm, :final on):
+              cueObserver.calm.on = on;
           }
         }
         if (frame > 0) {
@@ -312,9 +322,7 @@ Future<ReelReport> renderReel(
       FrameClock.debugCancelPending();
       return hashes;
     } finally {
-      if (cueObserver != null) {
-        EngineObserver.debugObserver = previousObserver;
-      }
+      EngineObserver.debugObserver = previousObserver;
     }
   }
 
@@ -351,7 +359,10 @@ Future<ReelReport> renderReel(
     final differences = <String>[];
     bool? same;
     if (verify) {
-      final second = await render(write: false);
+      final second = await render(
+        write: false,
+        cueObserver: _ReelCueObserver(previous: EngineObserver.debugObserver),
+      );
       final differing = [
         for (var i = 0; i < count; i += 1)
           if (first[i] != second[i]) i,
@@ -420,22 +431,32 @@ Future<ReelReport> renderReel(
   }
 }
 
-enum _InputKind { tap, press, move, lift, focus, type }
+enum _InputKind { tap, press, move, lift, focus, type, calm }
 
 final class _ReelCueObserver extends EngineObserver {
   final EngineObserver? previous;
   final List<({CueEvent event, int frame})> captured = [];
   int currentFrame = 0;
 
+  /// Reduced motion for the render going on now.
+  CalmSwitch calm = CalmSwitch();
+
   _ReelCueObserver({this.previous});
 
   @override
+  void onDroppedKeys(InspectableEngine engine, DroppedKeys dropped) {
+    previous?.onDroppedKeys(engine, dropped);
+  }
+
+  @override
   void onEngineCreated(InspectableEngine engine) {
+    calm.add(engine);
     previous?.onEngineCreated(engine);
   }
 
   @override
   void onEngineDisposed(InspectableEngine engine) {
+    calm.engines.remove(engine);
     previous?.onEngineDisposed(engine);
   }
 
@@ -457,6 +478,9 @@ final class _Input {
   final SceneTarget? target;
   final Offset by;
 
+  /// Whether a calm input reduces motion.
+  final bool on;
+
   /// What a type input has typed so far in its step.
   final String text;
 
@@ -471,6 +495,7 @@ final class _Input {
     this.target,
     this.by = Offset.zero,
     this.at = 0,
+    this.on = false,
     this.text = '',
     this.what = 'tap',
   });
@@ -483,4 +508,5 @@ final class _Input {
   const _Input.type(String text) : this._(_InputKind.type, text: text);
   const _Input.move(Offset by) : this._(_InputKind.move, by: by);
   const _Input.lift() : this._(_InputKind.lift);
+  const _Input.calm({required bool on}) : this._(_InputKind.calm, on: on);
 }

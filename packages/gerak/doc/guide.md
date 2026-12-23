@@ -196,7 +196,24 @@ onTap: () {
   glides into its slot. When the app saves first, return the `Future`:
   the item waits in its new slot until it completes, and springs back if the list has not changed by then. Screen
   readers get "Move up" and "Move down" actions, and the builder's `ReorderItemContext` has `moveUp`, `moveDown` and
-  `moveTo` for buttons.
+  `moveTo` for buttons. A row that shows its number reads `shownIndex`, which follows the drag; `index` stays the old
+  place until the drop.
+  The builder runs for every row on each move of the drag, since a row may read the drag's `offset`. When rows are costly
+  to build, hand back the same widget while nothing it shows has changed, and Flutter leaves that row alone. Throw the
+  kept rows away when anything else they show changes, such as the theme:
+
+  ```dart
+  final _rows = <String, (Object, Widget)>{}; // in the State
+
+  builder: (context, song, node, row) {
+    final shows = (song, row.shownIndex, row.isLifted);
+    final kept = _rows[song.id];
+    if (kept != null && kept.$1 == shows) return kept.$2;
+    final made = SongRow(song, number: row.shownIndex + 1, lifted: row.isLifted);
+    _rows[song.id] = (shows, made);
+    return made;
+  },
+  ```
 - `MorphBox(node:, child:)` draws a box whose size and corners come from the pose keys `width`, `height` and `radius`
   (or `radiusTL`, `radiusTR`, `radiusBR`, `radiusBL`), clipping its child instead of stretching it.
 
@@ -266,7 +283,8 @@ card.run(oscillate, const OscillateParams(by: {'rotate': 4}, ms: 1200), lane: 'w
 A move is a `Move<P>`: a pure function of the run's own time `t` in ms, `Start start` (the clock time `at`, the `pose`
 and `speed` it began from, and the lane's `mode`), the params `P`, and a `World` that can read another element's
 pose. It returns a `Pose`, or null once finished and for every later `t`. The keys it returns at `t = 0` are the
-properties it moves, and it returns the same keys at every `t`.
+properties it moves, and it returns the same keys at every `t`, also when `start.calm` is true. In debug builds the engine
+prints a line when a move leaves out a key it returned before.
 
 ```dart
 final sway = Move<double>((t, start, amp, world) => {'rotate': amp * math.sin(t / 200)}, name: 'sway');
@@ -369,6 +387,8 @@ drag.set(details.localPosition.dx / width - 0.5);
 - `value.flingTo(speed:, points:, snap:)` lets a value go on by itself after a drag: it coasts to a stop, or lands on one
   of `points`. A smoothed value trails it all the way, as it trails a finger. `engine.value(0, min:, max:, give:)`
   bounds a value; with `give` it stretches past the edge like a rubber band, so add up the raw drag yourself.
+  `rubberBand(pull, min:, max:, give:)` is that stretch, and `unband(shown, ...)` the way back: the pull to start from
+  when a finger catches something while it is stretched.
 - `run.lands` is when a run ends and `run.settles` when it looks still. `engine.cue('land', run: run)` fires a named cue
   at the landing, and follows it when `run.change` moves it. `engine.onCue` listens, and `GerakHapticCueSink` turns
   cues into haptics.
@@ -380,7 +400,15 @@ drag.set(details.localPosition.dx / width - 0.5);
 
 - `springTo`, `arc` and `snapTo` go straight to their goal, `loop` holds its first frame, and route flights appear at
   their destination. `easeTo` still plays, since a fade is welcome.
-- A move of your own reads `start.calm`.
+- A move of your own reads `start.calm`, and returns the same keys calm as not. The phone's setting can change while the
+  app is open, and a key left out then isn't put back to neutral: it goes to what lies under the run, such as the
+  element's rest pose, or stays where it was. A page fade that gives `{'opacity': 1, 'veil': v}` and only `{'opacity': o}`
+  when calm can leave the page under its whole veil, so give `'veil': 0` too. An app that starts calm doesn't show the
+  mistake: switch on the way, with a `{"calm": true}` step in a scene check.
+- With "Remove animations" on, Flutter shortens its animation controllers to 5% of their length, and with them each
+  page's transition: 300 ms becomes 15 ms, so pages appear at once. Motion on the engine's own clock keeps its length. For
+  a page that really fades then, override `createAnimationController` in your `GerakPageRoute` and give the controller
+  `animationBehavior: AnimationBehavior.preserve`.
 - A `record`ing keeps the policy it began with, so `replay` draws the same frames.
 
 ## Rigs
@@ -588,7 +616,8 @@ The shop example builds every page on these: `examples/shop/lib/src/ui/product_r
 
 `GerakPageRoute(motion: RouteMotion.cupertino(), builder: ...)` draws a standard transition instead of a bare page.
 The others are `RouteMotion.sharedAxis(...)`, `fadeThrough()`, `predictiveBack()` and `custom(...)`. With `HandSwipe` on
-the route, the cupertino page stays under the finger. Under reduced motion they only fade.
+the route, the cupertino page stays under the finger. Under reduced motion they don't travel or change size, and with the
+phone's "Remove animations" on they are so short that the page appears at once (see [Reduced motion](#reduced-motion)).
 
 - `veil:` on `sharedAxis`, `sharedAxisScaled` and `fadeThrough` takes the flat colour the pages lie on. The pages then
   fade by that colour drawn over them, one page after the other, which costs a plain rectangle. Without it the page
@@ -602,7 +631,9 @@ the route, the cupertino page stays under the finger. Under reduced motion they 
 
 For a page that gerak moves, `PageVeil(node:, color:, child:)` is the same veil: it moves the page by the node and draws
 the colour over it as strongly as the pose's `veil` says. Give a page wholly under its veil `opacity: 0`, so that only
-one page is drawn at a time.
+one page is drawn at a time. `firstLook(t, opacity)` gives that 0 as an opacity too faint to see while the motion sets
+off, so the page's slow first drawing comes then and not half-way:
+`{'opacity': firstLook(t, t < 0.5 ? 0 : 1), 'veil': ...}`.
 
 `RouteFlightState.fly` also takes `morph: true`, which changes the widget's size and corners without stretching it, and
 `retarget` sends a flight that is under way to another place with no jump.
@@ -724,6 +755,8 @@ are what made the difference in the shop example. To hunt down a stutter, follow
   in a test build. Give its `observer` to `navigatorObservers`, or call `begin(what, progress:)` and `end()` yourself,
   and add what happened with `note(what)`. `FrameLogBinding.ensureInitialized()`, first in `main`, also times build,
   layout and paint apart and notes messages to the phone. Read it with `adb logcat -s flutter`, lines starting `FRAMES`.
+  Each report has a line for the middle of the motion, from 10% to 90% of the way, with its longest gap between frames and
+  worst GPU time: judge by that one. A gap in which no frame was asked for, as after a landing, is not counted as slow.
 - `GerakInspector` slows motion down, freezes and scrubs the last few seconds, and shows a tapped node's lanes and runs.
   It is off outside debug builds.
 
@@ -822,7 +855,8 @@ testWidgets('jar scene is clean', (tester) async {
 
 - Steps: `tap` and `drag` (with `by` and `ms`) on a target found by `key` (a `ValueKey<String>`), `text`, `tooltip`
   or `semantics`; `type` (with `text` and `ms`, 60 ms a letter by default) taps a text field, or the one inside the
-  target, and types after what it holds, a letter at a time; `hold` (with `ms`, default 700, and an optional `by` and
+  target, and types after what it holds, a letter at a time; `calm` (`true` or `false`) switches reduced motion on or off
+  from there on, as the phone's setting would; `hold` (with `ms`, default 700, and an optional `by` and
   `moveMs`) presses still long enough for a long press, then moves while held, then lifts; `wait` in ms; and `frame`
   to put that moment on the contact sheet. `settle` (default 3000) is how long it plays after the last step. A
   `drag` goes down and moves at once, so it never makes a long press; a `drag` of `[0, 0]` still sends a move of zero
@@ -851,7 +885,11 @@ testWidgets('jar scene is clean', (tester) async {
   too.
 
 - `calm: true` checks the scene under reduced motion and reports nodes that still travel, turn or grow
-  (`allowReducedTravel`), and motion that plays for over 5 s (`allowAutoMotion`).
+  (`allowReducedTravel`), and motion that plays for over 5 s (`allowAutoMotion`). To switch it on while the scene runs,
+  use a `{"calm": true}` step: both checks then look only at what comes after it. It doesn't shorten page transitions, as
+  the phone's setting does.
+- "Dropped keys" is a move that stopped returning a key it returned before, as one that leaves a key out when it is calm
+  (`allowDroppedKeys`).
 - `checkCost: true` reports large fades that draw offscreen for many frames, elements still awake at rest, and a
   `Snapshot` whose picture was taken again more than twice with nothing changed (`maxSamePictures`,
   `allowSamePictures`): keep the widget it pictures so it does not rebuild. It also reports 20 letters or more that one

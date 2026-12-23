@@ -25,6 +25,10 @@ final class Learned {
   /// Whether learning this segment under reduced motion snapped its pose at `t = 0`.
   bool calmCut;
 
+  /// Every property the move has returned, kept only where asserts run, to tell when it leaves one
+  /// out.
+  Set<String>? debugKeys;
+
   Learned({
     required this.start,
     required this.props,
@@ -63,7 +67,10 @@ final class MoveSegment extends Segment {
   /// On a pausable time, what it read at [from], once the engine has fixed it: the time may
   /// forget so far back.
   double? base;
-  MoveSegment(super.from, this.step, {this.timing});
+
+  /// Whether the segment only goes on with the one before it, under another motion policy.
+  final bool policyOnly;
+  MoveSegment(super.from, this.step, {this.timing, this.policyOnly = false});
 }
 
 final class StopSegment extends Segment {
@@ -124,6 +131,10 @@ final class ElementState<N> {
   bool awake = true;
   bool calm;
   bool notifiedLeaving = false;
+
+  /// Told where asserts run when a run's move leaves out [keys] it returned before.
+  void Function(RunState<N> run, Set<String> keys, {required bool calm})?
+  debugOnDroppedKeys;
   List<LaneState<N>>? orderedLanes;
 
   ElementState({
@@ -409,6 +420,7 @@ Pose? runPose<N>(
         _moveTime(run, segment, time),
         time,
       );
+      assert(!isMoving || _debugCheckKeys(element, run, learned, pose));
       if (timed &&
           !identical(run.lane, element.exit) &&
           (limit == null || limit == run.segments.length)) {
@@ -420,6 +432,28 @@ Pose? runPose<N>(
       final held = learned.held;
       return held.isEmpty ? pose : {...held, ...pose};
   }
+}
+
+/// Tells the element when [pose] leaves out a property the move returned before. Always true, for
+/// an assert.
+bool _debugCheckKeys<N>(
+  ElementState<N> element,
+  RunState<N> run,
+  Learned learned,
+  Pose pose,
+) {
+  final known = learned.debugKeys ??= {...learned.props};
+  Set<String>? dropped;
+  for (final name in known) {
+    if (!pose.containsKey(name)) (dropped ??= {}).add(name);
+  }
+  known.addAll(pose.keys);
+  if (dropped != null) {
+    // Told once: from here on the move is held to what it still returns.
+    known.removeAll(dropped);
+    element.debugOnDroppedKeys?.call(run, dropped, calm: learned.start.calm);
+  }
+  return true;
 }
 
 (Pose, bool) _movePose(
@@ -662,6 +696,17 @@ Learned _learnMove<N>(
       calmCut: calmCut,
     );
     segment.learned = learned;
+    assert(() {
+      // A move that ended at once holds its last pose, which leaves nothing out.
+      if (!segment.policyOnly || i == 0 || props.isEmpty) return true;
+      final before = run.segments[i - 1];
+      if (before is! MoveSegment) return true;
+      final dropped = {...?before.learned?.props}..removeAll(props);
+      if (dropped.isNotEmpty) {
+        element.debugOnDroppedKeys?.call(run, dropped, calm: calm);
+      }
+      return true;
+    }());
     return learned;
   });
 }
@@ -750,7 +795,12 @@ void updateElementPolicy<N>(
       if (runStatus(element, run, now) != RunStatus.running) continue;
       final on = run.time;
       if (on == null || on is PausableTimeState) {
-        final next = MoveSegment(now, segment.step, timing: segment.timing);
+        final next = MoveSegment(
+          now,
+          segment.step,
+          timing: segment.timing,
+          policyOnly: true,
+        );
         if (on is PausableTimeState) next.base = readingAt(on, now);
         run.segments.add(next);
         run.lastEvalTime = null;

@@ -1095,10 +1095,12 @@ void main() {
     late StateSetter rebuild;
     late Completer<void> saved;
     late int calls;
+    final shown = <String, int>{};
 
     setUp(() {
       items = ['a', 'b', 'c'];
       calls = 0;
+      shown.clear();
     });
 
     Future<void> pumpList(WidgetTester tester) async {
@@ -1118,7 +1120,10 @@ void main() {
                   calls += 1;
                   return saved.future;
                 },
-                builder: (_, id, _, _) => _tile(id: id),
+                builder: (_, id, _, row) {
+                  shown[id] = row.shownIndex;
+                  return _tile(id: id);
+                },
               );
             },
           ),
@@ -1155,6 +1160,7 @@ void main() {
       await dragToEnd(tester, 'a');
       expect(calls, 1);
       expect(topOf(tester, 'a'), closeTo(80, 0.5));
+      expect(shown, {'a': 2, 'b': 0, 'c': 1});
 
       // No second reorder starts while the first one waits.
       await dragToEnd(tester, 'b');
@@ -1166,6 +1172,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
         expect(topOf(tester, 'a'), closeTo(80, 0.5));
         expect(topOf(tester, 'b'), closeTo(0, 0.5));
+        expect(shown, {'a': 2, 'b': 0, 'c': 1});
       }
     });
 
@@ -1180,7 +1187,97 @@ void main() {
       await frames(tester, 60);
       expect(topOf(tester, 'a'), closeTo(0, 0.5));
       expect(topOf(tester, 'b'), closeTo(40, 0.5));
+      expect(shown, {'a': 0, 'b': 1, 'c': 2});
     });
+  });
+
+  testWidgets('shownIndex follows the drag, up and down, and the drop', (
+    tester,
+  ) async {
+    final stage = GerakStage();
+    addTearDown(stage.dispose);
+    final index = <String, int>{};
+    final shown = <String, int>{};
+    await tester.pumpWidget(
+      _host(
+        _ReorderHarness(
+          engine: stage.engine,
+          initialItems: const ['a', 'b', 'c', 'd'],
+          onBuildItem: (id, _, row) {
+            index[id] = row.index;
+            shown[id] = row.shownIndex;
+          },
+        ),
+      ),
+    );
+    const atRest = {'a': 0, 'b': 1, 'c': 2, 'd': 3};
+    expect(shown, atRest);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('tile-c'))),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(shown, atRest);
+    await gesture.moveBy(const Offset(0, -80));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(shown, {'a': 1, 'b': 2, 'c': 0, 'd': 3});
+    expect(index, atRest);
+    await gesture.moveBy(const Offset(0, 120));
+    await tester.pump(const Duration(milliseconds: 16));
+    const moved = {'a': 0, 'b': 1, 'c': 3, 'd': 2};
+    expect(shown, moved);
+    await gesture.up();
+    for (var i = 0; i < 80; i += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(shown, moved);
+    }
+    expect(index, moved);
+  });
+
+  testWidgets('a row handed back as it was is not built again in a drag', (
+    tester,
+  ) async {
+    final stage = GerakStage();
+    addTearDown(stage.dispose);
+    final rows = <String, (Object, Widget)>{};
+    var builds = 0;
+    await tester.pumpWidget(
+      _host(
+        GerakReorder<String>(
+          engine: stage.engine,
+          items: const ['a', 'b', 'c', 'd'],
+          itemKey: (id) => id,
+          onReorder: (_, _) {},
+          builder: (_, id, _, row) {
+            final shows = (id, row.shownIndex, row.isLifted);
+            final kept = rows[id];
+            if (kept != null && kept.$1 == shows) return kept.$2;
+            final made = Builder(
+              builder: (_) {
+                builds += 1;
+                return _tile(id: id, text: '${row.shownIndex + 1}');
+              },
+            );
+            rows[id] = (shows, made);
+            return made;
+          },
+        ),
+      ),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('tile-a'))),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    builds = 0;
+    for (var i = 0; i < 10; i += 1) {
+      await gesture.moveBy(const Offset(0, 1));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(builds, 0, reason: 'nothing a row shows has changed');
+    await gesture.moveBy(const Offset(0, 34));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(builds, 2, reason: 'a and b change places');
+    await gesture.up();
+    await tester.pumpAndSettle();
   });
 
   group('a drop', () {

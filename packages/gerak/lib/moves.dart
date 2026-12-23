@@ -2,6 +2,7 @@
 library;
 
 export 'src/moves/decay.dart';
+export 'src/moves/first_look.dart';
 export 'src/moves/keyframes.dart';
 export 'src/moves/letters.dart';
 export 'src/moves/math/decay.dart';

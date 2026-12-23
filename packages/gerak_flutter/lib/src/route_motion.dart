@@ -175,6 +175,9 @@ typedef RouteMotionEvaluator = RouteMotionFrame Function({
 /// spatial displacement, scaling, shadows, scrim, or corner rounding when
 /// `calm: true` (honoring reduced motion / WCAG 2.3.3).
 ///
+/// With the phone's "Remove animations" on, Flutter also shortens a page's transition to 5% of its
+/// length, so the page appears at once.
+///
 /// The shared axis and fade-through presets fade a whole page, which a phone draws to the side first
 /// on every frame. Give them a `veil`, the flat colour the pages lie on, and they fade by drawing
 /// that colour over the page instead.

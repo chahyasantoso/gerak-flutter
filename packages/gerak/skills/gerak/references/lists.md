@@ -9,7 +9,8 @@ all three.
 - `GerakPresence` (or `SliverGerakPresence` in a `CustomScrollView`) keeps items until their exit ends and glides the
   rest. Reach for it before writing the steps below by hand.
 - `GerakReorder` is drag to reorder on a long press. Return the `Future` from `onReorder` when the app saves before it
-  changes its list.
+  changes its list. A row that shows its number reads `shownIndex`, not `index`. The builder runs for every row on each
+  move of the drag: hand back the same widget while nothing a row shows has changed (the guide has the code).
 
 ## Items that animate in and out
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -12,6 +13,10 @@ final class FrameNote {
 
   /// From the last frame's vsync to this one's.
   double since = 0;
+
+  /// Whether nobody had asked for this frame when the last one was done, so that [since] is mostly
+  /// time in which nothing had to be drawn, and not a stutter.
+  bool idle = false;
 
   /// How late the frame started after its vsync, as the UI thread was busy.
   double wait = 0;
@@ -38,16 +43,24 @@ final class FrameNote {
   /// What was noted in the frame, or since the one before it.
   final List<String> notes = [];
 
-  /// Whether the frame took longer than [period], started late, or came late after the last one.
+  /// Whether the frame took longer than [period], started late, or came late after the last one
+  /// though it was asked for.
   bool isSlow(double period) =>
-      ui > period || gpu > period || wait > period / 2 || since > period * 1.5;
+      ui > period ||
+      gpu > period ||
+      wait > period / 2 ||
+      (!idle && _isLate(period));
+
+  bool _isLate(double period) => since > period * 1.5;
 
   @override
-  String toString() {
+  String toString() => _line(1000 / 60);
+
+  String _line(double period) {
     String ms(double value) => value.toStringAsFixed(1);
     final parts = this.parts;
     return [
-      'at ${progress.toStringAsFixed(2)} after ${ms(since)}, wait ${ms(wait)}, UI ${ms(ui)}',
+      'at ${progress.toStringAsFixed(2)} after ${ms(since)}${idle && _isLate(period) ? ' idle' : ''}, wait ${ms(wait)}, UI ${ms(ui)}',
       if (parts != null)
         ' (tick ${ms(parts.tick)}, build ${ms(parts.build)}, layout ${ms(parts.layout)}, '
             'paint ${ms(parts.paint)}, send ${ms(parts.send)}, post ${ms(parts.post)})',
@@ -84,17 +97,36 @@ final class FrameReport {
     ];
   }
 
-  /// One line for the stretch, and one for each slow frame, each starting with `FRAMES`.
+  /// The frames of the middle of the motion, where a stutter is seen the most: those that moved it
+  /// between 10% and 90% of the way. Empty for a stretch with no progress.
+  List<FrameNote> get middle => [
+    for (final (i, frame) in frames.indexed)
+      if (_inMiddle(frames[i == 0 ? 0 : i - 1].progress, frame.progress)) frame,
+  ];
+
+  // One long step can leap over the end of the middle, or all of it.
+  static bool _inMiddle(double before, double now) =>
+      math.max(before, now) >= 0.1 && math.min(before, now) <= 0.9;
+
+  /// One line for the stretch, one for its [middle], with the longest gap between two frames that was
+  /// not [FrameNote.idle], and one for each slow frame. Each starts with `FRAMES`.
   List<String> get lines {
     if (frames.isEmpty) return ['FRAMES $what: none drawn'];
-    double worst(double Function(FrameNote frame) of) =>
-        frames.map(of).reduce((a, b) => a > b ? a : b);
+    String worst(
+      double Function(FrameNote frame) of, [
+      List<FrameNote>? among,
+    ]) => (among ?? frames).map(of).reduce(math.max).toStringAsFixed(1);
     final slow = this.slow;
+    final middle = this.middle;
     return [
       'FRAMES $what: ${frames.length} of ${period.toStringAsFixed(1)} ms, '
-          '${slow.length} slow, worst UI ${worst((f) => f.ui).toStringAsFixed(1)}, '
-          'GPU ${worst((f) => f.gpu).toStringAsFixed(1)}',
-      for (final (i, frame) in slow) 'FRAMES   #$i $frame',
+          '${slow.length} slow, worst UI ${worst((f) => f.ui)}, '
+          'GPU ${worst((f) => f.gpu)}',
+      if (middle.isNotEmpty)
+        'FRAMES   middle (0.1 to 0.9): ${middle.length} frames, '
+            'longest gap ${worst((f) => f.idle ? math.min(f.since, period) : f.since, middle)}, '
+            'worst GPU ${worst((f) => f.gpu, middle)}',
+      for (final (i, frame) in slow) 'FRAMES   #$i ${frame._line(period)}',
     ];
   }
 
@@ -150,6 +182,8 @@ final class FrameLog {
   final List<Timer> _timers = [];
   _Stretch? _stretch;
   double? _lastVsync;
+  // Whether the last frame was done with no other one asked for.
+  bool _idle = false;
   Finalizer<Object>? _swept;
 
   /// Whether the log is on.
@@ -190,6 +224,7 @@ final class FrameLog {
     _drawn.clear();
     _stretch = null;
     _lastVsync = null;
+    _idle = false;
     FrameLogBinding._logs.remove(this);
   }
 
@@ -248,9 +283,14 @@ final class FrameLog {
     if (!_on || stretch == null) return;
     final note = FrameNote()
       ..progress = stretch.progress?.call() ?? 0
+      ..idle = _idle
       .._parts = FrameLogBinding._made?._now
       ..notes.addAll(_notes);
     _notes.clear();
+    // After the frame's other callbacks, which may ask for the next one.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _idle = !WidgetsBinding.instance.hasScheduledFrame;
+    });
     // Only here: while a frame begins, the engine still gives the last one's number.
     final number =
         WidgetsBinding.instance.platformDispatcher.frameData.frameNumber;

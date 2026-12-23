@@ -14,6 +14,7 @@ export 'src/testing/scene_finding.dart'
         AutoMotionFinding,
         AwakeAtRestFinding,
         CostlyOpacityFinding,
+        DroppedKeysFinding,
         DrawnDiffersFinding,
         DrawnUnmovedFinding,
         HeldOverTextFinding,
@@ -23,6 +24,7 @@ export 'src/testing/scene_finding.dart'
         SceneFinding;
 export 'src/testing/scene_script.dart'
     show
+        CalmStep,
         DragStep,
         FlingStep,
         FrameStep,
