@@ -621,6 +621,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     if (runAmbient != ambient.running) {
       runAmbient ? ambient.resume() : ambient.pause();
     }
+    product.holdTour(sheetOver);
     _runIdleTimes();
     _syncSkyTime();
     _syncDimVeil();
@@ -765,7 +766,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
 
   /// Places the 3D dimming veil behind the turntable (and in front of the sinking tree) sized to
   /// cover the full camera frustum, with the active look's backdrop colour and `product.dim`'s
-  /// opacity.
+  /// opacity. It runs on every frame of a sheet's slide, so it writes only what changed: any write
+  /// makes the 3D view draw again, also while it is paused under the sheet.
   void _syncDimVeil() {
     final veil = _dimVeil;
     final material = _dimMaterial;
@@ -777,12 +779,13 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     }
     final look = _night ? ShopLook.starryNight : ShopLook.snowyDay;
     final c = look.backdrop;
-    material.baseColorFactor = vm.Vector4(
+    final colour = vm.Vector4(
       _toLinear(c.r),
       _toLinear(c.g),
       _toLinear(c.b),
       c.a * a,
     );
+    if (material.baseColorFactor != colour) material.baseColorFactor = colour;
     final view = _view;
     if (view == null || view.size.isEmpty) {
       veil.visible = false;
@@ -809,7 +812,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     final center = cam.position + forward * veilDepth;
     // PlaneGeometry lies in XZ facing +Y: map X->right, Y->-forward (at camera), Z->-up (det=+1).
     // The veil is one plain colour, so which way up it lies shows nothing.
-    veil.localTransform = vm.Matrix4(
+    final place = vm.Matrix4(
       right.x * fullW,
       right.y * fullW,
       right.z * fullW,
@@ -827,6 +830,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       center.z,
       1,
     );
+    if (veil.localTransform != place) veil.localTransform = place;
     veil.visible = true;
   }
 

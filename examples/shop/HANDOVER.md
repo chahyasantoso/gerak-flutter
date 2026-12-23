@@ -164,6 +164,10 @@ calm version of its move (`calm: true`).
   toy cards as one picture each while a toy page opens or closes. By their own colours (`FadeScope`)
   every word was laid out anew in every frame. What must show through what covers it (the title
   under the hat, the button under its words) fades apart: `FadesApart`, or a picture of its own.
+- **A paused 3D view still draws on any write:** `shelfTicking` off stops its ticker, but setting a
+  node's transform or `visible` to something makes it draw again, for a transform even when it is the
+  same. So what runs in every frame under a sheet (`_syncDimVeil`, `ProductStage._placeSpots`)
+  writes only what changed, and the 360 tour holds under the sack and the checkout (`holdTour`).
 - **Debug overlays:** `--dart-define=GERAK_PERF=true` (`GerakPerfOverlay`), `GERAK_INSPECTOR=true`
   (`GerakInspector`) and `PERF_HUD=true` (`ui/perf_hud.dart`).
 - **Pure motion files**, each checked by `dart run gerak_flutter:check lib/src/motion/<file>.dart
