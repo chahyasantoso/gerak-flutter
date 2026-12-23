@@ -12,10 +12,10 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * Asks for the screen's 60 Hz mode. A 120 Hz screen leaves 8 ms for a frame, and with the 3D
-     * shelf in it a frame takes about that long on a mid-range phone: some made it and some came
-     * late, so pages moved unevenly. At 60 Hz they come evenly. A screen with no such mode at the
-     * size it shows now is left as it is.
+     * Asks for the screen's 60 Hz mode. The heaviest part of a toy page move takes more than the
+     * 8.3 ms that a 120 Hz screen leaves for a frame, even on a mid-range phone's fast cores, so
+     * 60 Hz is the pace the shop can keep. A screen with no such mode at the size it shows now is
+     * left as it is.
      */
     private fun holdSixty() {
         @Suppress("DEPRECATION")

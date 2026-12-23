@@ -145,9 +145,15 @@ calm version of its move (`calm: true`).
   `gerak_flutter` example for now.
 - **Pacing** (`_updateScenePacing`): the 3D view stops while a sheet is over the shop, and the shelf's
   sway, lights and idles hold while a product page is open. `test/motion/scene_pacing_test.dart`.
-- **60 frames a second:** `MainActivity.kt` asks Android for the screen's 60 Hz mode. At 120 Hz a
-  frame has 8 ms, and with the 3D shelf in it one takes about that long on a Poco X6, so pages moved
-  unevenly. The user chose the steady 60 (2026-12-23). iOS is left as it is.
+- **60 frames a second:** `MainActivity.kt` asks Android for the screen's 60 Hz mode. The heaviest
+  part of a toy page move takes 11 to 12 ms on a Poco X6's fast cores, and 120 Hz leaves only 8.3.
+  The user chose the steady 60 (2026-12-23). iOS is left as it is.
+- **Slow cores after a tap:** a Poco X6 often moves the main thread, where Flutter runs Dart, to its
+  slow cores after a tap, and a frame of a toy page move takes about twice as long there (20.6 ms
+  against 9.8 when the shop plays by itself). The phone refuses `sched_setaffinity` about a second
+  after the app opens, and a higher thread priority changes nothing, so the work itself has to fit.
+  Measure page moves with taps (`adb shell input tap` shows it too): a run that plays by itself, or
+  goes back with a key, hides this.
 - **Fewer 3D pieces:** `models/joined.dart` draws the shelf with its presents and tree, and each
   toy's pieces of one material, as one mesh while none of them has moved in its model; a moved piece
   splits its model again (`JoinWriter`, beside the `SceneWriter`). `test/gpu/joined_3d_test.dart`.
