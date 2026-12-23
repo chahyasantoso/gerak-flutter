@@ -1182,4 +1182,34 @@ void main() {
       expect(topOf(tester, 'b'), closeTo(40, 0.5));
     });
   });
+
+  for (final policy in [MotionPolicy.full, MotionPolicy.reduced]) {
+    testWidgets('an item taken off the list leaves cleanly (${policy.name})', (
+      tester,
+    ) async {
+      final stage = GerakStage();
+      addTearDown(stage.dispose);
+      stage.engine.policy = policy;
+      Widget list(List<String> items) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: GerakReorder<String>(
+            engine: stage.engine,
+            items: items,
+            itemKey: (id) => id,
+            onReorder: (_, _) {},
+            builder: (_, id, _, _) => _tile(id: id, width: 160, height: 48),
+          ),
+        ),
+      );
+      await tester.pumpWidget(list(const ['a', 'b', 'c']));
+      await tester.pumpWidget(list(const ['b', 'c']));
+      expect(tester.takeException(), isNull);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('tile-a')), findsNothing);
+      expect(tester.getTopLeft(find.byKey(const ValueKey('tile-b'))).dy, 0);
+    });
+  }
 }

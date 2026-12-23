@@ -365,4 +365,22 @@ void main() {
       );
     },
   );
+
+  testWidgets('relayout under reduced motion draws each at its new place', (
+    tester,
+  ) async {
+    engine.policy = MotionPolicy.reduced;
+    final key = GlobalKey<BoxesState>();
+    await tester.pumpWidget(
+      host(Boxes(key: key, nodes: nodes, order: const ['a', 'b', 'c'])),
+    );
+    await frame(tester);
+    relayout(elements.values, () => key.currentState!.reorder(['c', 'a', 'b']));
+    for (var i = 0; i < 4; i++) {
+      await frame(tester);
+      double top(String name) =>
+          tester.getTopLeft(find.byKey(ValueKey('box $name'))).dy;
+      expect([top('c'), top('a'), top('b')], [0, 40, 80], reason: 'frame $i');
+    }
+  });
 }
