@@ -114,6 +114,43 @@ void main() {
     expect((await seen(tester)).$1, red);
   });
 
+  testWidgets('a part set apart lets what is under it show through', (
+    tester,
+  ) async {
+    final screenOf = RepaintBoundary(
+      key: screen,
+      child: ColoredBox(
+        color: const Color(0xFFFFFFFF),
+        child: Center(
+          child: PictureFade(
+            node: node,
+            bleed: 10,
+            child: CustomPaint(
+              size: const Size.square(100),
+              painter: _Square(red, painted),
+              child: FadesApart(
+                child: CustomPaint(
+                  size: const Size.square(100),
+                  painter: _Square(blue, [0]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(screenOf);
+    expect((await seen(tester)).$1, blue);
+
+    // Half white and half red, then half of that and half blue.
+    await fadeTo(tester, 0.5);
+    expect(fade(tester).showsPicture, isTrue);
+    final (middle, _) = await seen(tester);
+    expect(middle.r, closeTo(0.5, 0.02));
+    expect(middle.g, closeTo(0.25, 0.02));
+    expect(middle.b, closeTo(0.75, 0.02));
+  });
+
   testWidgets('shows a change made part way through a fade', (tester) async {
     await show(tester, red);
     await fadeTo(tester, 0.5);

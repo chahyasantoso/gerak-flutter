@@ -157,6 +157,10 @@ calm version of its move (`calm: true`).
 - **Fewer 3D pieces:** `models/joined.dart` draws the shelf with its presents and tree, and each
   toy's pieces of one material, as one mesh while none of them has moved in its model; a moved piece
   splits its model again (`JoinWriter`, beside the `SceneWriter`). `test/gpu/joined_3d_test.dart`.
+- **Fades as pictures:** `ui/picture_fade.dart` fades the masthead's words, the topic index and the
+  toy cards as one picture each while a toy page opens or closes. By their own colours (`FadeScope`)
+  every word was laid out anew in every frame. What must show through what covers it (the title
+  under the hat, the button under its words) fades apart: `FadesApart`, or a picture of its own.
 - **Debug overlays:** `--dart-define=GERAK_PERF=true` (`GerakPerfOverlay`), `GERAK_INSPECTOR=true`
   (`GerakInspector`) and `PERF_HUD=true` (`ui/perf_hud.dart`).
 - **Pure motion files**, each checked by `dart run gerak_flutter:check lib/src/motion/<file>.dart
