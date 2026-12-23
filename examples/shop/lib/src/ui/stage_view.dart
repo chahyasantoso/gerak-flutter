@@ -206,13 +206,14 @@ class StageView extends StatelessWidget {
                   top: top,
                   child: Moved(
                     node: stage.product.masthead,
-                    // It fades as a product page opens: by its own colours, not a layer.
-                    fadeScope: true,
+                    selfFade: true,
+                    // It fades itself as a product page opens.
                     child: RepaintBoundary(
                       child: Align(
                         alignment: Alignment.topLeft,
                         // Beside the top bar's buttons, with room to breathe before them.
                         child: Masthead(
+                          node: stage.product.masthead,
                           titleWidth:
                               size.width - 16 - TopBar.buttonsWidth - 24,
                         ),

@@ -117,6 +117,61 @@ void main() {
     );
 
     testWidgets(
+      'hold the 360 tour under the sack and the checkout, and let it go on after',
+      (tester) async {
+        final stage = _stage();
+        addTearDown(stage.dispose);
+        stage.play(const ProductOpen('digger', colourway: 0, size: 0));
+        stage.product.routeTo(1);
+        final tour = stage.product.tour..play();
+
+        stage.play(const SackOpen(overProduct: true));
+        expect(tour.playing, isFalse);
+        stage.activeSack!.routeTo(1);
+        stage.play(const CheckoutOpen(total: 349000));
+        stage.activeCheckout!.routeTo(1);
+        stage.activeCheckout!.gone();
+        expect(tour.playing, isFalse, reason: 'the sack is still open');
+        stage.activeSack!.gone();
+        expect(tour.playing, isTrue);
+
+        // One the user paused stays paused.
+        tour.pause();
+        stage.play(const SackOpen(overProduct: true));
+        stage.activeSack!.gone();
+        expect(tour.playing, isFalse);
+
+        // One held as the page goes away does not start again.
+        tour.play();
+        stage.play(const SackOpen(overProduct: true));
+        stage.product.snapGone();
+        stage.activeSack!.gone();
+        expect(tour.playing, isFalse);
+      },
+    );
+
+    testWidgets('keep the turntable as it is while the toy stands still', (
+      tester,
+    ) async {
+      final stage = _stage(testClock(tester));
+      addTearDown(stage.dispose);
+      stage.play(const ProductOpen('digger', colourway: 0, size: 0));
+      stage.product.routeTo(1);
+      for (var i = 0; i < 120; i++) {
+        await tester.pump(const Duration(milliseconds: 17));
+      }
+      final disc = stage.product.anchor.children.firstWhere(
+        (node) => node.name == 'turntable turn',
+      );
+      final still = disc.localTransform;
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 17));
+      }
+      // A new matrix, even an equal one, would make the paused 3D view draw again.
+      expect(identical(disc.localTransform, still), isTrue);
+    });
+
+    testWidgets(
       'pause shelf sway, lights and toy idles while a product page opens, stays open and closes',
       (tester) async {
         final stage = _stage();

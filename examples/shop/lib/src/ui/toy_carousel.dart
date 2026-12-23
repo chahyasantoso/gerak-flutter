@@ -7,6 +7,7 @@ import '../motion/shelf_layout.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'parts/toy_card.dart';
+import 'picture_fade.dart';
 
 /// The carousel's height, its cards' shadows included.
 const carouselHeight = 160.0;
@@ -157,39 +158,45 @@ class _ToyTileState extends State<ToyTile> {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(6, 4, 6, 16),
-    child: Moved(
-      node: _node,
-      selfFade: true,
-      builder: (context, _, child) => FadeScope(
-        opacity: FadeScope.of(context) * _node.opacity,
-        child: child!,
-      ),
-      child: Semantics(
-        button: true,
-        label: widget.toy.name,
-        child: GestureDetector(
-          key: ValueKey<String>('card $_slot'),
-          behavior: HitTestBehavior.opaque,
-          onTap: _tap,
-          // Only the card in the middle has its name, price and dots ready to fly, so no two cards
-          // share a hero.
-          child: ValueListenableBuilder<int>(
-            valueListenable: _stage.centre,
-            builder: (context, _, _) {
-              final centre = _stage.isCentre(widget.page);
-              return ToyCard(
-                toy: widget.toy,
-                picked: widget.picked,
-                headline: _headline,
-                size: context.select<ShopController, int>(
-                  (shop) => shop.state.sizeOf(widget.toy.id),
-                ),
-                nameNode: centre ? _text.name : null,
-                priceNode: centre ? _text.price : null,
-                dotsFlight: centre ? _stage.product.dotsFlight : null,
-                onLookCloser: _lookCloser,
-              );
-            },
+    // It fades with the panel as a product page opens, inside its page's own layer.
+    child: PictureFade(
+      node: _stage.product.panel,
+      // Room for a headline that has drifted sideways out of its page.
+      bleed: 60,
+      child: Moved(
+        node: _node,
+        selfFade: true,
+        builder: (context, _, child) => FadeScope(
+          opacity: FadeScope.of(context) * _node.opacity,
+          child: child!,
+        ),
+        child: Semantics(
+          button: true,
+          label: widget.toy.name,
+          child: GestureDetector(
+            key: ValueKey<String>('card $_slot'),
+            behavior: HitTestBehavior.opaque,
+            onTap: _tap,
+            // Only the card in the middle has its name, price and dots ready to fly, so no two cards
+            // share a hero.
+            child: ValueListenableBuilder<int>(
+              valueListenable: _stage.centre,
+              builder: (context, _, _) {
+                final centre = _stage.isCentre(widget.page);
+                return ToyCard(
+                  toy: widget.toy,
+                  picked: widget.picked,
+                  headline: _headline,
+                  size: context.select<ShopController, int>(
+                    (shop) => shop.state.sizeOf(widget.toy.id),
+                  ),
+                  nameNode: centre ? _text.name : null,
+                  priceNode: centre ? _text.price : null,
+                  dotsFlight: centre ? _stage.product.dotsFlight : null,
+                  onLookCloser: _lookCloser,
+                );
+              },
+            ),
           ),
         ),
       ),

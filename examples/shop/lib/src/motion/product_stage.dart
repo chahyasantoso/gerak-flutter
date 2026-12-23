@@ -128,6 +128,7 @@ final class ProductStage {
 
   Toy? _open;
   bool _closing = false;
+  bool _tourHeld = false;
   double _route = 0;
   double _dragFrom = 0, _dragPx = 0;
   void Function()? _stopSpots;
@@ -263,6 +264,7 @@ final class ProductStage {
   void openFor(Toy toy, {required int size}) {
     _open = toy;
     _closing = false;
+    _tourHeld = false;
     showing.value = true;
     tour
       ..pause()
@@ -316,6 +318,7 @@ final class ProductStage {
   void close() {
     if (_open == null || _closing) return;
     _closing = true;
+    _tourHeld = false;
     final toured = _models.poseOf(_tour)?['rotateY'] ?? 0;
     tour
       ..pause()
@@ -330,6 +333,7 @@ final class ProductStage {
   void snapGone() {
     if (_open == null) return;
     _closing = true;
+    _tourHeld = false;
     tour
       ..pause()
       ..seek(0);
@@ -407,6 +411,20 @@ final class ProductStage {
 
   /// Called when the page opens, changes route progress, or finishes closing.
   VoidCallback? onSceneState;
+
+  /// Holds a playing 360 tour where it is while [held], as while the sack or the checkout is over
+  /// the page, and lets it go on after: the 3D view would draw every frame of it under the sheet.
+  /// A tour the user had paused stays paused.
+  void holdTour(bool held) {
+    if (held) {
+      if (!tour.playing) return;
+      _tourHeld = true;
+      tour.pause();
+    } else if (_tourHeld) {
+      _tourHeld = false;
+      tour.play();
+    }
+  }
 
   void turnStart() {
     tour.pause();
@@ -544,7 +562,11 @@ final class ProductStage {
   /// Moves each label's spot to where its feature shows, and how much it faces the camera. A label
   /// whose chip would cover one lower down stands on a longer stem.
   void _placeSpots() {
-    _turntableTurn.localTransform = _turn.localTransform.clone();
+    // Only a turn is written: any write to a node makes the 3D view draw again, also while it is
+    // paused under the sack or the checkout.
+    if (_turntableTurn.localTransform != _turn.localTransform) {
+      _turntableTurn.localTransform = _turn.localTransform.clone();
+    }
     final toy = _open;
     final view = _view();
     if (toy == null || view == null) return;
@@ -630,6 +652,7 @@ final class ProductStage {
       model.parts[spot.part]!.globalTransform.transformed3(spot.at);
 
   void dispose() {
+    _tourHeld = false;
     _stopSpots?.call();
     _stopSpots = null;
     tour.dispose();
