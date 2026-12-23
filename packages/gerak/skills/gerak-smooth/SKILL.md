@@ -20,11 +20,16 @@ is the order to use them in. Motion that goes to the wrong place is another matt
 4. **Find the slow frame that matters,** and see whether the UI thread or the GPU was slow (see "Reading the log").
    If the log doesn't say what the app was doing, add `note()` where it does something expensive, such as building a
    page or taking a picture, and log again.
+   **Test your suspect by switching it off,** one part of the screen at a time, and measure what each one saves. In the
+   shop example everyone blamed the 3D shelf, but hiding it saved only 3 to 4 ms a frame.
 5. **Make the cause happen in a test that counts it:** pictures taken, layouts, pages drawn. A count is the same on
    every computer; a time is not. See it fail before the fix.
 6. **Change one thing per build,** and repeat the same gesture on the same phone. Two fixes in one build leave you not
-   knowing which one helped. Compare in turn, A B A B, because a warm phone slows down.
+   knowing which one helped. Compare in turn, A B A B: a warm phone holds its processor back, and if it does so more
+   in one of the runs, the comparison misleads.
 7. **Keep the counting test,** so it doesn't come back.
+8. **End with a try by hand,** all over the app. In the shop the numbers for one page already looked good when the
+   owner's hands found another that still stuttered.
 
 ## Logging frames
 
@@ -62,9 +67,12 @@ of the way, 33.4 ms after the frame before it. All times are in ms.
 - **UI is high:** something was built, laid out or painted that didn't need to be. The parts say which.
 - **GPU is high:** offscreen layers, large fades, or letters drawn at a new size.
 - **`wait` is high but UI is not:** something ran between frames, such as a message from a plugin or loading data.
-- **Every part is about twice as slow, with nothing extra done:** the phone may be running the app on its slow cores.
-  Less work per frame is what helps.
-- **On a 120 Hz screen** a frame has 8.3 ms, not 16.7. A phone may go to 120 Hz at each touch, whatever the app asks.
+- **Every part is about twice as slow, with nothing extra done:** the phone is probably running the app on its slow
+  cores, so don't look for one expensive widget. The phone we tried refused to keep the app on the fast ones. Less work
+  per frame is what helped.
+- **On a 120 Hz screen** a frame has 8.3 ms, not 16.7. If only some frames make that, motion is uneven. Asking Android
+  for 60 Hz may not hold, as one phone went to 120 at every touch. The app can keep the pace itself by drawing on every
+  second refresh: see `examples/shop/lib/src/steady_frames.dart` in the gerak-flutter repo.
 
 <!-- Remove this paragraph once FrameLog leaves idle gaps after a landing out of its slow frames. -->
 **A false alarm after the landing:** the log keeps counting for a quarter of a second after a move. When nothing needs
@@ -76,15 +84,17 @@ drawing, the next frame comes 100 ms or more later and is listed as slow, with a
 | --- | --- | --- |
 | UI high while pictured items move (`Snapshot`, covers) | Pictures taken again though nothing in them changed, because the widgets above rebuilt | Keep the same child widget until something it shows changes |
 | The same, when the theme or look changes | The pictured widget follows Material's text style, which fades over many frames | Give it a fixed text style |
-| UI high on every frame of a fade, mostly in layout and paint | Words that fade by colour are laid out again in every frame | Fade a picture of them; keep colour fades for a few short labels |
+| UI high on every frame of a fade, mostly in layout and paint | Words that fade by colour are laid out again in every frame | Fade a picture of them (`examples/shop/lib/src/ui/picture_fade.dart`); keep colour fades for a few short labels |
 | A page jumps as it opens | The time to build it counted as part of its movement | `GerakPageRoute` waits by itself (`waitsForPage`); start your own motion after the page's first frame |
 | GPU high as pages change | Two full pages fade across each other in layers | `PageVeil` or `veil:`, one page after the other |
 | One long pause in the middle of a page move | A page of live text changes size, so each letter is drawn again at every size | Keep the page at its size, or scale a picture of it |
-| GPU high under a page that covers a 3D scene | The scene is still drawn, often because something writes to a scene node on every frame | Pause it while covered, and write to a node only when its value changes |
+| GPU high under a page that covers a 3D scene | The scene is still drawn, often because something writes to a scene node on every frame | Pause it while covered, with any tour or idle motion in it, and write to a node only when its value changes: any write draws a paused scene again |
+| A 3D scene is slow by itself | Many still pieces, each its own draw | Join the still pieces of one material into one mesh while none of them moves (`examples/shop/lib/src/models/joined.dart`). Switch the scene off first to see what there is to gain |
 | Work on every frame, also at rest | Something keeps asking for frames or for the phone's side, such as an audio player polling its position | Turn the polling off; pause ambient motion with `PauseWhenHidden` |
 
 **What did not help:** drawing the new page fully transparent in its first frame, because Flutter then only lays it
-out.
+out. Joining the shop's 3D pieces, from 26 draws to 10, was a gain its owner barely felt, because the 3D wasn't the main
+cost.
 
 ## Guarding it with a test
 
@@ -126,5 +136,7 @@ class RenderDrawCount extends RenderProxyBox {
 - Judge by the longest gap between frames and the worst GPU time between 0.1 and 0.9, not by the number of slow
   frames, which stayed high in builds that felt smooth.
 - For scale: one app was called smooth on a 120 Hz phone when, over 45 page moves, that gap was at most 25 ms and that
-  GPU time at most 16 ms, with pauses of 15 to 60 ms left at the tap.
+  GPU time at most 16 ms, with pauses of 15 to 60 ms left at the tap. In the shop, held to 60 frames a second, frames
+  over 20 ms apart fell from 351 of 759 to 14 of 1000 as a toy opened, and from 17 of 175 to 4 of 188 as the checkout
+  slid in.
 - **The user's hands decide.** Once they call it smooth and the counting test is in, stop.
