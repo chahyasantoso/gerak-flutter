@@ -70,6 +70,46 @@ void main() {
     expect(reports, hasLength(1));
   });
 
+  test('tells the screen\'s pace when most frames come late', () {
+    final report = FrameReport('open page', [
+      for (var i = 0; i < 30; i += 1)
+        FrameNote()
+          ..since = i % 4 == 0 ? 8.4 : 16.7
+          ..ui = 10,
+    ]);
+    expect(report.period, 8.4);
+    expect(report.slow, hasLength(30));
+  });
+
+  testWidgets('a page a Hero measures starts from 0', (tester) async {
+    final reports = <FrameReport>[];
+    final log = FrameLog(onReport: reports.add);
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      WidgetsApp(
+        navigatorKey: nav,
+        color: const Color(0xFFFFFFFF),
+        navigatorObservers: [log.observer, HeroController()],
+        onGenerateRoute: (settings) => GerakPageRoute<void>(
+          settings: settings,
+          builder: (_) => const SizedBox.expand(),
+        ),
+      ),
+    );
+    log.start();
+    addTearDown(log.stop);
+    nav.currentState!.pushNamed('/detail');
+    await tester.pump();
+    _time(tester, vsyncMs: 1000);
+    await tester.pump(const Duration(milliseconds: 8));
+    _time(tester, vsyncMs: 1008);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    final frames = reports.single.frames;
+    expect(frames.first.progress, 0);
+    expect(frames[1].progress, inExclusiveRange(0, 0.1));
+  });
+
   testWidgets('follows the pages of a navigator, there and back', (
     tester,
   ) async {

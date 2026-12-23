@@ -68,10 +68,11 @@ final class FrameReport {
   /// Creates a report of [frames].
   const FrameReport(this.what, this.frames);
 
-  /// The screen's time per frame, in ms: the middle one of the times between the frames.
+  /// The screen's time per frame, in ms, told from the shortest times between the frames. Where most
+  /// frames come late, the middle one of those times is two of the screen's frames or more.
   double get period {
     final steps = [for (final frame in frames.skip(1)) frame.since]..sort();
-    return steps.isEmpty ? 1000 / 60 : steps[steps.length ~/ 2];
+    return steps.isEmpty ? 1000 / 60 : steps[steps.length ~/ 10];
   }
 
   /// The slow frames, with their place in [frames].
@@ -309,7 +310,8 @@ class _RouteObserver extends NavigatorObserver {
         final name = route.settings.name ?? '${route.runtimeType}';
         log.begin(
           status == AnimationStatus.forward ? 'open $name' : 'back from $name',
-          progress: () => animation.value,
+          // Hero's measuring frame has the page open, before it has moved.
+          progress: () => route.offstage ? 0 : animation.value,
         );
       } else if (!status.isAnimating && on) {
         on = false;
