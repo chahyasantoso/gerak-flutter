@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../motion/shop_stage.dart';
 import 'look.dart';
+import 'picture_fade.dart';
 import 'stage_view.dart';
 import 'top_bar.dart';
 import 'topic_index.dart';
@@ -63,9 +64,13 @@ class ShopPage extends StatelessWidget {
               top: insets.top,
               child: Moved(
                 node: product.topBar,
-                // It fades as a product page opens: by its own colours, not a layer.
-                fadeScope: true,
-                child: const RepaintBoundary(child: TopBar()),
+                selfFade: true,
+                // It fades as a product page opens; the picture has room for its shadows.
+                child: PictureFade(
+                  node: product.topBar,
+                  bleed: 20,
+                  child: const TopBar(),
+                ),
               ),
             ),
             Positioned(
@@ -76,32 +81,23 @@ class ShopPage extends StatelessWidget {
               child: Moved(
                 node: product.panel,
                 selfFade: true,
-                // Keep the widget tree shape invariant across alpha == 0 and alpha > 0 so
-                // ToyCarousel's PageController never unmounts when the panel fades out.
-                // Opacity is strictly 0 (skip paint) or 1 (passthrough, no saveLayer), while
-                // FadeScope fades the flat print directly by colour alpha.
-                builder: (context, _, child) {
-                  final alpha = product.panel.opacity;
-                  return IgnorePointer(
-                    ignoring: alpha <= 0,
-                    child: Opacity(
-                      opacity: alpha <= 0 ? 0.0 : 1.0,
-                      child: FadeScope(opacity: alpha, child: child!),
-                    ),
-                  );
-                },
-                // No panel behind them: the toy pages stand on the sky, as print on a cover.
+                // No panel behind them: the toy pages stand on the sky, as print on a cover. The
+                // index fades as one picture and each toy page as its own (see [ToyTile]), so the
+                // name and price that fly from a page leave its picture at once.
                 child: RepaintBoundary(
                   child: Padding(
                     padding: EdgeInsets.only(
                       top: 18,
                       bottom: math.max(insets.bottom, 8),
                     ),
-                    child: const Column(
+                    child: Column(
                       children: [
-                        TopicIndex(),
-                        SizedBox(height: 10),
-                        ToyCarousel(),
+                        PictureFade(
+                          node: product.panel,
+                          child: const TopicIndex(),
+                        ),
+                        const SizedBox(height: 10),
+                        const ToyCarousel(),
                       ],
                     ),
                   ),
