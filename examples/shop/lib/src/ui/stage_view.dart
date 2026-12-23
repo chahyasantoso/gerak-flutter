@@ -11,7 +11,6 @@ import '../motion/shop_stage.dart';
 import '../motion/sky.dart';
 import '../state/shop_controller.dart';
 import 'look.dart';
-import 'picture_fade.dart';
 import 'sky_painter.dart';
 import 'top_bar.dart';
 
@@ -208,14 +207,13 @@ class StageView extends StatelessWidget {
                   child: Moved(
                     node: stage.product.masthead,
                     selfFade: true,
-                    // It fades as a product page opens; the picture has room for its shadows.
-                    child: PictureFade(
-                      node: stage.product.masthead,
-                      bleed: 28,
+                    // It fades itself as a product page opens.
+                    child: RepaintBoundary(
                       child: Align(
                         alignment: Alignment.topLeft,
                         // Beside the top bar's buttons, with room to breathe before them.
                         child: Masthead(
+                          node: stage.product.masthead,
                           titleWidth:
                               size.width - 16 - TopBar.buttonsWidth - 24,
                         ),

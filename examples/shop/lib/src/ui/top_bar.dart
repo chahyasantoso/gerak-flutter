@@ -9,6 +9,7 @@ import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'look.dart';
 import 'parts/sack_button.dart';
+import 'picture_fade.dart';
 
 /// The bar at the top right of the stage, under the status bar: the sun or moon button and the
 /// gift sack, and no wider than they are. The masthead stands beside it, behind the 3D shelf (see
@@ -48,7 +49,15 @@ class Masthead extends StatelessWidget {
   /// How wide the title may be: it is set smaller where [fontSize] is wider than that.
   final double titleWidth;
 
-  const Masthead({super.key, this.titleWidth = double.infinity});
+  /// The node whose opacity it fades by: its words as pictures, its hat by its own colours, since
+  /// the letter under the hat shows through as they fade.
+  final GerakNode node;
+
+  const Masthead({
+    super.key,
+    required this.node,
+    this.titleWidth = double.infinity,
+  });
 
   /// The title's type size where there is room for it.
   static const fontSize = 56.0;
@@ -96,7 +105,6 @@ class Masthead extends StatelessWidget {
     final look = ShopLook.of(context);
     final size = _titleSize(look);
     final scale = size / _givenAt;
-    final fade = FadeScope.of(context);
     return IgnorePointer(
       child: Transform.translate(
         offset: Offset(0, -capInset * scale),
@@ -108,10 +116,13 @@ class Masthead extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 // The mask: a letter below the masthead's line is out of sight.
-                ClipRect(
-                  child: SplitText(
-                    stage.sign,
-                    style: fadeTextStyle(_titleStyle(size, look), fade),
+                PictureFade(
+                  node: node,
+                  child: ClipRect(
+                    child: SplitText(
+                      stage.sign,
+                      style: _titleStyle(size, look),
+                    ),
                   ),
                 ),
                 Positioned(
@@ -121,9 +132,12 @@ class Masthead extends StatelessWidget {
                     node: stage.hat,
                     alignment: Alignment.bottomLeft,
                     child: RepaintBoundary(
-                      child: CustomPaint(
-                        size: Size(41 * scale, 34 * scale),
-                        painter: SantaHatPainter(opacity: fade),
+                      child: ListenableBuilder(
+                        listenable: node,
+                        builder: (context, _) => CustomPaint(
+                          size: Size(41 * scale, 34 * scale),
+                          painter: SantaHatPainter(opacity: node.opacity),
+                        ),
                       ),
                     ),
                   ),
@@ -131,29 +145,31 @@ class Masthead extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 2),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 24,
-                  height: 1,
-                  child: ColoredBox(color: fadeColour(look.signInk, fade)),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  'Christmas toys that move',
-                  style: fadeTextStyle(
-                    TextStyle(
+            PictureFade(
+              node: node,
+              // Room for the words' shadows.
+              bleed: 16,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 24,
+                    height: 1,
+                    child: ColoredBox(color: look.signInk),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Christmas toys that move',
+                    style: TextStyle(
                       fontFamily: serif,
                       fontStyle: FontStyle.italic,
                       fontSize: 15,
                       color: look.signInk,
                       shadows: [Shadow(color: look.signShadow, blurRadius: 4)],
                     ),
-                    fade,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),

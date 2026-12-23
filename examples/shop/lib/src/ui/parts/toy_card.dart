@@ -4,6 +4,7 @@ import 'package:gerak_flutter/gerak_flutter.dart';
 import '../../domain/catalogue.dart';
 import '../../motion/product_stage.dart' show cardNameSize, cardPriceSize;
 import '../look.dart';
+import '../picture_fade.dart';
 import 'colour_dots.dart';
 
 /// One toy as a magazine page in the carousel: the name as a serif headline, two lines of
@@ -67,28 +68,24 @@ class ToyCard extends StatelessWidget {
               fade,
               (headlineFade) => Align(
                 alignment: Alignment.centerLeft,
-                child: _movedFade(
-                  nameNode,
-                  headlineFade,
-                  (nameFade) {
-                    final text = Text(
-                      toy.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: serif,
-                        fontSize: cardNameSize,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.4,
-                        height: 1.15,
-                        color: fadeColour(look.ink, nameFade),
-                      ),
-                    );
-                    return nameNode == null
-                        ? text
-                        : FlightSpot(tag: 'name ${toy.id}', child: text);
-                  },
-                ),
+                child: _movedFade(nameNode, headlineFade, (nameFade) {
+                  final text = Text(
+                    toy.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: serif,
+                      fontSize: cardNameSize,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.4,
+                      height: 1.15,
+                      color: fadeColour(look.ink, nameFade),
+                    ),
+                  );
+                  return nameNode == null
+                      ? text
+                      : FlightSpot(tag: 'name ${toy.id}', child: text);
+                }),
               ),
             ),
           ),
@@ -104,29 +101,28 @@ class ToyCard extends StatelessWidget {
             ),
           ),
           const Spacer(),
-          SizedBox(height: 1, child: ColoredBox(color: fadeColour(look.line, fade))),
+          SizedBox(
+            height: 1,
+            child: ColoredBox(color: fadeColour(look.line, fade)),
+          ),
           const SizedBox(height: 10),
           Row(
             children: [
-              _movedFade(
-                priceNode,
-                fade,
-                (priceFade) {
-                  final text = Text(
-                    formatPrice(toy.priceFor(size)),
-                    style: TextStyle(
-                      fontFamily: serif,
-                      fontSize: cardPriceSize,
-                      fontWeight: FontWeight.w600,
-                      height: 1.15,
-                      color: fadeColour(look.ink, priceFade),
-                    ),
-                  );
-                  return priceNode == null
-                      ? text
-                      : FlightSpot(tag: 'price ${toy.id}', child: text);
-                },
-              ),
+              _movedFade(priceNode, fade, (priceFade) {
+                final text = Text(
+                  formatPrice(toy.priceFor(size)),
+                  style: TextStyle(
+                    fontFamily: serif,
+                    fontSize: cardPriceSize,
+                    fontWeight: FontWeight.w600,
+                    height: 1.15,
+                    color: fadeColour(look.ink, priceFade),
+                  ),
+                );
+                return priceNode == null
+                    ? text
+                    : FlightSpot(tag: 'price ${toy.id}', child: text);
+              }),
               const SizedBox(width: 14),
               if (flight == null)
                 dots
@@ -139,7 +135,12 @@ class ToyCard extends StatelessWidget {
                 ),
               const Spacer(),
               if (lookCloser != null)
-                _LookCloser(toy: toy, look: look, fade: fade, onTap: lookCloser),
+                _LookCloser(
+                  toy: toy,
+                  look: look,
+                  fade: fade,
+                  onTap: lookCloser,
+                ),
             ],
           ),
         ],
@@ -205,12 +206,15 @@ class _LookCloser extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          child: Text(
-            'Look closer',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: fadeColour(look.onAccent, fade),
+          // The button shows through its words as the page fades.
+          child: FadesApart(
+            child: Text(
+              'Look closer',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: fadeColour(look.onAccent, fade),
+              ),
             ),
           ),
         ),
