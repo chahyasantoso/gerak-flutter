@@ -16,6 +16,8 @@ class MainActivity : FlutterActivity() {
      * 8.3 ms that a 120 Hz screen leaves for a frame, even on a mid-range phone's fast cores, so
      * 60 Hz is the pace the shop can keep. A screen with no such mode at the size it shows now is
      * left as it is.
+     *
+     * A phone may still go to 120 as it is touched: lib/src/steady_frames.dart keeps the pace then.
      */
     private fun holdSixty() {
         @Suppress("DEPRECATION")
