@@ -251,8 +251,15 @@ final class _TextSizes {
   int most = 0;
   GerakNode? by;
 
+  /// What the text said then. Its render object can't be asked later: it may be disposed by the end.
+  String words = '';
+
   /// [size] is how the text is drawn in this frame, in the steps the engine keeps letters at.
-  void add((int, int) size, GerakNode? Function() mover) {
+  void add(
+    (int, int) size,
+    GerakNode? Function() mover,
+    String Function() read,
+  ) {
     if (size == _last) {
       _held += 1;
       if (_held < _still) return;
@@ -267,6 +274,7 @@ final class _TextSizes {
     if (_now.length <= most) return;
     most = _now.length;
     by = mover();
+    words = read();
   }
 
   /// The text isn't drawn in this frame.
@@ -1096,10 +1104,13 @@ Future<SceneReport> checkScene(
                 drawn.add(render);
                 final style = render.text.style;
                 final font = render.textScaler.scale(style?.fontSize ?? 14);
-                textSizes.putIfAbsent(render, _TextSizes.new).add((
-                  _drawnScale(render, base),
-                  (font * _sizeSteps).round(),
-                ), () => inside.where(resized.contains).firstOrNull);
+                textSizes
+                    .putIfAbsent(render, _TextSizes.new)
+                    .add(
+                      (_drawnScale(render, base), (font * _sizeSteps).round()),
+                      () => inside.where(resized.contains).firstOrNull,
+                      () => render.text.toPlainText(includePlaceholders: false),
+                    );
               }
             }
           }
@@ -1561,9 +1572,9 @@ Future<SceneReport> checkScene(
         }
       }
       final resizedTexts = <GerakNode?, (int, int, String)>{};
-      for (final MapEntry(key: text, value: sizes) in textSizes.entries) {
+      for (final sizes in textSizes.values) {
         if (sizes.most <= maxTextSizes) continue;
-        final words = text.text.toPlainText(includePlaceholders: false);
+        final words = sizes.words;
         final (most, letters, first) =
             resizedTexts[sizes.by] ?? (0, 0, words.trim());
         resizedTexts[sizes.by] = (

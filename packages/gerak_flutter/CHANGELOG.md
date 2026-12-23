@@ -23,7 +23,7 @@
   flat colour over it, with no layer.
 - `RouteMotion` transitions draw a page that shows later once as they set off, too faint to see.
 - `FrameLog` reports each page transition's slow frames, and `FrameLogBinding` times their parts.
-- `checkCost` reports large text that one move draws at many sizes.
+- `checkCost` reports large text that one move draws at many sizes, also when that text has left the screen by the end.
 - `checkCost` reports a `Snapshot` whose picture is taken again with nothing changed, and no longer counts a fade on
   a page that an opaque route covers.
 - `SheetCascade` follows the engine's reduced motion unless `calm` is given.
