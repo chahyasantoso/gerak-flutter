@@ -30,7 +30,7 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
 - **Routes and swipe-back:** `GerakPageRoute` is a page route that gerak moves, and `routeValue` puts
   any route's animation on the engine. `HandSwipe` with `EdgeSwipe` and `BackGesture` lets a finger
   drag a page back, by the screen's edge or Android's predictive back gesture. `RouteMotion` has
-  standard transitions.
+  standard transitions, and `PageVeil` fades a page by drawing its flat colour over it.
 - **Lists:** `GerakPresence` and `SliverGerakPresence` keep items until their exit ends, and
   `GerakReorder` is drag to reorder.
 - **Layout moves:** `place` and `relayout` let widgets glide from their old layout spot to the new
@@ -43,7 +43,7 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
 - **Less motion, less work:** `GerakMotionScope` follows the phone's reduced motion setting,
   `PauseWhenHidden` pauses what nobody sees, and `GerakHapticCueSink` plays haptics on cues.
 - **Debugging:** `GerakInspector` slows, freezes and inspects motion, and `GerakPerfOverlay` shows
-  frame times.
+  frame times. `FrameLog` writes each page transition's slow frames to the phone's log.
 - **Testing:** `package:gerak_flutter/testing.dart` has `checkScene`, which drives an app in a
   widget test (tap, drag, type, hold and wait steps) and reports jumps, drawing that differs from
   the pose and motion held over text, and `renderReel`, which saves PNG frames, a contact sheet and

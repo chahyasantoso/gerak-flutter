@@ -14,8 +14,16 @@
   finger stepped unevenly.
 - `GerakReorder` calls `onReorder` at the drop, while the item still glides into its slot, so leaving the page
   right after a drop keeps the move.
-- `GerakPageRoute` opens from the frame after its page is built, so a slow page no longer makes the opening jump
-  (`waitsForPage`).
+- `GerakPageRoute` holds a transition up over a slow frame instead of letting it jump, opening, closing and on the way
+  (`waitsForPage`). A widget test that pumps a transition in long steps now needs short ones.
+- Changed: `RouteMotion.fadeThrough` keeps the page at its size. Pass `scaleFrom: 0.92` for the old look.
+- Changed: `RouteMotion.sharedAxisScaled` and `predictiveBack` move a still picture of the page, so its text isn't drawn
+  again at every size, and what moves inside waits for the end. Pass `live: true` to keep the page live.
+- `veil:` on `RouteMotion.sharedAxis`, `sharedAxisScaled` and `fadeThrough`, and `PageVeil`, fade a page by drawing its
+  flat colour over it, with no layer.
+- `RouteMotion` transitions draw a page that shows later once as they set off, too faint to see.
+- `FrameLog` reports each page transition's slow frames, and `FrameLogBinding` times their parts.
+- `checkCost` reports large text that one move draws at many sizes.
 - `checkCost` reports a `Snapshot` whose picture is taken again with nothing changed, and no longer counts a fade on
   a page that an opaque route covers.
 - `SheetCascade` follows the engine's reduced motion unless `calm` is given.

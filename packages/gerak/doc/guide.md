@@ -532,9 +532,10 @@ Navigator.of(context).push(GerakPageRoute<void>(
   `onGone` runs once the page has closed,
   `onRemoved` if the navigator took it away without closing it (`popUntil`, a list of pages), and `onDispose` once
   its widgets are gone. Subclass it to keep a page's motion with its route: override `onRoute`, `onShown`, `onGone`,
-  `onDispose` and `buildPage`. The animation runs at an even pace, so ease inside the moves. The opening starts from the
-  frame after the page is built, so a page that is slow to build does not make it jump; `waitsForPage: false` starts at
-  once. In a widget test, pump one short frame after the push before a long one.
+  `onDispose` and `buildPage`. The animation runs at an even pace, so ease inside the moves. A slow frame holds the
+  transition up instead of making it jump, opening and closing: the first frame is waited for (up to 250 ms), and after
+  it no step is longer than 33 ms until 150 ms have been given up in all. A page let go after a drag closes at once.
+  `waitsForPage: false` turns this off. In a widget test, pump a transition in short frames, not in one long one.
 - `routeValue(engine, ModalRoute.of(context)!)` puts any route's animation on the engine, `MaterialPageRoute` and
   bottom sheets included: a `RouteValue` with `value` (0 shut, 1 open), `secondary` (0 uncovered, 1 covered),
   `cross(at, fn)`, `crossSecondary(at, fn)` and `stop()`. Make it in `didChangeDependencies` and stop it in
@@ -588,6 +589,20 @@ The shop example builds every page on these: `examples/shop/lib/src/ui/product_r
 `GerakPageRoute(motion: RouteMotion.cupertino(), builder: ...)` draws a standard transition instead of a bare page.
 The others are `RouteMotion.sharedAxis(...)`, `fadeThrough()`, `predictiveBack()` and `custom(...)`. With `HandSwipe` on
 the route, the cupertino page stays under the finger. Under reduced motion they only fade.
+
+- `veil:` on `sharedAxis`, `sharedAxisScaled` and `fadeThrough` takes the flat colour the pages lie on. The pages then
+  fade by that colour drawn over them, one page after the other, which costs a plain rectangle. Without it the page
+  itself fades, which costs a layer. Give every page of the app the same one.
+- A page that changes size does so as a picture of itself: `sharedAxisScaled`, `predictiveBack`, and `fadeThrough` with
+  `scaleFrom:`. What moves inside the page waits until the transition is over. `live: true` keeps the page live, and
+  has its text drawn again at every size. Pass `picture: true` to `RouteMotion.custom` if yours changes the size.
+- `fadeThrough` keeps the page at its size. Material also grows it a little: `scaleFrom: 0.92`.
+- A page that only shows later in the transition is drawn once as it sets off, too faint to see, so its slow first
+  drawing doesn't fall in the middle.
+
+For a page that gerak moves, `PageVeil(node:, color:, child:)` is the same veil: it moves the page by the node and draws
+the colour over it as strongly as the pose's `veil` says. Give a page wholly under its veil `opacity: 0`, so that only
+one page is drawn at a time.
 
 `RouteFlightState.fly` also takes `morph: true`, which changes the widget's size and corners without stretching it, and
 `retarget` sends a flight that is under way to another place with no jump.
@@ -680,7 +695,12 @@ are what made the difference in the shop example.
     `fadeTextStyle`. Where the parts overlap, they show through each other while they fade, which a layer would hide.
 
   `CanvasWriter(selfFade: true)` does the same for a canvas: `draw` fades its paints by `pose['opacity']` instead of a
-  layer per node.
+  layer per node. For a whole page on a flat colour, draw that colour over it instead: `PageVeil`, or `veil:` on a
+  `RouteMotion`.
+- **Text that changes size is drawn again at every size.** Flutter's graphics engine draws each letter again for every
+  size it is seen at, in small steps, and keeps them all in one store, which holds a frame up when it has to grow. Keep a
+  page, or any large piece of text, at its size while it moves, or scale a picture of it (`Snapshot`, or a `RouteMotion`
+  with `picture`).
 - **Many alike things are one element.** Each element costs its lanes and runs every frame it is awake. Things that all
   follow one rule, such as snow, are best as one element whose move gives the time (`{'t': t}`), with the painter
   placing every flake from it: 48 flake elements became one. Keep an element each for things that react on their own,
@@ -698,6 +718,11 @@ are what made the difference in the shop example.
 - `PauseWhenHidden(time: ambient, child: ...)` pauses a pausable time by itself while its child is scrolled away, covered
   by a page, in a hidden tab or in the background. `GerakTickerScope` does so for `TickerMode` alone.
 - `GerakPerfOverlay` shows frame times and `engine.stats()`: the elements awake, the runs and the writes.
+- `FrameLog` writes down each page's slow frames, for a stutter that comes now and then: when in the motion they came,
+  how long the UI thread and the GPU took, and what the app noted then. It does nothing until `start()`, so start it only
+  in a test build. Give its `observer` to `navigatorObservers`, or call `begin(what, progress:)` and `end()` yourself,
+  and add what happened with `note(what)`. `FrameLogBinding.ensureInitialized()`, first in `main`, also times build,
+  layout and paint apart and notes messages to the phone. Read it with `adb logcat -s flutter`, lines starting `FRAMES`.
 - `GerakInspector` slows motion down, freezes and scrubs the last few seconds, and shows a tapped node's lanes and runs.
   It is off outside debug builds.
 
@@ -828,7 +853,8 @@ testWidgets('jar scene is clean', (tester) async {
   (`allowReducedTravel`), and motion that plays for over 5 s (`allowAutoMotion`).
 - `checkCost: true` reports large fades that draw offscreen for many frames, elements still awake at rest, and a
   `Snapshot` whose picture was taken again more than twice with nothing changed (`maxSamePictures`,
-  `allowSamePictures`): keep the widget it pictures so it does not rebuild.
+  `allowSamePictures`): keep the widget it pictures so it does not rebuild. It also reports 20 letters or more that one
+  move drew at more than 6 sizes (`resizedTextLetters`, `maxTextSizes`, `allowResizedText`).
 - `structuredFindings` has each finding as a typed `SceneFinding`, and `cues` the cues that fired. A `fling` step lets a
   drag go at speed.
 
