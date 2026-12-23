@@ -18,7 +18,7 @@ import 'package:gerak/gerak.dart'
 import 'package:gerak/tools.dart' show JumpStep, formatNumber, jumpsIn;
 
 import '../clock.dart';
-import '../curved/snapshot.dart' show debugOnSnapshotTaken;
+import '../curved/snapshot.dart' show Snapshot, debugOnSnapshotTaken;
 import '../morph_box.dart';
 import '../widget.dart';
 import 'capture.dart';
@@ -236,6 +236,58 @@ final class _OpacityTracker {
     required this.base,
     required this.label,
   });
+}
+
+/// The sizes one piece of text is drawn at while it changes size.
+final class _TextSizes {
+  /// A move is over once the size has held for this many frames.
+  static const _still = 10;
+
+  final Set<(int, int)> _now = {};
+  (int, int)? _last;
+  int _held = 0;
+
+  /// The most sizes in one move, and the node that changed them then.
+  int most = 0;
+  GerakNode? by;
+
+  /// [size] is how the text is drawn in this frame, in the steps the engine keeps letters at.
+  void add((int, int) size, GerakNode? Function() mover) {
+    if (size == _last) {
+      _held += 1;
+      if (_held < _still) return;
+      _now
+        ..clear()
+        ..add(size);
+      return;
+    }
+    _held = 0;
+    _last = size;
+    _now.add(size);
+    if (_now.length <= most) return;
+    most = _now.length;
+    by = mover();
+  }
+
+  /// The text isn't drawn in this frame.
+  void hide() {
+    _now.clear();
+    _last = null;
+    _held = 0;
+  }
+}
+
+/// The steps that Flutter's graphics engine keeps letters at, 1/200, on a phone with 3 pixels to
+/// each logical one.
+const _sizeSteps = 200 * 3;
+
+/// How large [box] is drawn, in [_sizeSteps].
+int _drawnScale(RenderObject box, RenderObject root) {
+  final m = box.getTransformTo(root).storage;
+  final w = m[15] == 0 ? 1.0 : m[15].abs();
+  final across = math.sqrt(m[0] * m[0] + m[1] * m[1]);
+  final down = math.sqrt(m[4] * m[4] + m[5] * m[5]);
+  return (math.max(across, down) / w * _sizeSteps).round();
 }
 
 final class _Track {
@@ -665,7 +717,10 @@ int _cutsWithAncestors(Element element, GerakNode node) {
 /// [checkCost] also reports what costs frames: a fade of over [costlyOpacityArea] px² held for more
 /// than [costlyOpacityFrames] frames, more than [maxAwakeAtRest] elements awake at rest, and a
 /// `Snapshot` whose picture was taken again more than [maxSamePictures] times with nothing changed.
-/// [allowCostlyOpacity] and [allowSamePictures] name nodes to leave out, as [allowOverlap] does.
+/// It reports text of [resizedTextLetters] letters or more in all that one move drew at more than
+/// [maxTextSizes] sizes, too: each letter is drawn again for every size.
+/// [allowCostlyOpacity], [allowSamePictures] and [allowResizedText] name nodes to leave out, as
+/// [allowOverlap] does.
 Future<SceneReport> checkScene(
   WidgetTester tester,
   Widget Function() app,
@@ -686,6 +741,9 @@ Future<SceneReport> checkScene(
   Set<String> allowCostlyOpacity = const {},
   int maxSamePictures = 2,
   Set<String> allowSamePictures = const {},
+  int maxTextSizes = 6,
+  int resizedTextLetters = 20,
+  Set<String> allowResizedText = const {},
   Set<String> allowAutoMotion = const {},
   Set<String> allowReducedTravel = const {},
 }) async {
@@ -703,6 +761,8 @@ Future<SceneReport> checkScene(
   final tracks = LinkedHashMap<GerakNode, _Track>.identity();
   final opacityTrackers =
       LinkedHashMap<RenderOpacity, _OpacityTracker>.identity();
+  final textSizes = LinkedHashMap<RenderParagraph, _TextSizes>.identity();
+  final nodeScales = LinkedHashMap<GerakNode, int>.identity();
   final picturesTaken = <(RenderBox, ui.Image)>[];
   final pictureTrackers = LinkedHashMap<RenderBox, _PictureTracker>.identity();
   final nameCounts = <String, int>{};
@@ -1002,6 +1062,65 @@ Future<SceneReport> checkScene(
         }
 
         visitOpacity(root, null);
+
+        final base = boundaryKey.currentContext!.findRenderObject()!;
+        final view = Offset.zero & size;
+        final drawn = Set<RenderParagraph>.identity();
+        // The nodes whose size changed since the last frame.
+        final resized = Set<GerakNode>.identity();
+        void visitText(Element element, List<GerakNode> nodes) {
+          final widget = element.widget;
+          // Drawn from a picture, whatever size it is shown at.
+          if (widget is Snapshot ||
+              widget is SnapshotWidget && widget.controller.allowSnapshotting) {
+            return;
+          }
+          var inside = nodes;
+          if (widget is Moved) {
+            inside = [...nodes, widget.node];
+          }
+          if (element is RenderObjectElement) {
+            final render = element.renderObject;
+            if (render is RenderOpacity && render.opacity == 0 ||
+                render is RenderAnimatedOpacity && render.opacity.value == 0) {
+              return;
+            }
+            if (render is RenderParagraph &&
+                render.attached &&
+                render.hasSize) {
+              final shown = MatrixUtils.transformRect(
+                render.getTransformTo(base),
+                Offset.zero & render.size,
+              );
+              if (shown.overlaps(view)) {
+                drawn.add(render);
+                final style = render.text.style;
+                final font = render.textScaler.scale(style?.fontSize ?? 14);
+                textSizes.putIfAbsent(render, _TextSizes.new).add((
+                  _drawnScale(render, base),
+                  (font * _sizeSteps).round(),
+                ), () => inside.where(resized.contains).firstOrNull);
+              }
+            }
+          }
+          if (widget is Moved) {
+            final box = element.findRenderObject();
+            if (box is RenderBox && box.hasSize) {
+              final scale = _drawnScale(_drawnBox(element) ?? box, base);
+              final before = nodeScales[widget.node];
+              nodeScales[widget.node] = scale;
+              if (before != null && before != scale) resized.add(widget.node);
+            }
+          }
+          element.debugVisitOnstageChildren(
+            (child) => visitText(child, inside),
+          );
+        }
+
+        visitText(root, const []);
+        for (final MapEntry(key: text, value: sizes) in textSizes.entries) {
+          if (!drawn.contains(text)) sizes.hide();
+        }
         for (final MapEntry(key: render, value: tracker)
             in opacityTrackers.entries) {
           if (!seenThisFrame.contains(render)) {
@@ -1440,6 +1559,43 @@ Future<SceneReport> checkScene(
             ),
           );
         }
+      }
+      final resizedTexts = <GerakNode?, (int, int, String)>{};
+      for (final MapEntry(key: text, value: sizes) in textSizes.entries) {
+        if (sizes.most <= maxTextSizes) continue;
+        final words = text.text.toPlainText(includePlaceholders: false);
+        final (most, letters, first) =
+            resizedTexts[sizes.by] ?? (0, 0, words.trim());
+        resizedTexts[sizes.by] = (
+          math.max(most, sizes.most),
+          letters + words.replaceAll(RegExp(r'\s'), '').length,
+          first,
+        );
+      }
+      for (final MapEntry(key: node, value: (sizes, letters, first))
+          in resizedTexts.entries) {
+        if (letters < resizedTextLetters) continue;
+        final track = tracks[node];
+        final name = track?.name ?? 'text';
+        final base = track?.base ?? name;
+        final label = track?.label ?? name;
+        if (_allowedName(allowResizedText, name, base)) continue;
+        final start = first.length > 24
+            ? '${first.substring(0, 24)}...'
+            : first;
+        structuredFindings.add(
+          ResizedTextFinding(
+            label: label,
+            sizes: sizes,
+            letters: letters,
+            text: start,
+            message:
+                'resized text: $label drew $letters letters ("$start") at $sizes sizes in one '
+                'move (limit $maxTextSizes), and a phone draws each letter again for every size; '
+                'keep its size, scale a picture of it (Snapshot, or RouteMotion.picture on a '
+                'page), or pass "$base" in allowResizedText',
+          ),
+        );
       }
       for (final tracker in pictureTrackers.values) {
         if (tracker.same <= maxSamePictures ||

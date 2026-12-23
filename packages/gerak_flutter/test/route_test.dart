@@ -36,6 +36,10 @@ class _RouteProbeState extends State<_RouteProbe> {
   Widget build(BuildContext context) => const SizedBox.expand();
 }
 
+class _HandRoute extends GerakPageRoute<void> with HandSwipe<void> {
+  _HandRoute({super.builder, super.transitionDuration, super.onRoute});
+}
+
 void main() {
   late ManualClock clock;
   late Engine<Object> engine;
@@ -51,36 +55,41 @@ void main() {
   tearDown(() => engine.dispose());
 
   group('routeValue', () {
-    testWidgets('drives a value of the app\'s own, bound on open and let go on stop', (
-      tester,
-    ) async {
-      final navKey = GlobalKey<NavigatorState>();
-      final share = engine.value(0.5);
-      await tester.pumpWidget(
-        MaterialApp(
-          navigatorKey: navKey,
-          home: const Scaffold(body: Text('home')),
-        ),
-      );
-      RouteValue? bound;
-      navKey.currentState!.push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => _RouteProbe(
-            engine: engine,
-            bind: share,
-            onReady: (rv) => bound = rv,
+    testWidgets(
+      'drives a value of the app\'s own, bound on open and let go on stop',
+      (tester) async {
+        final navKey = GlobalKey<NavigatorState>();
+        final share = engine.value(0.5);
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: navKey,
+            home: const Scaffold(body: Text('home')),
           ),
-        ),
-      );
-      await tester.pump();
-      expect(identical(bound!.value, share), isTrue);
-      expect(share.current, lessThan(0.5), reason: 'set to the route at once');
-      await tester.pumpAndSettle();
-      expect(share.current, 1);
-      navKey.currentState!.pop();
-      await tester.pumpAndSettle();
-      expect(share.current, 0, reason: 'followed the close');
-    });
+        );
+        RouteValue? bound;
+        navKey.currentState!.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => _RouteProbe(
+              engine: engine,
+              bind: share,
+              onReady: (rv) => bound = rv,
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(identical(bound!.value, share), isTrue);
+        expect(
+          share.current,
+          lessThan(0.5),
+          reason: 'set to the route at once',
+        );
+        await tester.pumpAndSettle();
+        expect(share.current, 1);
+        navKey.currentState!.pop();
+        await tester.pumpAndSettle();
+        expect(share.current, 0, reason: 'followed the close');
+      },
+    );
 
     testWidgets(
       'tracks MaterialPageRoute animation, secondaryAnimation, and crossings',
@@ -221,7 +230,9 @@ void main() {
           navKey.currentState!.pop();
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 50));
-          expect(open, closeTo(0.75, 0.001), reason: 'closing never waits');
+          expect(open, closeTo(waits ? 1 - 1 / 24 : 0.75, 0.001));
+          await tester.pump(const Duration(milliseconds: 20));
+          expect(open, closeTo(waits ? 0.9 - 1 / 24 : 0.65, 0.001));
           await tester.pumpAndSettle();
         },
       );
@@ -244,8 +255,77 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(open, closeTo(0.5, 0.001));
+      expect(open, closeTo(0.25, 0.001), reason: '250 ms are given up');
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('a late frame on the way holds the page, up to 150 ms in all', (
+      tester,
+    ) async {
+      final navKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(navigatorKey: navKey, home: const Text('home')),
+      );
+      var open = 0.0;
+      navKey.currentState!.push<void>(
+        GerakPageRoute<void>(
+          transitionDuration: const Duration(milliseconds: 1000),
+          onRoute: (t) => open = t,
+          builder: (_) => const Text('page'),
+        ),
+      );
+      Future<double> step(int ms) async {
+        final before = open;
+        await tester.pump(Duration(milliseconds: ms));
+        return (open - before) * 1000;
+      }
+
+      await tester.pump();
+      await step(8);
+      expect(await step(16), closeTo(16, 0.01));
+      // 100 ms late: it goes on by two frames, and gives up the rest.
+      expect(await step(100), closeTo(33.33, 0.01));
+      expect(await step(16), closeTo(16, 0.01));
+      // 83.33 ms of the 150 are left.
+      expect(await step(200), closeTo(116.67, 0.01));
+      expect(await step(100), closeTo(100, 0.01), reason: 'nothing left');
+      await tester.pumpAndSettle();
+      expect(open, 1);
+
+      // The way back too.
+      navKey.currentState!.pop();
+      await tester.pump();
+      expect(await step(184), closeTo(-8.33, 0.01));
+      expect(await step(100), closeTo(-33.33, 0.01));
+      await tester.pumpAndSettle();
+      expect(find.text('page'), findsNothing);
+    });
+
+    testWidgets('a page let go by hand closes from there at once', (
+      tester,
+    ) async {
+      final navKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(navigatorKey: navKey, home: const Text('home')),
+      );
+      var open = 0.0;
+      final route = _HandRoute(
+        transitionDuration: const Duration(milliseconds: 400),
+        onRoute: (t) => open = t,
+        builder: (_) => const Text('page'),
+      );
+      navKey.currentState!.push<void>(route);
+      await tester.pumpAndSettle();
+      route.swipeStart();
+      route.swipeTo(0.6);
+      await tester.pump();
+      expect(open, closeTo(0.4, 0.001));
+      route.swipeSettle(close: true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(open, closeTo(0.2, 0.001));
+      await tester.pumpAndSettle();
+      expect(find.text('page'), findsNothing);
     });
 
     testWidgets('calls onRoute, onGone, and onDispose on push and pop', (

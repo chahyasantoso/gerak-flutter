@@ -250,6 +250,49 @@ final class _OpacitySceneState extends State<_OpacityScene> {
   }
 }
 
+/// A line of text under a node that goes to [to] on [channel].
+final class _TextScene extends StatefulWidget {
+  final String text;
+  final String channel;
+  final double to;
+
+  const _TextScene({
+    required this.text,
+    this.channel = 'scale',
+    required this.to,
+  });
+
+  @override
+  State<_TextScene> createState() => _TextSceneState();
+}
+
+final class _TextSceneState extends State<_TextScene> {
+  final GerakStage _stage = GerakStage();
+  final GerakNode _node = GerakNode(name: 'page');
+
+  @override
+  void initState() {
+    super.initState();
+    _stage.engine
+        .element(_node, {widget.channel: widget.channel == 'scale' ? 1 : 0})
+        .run(easeTo, EaseToParams(to: {widget.channel: widget.to}, ms: 400));
+  }
+
+  @override
+  void dispose() {
+    _stage.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: Center(
+      child: Moved(node: _node, child: Text(widget.text)),
+    ),
+  );
+}
+
 final class _AwakeScene extends StatefulWidget {
   final bool keepAwake;
 
@@ -557,6 +600,90 @@ void main() {
       );
     });
 
+    group('text that changes size', () {
+      Iterable<ResizedTextFinding> resized(SceneReport report) =>
+          report.structuredFindings.whereType<ResizedTextFinding>();
+
+      Future<SceneReport> check(
+        WidgetTester tester, {
+        String text = 'A long line of text on a page',
+        String key = 'scale',
+        double to = 0.9,
+        Set<String> allow = const {},
+      }) => checkScene(
+        tester,
+        () => _TextScene(text: text, channel: key, to: to),
+        SceneScript.parse('{"steps": [{"wait": 500}], "settle": 50}'),
+        checkCost: true,
+        allowResizedText: allow,
+        loadFonts: false,
+      );
+
+      testWidgets('is flagged by the node that scales it', (tester) async {
+        final report = await check(tester);
+        final finding = resized(report).single;
+        expect(finding.label, 'page');
+        expect(finding.sizes, greaterThan(15));
+        expect(finding.letters, 22);
+        expect(report.clean, isFalse);
+
+        final allowed = await check(tester, allow: const {'page'});
+        expect(allowed.clean, isTrue, reason: '$allowed');
+      });
+
+      testWidgets('passes when it moves, is short, or hardly changes', (
+        tester,
+      ) async {
+        for (final report in [
+          await check(tester, key: 'x', to: 40),
+          await check(tester, key: 'rotate', to: 90),
+          await check(tester, text: 'Play'),
+          await check(tester, to: 0.995),
+        ]) {
+          expect(resized(report), isEmpty, reason: '$report');
+        }
+      });
+
+      testWidgets('on a page: a live zoom is flagged, a picture passes', (
+        tester,
+      ) async {
+        final nav = GlobalKey<NavigatorState>();
+        Future<SceneReport> push(RouteMotion motion) => checkScene(
+          tester,
+          () => WidgetsApp(
+            key: UniqueKey(),
+            navigatorKey: nav,
+            color: const Color(0xFFFFFFFF),
+            onGenerateRoute: (_) => GerakPageRoute<void>(
+              builder: (_) => const _TextScene(text: 'home', to: 1),
+            ),
+          ),
+          SceneScript.parse(
+            '{"steps": [{"frame": "push"}, {"wait": 900}], "settle": 50}',
+          ),
+          atFrame: (_) async {
+            nav.currentState!.push<void>(
+              GerakPageRoute<void>(
+                motion: motion,
+                builder: (_) =>
+                    const Center(child: Text('A long line of text on a page')),
+              ),
+            );
+          },
+          checkCost: true,
+          loadFonts: false,
+        );
+        expect(
+          resized(await push(RouteMotion.sharedAxisScaled(live: true)))
+              .single
+              .label,
+          'text',
+        );
+        expect(resized(await push(RouteMotion.sharedAxisScaled())), isEmpty);
+        expect(resized(await push(RouteMotion.fadeThrough())), isEmpty);
+      });
+    });
+
     group('pictures taken again', () {
       Future<SceneReport> check(
         WidgetTester tester, {
@@ -653,7 +780,7 @@ void main() {
   });
 
   group('SceneFinding sealed hierarchy', () {
-    test('supports exhaustive switch across all 7 variants', () {
+    test('supports exhaustive switch across all variants', () {
       const all = <SceneFinding>[
         DrawnDiffersFinding(
           label: 'box',
@@ -701,6 +828,13 @@ void main() {
           height: 300,
           message: 'same picture: cover',
         ),
+        ResizedTextFinding(
+          label: 'page',
+          sizes: 14,
+          letters: 200,
+          text: 'Library',
+          message: 'resized text: page',
+        ),
         AwakeAtRestFinding(
           awakeCount: 2,
           maxAllowed: 0,
@@ -722,6 +856,7 @@ void main() {
             '$kind:$durationMs',
           CostlyOpacityFinding(:final kind, :final frames) => '$kind:$frames',
           SamePictureFinding(:final kind, :final times) => '$kind:$times',
+          ResizedTextFinding(:final kind, :final sizes) => '$kind:$sizes',
           AwakeAtRestFinding(:final kind, :final awakeCount) =>
             '$kind:$awakeCount',
         };
@@ -740,6 +875,7 @@ void main() {
         'autoMotion',
         'costlyOpacity',
         'samePicture',
+        'resizedText',
         'awakeAtRest',
       ]);
     });

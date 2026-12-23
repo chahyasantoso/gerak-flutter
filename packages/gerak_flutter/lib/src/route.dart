@@ -1,5 +1,8 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/rendering.dart' show PaintingContextCallback;
 import 'package:flutter/semantics.dart' show SemanticsBinding;
 import 'package:flutter/widgets.dart';
 import 'package:gerak/gerak.dart' show Direction, Engine, MotionPolicy, Value;
@@ -7,6 +10,7 @@ import 'package:gerak/gerak.dart' show Direction, Engine, MotionPolicy, Value;
 import 'route_motion.dart';
 import 'stage.dart';
 import 'transform.dart';
+import 'veil.dart' show VeilPainter;
 
 double _clamp01(double v) => v.isNaN ? 0 : v.clamp(0.0, 1.0);
 
@@ -148,8 +152,8 @@ RouteValue routeValue(
 /// [onGone] ever ran (such as `popUntil` or declarative `Navigator.pages`), and [onDispose] runs
 /// after the route's widgets have unmounted.
 ///
-/// The page is built while the transition stands still, and the transition runs evenly from the
-/// frame after it, see [waitsForPage].
+/// A slow frame, such as the one that builds the page, holds the transition up instead of making it
+/// jump, see [waitsForPage].
 ///
 /// Pass callbacks directly for standalone use, or subclass and override [onRoute], [onShown],
 /// [onGone], [onRemoved], [onDispose], and [buildPage] for custom routes.
@@ -265,21 +269,32 @@ class GerakPageRoute<T> extends PageRoute<T> {
   @override
   bool get maintainState => _maintainState;
 
-  /// Whether the opening starts once the page is up. Building a page can take longer than a frame,
-  /// and Flutter counts that time as part of the opening, so it would set off in one slow frame and
-  /// jump on the next. Past 150 ms the opening waits no longer and catches up.
+  /// Whether a slow frame holds the transition up instead of making it jump, opening and closing.
+  /// Building a page, or laying out the one it goes back to, can take longer than a frame, and
+  /// Flutter counts that time as part of the transition, so it would set off in one slow frame and
+  /// leap on the next.
+  ///
+  /// The first frame is waited for, up to 250 ms. After it no step is longer than two frames at 60 a
+  /// second, until 150 ms have been given up in all. A page let go after a drag by hand, or turned
+  /// round on its way, closes at Flutter's own pace.
   bool get waitsForPage => _waitsForPage;
 
   @override
   Simulation? createSimulation({required bool forward}) {
+    final duration = forward ? transitionDuration : reverseTransitionDuration;
+    // Closed by hand, or before it was open, it goes on from where it is.
+    final fromPartway =
+        !forward &&
+        (controller?.value != 1 || (navigator?.userGestureInProgress ?? false));
     // A simulation would skip Flutter's own shortening of animations that the system turned off.
-    if (!forward ||
-        !waitsForPage ||
-        transitionDuration <= Duration.zero ||
+    if (!waitsForPage ||
+        fromPartway ||
+        duration <= Duration.zero ||
         SemanticsBinding.instance.disableAnimations) {
       return super.createSimulation(forward: forward);
     }
-    return _OpenOnceBuilt(transitionDuration.inMicroseconds / 1e6);
+    final seconds = duration.inMicroseconds / 1e6;
+    return forward ? _SteadyFlight(seconds) : _SteadyFlight.back(seconds);
   }
 
   @override
@@ -358,31 +373,54 @@ class GerakPageRoute<T> extends PageRoute<T> {
   }
 }
 
-/// Goes evenly from 0 to 1 in [seconds], counted from the first frame after the one it starts in.
-final class _OpenOnceBuilt extends Simulation {
+/// Goes evenly from 0 to 1 in [seconds], or from 1 to 0, counted from the first frame after the one
+/// it starts in. A frame held up on the way holds the transition up too, so it goes on from where it
+/// was last seen instead of leaping ahead. It gives up only so much time this way: a phone that is
+/// slow throughout still lands about when it should.
+final class _SteadyFlight extends Simulation {
   final double seconds;
+  final bool _back;
 
-  _OpenOnceBuilt(this.seconds);
+  _SteadyFlight(this.seconds) : _back = false;
+
+  _SteadyFlight.back(this.seconds) : _back = true;
 
   /// How far the first step goes, a short frame, however long the page took to build.
   static const _firstStep = 1 / 120;
 
-  /// The longest a page is waited for.
-  static const _longest = 0.15;
+  /// The longest step after it: two frames at 60 a second.
+  static const _longestStep = 1 / 30;
 
-  double? _waited;
+  /// The longest the first frame is waited for, and all that later frames may add to it.
+  static const _longestStart = 0.25, _longestLater = 0.15;
 
+  double _seen = 0;
+  double _gone = 0;
+  double _spare = _longestLater;
+
+  // The controller asks more than once for the same time, and only a later one is a new frame.
   double _since(double time) {
-    if (time <= 0) return 0;
-    final waited = _waited ??= (time - _firstStep).clamp(0.0, _longest);
-    return math.max(0, time - waited);
+    final step = time - _seen;
+    if (step <= 0) return _gone;
+    final double held;
+    if (_seen == 0) {
+      held = (step - _firstStep).clamp(0.0, _longestStart);
+    } else {
+      held = (step - _longestStep).clamp(0.0, _spare);
+      _spare -= held;
+    }
+    _seen = time;
+    return _gone += step - held;
   }
 
   @override
-  double x(double time) => (_since(time) / seconds).clamp(0.0, 1.0);
+  double x(double time) {
+    final t = math.min(1.0, _since(time) / seconds);
+    return _back ? 1 - t : t;
+  }
 
   @override
-  double dx(double time) => isDone(time) ? 0 : 1 / seconds;
+  double dx(double time) => isDone(time) ? 0 : (_back ? -1 : 1) / seconds;
 
   @override
   bool isDone(double time) => _since(time) >= seconds;
@@ -412,7 +450,46 @@ class _GerakRouteMotionTransition extends StatefulWidget {
 
 class _GerakRouteMotionTransitionState
     extends State<_GerakRouteMotionTransition> {
+  /// The opacity a page is drawn at, once, before it is to be seen: too faint to see, and enough for
+  /// Flutter to draw it.
+  static const _faint = 0.004;
+
   late Listenable _listenable;
+  final SnapshotController _snapshot = SnapshotController();
+  final _PicturePainter _picture = _PicturePainter();
+
+  /// Whether the page has been drawn since the transition set off, and where the transition was when
+  /// it was drawn faintly, as that frame may build more than once.
+  bool _drawn = false;
+  (double, double)? _faintAt;
+
+  @override
+  void dispose() {
+    _snapshot.dispose();
+    _picture.dispose();
+    super.dispose();
+  }
+
+  /// [opacity], or [_faint] in the first frame of a transition that shows the page only later. At 0
+  /// Flutter doesn't draw a page at all, so its first drawing, the slowest, would fall on the frame
+  /// where it starts to show. As the transition sets off, hardly anything moves yet.
+  double _firstLook(double opacity, {required bool moving}) {
+    if (!moving) {
+      _drawn = false;
+      _faintAt = null;
+      return opacity;
+    }
+    if (opacity > 0) {
+      _drawn = true;
+      return opacity;
+    }
+    final at = (widget.animation.value, widget.secondaryAnimation.value);
+    // At 0 the page may only be laid out, for a Hero to measure.
+    if (at.$1 <= 0 || (_drawn && at != _faintAt)) return opacity;
+    _drawn = true;
+    _faintAt = at;
+    return _faint;
+  }
 
   @override
   void initState() {
@@ -463,7 +540,22 @@ class _GerakRouteMotionTransitionState
             );
 
             final matrix = poseTransform(frame.pose) ?? Matrix4.identity();
-            final opacity = _clamp01(frame.pose['opacity'] ?? 1.0);
+            final moving =
+                widget.animation.status.isAnimating ||
+                widget.secondaryAnimation.status.isAnimating;
+            final opacity = _firstLook(
+              _clamp01(frame.pose['opacity'] ?? 1.0),
+              moving: moving,
+            );
+            final pictured =
+                widget.motion.picture && moving && !calm && !kIsWeb;
+            // The picture fades as it is drawn, with no layer. A shadow has to fade with it.
+            final fadesPicture =
+                pictured && opacity > 0 && frame.shadows.isEmpty;
+            _snapshot.allowSnapshotting = pictured;
+            _picture.opacity = fadesPicture ? opacity : 1;
+            Color veil(double opacity) =>
+                frame.veilColor.withValues(alpha: frame.veilColor.a * opacity);
             final hasRadius = frame.borderRadius > 0;
             final radius = hasRadius
                 ? BorderRadius.circular(frame.borderRadius)
@@ -475,6 +567,13 @@ class _GerakRouteMotionTransitionState
             return Stack(
               fit: StackFit.passthrough,
               children: [
+                if (frame.behindOpacity > 0)
+                  Positioned.fill(
+                    key: const ValueKey('behind'),
+                    child: IgnorePointer(
+                      child: ColoredBox(color: veil(frame.behindOpacity)),
+                    ),
+                  ),
                 Positioned.fill(
                   child: IgnorePointer(
                     child: ColoredBox(
@@ -485,10 +584,11 @@ class _GerakRouteMotionTransitionState
                   ),
                 ),
                 Transform(
+                  key: const ValueKey('page'),
                   alignment: Alignment.center,
                   transform: matrix,
                   child: Opacity(
-                    opacity: opacity,
+                    opacity: fadesPicture ? 1 : opacity,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: hasRadius ? radius : null,
@@ -497,7 +597,20 @@ class _GerakRouteMotionTransitionState
                       child: ClipRRect(
                         borderRadius: radius,
                         clipBehavior: hasRadius ? Clip.antiAlias : Clip.none,
-                        child: child!,
+                        child: CustomPaint(
+                          foregroundPainter: frame.veilOpacity > 0
+                              ? VeilPainter(veil(frame.veilOpacity))
+                              : null,
+                          child: widget.motion.picture
+                              ? SnapshotWidget(
+                                  mode: SnapshotMode.permissive,
+                                  autoresize: true,
+                                  controller: _snapshot,
+                                  painter: _picture,
+                                  child: child,
+                                )
+                              : child,
+                        ),
                       ),
                     ),
                   ),
@@ -520,4 +633,50 @@ class _GerakRouteMotionTransitionState
       },
     );
   }
+}
+
+/// Draws a page's picture faded by [opacity], which costs no layer.
+class _PicturePainter extends SnapshotPainter {
+  double _opacity = 1;
+
+  set opacity(double value) {
+    if (value == _opacity) return;
+    _opacity = value;
+    notifyListeners();
+  }
+
+  // The page itself, where it can't be pictured, as with a platform view in it.
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset,
+    Size size,
+    PaintingContextCallback painter,
+  ) {
+    if (_opacity >= 1) {
+      painter(context, offset);
+    } else {
+      context.pushOpacity(offset, (_opacity * 255).round(), painter);
+    }
+  }
+
+  @override
+  void paintSnapshot(
+    PaintingContext context,
+    Offset offset,
+    Size size,
+    ui.Image image,
+    Size sourceSize,
+    double pixelRatio,
+  ) => context.canvas.drawImageRect(
+    image,
+    Offset.zero & sourceSize,
+    offset & size,
+    Paint()
+      ..filterQuality = FilterQuality.medium
+      ..color = Color.fromRGBO(0, 0, 0, _opacity),
+  );
+
+  @override
+  bool shouldRepaint(_PicturePainter oldPainter) => oldPainter != this;
 }

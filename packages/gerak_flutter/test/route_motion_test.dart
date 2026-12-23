@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
@@ -285,64 +286,134 @@ void main() {
       },
     );
 
-    test('fadeThrough stays invisible below 0.35 and scales 0.92 -> 1.0', () {
+    test(
+      'fadeThrough stays invisible below 0.35 and scales from scaleFrom',
+      () {
+        final motion = RouteMotion.fadeThrough(scaleFrom: 0.92);
+
+        final open0 = motion.evaluate(
+          open: 0.0,
+          secondary: 0.0,
+          viewportSize: _viewport,
+        );
+        expect(open0.pose['opacity'], 0.0);
+        expect(open0.pose['scale'], closeTo(0.92, 1e-6));
+
+        final open02 = motion.evaluate(
+          open: 0.2,
+          secondary: 0.0,
+          viewportSize: _viewport,
+        );
+        expect(open02.pose['opacity'], 0.0);
+        expect(open02.pose['scale'], closeTo(0.92, 1e-6));
+
+        final open05 = motion.evaluate(
+          open: 0.5,
+          secondary: 0.0,
+          viewportSize: _viewport,
+        );
+        expect(open05.pose['opacity'], greaterThan(0.0));
+        expect(open05.pose['opacity'], lessThan(1.0));
+        expect(open05.pose['scale'], greaterThan(0.92));
+        expect(open05.pose['scale'], lessThan(1.0));
+
+        final open1 = motion.evaluate(
+          open: 1.0,
+          secondary: 0.0,
+          viewportSize: _viewport,
+        );
+        expect(open1.pose['opacity'], closeTo(1.0, 1e-6));
+        expect(open1.pose['scale'], closeTo(1.0, 1e-6));
+
+        final sec02 = motion.evaluate(
+          open: 1.0,
+          secondary: 0.2,
+          viewportSize: _viewport,
+        );
+        expect(sec02.pose['opacity'], greaterThan(0.0));
+        expect(sec02.pose['opacity'], lessThan(1.0));
+
+        final sec05 = motion.evaluate(
+          open: 1.0,
+          secondary: 0.5,
+          viewportSize: _viewport,
+        );
+        expect(sec05.pose['opacity'], 0.0);
+
+        final sec1 = motion.evaluate(
+          open: 1.0,
+          secondary: 1.0,
+          viewportSize: _viewport,
+        );
+        expect(sec1.pose['opacity'], 0.0);
+      },
+    );
+
+    test('fadeThrough keeps the page at its size by default', () {
       final motion = RouteMotion.fadeThrough();
+      for (final open in [0.0, 0.4, 0.7, 1.0]) {
+        final frame = motion.evaluate(
+          open: open,
+          secondary: 0,
+          viewportSize: _viewport,
+        );
+        expect(frame.pose['scale'], 1);
+      }
+    });
 
-      final open0 = motion.evaluate(
-        open: 0.0,
-        secondary: 0.0,
-        viewportSize: _viewport,
+    test('presets that scale the page do it with a picture, unless live', () {
+      expect(RouteMotion.sharedAxisScaled().picture, isTrue);
+      expect(RouteMotion.sharedAxisScaled(live: true).picture, isFalse);
+      expect(RouteMotion.predictiveBack().picture, isTrue);
+      expect(RouteMotion.predictiveBack(live: true).picture, isFalse);
+      expect(RouteMotion.fadeThrough().picture, isFalse);
+      expect(RouteMotion.fadeThrough(scaleFrom: 0.92).picture, isTrue);
+      expect(
+        RouteMotion.fadeThrough(scaleFrom: 0.92, live: true).picture,
+        isFalse,
       );
-      expect(open0.pose['opacity'], 0.0);
-      expect(open0.pose['scale'], closeTo(0.92, 1e-6));
+      expect(RouteMotion.sharedAxis(Axis.vertical).picture, isFalse);
+      expect(RouteMotion.cupertino().picture, isFalse);
+    });
 
-      final open02 = motion.evaluate(
-        open: 0.2,
-        secondary: 0.0,
-        viewportSize: _viewport,
-      );
-      expect(open02.pose['opacity'], 0.0);
-      expect(open02.pose['scale'], closeTo(0.92, 1e-6));
-
-      final open05 = motion.evaluate(
-        open: 0.5,
-        secondary: 0.0,
-        viewportSize: _viewport,
-      );
-      expect(open05.pose['opacity'], greaterThan(0.0));
-      expect(open05.pose['opacity'], lessThan(1.0));
-      expect(open05.pose['scale'], greaterThan(0.92));
-      expect(open05.pose['scale'], lessThan(1.0));
-
-      final open1 = motion.evaluate(
-        open: 1.0,
-        secondary: 0.0,
-        viewportSize: _viewport,
-      );
-      expect(open1.pose['opacity'], closeTo(1.0, 1e-6));
-      expect(open1.pose['scale'], closeTo(1.0, 1e-6));
-
-      final sec02 = motion.evaluate(
-        open: 1.0,
-        secondary: 0.2,
-        viewportSize: _viewport,
-      );
-      expect(sec02.pose['opacity'], greaterThan(0.0));
-      expect(sec02.pose['opacity'], lessThan(1.0));
-
-      final sec05 = motion.evaluate(
-        open: 1.0,
-        secondary: 0.5,
-        viewportSize: _viewport,
-      );
-      expect(sec05.pose['opacity'], 0.0);
-
-      final sec1 = motion.evaluate(
-        open: 1.0,
-        secondary: 1.0,
-        viewportSize: _viewport,
-      );
-      expect(sec1.pose['opacity'], 0.0);
+    test('a veil fades one page at a time, and never the page itself', () {
+      const colour = Color(0xFF102030);
+      for (final motion in [
+        RouteMotion.sharedAxis(Axis.horizontal, veil: colour),
+        RouteMotion.sharedAxisScaled(veil: colour),
+        RouteMotion.fadeThrough(veil: colour),
+      ]) {
+        for (final calm in [false, true]) {
+          RouteMotionFrame at(double open, double secondary) => motion.evaluate(
+            open: open,
+            secondary: secondary,
+            viewportSize: _viewport,
+            calm: calm,
+          );
+          for (var i = 0; i <= 20; i += 1) {
+            final t = i / 20;
+            final coming = at(t, 0), going = at(1, t);
+            expect(coming.pose['opacity'], anyOf(0, 1));
+            expect(going.pose['opacity'], anyOf(0, 1));
+            // Where neither page shows, the colour does, whole.
+            final whole = [
+              coming.pose['opacity'] == 1 && coming.veilOpacity < 1,
+              going.pose['opacity'] == 1 && going.veilOpacity < 1,
+            ];
+            expect(whole.where((seen) => seen).length, lessThan(2));
+            if (t >= 0.35 && t < 1) expect(coming.behindOpacity, 1);
+            if (calm) {
+              expect((coming.pose['x'], coming.pose['scale']), (0, 1));
+            }
+          }
+          final rest = at(1, 0);
+          expect(rest.pose['opacity'], 1);
+          expect((rest.veilOpacity, rest.behindOpacity), (0, 0));
+          expect(at(0, 0).behindOpacity, 0);
+          expect(at(1, 1).pose['opacity'], 0);
+          expect(rest.veilColor, colour);
+        }
+      }
     });
 
     test('cupertino slides across width with shadow and parallax scrim', () {
@@ -617,7 +688,9 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
-      await tester.pump(const Duration(milliseconds: 120));
+      for (var i = 0; i < 6; i += 1) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
 
       final opacityWidget = tester.widget<Opacity>(
         find.ancestor(
@@ -634,6 +707,158 @@ void main() {
       navKey.currentState!.pop();
       await tester.pumpAndSettle();
       expect(find.text('fade-detail'), findsNothing);
+    });
+
+    testWidgets('a page that shows later is drawn as the transition sets off', (
+      tester,
+    ) async {
+      for (final veil in [null, const Color(0xFFFFFFFF)]) {
+        final navKey = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(
+          _testApp(navKey: navKey, home: const Text('home')),
+        );
+        var paints = 0;
+        navKey.currentState!.push<void>(
+          GerakPageRoute<void>(
+            motion: RouteMotion.fadeThrough(
+              duration: const Duration(milliseconds: 400),
+              veil: veil,
+            ),
+            builder: (_) => CustomPaint(
+              key: const ValueKey('page'),
+              painter: _CountingPainter(() => paints += 1),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        );
+        double opacity() => tester
+            .widget<Opacity>(
+              find.ancestor(
+                of: find.byKey(const ValueKey('page')),
+                matching: find.byType(Opacity),
+              ),
+            )
+            .opacity;
+
+        await tester.pump();
+        expect((opacity(), paints), (0, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(opacity(), 0.004);
+        expect(paints, 1);
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(opacity(), 0);
+        await tester.pumpAndSettle();
+        expect(opacity(), 1);
+        expect(paints, 1, reason: 'its first drawing came early');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a scaled page moves as one picture, and is live again after', (
+      tester,
+    ) async {
+      final navKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        _testApp(navKey: navKey, home: const Text('home')),
+      );
+      for (final live in [false, true]) {
+        final ticks = ValueNotifier(0);
+        addTearDown(ticks.dispose);
+        var paints = 0;
+        navKey.currentState!.push<void>(
+          GerakPageRoute<void>(
+            motion: RouteMotion.sharedAxisScaled(
+              duration: const Duration(milliseconds: 400),
+              live: live,
+            ),
+            builder: (_) => CustomPaint(
+              painter: _CountingPainter(() => paints += 1, repaint: ticks),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        );
+        await tester.pump();
+        for (var i = 0; i < 20; i += 1) {
+          ticks.value += 1;
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        // Moving inside the page only shows on a live page.
+        expect(paints, live ? greaterThan(5) : 1);
+        await tester.pumpAndSettle();
+        final before = paints;
+        ticks.value += 1;
+        await tester.pump();
+        expect(paints, before + 1);
+        navKey.currentState!.pop();
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('a veiled page is covered by the colour, not faded', (
+      tester,
+    ) async {
+      final navKey = GlobalKey<NavigatorState>();
+      final shot = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: shot,
+          child: _testApp(
+            navKey: navKey,
+            home: const ColoredBox(
+              color: Color(0xFFFF0000),
+              child: SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      Future<Color> middle() async {
+        final boundary =
+            shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        final image = boundary.toImageSync();
+        final bytes = (await tester.runAsync(image.toByteData))!;
+        final at = (image.height ~/ 2 * image.width + image.width ~/ 2) * 4;
+        image.dispose();
+        return Color.fromARGB(
+          255,
+          bytes.getUint8(at),
+          bytes.getUint8(at + 1),
+          bytes.getUint8(at + 2),
+        );
+      }
+
+      navKey.currentState!.push<void>(
+        GerakPageRoute<void>(
+          motion: RouteMotion.fadeThrough(
+            duration: const Duration(milliseconds: 1000),
+            veil: const Color(0xFF000000),
+          ),
+          builder: (_) => const ColoredBox(
+            color: Color(0xFF00FF00),
+            child: SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.pump();
+      Future<void> run(int ms) async {
+        for (var i = 0; i < ms ~/ 10; i += 1) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+      }
+
+      await run(200);
+      final early = await middle();
+      expect(early.r, inExclusiveRange(0.1, 1));
+      expect(early.g, 0, reason: 'only the page that goes');
+      await run(160);
+      final met = await middle();
+      expect(met.r, 0);
+      expect(met.g, lessThan(0.2));
+      await run(100);
+      final late = await middle();
+      expect(late.r, 0);
+      expect(late.g, inExclusiveRange(0.1, 1));
+      await tester.pumpAndSettle();
+      expect(await middle(), const Color(0xFF00FF00));
     });
 
     testWidgets('pushes and pops with cupertino motion (shadow & scrim)', (
@@ -1032,6 +1257,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(x(), 0);
   });
+}
+
+class _CountingPainter extends CustomPainter {
+  final VoidCallback onPaint;
+
+  _CountingPainter(this.onPaint, {super.repaint});
+
+  @override
+  void paint(Canvas canvas, Size size) => onPaint();
+
+  @override
+  bool shouldRepaint(_CountingPainter old) => false;
 }
 
 class _MountCounterPage extends StatefulWidget {

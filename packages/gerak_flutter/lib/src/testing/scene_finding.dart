@@ -283,6 +283,47 @@ final class SamePictureFinding extends SceneFinding {
   };
 }
 
+/// Text was drawn at many sizes in one move. A phone draws each letter again for every size it is
+/// seen at, so a large piece of text that grows or shrinks can hold a frame up.
+final class ResizedTextFinding extends SceneFinding {
+  /// The outermost `Moved` node that changed the text's size, or `'text'` if none did.
+  final String label;
+
+  /// How many sizes the text was drawn at in the move.
+  final int sizes;
+
+  /// How many letters changed size with it.
+  final int letters;
+
+  /// The start of the text.
+  final String text;
+
+  @override
+  final String message;
+
+  /// Creates a [ResizedTextFinding].
+  const ResizedTextFinding({
+    required this.label,
+    required this.sizes,
+    required this.letters,
+    required this.text,
+    required this.message,
+  });
+
+  @override
+  String get kind => 'resizedText';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'label': label,
+    'sizes': sizes,
+    'letters': letters,
+    'text': text,
+    'message': message,
+  };
+}
+
 /// Live engines still had awake elements after the scene's settle window finished.
 final class AwakeAtRestFinding extends SceneFinding {
   /// Number of awake elements remaining at rest.

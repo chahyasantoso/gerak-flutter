@@ -1,0 +1,499 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+/// One frame as a [FrameLog] timed it. Times are in ms.
+final class FrameNote {
+  /// How far the stretch had got, such as a route's animation from 0 (shut) to 1 (open).
+  double progress = 0;
+
+  /// From the last frame's vsync to this one's.
+  double since = 0;
+
+  /// How late the frame started after its vsync, as the UI thread was busy.
+  double wait = 0;
+
+  /// The frame's whole time on the UI thread.
+  double ui = 0;
+
+  /// The frame's time on the raster thread, which drives the GPU.
+  double gpu = 0;
+
+  /// The parts of [ui], or null without a [FrameLogBinding]: the animations' tick, build, layout,
+  /// paint, sending the frame off, and what ran after it.
+  ({
+    double tick,
+    double build,
+    double layout,
+    double paint,
+    double send,
+    double post,
+  })?
+  get parts => _parts?.times;
+  _Parts? _parts;
+
+  /// What was noted in the frame, or since the one before it.
+  final List<String> notes = [];
+
+  /// Whether the frame took longer than [period], started late, or came late after the last one.
+  bool isSlow(double period) =>
+      ui > period || gpu > period || wait > period / 2 || since > period * 1.5;
+
+  @override
+  String toString() {
+    String ms(double value) => value.toStringAsFixed(1);
+    final parts = this.parts;
+    return [
+      'at ${progress.toStringAsFixed(2)} after ${ms(since)}, wait ${ms(wait)}, UI ${ms(ui)}',
+      if (parts != null)
+        ' (tick ${ms(parts.tick)}, build ${ms(parts.build)}, layout ${ms(parts.layout)}, '
+            'paint ${ms(parts.paint)}, send ${ms(parts.send)}, post ${ms(parts.post)})',
+      ', GPU ${ms(gpu)}',
+      if (notes.isNotEmpty) ' | ${notes.join('; ')}',
+    ].join();
+  }
+}
+
+/// The frames of one stretch that a [FrameLog] followed, such as a page's opening.
+final class FrameReport {
+  /// What the stretch was, as given to [FrameLog.begin].
+  final String what;
+
+  /// Its frames, in order, and those of the quarter second after it.
+  final List<FrameNote> frames;
+
+  /// Creates a report of [frames].
+  const FrameReport(this.what, this.frames);
+
+  /// The screen's time per frame, in ms, told from the shortest times between the frames. Where most
+  /// frames come late, the middle one of those times is two of the screen's frames or more.
+  double get period {
+    final steps = [for (final frame in frames.skip(1)) frame.since]..sort();
+    return steps.isEmpty ? 1000 / 60 : steps[steps.length ~/ 10];
+  }
+
+  /// The slow frames, with their place in [frames].
+  List<(int, FrameNote)> get slow {
+    final period = this.period;
+    return [
+      for (final (i, frame) in frames.indexed)
+        if (frame.isSlow(period)) (i, frame),
+    ];
+  }
+
+  /// One line for the stretch, and one for each slow frame, each starting with `FRAMES`.
+  List<String> get lines {
+    if (frames.isEmpty) return ['FRAMES $what: none drawn'];
+    double worst(double Function(FrameNote frame) of) =>
+        frames.map(of).reduce((a, b) => a > b ? a : b);
+    final slow = this.slow;
+    return [
+      'FRAMES $what: ${frames.length} of ${period.toStringAsFixed(1)} ms, '
+          '${slow.length} slow, worst UI ${worst((f) => f.ui).toStringAsFixed(1)}, '
+          'GPU ${worst((f) => f.gpu).toStringAsFixed(1)}',
+      for (final (i, frame) in slow) 'FRAMES   #$i $frame',
+    ];
+  }
+
+  @override
+  String toString() => lines.join('\n');
+}
+
+/// Follows stretches of motion, such as pages opening and closing, and reports the slow frames of
+/// each one: how long their parts took, how far the motion was, and what the app noted then. It is
+/// for a stutter that comes now and then, which can't be caught by eye. `GerakPerfOverlay` shows the
+/// worst times but not when they came, and costs work on every frame itself.
+///
+/// Nothing is timed until [start], so an app can keep one and start it only in a test build:
+///
+/// ```dart
+/// final frames = FrameLog();
+///
+/// void main() {
+///   if (const bool.fromEnvironment('FRAMES')) {
+///     FrameLogBinding.ensureInitialized(); // optional: times build, layout and paint apart
+///     frames.start();
+///   }
+///   runApp(MaterialApp(navigatorObservers: [frames.observer], home: const Home()));
+/// }
+/// ```
+///
+/// [observer] follows each page's opening and closing. Follow anything else with [begin] and [end].
+/// The report goes to the phone's log, also from a profile or release build:
+/// `adb logcat -s flutter`, lines starting with `FRAMES`. Measure in a profile or release build.
+final class FrameLog {
+  /// Called with each stretch, about two seconds after its end: a release build hands out its frame
+  /// times only once a second.
+  final void Function(FrameReport report) onReport;
+
+  /// A log that hands its reports to [onReport], or else prints them.
+  FrameLog({this.onReport = _print});
+
+  // Not debugPrint, which holds lines back.
+  // ignore: avoid_print
+  static void _print(FrameReport report) => report.lines.forEach(print);
+
+  /// How long after a stretch its frames still count: landing often costs the most.
+  static const _after = Duration(milliseconds: 250);
+
+  /// How long after a stretch its report comes.
+  static const _reportAfter = Duration(milliseconds: 1800);
+
+  bool _on = false;
+  bool _hooked = false;
+  final List<String> _notes = [];
+  // Frames drawn whose times haven't come yet, by the engine's number.
+  final Map<int, (_Stretch, FrameNote)> _drawn = {};
+  final List<Timer> _timers = [];
+  _Stretch? _stretch;
+  double? _lastVsync;
+  Finalizer<Object>? _swept;
+
+  /// Whether the log is on.
+  bool get isOn => _on;
+
+  /// Follows a navigator's pages: give it to `navigatorObservers`. It does nothing while the log is
+  /// off. A page is named by its route's `settings.name`, or else by the route's type.
+  late final NavigatorObserver observer = _RouteObserver(this);
+
+  /// Starts timing frames. Needs the binding, as after `WidgetsFlutterBinding.ensureInitialized()`.
+  void start() {
+    if (_on) return;
+    _on = true;
+    final binding = WidgetsBinding.instance;
+    binding.addTimingsCallback(_timed);
+    // It can't be taken off again, so it stays and does nothing while the log is off. Added after
+    // the binding's own, it runs once the frame is built, laid out and painted.
+    if (!_hooked) binding.addPersistentFrameCallback(_frameDrawn);
+    _hooked = true;
+    _swept ??= Finalizer((_) {
+      note('garbage collected');
+      _watchSweep();
+    });
+    _watchSweep();
+    FrameLogBinding._logs.add(this);
+  }
+
+  /// Stops timing frames, and drops what was not reported yet.
+  void stop() {
+    if (!_on) return;
+    _on = false;
+    WidgetsBinding.instance.removeTimingsCallback(_timed);
+    for (final timer in _timers) {
+      timer.cancel();
+    }
+    _timers.clear();
+    _notes.clear();
+    _drawn.clear();
+    _stretch = null;
+    _lastVsync = null;
+    FrameLogBinding._logs.remove(this);
+  }
+
+  /// Notes that [what] happened now. It is written with the frame it falls in.
+  void note(String what) {
+    if (!_on || _stretch == null) return;
+    if (_notes.length < 40) _notes.add(what);
+  }
+
+  /// A stretch of motion starts, called [what]; [progress] reads how far it is in each frame. One
+  /// that is still going on ends here.
+  void begin(String what, {double Function()? progress}) {
+    if (!_on) return;
+    if (_stretch case final before? when !before.over) {
+      note('began before "${before.what}" was over');
+      _finish(before);
+    }
+    _stretch = _Stretch(what, progress);
+  }
+
+  /// The stretch is over. Its report follows about two seconds later.
+  void end() {
+    final stretch = _stretch;
+    if (!_on || stretch == null || stretch.over) return;
+    note('over');
+    _finish(stretch);
+    _later(_after, () {
+      if (identical(_stretch, stretch)) _stretch = null;
+    });
+  }
+
+  void _finish(_Stretch stretch) {
+    stretch.over = true;
+    _later(
+      _reportAfter,
+      () => onReport(FrameReport(stretch.what, stretch.frames)),
+    );
+  }
+
+  void _later(Duration wait, void Function() run) {
+    late final Timer timer;
+    timer = Timer(wait, () {
+      _timers.remove(timer);
+      run();
+    });
+    _timers.add(timer);
+  }
+
+  // A small object nobody keeps: once it is gone, the memory was swept.
+  void _watchSweep() {
+    if (_on) _swept?.attach(Object(), 0);
+  }
+
+  void _frameDrawn(Duration _) {
+    final stretch = _stretch;
+    if (!_on || stretch == null) return;
+    final note = FrameNote()
+      ..progress = stretch.progress?.call() ?? 0
+      .._parts = FrameLogBinding._made?._now
+      ..notes.addAll(_notes);
+    _notes.clear();
+    // Only here: while a frame begins, the engine still gives the last one's number.
+    final number =
+        WidgetsBinding.instance.platformDispatcher.frameData.frameNumber;
+    if (_drawn.length > 600) _drawn.clear();
+    _drawn[number] = (stretch, note);
+  }
+
+  void _timed(List<ui.FrameTiming> timings) {
+    for (final timing in timings) {
+      final vsync =
+          timing.timestampInMicroseconds(ui.FramePhase.vsyncStart) / 1000;
+      final since = vsync - (_lastVsync ?? vsync);
+      _lastVsync = vsync;
+      final (stretch, note) = _drawn.remove(timing.frameNumber) ?? (null, null);
+      if (stretch == null || note == null) continue;
+      note
+        // The wait before the first frame is not a part of the motion.
+        ..since = stretch.frames.isEmpty ? 0 : since
+        ..wait = timing.vsyncOverhead.inMicroseconds / 1000
+        ..ui = timing.buildDuration.inMicroseconds / 1000
+        ..gpu = timing.rasterDuration.inMicroseconds / 1000;
+      stretch.frames.add(note);
+    }
+  }
+}
+
+final class _Stretch {
+  final String what;
+  final double Function()? progress;
+  final List<FrameNote> frames = [];
+  bool over = false;
+
+  _Stretch(this.what, this.progress);
+}
+
+/// Follows each route's own animation, from when it sets off until it rests.
+class _RouteObserver extends NavigatorObserver {
+  final FrameLog log;
+  final Map<Route<Object?>, void Function()> _stops = {};
+
+  _RouteObserver(this.log);
+
+  void _follow(Route<Object?>? route) {
+    if (!log.isOn ||
+        route is! ModalRoute<Object?> ||
+        _stops.containsKey(route)) {
+      return;
+    }
+    final animation = route.animation;
+    if (animation == null) return;
+    var on = false;
+    void changed(AnimationStatus status) {
+      // Hero's measuring frame reports the page open before it has moved at all.
+      if (route.offstage) return;
+      if (status.isAnimating && !on) {
+        on = true;
+        final name = route.settings.name ?? '${route.runtimeType}';
+        log.begin(
+          status == AnimationStatus.forward ? 'open $name' : 'back from $name',
+          // Hero's measuring frame has the page open, before it has moved.
+          progress: () => route.offstage ? 0 : animation.value,
+        );
+      } else if (!status.isAnimating && on) {
+        on = false;
+        log.end();
+      }
+      if (status == AnimationStatus.dismissed) _drop(route);
+    }
+
+    animation.addStatusListener(changed);
+    _stops[route] = () => animation.removeStatusListener(changed);
+    if (animation.status.isAnimating) changed(animation.status);
+  }
+
+  void _drop(Route<Object?>? route) => _stops.remove(route)?.call();
+
+  @override
+  void didPush(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _follow(route);
+
+  // A page pushed before the log was on.
+  @override
+  void didPop(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _follow(route);
+
+  @override
+  void didStartUserGesture(
+    Route<Object?> route,
+    Route<Object?>? previousRoute,
+  ) => _follow(route);
+
+  @override
+  void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) {
+    _drop(oldRoute);
+    _follow(newRoute);
+  }
+
+  @override
+  void didRemove(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _drop(route);
+}
+
+/// The parts of one frame on the UI thread, filled in as it goes.
+final class _Parts {
+  double tick = 0, build = 0, layout = 0, paint = 0, send = 0, post = 0;
+
+  ({
+    double tick,
+    double build,
+    double layout,
+    double paint,
+    double send,
+    double post,
+  })
+  get times => (
+    tick: tick,
+    build: build,
+    layout: layout,
+    paint: paint,
+    send: send,
+    post: post,
+  );
+}
+
+/// The app's binding with each part of a frame timed, for a [FrameLog]: tick, build, layout, paint,
+/// sending it off and what ran after it. It also notes each message to and from the phone's side,
+/// which on Android runs on the UI thread too.
+///
+/// Call [ensureInitialized] first in `main`, before anything that makes another binding, and only in
+/// a build that logs.
+class FrameLogBinding extends WidgetsFlutterBinding {
+  /// Makes the binding, once.
+  static WidgetsBinding ensureInitialized() {
+    if (_made == null) FrameLogBinding();
+    return WidgetsBinding.instance;
+  }
+
+  static FrameLogBinding? _made;
+  static final Set<FrameLog> _logs = {};
+  static final Stopwatch _clock = Stopwatch()..start();
+  static double get _ms => _clock.elapsedMicroseconds / 1000;
+
+  static void _note(String what) {
+    for (final log in _logs) {
+      log.note(what);
+    }
+  }
+
+  _Parts? _now;
+  double _drew = 0;
+  double _sent = 0;
+
+  @override
+  void initInstances() {
+    super.initInstances();
+    _made = this;
+  }
+
+  @override
+  PipelineOwner createRootPipelineOwner() => _TimedOwner(this);
+
+  @override
+  BinaryMessenger createBinaryMessenger() =>
+      _NotedMessenger(super.createBinaryMessenger());
+
+  @override
+  void handleBeginFrame(Duration? rawTimeStamp) {
+    final from = _ms;
+    final parts = _now = _Parts();
+    super.handleBeginFrame(rawTimeStamp);
+    parts.tick = _ms - from;
+  }
+
+  @override
+  void drawFrame() {
+    _drew = _ms;
+    super.drawFrame();
+    _sent = _ms;
+    final parts = _now;
+    if (parts == null) return;
+    parts.send = _sent - _drew - parts.build - parts.layout - parts.paint;
+  }
+
+  @override
+  void handleDrawFrame() {
+    super.handleDrawFrame();
+    _now?.post = _ms - _sent;
+    _now = null;
+  }
+}
+
+/// The root of the render trees, timing their layout and paint.
+final class _TimedOwner extends PipelineOwner {
+  final FrameLogBinding binding;
+
+  // As Flutter's own root owner, it only has children, which send their own semantics.
+  _TimedOwner(this.binding) : super(onSemanticsUpdate: (_) {});
+
+  @override
+  void flushLayout() {
+    final from = FrameLogBinding._ms;
+    binding._now?.build = from - binding._drew;
+    super.flushLayout();
+    binding._now?.layout = FrameLogBinding._ms - from;
+  }
+
+  @override
+  void flushPaint() {
+    final from = FrameLogBinding._ms;
+    super.flushPaint();
+    binding._now?.paint = FrameLogBinding._ms - from;
+  }
+}
+
+final class _NotedMessenger implements BinaryMessenger {
+  final BinaryMessenger inner;
+
+  const _NotedMessenger(this.inner);
+
+  @override
+  Future<ByteData?>? send(String channel, ByteData? message) {
+    FrameLogBinding._note('to $channel');
+    return inner.send(channel, message);
+  }
+
+  @override
+  void setMessageHandler(String channel, MessageHandler? handler) =>
+      inner.setMessageHandler(
+        channel,
+        handler == null
+            ? null
+            : (message) {
+                FrameLogBinding._note('from $channel');
+                return handler(message);
+              },
+      );
+
+  @override
+  // ignore: deprecated_member_use
+  Future<void> handlePlatformMessage(
+    String channel,
+    ByteData? data,
+    ui.PlatformMessageResponseCallback? callback,
+    // ignore: deprecated_member_use
+  ) => inner.handlePlatformMessage(channel, data, callback);
+}
