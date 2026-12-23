@@ -40,8 +40,8 @@ bool _sameBytes(File a, File b) {
   return true;
 }
 
-/// Copies the gerak and gerak-check skills shipped with the package into a skills folder, or with
-/// `--check` reports whether the installed copies still match. Returns the exit code.
+/// Copies the agent skills shipped with the package into a skills folder, or with `--check` reports
+/// whether the installed copies still match. Returns the exit code.
 Future<int> skillsCommand(
   List<String> args, {
   required StringSink out,

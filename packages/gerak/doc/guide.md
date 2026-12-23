@@ -683,7 +683,8 @@ block.run(springTo, const SpringToParams(to: {'y': 2, 'rotateY': 90}));
 ## Keeping it smooth
 
 Most frames cost little in gerak itself; what costs is what the writers ask Flutter and the GPU to do. On a phone, these
-are what made the difference in the shop example.
+are what made the difference in the shop example. To hunt down a stutter, follow the order in the `gerak-smooth` skill
+(`skills/gerak-smooth/SKILL.md`).
 
 - **A fade costs a layer.** `Moved` fades its child through an `Opacity`, and anything between 0 and 1 draws the child
   into an offscreen layer first (`saveLayer`), which on a phone's tiled GPU breaks the frame into extra passes. Two ways
@@ -888,7 +889,7 @@ final report = await renderReel(tester, () => const ShopApp(), script: trip, fps
 | --- | --- |
 | `dart run gerak:check motion.dart script.json --name <function>` | The motion check as JSON on stdout (`--text` for a summary); exit 1 when it finds something, 2 when it can't run. |
 | `dart run gerak:docs <name>` | Prints the doc comment and signature of an export of gerak, gerak_flutter or gerak_scene (the ones the app depends on), such as `springTo` or `Engine.watch`; with no name, lists them all. |
-| `dart run gerak:skills` | Installs the gerak and gerak-check agent skills into `.claude/skills` (`--dir` for another folder); `--check` lists files that are missing or differ. |
+| `dart run gerak:skills` | Installs the gerak, gerak-check and gerak-smooth agent skills into `.claude/skills` (`--dir` for another folder); `--check` lists files that are missing or differ. |
 
 An app that depends only on gerak_flutter runs the same commands as `dart run gerak_flutter:<command>`.
 

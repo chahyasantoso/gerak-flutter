@@ -7,7 +7,8 @@ description: Which gerak check to run in Dart and Flutter, and how to read its r
 
 Each check plays the motion on virtual time (a manual clock, or flutter_test's fake clock) and reads what gerak
 wrote, so its answer does not depend on how fast the machine is. Each one is enough on its own: write no other
-golden test, frame probe or screenshot loop.
+golden test, frame probe or screenshot loop. For the same reason a clean report doesn't say the motion runs smoothly on
+a phone: for stutter, use the `gerak-smooth` skill.
 
 ## Which check, when
 

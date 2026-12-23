@@ -8,6 +8,7 @@
 - `MotionPolicy` on the engine for reduced motion. A recording keeps the policy it began with.
 - Smoothed values trail a flung value along its path.
 - `Engine.stats`, typed pose keys (`PoseKey`, `pose`), and short calls such as `element.springTo`.
+- The `gerak-smooth` agent skill, for hunting down stutter on a phone.
 
 ## 1.0.0
 
