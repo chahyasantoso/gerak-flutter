@@ -243,6 +243,46 @@ final class CostlyOpacityFinding extends SceneFinding {
   };
 }
 
+/// A `Snapshot` took its picture again and again with nothing changed in it.
+final class SamePictureFinding extends SceneFinding {
+  /// The enclosing `Moved` node's name, or `'Snapshot'` if none encloses it.
+  final String label;
+
+  /// How many times the picture was taken again and came out the same.
+  final int times;
+
+  /// The picture's size in pixels.
+  final int width;
+
+  /// The picture's size in pixels.
+  final int height;
+
+  @override
+  final String message;
+
+  /// Creates a [SamePictureFinding].
+  const SamePictureFinding({
+    required this.label,
+    required this.times,
+    required this.width,
+    required this.height,
+    required this.message,
+  });
+
+  @override
+  String get kind => 'samePicture';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'label': label,
+    'times': times,
+    'width': width,
+    'height': height,
+    'message': message,
+  };
+}
+
 /// Live engines still had awake elements after the scene's settle window finished.
 final class AwakeAtRestFinding extends SceneFinding {
   /// Number of awake elements remaining at rest.

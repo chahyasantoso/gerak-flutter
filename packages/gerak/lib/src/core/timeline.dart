@@ -72,6 +72,7 @@ final class _Timeline<N> implements Timeline {
   final String Function(N node) _label;
 
   ManualClock? _sceneClock;
+  Engine<N>? _engine;
   Set<N> _written = {};
   List<N> _order = [];
   Set<N> _seen = {};
@@ -126,9 +127,13 @@ final class _Timeline<N> implements Timeline {
       if (rebuild) {
         final next = ManualClock();
         _sceneClock = next;
-        _build(
-          createEngine(clock: next, writer: _BuildWriter(this, next, previous)),
+        _engine?.dispose();
+        final engine = createEngine(
+          clock: next,
+          writer: _BuildWriter(this, next, previous),
         );
+        _engine = engine;
+        _build(engine);
       }
       _sceneClock?.to(target);
     } finally {
@@ -242,6 +247,7 @@ final class _Timeline<N> implements Timeline {
     if (_disposed) return;
     _disposed = true;
     _playing = false;
+    _engine?.dispose();
     final hadKept = _kept.isNotEmpty;
     for (final node in _kept) {
       _writer.detach(node);

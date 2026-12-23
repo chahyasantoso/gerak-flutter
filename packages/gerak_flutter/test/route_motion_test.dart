@@ -616,6 +616,7 @@ void main() {
         ),
       );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 120));
 
       final opacityWidget = tester.widget<Opacity>(

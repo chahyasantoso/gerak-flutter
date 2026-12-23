@@ -36,13 +36,15 @@ final class SheetCascade<N> {
   /// How much of the sheet's way down the rows take to gather away as it is pulled.
   final double holdSpan;
 
-  /// Rows only fade, all together, and come in at once, as for reduced motion.
-  final bool calm;
+  /// Rows only fade, all together, and come in at once, as for reduced motion. Unless given, it
+  /// follows the engine's [MotionPolicy], also when that changes later.
+  bool get calm => _calm ?? _engine.policy.isReduced;
 
   /// Gives each outer element a `layout` lane (adding, order 1), for `relayout` to glide rows
   /// that change places.
   final bool layout;
 
+  final bool? _calm;
   final Engine<N> _engine;
   final N Function(String name) _node;
   final String _name;
@@ -58,7 +60,7 @@ final class SheetCascade<N> {
     this.gapMs = 65,
     this.arriveAt = 0.8,
     this.holdSpan = 0.35,
-    this.calm = false,
+    this._calm,
     this.layout = false,
   }) {
     if (!(holdSpan > 0 && holdSpan <= 1)) {

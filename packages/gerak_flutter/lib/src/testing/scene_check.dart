@@ -1,5 +1,7 @@
 import 'dart:collection';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -16,6 +18,7 @@ import 'package:gerak/gerak.dart'
 import 'package:gerak/tools.dart' show JumpStep, formatNumber, jumpsIn;
 
 import '../clock.dart';
+import '../curved/snapshot.dart' show debugOnSnapshotTaken;
 import '../morph_box.dart';
 import '../widget.dart';
 import 'capture.dart';
@@ -188,6 +191,35 @@ final class _SceneEngineObserver extends EngineObserver {
   @override
   void onTick(InspectableEngine engine, double now, EngineStats stats) {
     previous?.onTick(engine, now, stats);
+  }
+}
+
+/// One `Snapshot`'s last picture, and how often a new one was the same.
+final class _PictureTracker {
+  final String label;
+  int width = 0;
+  int height = 0;
+  int same = 0;
+  Uint32List? _last;
+
+  _PictureTracker(this.label);
+
+  void add(int width, int height, Uint32List pixels) {
+    if (width == this.width && height == this.height && _isLast(pixels)) {
+      same += 1;
+    }
+    this.width = width;
+    this.height = height;
+    _last = pixels;
+  }
+
+  bool _isLast(Uint32List pixels) {
+    final last = _last;
+    if (last == null || last.length != pixels.length) return false;
+    for (var i = 0; i < pixels.length; i += 1) {
+      if (pixels[i] != last[i]) return false;
+    }
+    return true;
   }
 }
 
@@ -629,6 +661,11 @@ int _cutsWithAncestors(Element element, GerakNode node) {
 /// has. [atFrame] runs at each `frame` step, sheet or not, before the sheet captures it: a walk that
 /// leaves slow drawing out of its other frames, such as a 3D view's, can pump one more frame there
 /// that draws it. What it throws in that frame is reported as the walk's errors.
+///
+/// [checkCost] also reports what costs frames: a fade of over [costlyOpacityArea] px² held for more
+/// than [costlyOpacityFrames] frames, more than [maxAwakeAtRest] elements awake at rest, and a
+/// `Snapshot` whose picture was taken again more than [maxSamePictures] times with nothing changed.
+/// [allowCostlyOpacity] and [allowSamePictures] name nodes to leave out, as [allowOverlap] does.
 Future<SceneReport> checkScene(
   WidgetTester tester,
   Widget Function() app,
@@ -647,6 +684,8 @@ Future<SceneReport> checkScene(
   int costlyOpacityFrames = 10,
   double costlyOpacityArea = 40000,
   Set<String> allowCostlyOpacity = const {},
+  int maxSamePictures = 2,
+  Set<String> allowSamePictures = const {},
   Set<String> allowAutoMotion = const {},
   Set<String> allowReducedTravel = const {},
 }) async {
@@ -664,6 +703,8 @@ Future<SceneReport> checkScene(
   final tracks = LinkedHashMap<GerakNode, _Track>.identity();
   final opacityTrackers =
       LinkedHashMap<RenderOpacity, _OpacityTracker>.identity();
+  final picturesTaken = <(RenderBox, ui.Image)>[];
+  final pictureTrackers = LinkedHashMap<RenderBox, _PictureTracker>.identity();
   final nameCounts = <String, int>{};
   final captured = <CapturedFrame>[];
   final boundaryKey = GlobalKey();
@@ -916,7 +957,6 @@ Future<SceneReport> checkScene(
           final nextNode = widget is Moved ? widget.node : enclosingNode;
           if (element is RenderObjectElement) {
             final render = element.renderObject;
-            if (render is RenderOffstage && render.offstage) return;
             if (render is RenderOpacity &&
                 render.attached &&
                 seenThisFrame.add(render)) {
@@ -955,7 +995,10 @@ Future<SceneReport> checkScene(
               }
             }
           }
-          element.visitChildElements((child) => visitOpacity(child, nextNode));
+          // Only what is painted: not a page that an opaque route covers whole.
+          element.debugVisitOnstageChildren(
+            (child) => visitOpacity(child, nextNode),
+          );
         }
 
         visitOpacity(root, null);
@@ -969,6 +1012,38 @@ Future<SceneReport> checkScene(
     }
   }
 
+  // Holds each picture against the last one of the same box.
+  Future<void> comparePictures() async {
+    if (picturesTaken.isEmpty) return;
+    final taken = [...picturesTaken];
+    picturesTaken.clear();
+    await tester.runAsync(() async {
+      for (final (box, picture) in taken) {
+        final bytes = await picture.toByteData();
+        final tracker = pictureTrackers.putIfAbsent(box, () {
+          final creator = box.debugCreator;
+          return _PictureTracker(
+            (creator is DebugCreator
+                    ? _namedAbove(creator.element, '')
+                    : null) ??
+                'Snapshot',
+          );
+        });
+        if (bytes != null) {
+          tracker.add(
+            picture.width,
+            picture.height,
+            bytes.buffer.asUint32List(
+              bytes.offsetInBytes,
+              bytes.lengthInBytes ~/ 4,
+            ),
+          );
+        }
+        picture.dispose();
+      }
+    });
+  }
+
   Future<void> pumpFrame() async {
     frame += 1;
     final target = startMicros + (frame * frameMicros).round();
@@ -976,6 +1051,7 @@ Future<SceneReport> checkScene(
     await tester.pump(Duration(microseconds: math.max(0, target - now)));
     takeErrors();
     record();
+    await comparePictures();
   }
 
   Future<void> frames(double ms) async {
@@ -1136,6 +1212,10 @@ Future<SceneReport> checkScene(
   final previousObserver = EngineObserver.debugObserver;
   final observer = _SceneEngineObserver(calm: calm, previous: previousObserver);
   EngineObserver.debugObserver = observer;
+  if (checkCost) {
+    debugOnSnapshotTaken = (box, picture) =>
+        picturesTaken.add((box, picture.clone()));
+  }
   try {
     if (loadFonts) await loadSdkFonts(tester);
     final child = app();
@@ -1361,6 +1441,25 @@ Future<SceneReport> checkScene(
           );
         }
       }
+      for (final tracker in pictureTrackers.values) {
+        if (tracker.same <= maxSamePictures ||
+            _allowedName(allowSamePictures, tracker.label, tracker.label)) {
+          continue;
+        }
+        structuredFindings.add(
+          SamePictureFinding(
+            label: tracker.label,
+            times: tracker.same,
+            width: tracker.width,
+            height: tracker.height,
+            message:
+                'same picture: ${tracker.label} had its ${tracker.width} x ${tracker.height} px '
+                'Snapshot taken again ${tracker.same} times with nothing changed (limit '
+                '$maxSamePictures); keep the widget it pictures so it does not rebuild, or pass '
+                '"${tracker.label}" in allowSamePictures',
+          ),
+        );
+      }
       if (awakeAtRest > maxAwakeAtRest) {
         structuredFindings.add(
           AwakeAtRestFinding(
@@ -1420,6 +1519,10 @@ Future<SceneReport> checkScene(
       sheet: sheet,
     );
   } finally {
+    debugOnSnapshotTaken = null;
+    for (final (_, picture) in picturesTaken) {
+      picture.dispose();
+    }
     // The app's engines outlive its widgets: unmount it and drop the frames they still asked for.
     await tester.pumpWidget(const SizedBox.shrink());
     FrameClock.debugCancelPending();
