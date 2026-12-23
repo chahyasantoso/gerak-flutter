@@ -145,6 +145,12 @@ calm version of its move (`calm: true`).
   `gerak_flutter` example for now.
 - **Pacing** (`_updateScenePacing`): the 3D view stops while a sheet is over the shop, and the shelf's
   sway, lights and idles hold while a product page is open. `test/motion/scene_pacing_test.dart`.
+- **60 frames a second:** `MainActivity.kt` asks Android for the screen's 60 Hz mode. At 120 Hz a
+  frame has 8 ms, and with the 3D shelf in it one takes about that long on a Poco X6, so pages moved
+  unevenly. The user chose the steady 60 (2026-12-23). iOS is left as it is.
+- **Fewer 3D pieces:** `models/joined.dart` draws the shelf with its presents and tree, and each
+  toy's pieces of one material, as one mesh while none of them has moved in its model; a moved piece
+  splits its model again (`JoinWriter`, beside the `SceneWriter`). `test/gpu/joined_3d_test.dart`.
 - **Debug overlays:** `--dart-define=GERAK_PERF=true` (`GerakPerfOverlay`), `GERAK_INSPECTOR=true`
   (`GerakInspector`) and `PERF_HUD=true` (`ui/perf_hud.dart`).
 - **Pure motion files**, each checked by `dart run gerak_flutter:check lib/src/motion/<file>.dart
