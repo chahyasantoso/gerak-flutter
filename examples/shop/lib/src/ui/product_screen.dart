@@ -190,8 +190,8 @@ class _ProductScreenState extends State<ProductScreen> {
           stripKey: const ValueKey<String>('back edge'),
         ),
         Positioned(
-          left: 16,
-          top: media.padding.top + 8,
+          left: 14,
+          top: media.padding.top + 6,
           child: Moved(
             node: _product.back,
             child: PageBackButton(
@@ -818,38 +818,50 @@ class _BagBar extends StatelessWidget {
             buttonKey: ValueKey<String>('product sack'),
           ),
           const SizedBox(width: 14),
+          // Off while a present flies into the sack: one toy goes in at a time.
           Expanded(
-            child: Semantics(
-              button: true,
-              label: 'Add to sack, $price',
-              excludeSemantics: true,
-              child: GestureDetector(
-                key: const ValueKey<String>('add to sack'),
-                behavior: HitTestBehavior.opaque,
-                onTap: onAdd,
-                child: SizedBox(
-                  height: 50,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: look.accent,
-                      borderRadius: BorderRadius.circular(25),
-                    ),
-                    child: Center(
-                      child: Text(
-                        'Add to sack · $price',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: look.onAccent,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            child: ValueListenableBuilder<Offset?>(
+              valueListenable: context.read<ShopStage>().present.flight,
+              builder: (context, flight, _) => _addButton(on: flight == null),
             ),
           ),
         ],
+      ),
+    ),
+  );
+
+  Widget _addButton({required bool on}) => Semantics(
+    button: true,
+    enabled: on,
+    label: 'Add to sack, $price',
+    excludeSemantics: true,
+    child: GestureDetector(
+      key: const ValueKey<String>('add to sack'),
+      behavior: HitTestBehavior.opaque,
+      onTap: on ? onAdd : null,
+      child: SizedBox(
+        height: 50,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: on ? 1 : 0.45),
+          duration: const Duration(milliseconds: 160),
+          builder: (context, strength, label) => DecoratedBox(
+            decoration: BoxDecoration(
+              color: Color.lerp(look.page, look.accent, strength),
+              borderRadius: BorderRadius.circular(25),
+            ),
+            child: label,
+          ),
+          child: Center(
+            child: Text(
+              'Add to sack · $price',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: look.onAccent,
+              ),
+            ),
+          ),
+        ),
       ),
     ),
   );

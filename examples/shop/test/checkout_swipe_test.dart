@@ -118,4 +118,48 @@ void main() {
     expect(shop.state.checkout?.step, CheckoutStep.delivery);
     expect(pages.page, closeTo(0, 0.001));
   });
+
+  for (final reduced in [false, true]) {
+    final how = reduced ? ' with reduced motion' : '';
+
+    testWidgets('a second quick tap on Next is not for the next step$how', (
+      tester,
+    ) async {
+      final (:shop, stage: _) = await _openCheckout(
+        tester,
+        reduced: reduced,
+        form: const CheckoutForm(
+          values: {
+            Field.name: 'Ada',
+            Field.address: '1 Snowdrift Lane',
+            Field.town: 'Frostbury',
+            Field.postcode: 'FB1 2XM',
+          },
+          payBy: PayBy.qris,
+        ),
+      );
+      final next = tester.getCenter(_key('next'));
+
+      // Before the first tap's step is built, and as the pages go there.
+      await tester.tapAt(next);
+      await tester.tapAt(next);
+      await frames(tester, 100);
+      await tester.tapAt(next);
+      await frames(tester, 600);
+      expect(shop.state.checkout?.step, CheckoutStep.payment);
+
+      // At rest it goes on, and a quick second tap does not place the order.
+      await tester.tapAt(next);
+      await frames(tester, 100);
+      await tester.tapAt(next);
+      await frames(tester, 600);
+      expect(shop.state.checkout?.step, CheckoutStep.review);
+      expect(shop.state.checkout?.scanning, isFalse);
+      await tester.tap(_key('place order'));
+      await frames(tester, 100);
+      expect(shop.state.checkout?.scanning, isTrue);
+      shop.cancelQris();
+      await frames(tester, 900);
+    });
+  }
 }

@@ -2,7 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import '../look.dart';
 
-/// A page's round back button, an arrow pointing left.
+/// A page's round back button, an arrow pointing left: a 44 px disc in the middle of the 48 px that
+/// take a tap.
 class PageBackButton extends StatelessWidget {
   final String label;
   final Key? buttonKey;
@@ -25,8 +26,10 @@ class PageBackButton extends StatelessWidget {
         key: buttonKey,
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: SizedBox.square(
-          dimension: 44,
+        child: Container(
+          width: 48,
+          height: 48,
+          padding: const EdgeInsets.all(2),
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: look.button,

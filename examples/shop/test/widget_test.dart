@@ -1047,7 +1047,7 @@ void main() {
     });
 
     testWidgets(
-      'the sun button melts the night into day; a second tap mid-melt melts back',
+      'the sun button melts the night into day, and waits until it has; a change mid-melt melts back',
       (tester) async {
         insets(tester, 47, 34);
         tester.view
@@ -1072,9 +1072,16 @@ void main() {
         final first = stage.melt.painted.single;
         expect(first.size, const Size(390, 844));
 
-        // Tapped again as it melts: a new picture, with the first melt in it, melts back.
+        // Tapped again as it melts: nothing, not another picture of the screen.
         await frames(tester, 500);
         await tester.tap(find.byKey(const ValueKey('look button')));
+        await frames(tester, 100);
+        expect(stage.night, isFalse);
+        expect(stage.melt.painted.single, same(first));
+
+        // The phone's own setting still changes it: a new picture, with the first melt in it,
+        // melts back.
+        controller.phoneLook(night: true);
         await frames(tester, 100);
         expect(stage.night, isTrue);
         expect(
@@ -1086,6 +1093,11 @@ void main() {
 
         await frames(tester, meltMs + 100);
         expect(stage.melt.painted, isEmpty, reason: 'it has melted away');
+
+        // And then the button takes a tap again.
+        await tester.tap(find.byKey(const ValueKey('look button')));
+        await frames(tester, 100);
+        expect(stage.night, isFalse);
       },
     );
 

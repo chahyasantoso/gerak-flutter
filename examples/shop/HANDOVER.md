@@ -2,7 +2,7 @@
 
 Status on 2026-12-22: everything is built and merged into `main`, up to PR 30. The five milestones,
 the editorial home, QRIS and the loading page came first; then the move to the new gerak (PR 29) and
-the sack's bottom sheet with the checkout fixes (PR 30). What is left is in "Next steps".
+the sack's bottom sheet with the checkout fixes (PR 30), a page again since 2026-12-23. What is left is in "Next steps".
 
 "What it is" to "Back on Android" describe the shop as it is now. The dated sections after "Findings"
 are a record of each round of work, as it was then: where one differs from the sections above it, the
@@ -70,10 +70,10 @@ One 3D stage stays behind every screen, so toys move between screens instead of 
 3. **Gift sack (milestone 3, done):** the cart is a gift sack. "Add to sack" wraps
    the toy as a present in its colour on the turntable; the present hops off, a 2D twin takes over
    at its screen point (`project3d`) and flies on an arc into the sack, which counts it as it lands
-   and bumps (`kick` on an add lane). Every tap on "Add to sack" counts: one present flies at a time,
-   and a toy added meanwhile counts at once. The sack opens as a bottom sheet as tall as what is in
-   it (it was a full page until 2026-12-22, when the user suggested a real sheet): drag or flick it
-   down to close it. The sack flies from its button to the sheet's header, the lines come in one
+   and bumps (`kick` on an add lane). "Add to sack" and the sack button are off
+   until it has landed. The sack opens as a page as big as the checkout, sliding in from the right
+   over a scrim (it was a bottom sheet from 2026-12-22 to 2026-12-23, when the user asked for the
+   checkout's way). The sack flies from its button to the page's header, the lines come in one
    after another, a line is taken out by its × or a swipe to the left and Undo puts it back, the rest
    glide up, the subtotal's digits roll, and an empty sack has no subtotal or Checkout. See "Gift
    sack (milestone 3)".
@@ -262,32 +262,27 @@ calm version of its move (`calm: true`).
   `onLanded` (`ShopStage._landInSack`, which calls `SackBadge.land`) at `presentInSackMs`. `ui/present_layer.dart` draws the twin in a
   180 px `SceneView` of its own scene (`twinCamera`), inside `Moved(present flyer)`. With
   reduced motion no present flies and the count changes at once.
-- `motion/sack_stage.dart`: `sackLayout` (the highest the sheet's top goes, header and button
+- `motion/sack_stage.dart`: `sackLayout` (the sheet's top, as the checkout's, the header and button
   places); `SackBadge` (`count`, `land(flying:)`: the number shows a present only once it lands, less
-  those still flying; `bumps`); `SackSheetStage`: `open`, `routeTo`, `fit` (the sheet is as tall as
-  its contents, on `sackSizeSpring`; the first fit is at once), `pull` and `letGo` (past 40% of its
-  height, or a flick of 700 px a second down, it closes; else it springs back with `flingTo`).
+  those still flying; `bumps`); `SackSheetStage`: `open`, `routeTo`, `gone`.
 - `motion/sack_motion.dart`: `sackWith` (scrim, sheet, header sack on an arc from the button, title;
-  inputs `route`, `open`, `cut`; calm: all fade), `lineEnter`, `lineThrow` (the ×), `lineAside` (a
+  inputs `route`, `open`; calm: all fade), `lineArrive` (as the page
+  opens; it never fades, which would cost the slide a layer a line), `lineEnter` (Undo), `lineThrow` (the ×), `lineAside` (a
   swipe), and for reduced motion `lineShow` and `lineFade`.
 - `ui/parts/sack_button.dart`: `SackPainter` (a red sack with a gold drawstring; its mouth flops
   when empty), `Sack` (the header's), `SackButton` (the bump on an add lane, the badge outside
   the `Moved` with a `RollingPrice` count). `ui/parts/back_button.dart` (`PageBackButton`) is
   shared by both pages.
-- `ui/parts/sheet_scroll.dart`: `SheetScrollController` lets a drag down at the list's top move the
-  sheet, and a drag up take the sheet home before the list scrolls; `MeasuredHeight` tells the sheet
-  how tall its parts are. The sheet is the shop's own route and not `showModalBottomSheet`, whose own
-  open and close animation would fight the sack that flies into the header.
 - `ui/sack_route.dart` (`SackRoutePage`, `SackRoute` with `HandSwipe` and `BackGesture`) and
-  `ui/sack_screen.dart`: a grab handle, the header with a × (key `sack back`), and the lines
+  `ui/sack_screen.dart`: the round back button (key `sack back`), the header, and the lines
   (`Image.asset('assets/thumbs/<id>-<colourway>.png')`, name, colour and size, stepper, price, ×) in
   a `GerakPresence`, which keeps a line until it has flown out and glides the rest into place.
   `_SwipeLine` (`SwipeAside`, left only, "Take out" under it), `_UndoBar` (key `undo`), `_Empty`
   ("Find a toy" closes the sack), `_Footer` (the subtotal and Checkout; none when the sack is empty).
-  The −, + and × buttons are 48 px.
+  The −, + and × buttons and every page's back button take a tap on 48 px.
 - While every line fits, the list does not clip, so a thrown line flies over the header; a list that
   scrolls clips it.
-- Tests: `test/sack_sheet_test.dart`, `test/motion/sack_badge_test.dart`, and Undo in
+- Tests: `test/sack_page_test.dart`, `test/motion/sack_badge_test.dart`, and Undo in
   `test/domain/shop_machine_test.dart`.
 - `app.dart`: `didPopRoute` closes the sack first, then the product page; `_pagesBusy` covers
   both pages; `PresentLayer` sits over the page.
@@ -744,6 +739,19 @@ The home screen reads as a magazine cover. Merged into `main` since.
   the changed files clean. GPU tests: the sack, the present, the product page (night and reduced
   motion) and the whole trip pass; the others were not run.
 - Installed as a release build on the user's phone (Android 16). The user tried it: "all ok".
+
+## Sack page and buttons that wait (2026-12-23)
+
+- The user asked for "Add to sack" to be off until its animation ends, for the other buttons that
+  should wait too, and for the sack to show like the checkout: full size, a scrim, from the right.
+- Off while something runs: "Add to sack" (dimmed) and the sack buttons while a present flies
+  (`PresentStage.flight`); the checkout's Next and Place order while the steps slide
+  (`_CheckoutScreenState._turning`), as a double tap was taken for the next step's button; the look
+  button while the old look melts (`ShopStage.lookMelting`). The phone's own dark setting still
+  changes the look at once.
+- Left alone on purpose: back, the steppers, colours, sizes, features and filters.
+- PR 36, whose test wanted every "Add to sack" tap to count, was closed unmerged.
+- The toy page stays a full page.
 
 ## Next steps
 

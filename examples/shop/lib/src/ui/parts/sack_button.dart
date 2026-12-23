@@ -239,7 +239,8 @@ class _SackButtonState extends State<SackButton> with GerakOwner<SackButton> {
   }
 
   void _open() {
-    if (_stage.activeSack?.busy ?? false) return;
+    // Not under a present still flying in, which would fly on over the sack's page.
+    if (_stage.present.flying || (_stage.activeSack?.busy ?? false)) return;
     _stage.sack.from = place(_node);
     context.read<ShopController>().openSack();
   }

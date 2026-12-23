@@ -243,7 +243,8 @@ class _RoundButton extends StatelessWidget {
 }
 
 /// The button that changes the look: at night it shows the sun, and a tap brings the snowy day; by
-/// day it shows the moon, and a tap brings the night. The old look melts off the screen.
+/// day it shows the moon, and a tap brings the night. The old look melts off the screen, and a tap
+/// before it has gone does nothing.
 class LookButton extends StatelessWidget {
   const LookButton({super.key});
 
@@ -256,7 +257,10 @@ class LookButton extends StatelessWidget {
       child: GestureDetector(
         key: const ValueKey<String>('look button'),
         behavior: HitTestBehavior.opaque,
-        onTap: () => context.read<ShopController>().toggleLook(),
+        onTap: () {
+          if (context.read<ShopStage>().lookMelting.value) return;
+          context.read<ShopController>().toggleLook();
+        },
         child: _RoundButton(
           painter: _SunMoonPainter(
             sun: look.night,

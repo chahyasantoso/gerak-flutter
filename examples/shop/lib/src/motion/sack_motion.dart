@@ -5,14 +5,15 @@ import 'package:gerak/moves.dart';
 import 'package:gerak/tools.dart' show MotionInputs, MotionScene;
 
 /// How long the sack's page takes to open and to close, in ms; with reduced motion, both.
-const sackOpenMs = 560;
-const sackCloseMs = 440;
+const sackOpenMs = 520;
+const sackCloseMs = 420;
 const sackCalmMs = 220;
 
-/// How much later each line of the sack springs in than the one above it, in ms, after the first
-/// waits [lineFirstMs].
+/// How much later each line of the sack comes in than the one above it, in ms, as the page opens.
 const lineStaggerMs = 55.0;
-const lineFirstMs = 220.0;
+
+/// How far right of its place a line starts as the page opens, in px.
+const lineTrail = 90.0;
 
 /// How long a line takes to spring in, in ms.
 const lineEnterMs = 460.0;
@@ -44,6 +45,15 @@ final lineEnter = Move<double>((t, _, delay, _) {
     opacity: _smooth(_clamp((t - delay) / 180)),
   );
 }, name: 'line enter');
+
+/// A line comes in with the opening page: it trails the page a little on the right and catches up
+/// after [delay] ms, overshooting its place a little. It never fades, as the page is drawn anew in
+/// every frame of its slide, and a fade would cost each line a layer of its own on top.
+final lineArrive = Move<double>((t, _, delay, _) {
+  if (t >= delay + lineEnterMs + 1) return null;
+  final u = _clamp((t - delay) / lineEnterMs);
+  return pose(x: lineTrail * (1 - _backOut(u, 1.2)));
+}, name: 'line arrive');
 
 /// A line taken out with reduced motion: it fades where it is, an exit for `removeWith`.
 final lineFade = Move<double>((t, start, ms, _) {
@@ -86,52 +96,36 @@ const lineAsideMs = 320.0;
 const lineAsideAt = 110.0;
 const lineAsideFling = 800.0;
 
-/// The spring the sheet's height settles on as lines come and go: the one the lines slide up on,
-/// so the two move as one.
-final sackSizeSpring = GerakMotion.standardDefaults.spatial.normal;
+/// The spring the lines slide on to their new places as lines come and go.
+final lineSlideSpring = GerakMotion.standardDefaults.spatial.normal;
 
-/// How far the middle of the header's sack is below the sheet's top, in px.
-const sackHeaderMiddle = 18 + 36.0;
-
-/// The motion of the sack's sheet, on its route's number: 0 with the sheet shut, 1 with it open,
-/// and every number between as the route plays, is swiped back by hand, or reverses. Each pose is
-/// a function of that number, how tall the sheet is and how far a finger has pulled it down.
+/// The motion of the sack's page, on its route's number: 0 with the page shut, 1 with it open, and
+/// every number between as the route plays, is swiped back by hand, or reverses. Each pose is a
+/// function of that number.
 ///
 /// The nodes:
-/// - `sack scrim`: over the page below it, which dims, and clears as the sheet is pulled down.
-/// - `sack sheet`: the sheet, which rises, and follows the finger that pulls it down.
-/// - `sack back`: the close button.
-/// - `sack header`: the big sack in the header, drawn in the sheet. It grows out of the sack
-///   button that was tapped: it starts where that button is, at its size, and arcs up into the
-///   header, wherever the sheet is.
+/// - `sack scrim`: over the page below it, which dims.
+/// - `sack sheet`: the page, which slides in from the right.
+/// - `sack back`: the back button.
+/// - `sack header`: the big sack in the header, drawn over the sheet. It grows out of the sack
+///   button that was tapped: it starts where that button is, at its size, and arcs into the header.
 /// - `sack title`: the header's words.
 ///
 /// The inputs:
 /// - `route(t)`: the route's number.
-/// - `open(screen, dx, y, from)`: the sheet opens on a screen `screen` px high; the header's sack
-///   starts `dx` px from its own place, `y` px down the screen, at `from` of its size.
-/// - `cut()`: the sheet is another height at once, on purpose.
-/// - `size(height)`: how tall the sheet is, when no [size] is given.
-/// - `pull(px)`: how far it is pulled down, when no [pulled] is given.
-MotionInputs sackWith<N>(
-  MotionScene<N> scene, {
-  bool calm = false,
-  Signal? size,
-  Value? pulled,
-}) {
+/// - `open(width, dx, dy, from)`: the page opens; its sheet starts `width` px to the right, and
+///   the header's sack `dx`, `dy` px from its own place, at `from` of its size.
+MotionInputs sackWith<N>(MotionScene<N> scene, {bool calm = false}) {
   final engine = scene.engine;
   final route = engine.value(0);
-  final ownSize = size == null ? engine.value(700) : null;
-  final height = size ?? ownSize!;
-  final pull = pulled ?? engine.value(0, min: 0);
-  var screen = 800.0;
-  var dx = 0.0, y = 0.0, from = 1.0;
+  var width = 400.0;
+  var dx = 0.0, dy = 0.0, from = 1.0;
 
   Element<N> on(String name, [Pose rest = const {}]) =>
       engine.element(scene.node(name), rest);
 
-  final scrim = on('sack scrim')..lane('pull', mode: LaneMode.add);
-  final sheet = on('sack sheet')..lane('pull', mode: LaneMode.add);
+  final scrim = on('sack scrim');
+  final sheet = on('sack sheet');
   final back = on('sack back');
   final header = on('sack header');
   final title = on('sack title');
@@ -139,41 +133,28 @@ MotionInputs sackWith<N>(
   void run(Element<N> element, Pose Function(double t) at) =>
       element.run(onValue, at, time: route);
 
-  run(scrim, (double t) => pose(opacity: _smooth(_span(t, 0, 0.7))));
-  scrim.run(
-    onValue,
-    (double px) => pose(opacity: 1 - _clamp(px / math.max(height.current, 1))),
-    lane: 'pull',
-    time: pull,
-  );
-  sheet.run(
-    onValue,
-    (double px) => pose(y: px),
-    lane: 'pull',
-    time: pull,
-  );
+  run(scrim, (t) => pose(opacity: _smooth(_span(t, 0, 0.7))));
   if (calm) {
-    run(sheet, (double t) => pose(opacity: t));
+    for (final element in [sheet, back, header]) {
+      run(element, (t) => pose(opacity: t));
+    }
   } else {
-    double below(double t) => height.current * (1 - Eases.cubicOut(t));
-    run(sheet, (double t) => pose(y: below(t)));
-    run(back, (double t) {
+    run(sheet, (t) => pose(x: width * (1 - Eases.cubicOut(t))));
+    run(back, (t) {
       final e = _smooth(_span(t, 0.45, 1));
-      return pose(x: 20 * (1 - e), opacity: e);
+      return pose(x: -20 * (1 - e), opacity: e);
     });
-    run(title, (double t) {
+    run(title, (t) {
       final e = _smooth(_span(t, 0.4, 1));
       return pose(x: 18 * (1 - e), opacity: e);
     });
-    // It arcs up into the header, and grows a little past its size there and back. Its place is in
-    // the sheet, so what the sheet has moved is taken off as far as the sack is not home yet.
-    run(header, (double t) {
+    // It arcs into the header, and grows a little past its size there and back.
+    run(header, (t) {
       final e = Eases.cubicInOut(_clamp(t));
       final g = _backOut(_span(t, 0.1, 1), 2.4);
-      final home = screen - height.current + sackHeaderMiddle + pull.current;
       return pose(
         x: dx * (1 - e),
-        y: (y - home) * (1 - e) - 70 * math.sin(math.pi * e) - below(t),
+        y: dy * (1 - e) - 70 * math.sin(math.pi * e),
         scale: from + (1 - from) * g,
       );
     });
@@ -181,28 +162,20 @@ MotionInputs sackWith<N>(
 
   return {
     'route': (double t) => route.set(t),
-    'open': (double high, double fromDx, double fromY, double scale) {
-      screen = high;
+    'open': (double screen, double fromDx, double fromDy, double scale) {
+      width = screen;
       dx = fromDx;
-      y = fromY;
+      dy = fromDy;
       from = scale;
-      // Out of sight still: the sheet below, the header's sack under the button it grows from.
-      // Each jumps to this page's start, which shows none.
+      // Out of sight still, or on the button it grows from: each jumps to this page's start.
       for (final element in [sheet, header]) {
         element.cut();
       }
     },
-    'cut': () {
-      for (final element in [sheet, header, back, title]) {
-        element.cut();
-      }
-    },
-    if (ownSize != null) 'size': (double height) => ownSize.set(height),
-    if (pulled == null) 'pull': (double px) => pull.set(px),
   };
 }
 
-/// Three lines of a sack springing in one after another, and the middle one thrown out, for
+/// Three lines of a sack coming in one after another, and the middle one thrown out, for
 /// `gerak_flutter:check` (tool/sack_lines.json). The inputs: `enter()` and `remove()`.
 MotionInputs sackLinesChecked<N>(MotionScene<N> scene) {
   final engine = scene.engine;
@@ -213,7 +186,7 @@ MotionInputs sackLinesChecked<N>(MotionScene<N> scene) {
       for (var i = 0; i < 3; i++) {
         lines.add(
           engine.element(scene.node('line $i'), const {})
-            ..run(lineEnter, lineFirstMs + i * lineStaggerMs),
+            ..run(lineArrive, i * lineStaggerMs),
         );
       }
     },

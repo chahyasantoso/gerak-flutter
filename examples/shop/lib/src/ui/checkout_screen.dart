@@ -54,6 +54,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   /// The step the pages were last sent to.
   CheckoutStep? _shown;
 
+  /// Whether the pages are on their way to it: the button under them waits, so a second quick tap
+  /// is not taken for the next step's.
+  bool _turning = false;
+
   void Function()? _cancelTurning;
 
   /// How far this drag has pulled the pages against a step that is not right yet, in px. Null once
@@ -90,16 +94,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   void _follow(CheckoutStep step) {
     if (_shown == step) return;
     _shown = step;
+    _turning = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _go(step));
   }
 
   /// The pages slide to [step], or with reduced motion fade out and in on it.
   void _go(CheckoutStep step) {
-    if (!mounted || !_stage.pages.hasClients) return;
+    if (!mounted) return;
+    if (!_stage.pages.hasClients) return _turned();
     FocusManager.instance.primaryFocus?.unfocus();
     if ((_stage.pages.page ?? 0).round() == step.index &&
         (_stage.pages.page ?? 0) == step.index.toDouble()) {
-      return;
+      return _turned();
     }
     if (_stage.reduced) {
       _stage.turn();
@@ -109,14 +115,33 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         if (mounted && _stage.pages.hasClients) {
           _stage.pages.jumpToPage(step.index);
         }
+        _cancelTurning = _stage.engine.after((stepCalmMs ~/ 2).toDouble(), () {
+          _cancelTurning = null;
+          _turned();
+        });
       });
     } else {
-      _stage.pages.animateToPage(
-        step.index,
-        duration: const Duration(milliseconds: stepMs),
-        curve: Curves.easeInOutCubic,
-      );
+      // Ends too when a finger takes the pages on the way.
+      _stage.pages
+          .animateToPage(
+            step.index,
+            duration: const Duration(milliseconds: stepMs),
+            curve: Curves.easeInOutCubic,
+          )
+          .whenComplete(_turned);
     }
+  }
+
+  /// The pages are at their step: the button under them takes taps again.
+  void _turned() {
+    if (mounted && _turning) setState(() => _turning = false);
+  }
+
+  /// "Next", or on the last step "Place order", tapped on [step]. A second tap that comes before
+  /// the step it asked for shows is not for that step.
+  void _onward(ShopController shop, CheckoutStep step) {
+    if (shop.state.checkout?.step != step) return;
+    step == CheckoutStep.review ? shop.placeOrder() : shop.next();
   }
 
   /// The furthest page a swipe reaches: that of the first step with something wrong in it.
@@ -389,8 +414,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             ),
             Positioned(
-              left: 14,
-              top: media.padding.top + 8,
+              left: 12,
+              top: media.padding.top + 6,
               child: Moved(
                 node: _stage.back,
                 child: PageBackButton(
@@ -540,9 +565,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             disabledBackgroundColor: look.accent,
             disabledForegroundColor: look.onAccent,
           ),
-          onPressed: checkout.placing
+          onPressed: checkout.placing || _turning
               ? null
-              : (review ? shop.placeOrder : shop.next),
+              : () => _onward(shop, checkout.step),
           child: checkout.placing
               ? Row(
                   mainAxisSize: MainAxisSize.min,
