@@ -281,6 +281,7 @@ class Lens {
         expect(installed.code, 0);
         expect(installed.out, contains('gerak/SKILL.md'));
         expect(installed.out, contains('gerak-check/SKILL.md'));
+        expect(installed.out, contains('gerak-smooth/SKILL.md'));
         expect(
           File('$dir/gerak/SKILL.md').readAsStringSync(),
           contains('name: gerak'),
@@ -309,7 +310,7 @@ class Lens {
       final shipped = await shippedSkillsDir();
       expect(shipped, isNotNull);
       final skills = shipped!.listSync().whereType<Directory>().toList();
-      expect(skills, hasLength(2));
+      expect(skills, hasLength(3));
       for (final skill in skills) {
         final text = File(
           '${skill.path}/SKILL.md',

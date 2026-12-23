@@ -218,7 +218,7 @@ Commands for agents (and people), from a project that depends on gerak (or `gera
 place of `gerak:` for an app that depends only on gerak_flutter):
 
 ```sh
-dart run gerak:skills                      # install the gerak and gerak-check skills into .claude/skills
+dart run gerak:skills                      # install the gerak, gerak-check and gerak-smooth skills into .claude/skills
 dart run gerak:skills --check              # list installed skill files that are missing, differ or extra
 dart run gerak:docs springTo               # an export's signature and doc comment (gerak, gerak_flutter, gerak_scene)
 dart run gerak:docs                        # every documented name, by file

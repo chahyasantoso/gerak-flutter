@@ -81,7 +81,8 @@ relayout), which also exports the core with its `Element` as `GerakElement`, and
 | 3D models with flutter_scene: glTF, lights, a skinned limb, a tap on a 3D floor | [references/3d.md](references/3d.md) |
 | Anything that follows the scroll: progress, a pinned scene, parallax, sections that reveal | [references/scroll.md](references/scroll.md) |
 | A page that opens, closes or is swiped back; motion that follows a route's animation | [references/routes.md](references/routes.md) |
-| Frames that drop or stutter on a phone; many moving things | the guide's "Keeping it smooth" section |
+| Motion that stutters or drops frames on a phone | the `gerak-smooth` skill, before changing any code |
+| Many moving things, or motion that must stay cheap from the start | the guide's "Keeping it smooth" section |
 | Many small things on one canvas: particles, crumbs, confetti | [references/particles.md](references/particles.md) |
 | A scene to play, loop, pause, seek or scrub, or a video reel | [references/timeline-reel.md](references/timeline-reel.md) |
 | Items that move to new places when the layout changes: a reorder, a shuffle, a filter, a grid that reflows | [references/lists.md](references/lists.md), Layout moves |
