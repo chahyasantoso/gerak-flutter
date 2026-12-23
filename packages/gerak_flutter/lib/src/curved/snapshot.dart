@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show internal;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -37,9 +38,18 @@ final class SnapshotImage extends ChangeNotifier {
   }
 }
 
+/// Called with each picture a [Snapshot] takes and the box it is of, in debug builds only. The
+/// scene check listens, to find pictures taken again with nothing changed.
+@internal
+void Function(RenderBox box, ui.Image picture)? debugOnSnapshotTaken;
+
 /// Lays [child] out at its own size and takes a picture of it after every frame it repaints, into
 /// [image]. The child stays a live widget: it builds, animates and repaints as usual, but is not
 /// shown or hit itself. Something else draws the picture, and can pass taps to [SnapshotImage.box].
+///
+/// A picture costs far more than a repaint, and a child that rebuilds repaints even when nothing of
+/// it changed. Keep the child's widget and pass the same one again when the widgets above it rebuild;
+/// `checkScene(checkCost: true)` reports pictures taken again with nothing changed.
 class Snapshot extends StatelessWidget {
   final SnapshotImage image;
 
@@ -163,6 +173,10 @@ class _RenderCapture extends RenderProxyBox {
         (Offset.zero & size).inflate(bleed),
         pixelRatio: ratio,
       );
+      assert(() {
+        debugOnSnapshotTaken?.call(this, picture);
+        return true;
+      }());
       image._set(picture, ratio, bleed);
     });
   }

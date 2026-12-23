@@ -108,6 +108,26 @@ class _SheetState extends State<_Sheet> {
 }
 
 void main() {
+  test('a cascade follows the engine\'s reduced motion unless told', () {
+    final engine = createEngine<GerakNode>(
+      clock: ManualClock(),
+      writer: WidgetWriter(),
+    );
+    addTearDown(engine.dispose);
+    SheetCascade<GerakNode> rows({bool? calm}) => SheetCascade(
+      engine,
+      (name) => GerakNode(name: name),
+      'row',
+      calm: calm,
+    );
+    final cascade = rows();
+    expect(cascade.holdPose(0.8, 3, 4)['y'], greaterThan(0));
+    engine.policy = MotionPolicy.reduced;
+    expect(cascade.calm, isTrue);
+    expect(cascade.holdPose(0.8, 3, 4)['y'], 0);
+    expect(rows(calm: false).calm, isFalse);
+  });
+
   testWidgets(
     'a sheet bound to motion built once opens, is pulled shut and opens again cleanly',
     (tester) async {

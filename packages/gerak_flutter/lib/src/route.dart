@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/semantics.dart' show SemanticsBinding;
 import 'package:flutter/widgets.dart';
 import 'package:gerak/gerak.dart' show Direction, Engine, MotionPolicy, Value;
 
@@ -145,6 +148,9 @@ RouteValue routeValue(
 /// [onGone] ever ran (such as `popUntil` or declarative `Navigator.pages`), and [onDispose] runs
 /// after the route's widgets have unmounted.
 ///
+/// The page is built while the transition stands still, and the transition runs evenly from the
+/// frame after it, see [waitsForPage].
+///
 /// Pass callbacks directly for standalone use, or subclass and override [onRoute], [onShown],
 /// [onGone], [onRemoved], [onDispose], and [buildPage] for custom routes.
 class GerakPageRoute<T> extends PageRoute<T> {
@@ -158,6 +164,7 @@ class GerakPageRoute<T> extends PageRoute<T> {
   final Color? _barrierColor;
   final String? _barrierLabel;
   final bool _maintainState;
+  final bool _waitsForPage;
   final void Function(double t)? _onRoute;
   final void Function(double t)? _onSecondary;
   final VoidCallback? _onShown;
@@ -190,6 +197,7 @@ class GerakPageRoute<T> extends PageRoute<T> {
     this._barrierColor,
     this._barrierLabel,
     this._maintainState = true,
+    this._waitsForPage = true,
     this._onRoute,
     this._onSecondary,
     this._onShown,
@@ -256,6 +264,23 @@ class GerakPageRoute<T> extends PageRoute<T> {
 
   @override
   bool get maintainState => _maintainState;
+
+  /// Whether the opening starts once the page is up. Building a page can take longer than a frame,
+  /// and Flutter counts that time as part of the opening, so it would set off in one slow frame and
+  /// jump on the next. Past 150 ms the opening waits no longer and catches up.
+  bool get waitsForPage => _waitsForPage;
+
+  @override
+  Simulation? createSimulation({required bool forward}) {
+    // A simulation would skip Flutter's own shortening of animations that the system turned off.
+    if (!forward ||
+        !waitsForPage ||
+        transitionDuration <= Duration.zero ||
+        SemanticsBinding.instance.disableAnimations) {
+      return super.createSimulation(forward: forward);
+    }
+    return _OpenOnceBuilt(transitionDuration.inMicroseconds / 1e6);
+  }
 
   @override
   void install() {
@@ -331,6 +356,36 @@ class GerakPageRoute<T> extends PageRoute<T> {
       child: child,
     );
   }
+}
+
+/// Goes evenly from 0 to 1 in [seconds], counted from the first frame after the one it starts in.
+final class _OpenOnceBuilt extends Simulation {
+  final double seconds;
+
+  _OpenOnceBuilt(this.seconds);
+
+  /// How far the first step goes, a short frame, however long the page took to build.
+  static const _firstStep = 1 / 120;
+
+  /// The longest a page is waited for.
+  static const _longest = 0.15;
+
+  double? _waited;
+
+  double _since(double time) {
+    if (time <= 0) return 0;
+    final waited = _waited ??= (time - _firstStep).clamp(0.0, _longest);
+    return math.max(0, time - waited);
+  }
+
+  @override
+  double x(double time) => (_since(time) / seconds).clamp(0.0, 1.0);
+
+  @override
+  double dx(double time) => isDone(time) ? 0 : 1 / seconds;
+
+  @override
+  bool isDone(double time) => _since(time) >= seconds;
 }
 
 class _GerakRouteMotionTransition extends StatefulWidget {

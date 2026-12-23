@@ -174,6 +174,9 @@ final class DroppingReorder extends ReorderState {
 /// removal and re-insertion (`final item = items.removeAt(oldIndex);
 /// items.insert(newIndex, item);`).
 ///
+/// It is called as soon as the item is let go, while the item still glides into
+/// its slot, so a list left right after a drop keeps the move.
+///
 /// Change the list before it returns, or return a [Future] that completes once
 /// the list has changed, as when the app saves first: the item then waits in
 /// its new slot until the future completes, and no other reorder starts. If the
@@ -244,9 +247,9 @@ final class ReorderItemContext {
 /// it above its siblings. Dragging along [scrollDirection] shifts displaced
 /// siblings smoothly aside with [springTo] and auto-scrolls an enclosing
 /// [Scrollable] (or [scrollController]) when the pointer enters
-/// [autoScrollEdgeExtent]. Releasing springs the item cleanly into its target
-/// slot, commits [onReorder], and returns to [IdleReorder] without layout
-/// jumps.
+/// [autoScrollEdgeExtent]. Releasing calls [onReorder] at once and springs the
+/// item into its target slot, without a jump when the list changes under it,
+/// then returns to [IdleReorder].
 ///
 /// Every item is wrapped in [Semantics] with WCAG 2.5.7 non-drag custom
 /// semantics actions (`Move up`/`Move down` or `Move left`/`Move right`), and
@@ -273,7 +276,8 @@ class GerakReorder<T> extends StatefulWidget {
   /// Returns a stable identity key for each item across updates.
   final PresenceKeyOf<T> itemKey;
 
-  /// Invoked when an item moves from `oldIndex` to `newIndex`.
+  /// Invoked when an item moves from `oldIndex` to `newIndex`, as soon as it is
+  /// let go.
   final ReorderCallback onReorder;
 
   /// Builds the widget for each item.
@@ -396,7 +400,10 @@ final class _SlotMetric {
 final class _PendingCommit {
   final List<Object> expectedKeys;
 
-  const _PendingCommit({required this.expectedKeys});
+  /// How far each item's slot moves along the axis once the list has changed.
+  final Map<Object, double> slotShifts;
+
+  const _PendingCommit({required this.expectedKeys, required this.slotShifts});
 }
 
 class _GerakReorderState<T> extends State<GerakReorder<T>>
@@ -454,6 +461,13 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
   double _axisOf(Offset offset) =>
       widget.scrollDirection == Axis.vertical ? offset.dy : offset.dx;
 
+  /// Whether items are held away from their slots, for a drag or for a move the
+  /// list has not taken in yet.
+  bool get _holdsItemsAway => switch (_state) {
+    LiftedReorder() || DraggingReorder() => true,
+    IdleReorder() || DroppingReorder() => _pendingCommit != null,
+  };
+
   int? get _elevatedIndex {
     final active = _state.activeKey;
     if (active == null) return null;
@@ -496,7 +510,11 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
       _pendingCommit = null;
       _suppressPresenceRelayout = true;
       _syncEntries();
-      _resetAllReorderOffsets(animate: false);
+      if (_state.isActive) {
+        _carryIntoNewSlots(pending.slotShifts);
+      } else {
+        _resetAllReorderOffsets(animate: false);
+      }
       _slots = const [];
       _siblingTargets.clear();
       SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -505,7 +523,7 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
       return;
     }
 
-    if (axisChanged || ((_state.isActive || pending != null) && keysChanged)) {
+    if (axisChanged || (_holdsItemsAway && keysChanged)) {
       _cancelActiveInteraction(animate: false);
     }
 
@@ -623,8 +641,32 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
     return metrics;
   }
 
-  void _resetAllReorderOffsets({required bool animate}) {
+  /// Keeps every item where it is drawn while its slot moves by [slotShifts],
+  /// and lets it glide on from there as fast as it was going.
+  void _carryIntoNewSlots(Map<Object, double> slotShifts) {
     if (_closing || _engine.disposed) return;
+    final vertical = widget.scrollDirection == Axis.vertical;
+    for (final MapEntry(:key, value: entry) in _entries.entries) {
+      final slotShift = slotShifts[key] ?? 0;
+      if (slotShift == 0) continue;
+      entry.reorderElement.run(
+        shift,
+        ShiftParams(
+          x: vertical ? null : -slotShift,
+          y: vertical ? -slotShift : null,
+          spring: key == _state.activeKey ? _dropSpring : _siblingSpring,
+        ),
+        lane: _dragLane,
+      );
+    }
+    _engine.draw();
+  }
+
+  /// Takes every item back to its slot. Returns when the last one settles, in
+  /// ms on the engine's clock.
+  double _resetAllReorderOffsets({required bool animate}) {
+    if (_closing || _engine.disposed) return 0;
+    var settlesAt = _engine.time().current;
     var needsFlush = false;
     for (final entry in _entries.values) {
       final pose = entry.reorderNode.pose;
@@ -632,11 +674,12 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
       final hasScale = (pose['scale'] ?? 1) != 1;
       if (animate) {
         if (hasOffset) {
-          entry.reorderElement.run(
+          final run = entry.reorderElement.run(
             springTo,
             SpringToParams(to: const {'x': 0, 'y': 0}, spring: _dropSpring),
             lane: _dragLane,
           );
+          settlesAt = math.max(settlesAt, run.settles ?? 0);
         }
         if (hasScale) {
           entry.reorderElement.run(
@@ -664,6 +707,7 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
     if (needsFlush && !_engine.disposed) {
       _engine.draw();
     }
+    return settlesAt;
   }
 
   void _cancelActiveInteraction({required bool animate}) {
@@ -1072,36 +1116,52 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
     if (reduced) {
       entry.reorderElement.set({_axisKey: targetOffset}, lane: _dragLane);
       entry.reorderElement.set(const {'scale': 1}, lane: _liftLane);
-      _commitDrop(key: key, fromIndex: fromIndex, toIndex: toIndex);
-      return;
+      _endDropAt(0);
+    } else {
+      final posRun = entry.reorderElement.run(
+        springTo,
+        SpringToParams(to: {_axisKey: targetOffset}, spring: _dropSpring),
+        lane: _dragLane,
+      );
+      final scaleRun = entry.reorderElement.run(
+        springTo,
+        SpringToParams(to: const {'scale': 1}, spring: _dropSpring),
+        lane: _liftLane,
+      );
+      _endDropAt(
+        math.max(
+          math.max(posRun.settles ?? 0, scaleRun.settles ?? 0),
+          _latestSiblingSettles,
+        ),
+      );
     }
-
-    final posRun = entry.reorderElement.run(
-      springTo,
-      SpringToParams(to: {_axisKey: targetOffset}, spring: _dropSpring),
-      lane: _dragLane,
+    _commitDrop(
+      fromIndex: fromIndex,
+      toIndex: toIndex,
+      slotShifts: {..._siblingTargets, key: targetOffset},
     );
-    final scaleRun = entry.reorderElement.run(
-      springTo,
-      SpringToParams(to: const {'scale': 1}, spring: _dropSpring),
-      lane: _liftLane,
-    );
+  }
 
-    final now = _engine.time().current;
-    final settlesAt = math.max(
-      math.max(posRun.settles ?? now, scaleRun.settles ?? now),
-      _latestSiblingSettles,
-    );
-    final delayMs = math.max(0.0, settlesAt - now);
-
+  /// Goes back to [IdleReorder] once the items have settled, at [settlesAt] ms
+  /// on the engine's clock.
+  void _endDropAt(double settlesAt) {
     _cancelDropTimer?.call();
+    _cancelDropTimer = null;
+    final delayMs = settlesAt - _engine.time().current;
     if (delayMs <= 0) {
-      _commitDrop(key: key, fromIndex: fromIndex, toIndex: toIndex);
+      setState(() {
+        _state = const IdleReorder();
+      });
       return;
     }
     _cancelDropTimer = _engine.after(delayMs, () {
       _cancelDropTimer = null;
-      _commitDrop(key: key, fromIndex: fromIndex, toIndex: toIndex);
+      if (_closing || !mounted) return;
+      // Settled is close enough to the eye; put every item in its slot exactly.
+      if (_pendingCommit == null) _resetAllReorderOffsets(animate: false);
+      setState(() {
+        _state = const IdleReorder();
+      });
     });
   }
 
@@ -1119,30 +1179,22 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
   }
 
   void _commitDrop({
-    required Object key,
     required int fromIndex,
     required int toIndex,
+    required Map<Object, double> slotShifts,
   }) {
-    if (_closing || !mounted) return;
-
-    _PendingCommit? pending;
-    if (fromIndex != toIndex) {
-      pending = _PendingCommit(
-        expectedKeys: _expectedOrderAfter(fromIndex, toIndex),
-      );
-      _pendingCommit = pending;
-    } else {
+    if (fromIndex == toIndex) {
       _slots = const [];
       _siblingTargets.clear();
       _latestSiblingSettles = 0;
+      return;
     }
 
-    setState(() {
-      _state = const IdleReorder();
-    });
-
-    if (pending == null) return;
-    final commit = pending;
+    final commit = _PendingCommit(
+      expectedKeys: _expectedOrderAfter(fromIndex, toIndex),
+      slotShifts: slotShifts,
+    );
+    _pendingCommit = commit;
     final FutureOr<void> result;
     try {
       result = widget.onReorder(fromIndex, toIndex);
@@ -1168,7 +1220,8 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
         _slots = const [];
         _siblingTargets.clear();
         _latestSiblingSettles = 0;
-        _resetAllReorderOffsets(animate: !_reduced);
+        final settlesAt = _resetAllReorderOffsets(animate: !_reduced);
+        if (_state.isActive) _endDropAt(settlesAt);
       })
       ..ensureVisualUpdate();
   }
@@ -1178,7 +1231,7 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
     if (_pendingCommit != null) return;
     final clamped = targetIndex.clamp(0, widget.items.length - 1);
     if (clamped == fromIndex) return;
-    if (_state.isActive) {
+    if (_holdsItemsAway) {
       setState(() {
         _cancelActiveInteraction(animate: false);
       });

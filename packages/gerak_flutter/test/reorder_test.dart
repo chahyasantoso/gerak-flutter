@@ -1183,6 +1183,126 @@ void main() {
     });
   });
 
+  group('a drop', () {
+    late GerakStage stage;
+    late List<String> items;
+    late List<(int, int)> moves;
+    late bool takesMoves;
+    late StateSetter rebuild;
+
+    Future<void> pumpList(WidgetTester tester) async {
+      stage = GerakStage();
+      addTearDown(stage.dispose);
+      items = ['a', 'b', 'c'];
+      moves = [];
+      takesMoves = true;
+      await tester.pumpWidget(
+        _host(
+          StatefulBuilder(
+            builder: (context, setState) {
+              rebuild = setState;
+              return GerakReorder<String>(
+                engine: stage.engine,
+                items: items,
+                itemKey: (id) => id,
+                onReorder: (from, to) {
+                  moves.add((from, to));
+                  if (!takesMoves) return;
+                  setState(() {
+                    items = [...items];
+                    items.insert(to, items.removeAt(from));
+                  });
+                },
+                builder: (_, id, _, _) => _tile(id: id),
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    double topOf(WidgetTester tester, String id) =>
+        tester.getTopLeft(find.byKey(ValueKey('tile-$id'))).dy;
+
+    /// Drags a to [by] px down, a little every frame, and lets go.
+    Future<void> drop(WidgetTester tester, {double by = 88}) async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('tile-a'))),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 8; i += 1) {
+        await gesture.moveBy(Offset(0, by / 8));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+    }
+
+    testWidgets('tells of the move at once, and the item glides on', (
+      tester,
+    ) async {
+      await pumpList(tester);
+      await drop(tester);
+      expect(moves, [(0, 2)]);
+
+      final last = {for (final id in items) id: topOf(tester, id)};
+      expect(last['a'], greaterThan(82));
+      for (var i = 0; i < 60; i += 1) {
+        await tester.pump(const Duration(milliseconds: 16));
+        for (final id in items) {
+          final top = topOf(tester, id);
+          expect(
+            (top - last[id]!).abs(),
+            lessThan(12),
+            reason: '$id, frame $i',
+          );
+          last[id] = top;
+        }
+      }
+      expect(items, ['b', 'c', 'a']);
+      expect(topOf(tester, 'b'), closeTo(0, 0.5));
+      expect(topOf(tester, 'c'), closeTo(40, 0.5));
+      expect(topOf(tester, 'a'), closeTo(80, 0.5));
+    });
+
+    testWidgets('is kept when the list goes away right after it', (
+      tester,
+    ) async {
+      await pumpList(tester);
+      await drop(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(items, ['b', 'c', 'a']);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('that the list does not take springs back', (tester) async {
+      await pumpList(tester);
+      takesMoves = false;
+      await drop(tester);
+      expect(moves, [(0, 2)]);
+      await tester.pumpAndSettle();
+      expect(topOf(tester, 'a'), closeTo(0, 0.5));
+      expect(topOf(tester, 'b'), closeTo(40, 0.5));
+      await drop(tester);
+      expect(moves, hasLength(2), reason: 'a new drag starts once it is back');
+    });
+
+    testWidgets('still gliding does not jump when another item leaves', (
+      tester,
+    ) async {
+      await pumpList(tester);
+      await drop(tester);
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      final before = topOf(tester, 'a');
+      rebuild(() => items = ['c', 'a']);
+      await tester.pump();
+      expect(topOf(tester, 'a'), closeTo(before, 12));
+      await tester.pumpAndSettle();
+      expect(topOf(tester, 'c'), closeTo(0, 0.5));
+      expect(topOf(tester, 'a'), closeTo(40, 0.5));
+    });
+  });
+
   for (final policy in [MotionPolicy.full, MotionPolicy.reduced]) {
     testWidgets('an item taken off the list leaves cleanly (${policy.name})', (
       tester,

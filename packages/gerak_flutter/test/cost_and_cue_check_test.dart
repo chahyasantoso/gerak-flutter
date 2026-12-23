@@ -64,6 +64,91 @@ final class _CueSceneState extends State<_CueScene> {
   );
 }
 
+/// A `Snapshot` in a scene that rebuilds at each tap.
+final class _PictureScene extends StatefulWidget {
+  final bool keepsChild;
+  final bool changes;
+
+  const _PictureScene({required this.keepsChild, required this.changes});
+
+  @override
+  State<_PictureScene> createState() => _PictureSceneState();
+}
+
+final class _PictureSceneState extends State<_PictureScene> {
+  final GerakStage _stage = GerakStage();
+  final SnapshotImage _image = SnapshotImage();
+  late final GerakElement<Object?> _cover = _stage.engine.element(_node, const {
+    'x': 0,
+  });
+  final GerakNode _node = GerakNode(name: 'cover');
+  late final Widget _kept = _face();
+  int _taps = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _cover.run(
+      springTo,
+      const SpringToParams(to: {'x': 40}, stiffness: 2500, damping: 100),
+    );
+  }
+
+  // A painter that asks to repaint whenever it is built again, as many do.
+  Widget _face() => CustomPaint(
+    size: const Size(100, 60),
+    painter: _FacePainter(widget.changes ? _taps : 0),
+  );
+
+  @override
+  void dispose() {
+    _stage.dispose();
+    _image.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: MediaQuery(
+      data: const MediaQueryData(),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Moved(
+            node: _node,
+            child: Snapshot(
+              image: _image,
+              child: widget.keepsChild ? _kept : _face(),
+            ),
+          ),
+          GestureDetector(
+            key: const ValueKey('next'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _taps += 1),
+            child: const SizedBox(width: 80, height: 80),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+final class _FacePainter extends CustomPainter {
+  final int shade;
+
+  const _FacePainter(this.shade);
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    Offset.zero & size,
+    Paint()..color = Color.fromARGB(255, shade * 40, 80, 160),
+  );
+
+  @override
+  bool shouldRepaint(_FacePainter oldDelegate) => true;
+}
+
 final class _OpacityScene extends StatefulWidget {
   final double width;
   final double height;
@@ -431,6 +516,93 @@ void main() {
       },
     );
 
+    testWidgets('a faded page counts until an opaque route covers it', (
+      tester,
+    ) async {
+      final nav = GlobalKey<NavigatorState>();
+      Future<SceneReport> check({required bool opaque}) => checkScene(
+        tester,
+        () => WidgetsApp(
+          key: UniqueKey(),
+          navigatorKey: nav,
+          color: const Color(0xFFFFFFFF),
+          onGenerateRoute: (_) => GerakPageRoute<void>(
+            builder: (_) =>
+                const _OpacityScene(width: 250, height: 250, holdOpacity: 0.5),
+          ),
+        ),
+        SceneScript.parse(
+          '{"steps": [{"frame": "push"}, {"wait": 600}], "settle": 50}',
+        ),
+        atFrame: (_) async {
+          nav.currentState!.push<void>(
+            GerakPageRoute<void>(
+              opaque: opaque,
+              transitionDuration: const Duration(milliseconds: 50),
+              builder: (_) => const SizedBox.expand(),
+            ),
+          );
+        },
+        checkCost: true,
+        loadFonts: false,
+      );
+
+      final covered = await check(opaque: true);
+      expect(covered.clean, isTrue, reason: '$covered');
+      final seen = await check(opaque: false);
+      expect(
+        seen.structuredFindings.whereType<CostlyOpacityFinding>(),
+        hasLength(1),
+        reason: '$seen',
+      );
+    });
+
+    group('pictures taken again', () {
+      Future<SceneReport> check(
+        WidgetTester tester, {
+        required bool keepsChild,
+        required bool changes,
+        Set<String> allow = const {},
+      }) => checkScene(
+        tester,
+        () => _PictureScene(keepsChild: keepsChild, changes: changes),
+        SceneScript.parse(
+          '{"steps": [{"tap": {"key": "next"}}, {"wait": 50}, '
+          '{"tap": {"key": "next"}}, {"wait": 50}, '
+          '{"tap": {"key": "next"}}, {"wait": 600}], "settle": 50}',
+        ),
+        checkCost: true,
+        allowSamePictures: allow,
+        loadFonts: false,
+      );
+
+      testWidgets('with nothing changed are flagged', (tester) async {
+        final report = await check(tester, keepsChild: false, changes: false);
+        expect(report.clean, isFalse, reason: '$report');
+        final finding = report.structuredFindings
+            .whereType<SamePictureFinding>()
+            .single;
+        expect(finding.label, 'cover');
+        expect(finding.times, 3);
+        expect((finding.width, finding.height), (150, 90));
+
+        final allowed = await check(
+          tester,
+          keepsChild: false,
+          changes: false,
+          allow: const {'cover'},
+        );
+        expect(allowed.clean, isTrue, reason: '$allowed');
+      });
+
+      testWidgets('pass when the child changed, or was kept', (tester) async {
+        final changed = await check(tester, keepsChild: false, changes: true);
+        expect(changed.clean, isTrue, reason: '$changed');
+        final kept = await check(tester, keepsChild: true, changes: false);
+        expect(kept.clean, isTrue, reason: '$kept');
+      });
+    });
+
     testWidgets(
       'flags AwakeAtRestFinding when awake at settle, passes when asleep or idle',
       (tester) async {
@@ -522,6 +694,13 @@ void main() {
           area: 62500,
           message: 'costly opacity: panel',
         ),
+        SamePictureFinding(
+          label: 'cover',
+          times: 4,
+          width: 300,
+          height: 300,
+          message: 'same picture: cover',
+        ),
         AwakeAtRestFinding(
           awakeCount: 2,
           maxAllowed: 0,
@@ -542,6 +721,7 @@ void main() {
           AutoMotionFinding(:final kind, :final durationMs) =>
             '$kind:$durationMs',
           CostlyOpacityFinding(:final kind, :final frames) => '$kind:$frames',
+          SamePictureFinding(:final kind, :final times) => '$kind:$times',
           AwakeAtRestFinding(:final kind, :final awakeCount) =>
             '$kind:$awakeCount',
         };
@@ -559,6 +739,7 @@ void main() {
         'reducedTravel',
         'autoMotion',
         'costlyOpacity',
+        'samePicture',
         'awakeAtRest',
       ]);
     });

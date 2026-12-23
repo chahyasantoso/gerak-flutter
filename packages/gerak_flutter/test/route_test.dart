@@ -189,6 +189,65 @@ void main() {
   });
 
   group('GerakPageRoute', () {
+    for (final waits in [true, false]) {
+      testWidgets(
+        waits
+            ? 'stands still while its page is built, then opens evenly'
+            : 'sets off at once with waitsForPage false',
+        (tester) async {
+          final navKey = GlobalKey<NavigatorState>();
+          await tester.pumpWidget(
+            MaterialApp(navigatorKey: navKey, home: const Text('home')),
+          );
+          var open = 0.0;
+          var shown = 0;
+          navKey.currentState!.push<void>(
+            GerakPageRoute<void>(
+              transitionDuration: const Duration(milliseconds: 200),
+              waitsForPage: waits,
+              onRoute: (t) => open = t,
+              onShown: () => shown++,
+              builder: (_) => const Text('page'),
+            ),
+          );
+          await tester.pump();
+          // The page took 50 ms to build, so the next frame comes that late.
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(open, closeTo(waits ? 1 / 24 : 0.25, 0.001));
+          await tester.pump(const Duration(milliseconds: 20));
+          expect(open, closeTo(waits ? 1 / 24 + 0.1 : 0.35, 0.001));
+          await tester.pumpAndSettle();
+          expect((open, shown), (1.0, 1));
+          navKey.currentState!.pop();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(open, closeTo(0.75, 0.001), reason: 'closing never waits');
+          await tester.pumpAndSettle();
+        },
+      );
+    }
+
+    testWidgets('a page that takes very long is not waited for whole', (
+      tester,
+    ) async {
+      final navKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(navigatorKey: navKey, home: const Text('home')),
+      );
+      var open = 0.0;
+      navKey.currentState!.push<void>(
+        GerakPageRoute<void>(
+          transitionDuration: const Duration(milliseconds: 400),
+          onRoute: (t) => open = t,
+          builder: (_) => const Text('page'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(open, closeTo(0.5, 0.001));
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('calls onRoute, onGone, and onDispose on push and pop', (
       tester,
     ) async {

@@ -192,7 +192,8 @@ onTap: () {
   leaving item takes no taps and is hidden from screen readers. `SliverGerakPresence` does the same in a
   `CustomScrollView` and builds only the items in view.
 - `GerakReorder(items:, itemKey:, onReorder:, builder:)` lifts an item on a long press and moves the others aside as it
-  is dragged. `onReorder(oldIndex, newIndex)` changes the app's list. When the app saves first, return the `Future`:
+  is dragged. `onReorder(oldIndex, newIndex)` changes the app's list. It is called at the drop, while the item still
+  glides into its slot. When the app saves first, return the `Future`:
   the item waits in its new slot until it completes, and springs back if the list has not changed by then. Screen
   readers get "Move up" and "Move down" actions, and the builder's `ReorderItemContext` has `moveUp`, `moveDown` and
   `moveTo` for buttons.
@@ -531,7 +532,9 @@ Navigator.of(context).push(GerakPageRoute<void>(
   `onGone` runs once the page has closed,
   `onRemoved` if the navigator took it away without closing it (`popUntil`, a list of pages), and `onDispose` once
   its widgets are gone. Subclass it to keep a page's motion with its route: override `onRoute`, `onShown`, `onGone`,
-  `onDispose` and `buildPage`. The animation runs at an even pace, so ease inside the moves.
+  `onDispose` and `buildPage`. The animation runs at an even pace, so ease inside the moves. The opening starts from the
+  frame after the page is built, so a page that is slow to build does not make it jump; `waitsForPage: false` starts at
+  once. In a widget test, pump one short frame after the push before a long one.
 - `routeValue(engine, ModalRoute.of(context)!)` puts any route's animation on the engine, `MaterialPageRoute` and
   bottom sheets included: a `RouteValue` with `value` (0 shut, 1 open), `secondary` (0 uncovered, 1 covered),
   `cross(at, fn)`, `crossSecondary(at, fn)` and `stop()`. Make it in `didChangeDependencies` and stop it in
@@ -545,9 +548,8 @@ Navigator.of(context).push(GerakPageRoute<void>(
   away over the first `holdSpan`, the bottom one first) and an inner one, `row i in`, for its way in
   (`arrive(share, now:, order:)` on each opening: the rows wait unseen and come in one after another, top first, once
   the sheet passes `arriveAt`). Draw a row as a `Moved` of `rows.wayIn(i).gerakNode` inside a `Moved` of
-  `rows.hold(i).gerakNode`. `calm` only fades
-  them; `layout: true` gives each outer element a `layout` lane for `relayout`. Call `follow` again when rows change
-  order.
+  `rows.hold(i).gerakNode`. Under reduced motion the rows only fade; pass `calm` to choose it yourself. `layout: true`
+  gives each outer element a `layout` lane for `relayout`. Call `follow` again when rows change order.
 
 ```dart
 // Built once, in the stage:
@@ -824,7 +826,9 @@ testWidgets('jar scene is clean', (tester) async {
 
 - `calm: true` checks the scene under reduced motion and reports nodes that still travel, turn or grow
   (`allowReducedTravel`), and motion that plays for over 5 s (`allowAutoMotion`).
-- `checkCost: true` reports large fades that draw offscreen for many frames and elements still awake at rest.
+- `checkCost: true` reports large fades that draw offscreen for many frames, elements still awake at rest, and a
+  `Snapshot` whose picture was taken again more than twice with nothing changed (`maxSamePictures`,
+  `allowSamePictures`): keep the widget it pictures so it does not rebuild.
 - `structuredFindings` has each finding as a typed `SceneFinding`, and `cues` the cues that fired. A `fling` step lets a
   drag go at speed.
 

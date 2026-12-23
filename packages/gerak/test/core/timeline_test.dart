@@ -881,4 +881,23 @@ void main() {
       timeline.dispose();
     });
   });
+
+  test('a seek back and dispose each dispose the engine they are done with', () {
+    final clock = ManualClock();
+    final engines = <Engine<TNode>>[];
+    final timeline = createTimeline<TNode>(
+      clock: clock,
+      writer: CollectingWriter<TNode>(clock),
+      ms: sceneMs,
+      build: engines.add,
+      label: nodeLabel,
+    );
+    timeline
+      ..seek(target)
+      ..seek(0);
+    expect(engines, hasLength(2));
+    expect([for (final engine in engines) engine.disposed], [true, false]);
+    timeline.dispose();
+    expect(engines.last.disposed, isTrue);
+  });
 }
