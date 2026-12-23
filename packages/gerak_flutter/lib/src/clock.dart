@@ -11,12 +11,14 @@ import 'package:gerak/gerak.dart';
 /// time, so engines that draw in one frame agree. While a frame is drawn ([midFrame]), a run
 /// started then (in `initState`, `didUpdateWidget`, a build, a route's ticker after the engine's
 /// tick, or a watcher the tick calls) is drawn at once, so that frame shows it instead of the old
-/// pose for a frame. Changes made while the frame's tickers run are drawn together once the
-/// tickers are done, before the frame builds, so a route's ticker that sets several values costs
-/// one draw, not one each. Start runs in a build on nodes the building widget shows (its own or
-/// its children's): a write marks their [Moved] to build, and Flutter only allows that below the
-/// widget being built. A run started while a frame paints waits for the next tick, as between
-/// frames.
+/// pose for a frame. Changes made while the frame's tickers run are drawn together once the tickers
+/// are done, before the frame builds, so a route's ticker that sets several values costs one draw,
+/// not one each. Between the frames of a motion, `now` stays at the last frame's time: a touch
+/// handled between two frames changes what is on screen, and does not push the next frame past its
+/// vsync time, so a motion under a finger steps as evenly as one alone. Start runs in a build on
+/// nodes the building widget shows (its own or its children's): a write marks their [Moved] to
+/// build, and Flutter only allows that below the widget being built. A run started while a frame
+/// paints waits for the next tick, as between frames.
 final class FrameClock implements HoldingFrameClock {
   final double Function()? _customNow;
   final Stopwatch? _watch;
@@ -67,12 +69,26 @@ final class FrameClock implements HoldingFrameClock {
     final custom = _customNow;
     if (custom != null) return custom();
     final dilation = timeDilation;
+    if (dilation == _lastDilation && _betweenFrames) return _lastNow;
     _advanceIdleWatch();
     if (dilation != _lastDilation) {
       _lastDilation = dilation;
       _vsyncToClock = null;
     }
     return _lastNow;
+  }
+
+  // How long after a frame's read the next frame, already asked for, is still taken to follow it.
+  // Past this (a stall, or an app out of sight that draws no frames) time goes on by itself.
+  static const _followsWithinUs = 100000;
+
+  /// Whether a frame was just read and the next is on its way.
+  bool get _betweenFrames {
+    final watch = _watch;
+    final read = _frameReadUs;
+    if (watch == null || read == null) return false;
+    return watch.elapsedMicroseconds - read < _followsWithinUs &&
+        (_scheduler?.hasScheduledFrame ?? false);
   }
 
   double _readFrame(SchedulerBinding scheduler) {
@@ -91,6 +107,7 @@ final class FrameClock implements HoldingFrameClock {
     } else {
       _lastWatchUs = _watch?.elapsedMicroseconds ?? 0;
     }
+    _frameReadUs = _lastWatchUs;
     final t = math.max(_lastNow, vsyncMs + _vsyncToClock!);
     _lastNow = t;
     return t;
@@ -110,6 +127,7 @@ final class FrameClock implements HoldingFrameClock {
   double _lastNow = 0;
   double _lastDilation;
   int _lastWatchUs = 0;
+  int? _frameReadUs;
 
   SchedulerBinding? get _scheduler {
     if (binding case final binding?) return binding;

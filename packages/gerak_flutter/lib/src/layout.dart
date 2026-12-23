@@ -51,6 +51,8 @@ RenderBox _drawnInside(_RenderLayoutProbe probe) {
 /// within the ancestor. Elements not laid out before or after the change are skipped, and so are
 /// elements whose node is not a [GerakNode].
 ///
+/// Under reduced motion the elements are at their new places at once.
+///
 /// Call it from an event, a frame callback or a build, not while the tree is painting.
 void relayout(
   Iterable<GerakElement<Object?>> elements,
@@ -149,7 +151,15 @@ final class _RelayoutBatch {
         lane: lane,
       ),
     );
-    return -within;
+    // Under reduced motion `shift` goes straight to its end, so there is no glide to draw the first
+    // frame of: drawn at its old place, the node would stay there until something else moved it.
+    final element = listed[node]!.element;
+    final glides = [
+      for (final (key, by) in [('x', within.dx), ('y', within.dy)])
+        by.abs() >= 0.01 &&
+            (element.signal(key).current - (node.pose[key] ?? 0)).abs() >= 0.01,
+    ].contains(true);
+    return glides ? -within : null;
   }
 
   /// Leaves [node] to a newer relayout.

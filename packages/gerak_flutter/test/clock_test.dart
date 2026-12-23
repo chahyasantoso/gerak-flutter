@@ -1,4 +1,4 @@
-import 'package:flutter/scheduler.dart' show timeDilation;
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak/moves.dart';
@@ -85,6 +85,41 @@ void main() {
     await tester.pump();
     expect(reads, [0, 0]);
     expect(clock.now(), 5);
+  });
+
+  test('a finger that moves between frames leaves the time steps even', () {
+    // A touch is handled just after the screen's vsync, before the frame it starts, and frames
+    // start a little late by turns. Reads made then must not push the frame past its vsync time:
+    // that shows as a motion that steps unevenly, a stutter, while the finger is down.
+    final scheduler = _Vsyncs();
+    final clock = FrameClock(binding: scheduler);
+    addTearDown(clock.stop);
+    final wall = Stopwatch()..start();
+    void waitUntil(double ms) {
+      while (wall.elapsedMicroseconds < ms * 1000) {}
+    }
+
+    const step = 10.0;
+    final frames = <double>[];
+    for (var i = 0; i < 24; i++) {
+      final vsync = i * step;
+      final late = i % 4 == 3 ? 5.0 : 0.5;
+      waitUntil(vsync + late);
+      final touched = clock.now();
+      if (frames.isNotEmpty) {
+        expect(touched, greaterThanOrEqualTo(frames.last));
+      }
+      frames.add(scheduler.frame(vsync, clock.now));
+    }
+    for (var i = 1; i < frames.length; i++) {
+      expect(frames[i] - frames[i - 1], closeTo(step, 1e-6), reason: 'step $i');
+    }
+
+    // Once the frames stop, time goes on between them.
+    scheduler.hasScheduledFrame = false;
+    final rest = clock.now();
+    waitUntil(wall.elapsedMicroseconds / 1000 + 20);
+    expect(clock.now() - rest, greaterThanOrEqualTo(19));
   });
 
   testWidgets('default now tracks monotonic vsync timestamps across frames', (
@@ -420,4 +455,36 @@ final class _RollsState extends State<_Rolls> {
   @override
   Widget build(BuildContext context) =>
       Moved(node: widget.node, child: Text('${widget.value}'));
+}
+
+/// A scheduler whose frames begin when the test says, at the vsync time it gives.
+final class _Vsyncs extends Fake implements SchedulerBinding {
+  @override
+  SchedulerPhase schedulerPhase = SchedulerPhase.idle;
+
+  @override
+  bool hasScheduledFrame = true;
+
+  @override
+  Duration currentFrameTimeStamp = Duration.zero;
+
+  final List<FrameCallback> _after = [];
+
+  @override
+  void addPostFrameCallback(
+    FrameCallback callback, {
+    String debugLabel = 'callback',
+  }) => _after.add(callback);
+
+  double frame(double vsyncMs, double Function() read) {
+    currentFrameTimeStamp = Duration(microseconds: (vsyncMs * 1000).round());
+    schedulerPhase = SchedulerPhase.transientCallbacks;
+    final time = read();
+    schedulerPhase = SchedulerPhase.idle;
+    for (final callback in [..._after]) {
+      callback(currentFrameTimeStamp);
+    }
+    _after.clear();
+    return time;
+  }
 }

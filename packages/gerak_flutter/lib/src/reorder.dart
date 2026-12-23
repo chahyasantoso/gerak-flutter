@@ -529,7 +529,15 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
   }
 
   void _onReorderNodeRemoved(GerakNode removedNode) {
-    removedNode.dispose();
+    if (_closing) {
+      removedNode.dispose();
+      return;
+    }
+    // A removed item's widgets move to the leaving layer in this frame, and are attached there with
+    // this node before they are built without it, so the node has to outlive the frame.
+    SchedulerBinding.instance.addPostFrameCallback(
+      (_) => removedNode.dispose(),
+    );
   }
 
   List<Object> _readItemKeys() => [
