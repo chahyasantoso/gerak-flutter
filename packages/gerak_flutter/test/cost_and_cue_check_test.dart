@@ -644,6 +644,43 @@ void main() {
         }
       });
 
+      testWidgets('is flagged with its words after its page has closed', (
+        tester,
+      ) async {
+        final nav = GlobalKey<NavigatorState>();
+        final report = await checkScene(
+          tester,
+          () => WidgetsApp(
+            navigatorKey: nav,
+            color: const Color(0xFFFFFFFF),
+            onGenerateRoute: (_) =>
+                GerakPageRoute<void>(builder: (_) => const SizedBox.expand()),
+          ),
+          SceneScript.parse(
+            '{"steps": [{"frame": "push"}, {"wait": 900}, '
+            '{"frame": "pop"}, {"wait": 900}], "settle": 50}',
+          ),
+          atFrame: (name) async {
+            if (name == 'pop') return nav.currentState!.pop();
+            nav.currentState!.push<void>(
+              GerakPageRoute<void>(
+                builder: (_) => const _TextScene(
+                  text: 'A long line of text on a page',
+                  to: 0.9,
+                ),
+              ),
+            );
+          },
+          checkCost: true,
+          loadFonts: false,
+        );
+        expect(find.byType(_TextScene), findsNothing);
+        final finding = resized(report).single;
+        expect(finding.label, 'page');
+        expect(finding.letters, 22);
+        expect(finding.text, 'A long line of text on a...');
+      });
+
       testWidgets('on a page: a live zoom is flagged, a picture passes', (
         tester,
       ) async {
