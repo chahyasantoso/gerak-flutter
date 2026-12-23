@@ -209,6 +209,11 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   final CanvasWriter<MeltSheet> melt;
   late final _SheetWriter _sheets = _SheetWriter(melt);
   late final MotionInputs _melt;
+
+  /// Whether the old look is still melting off the screen: the look's button waits meanwhile, as
+  /// each change takes a picture of the whole screen.
+  final ValueNotifier<bool> lookMelting = ValueNotifier(false);
+  void Function()? _cancelMelted;
   // The sheet the melt's next node is, and the one melting last.
   MeltSheet? _nextSheet;
   bool _night;
@@ -1034,7 +1039,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       case Bagged(:final rgb, :final count):
         // The sack buttons count it once its present has flown in; at once when none flies.
         sack.count(count, shown: false);
-        // One present flies at a time: a toy added meanwhile counts at once too.
+        // One present flies at a time, and "Add to sack" waits for it: a toy added meanwhile, in
+        // code, counts at once.
         if (present.flying) {
           _landInSack(flying: 1);
         } else if (!present.drop(rgb: rgb, to: sack.landing)) {
@@ -1109,6 +1115,12 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     _nextSheet = MeltSheet(shot.picture, shot.size);
     _melt['melt']!();
     _nextSheet = null;
+    lookMelting.value = true;
+    _cancelMelted?.call();
+    _cancelMelted = engine.after(reduced ? meltCalmMs : meltMs, () {
+      _cancelMelted = null;
+      lookMelting.value = false;
+    });
   }
 
   /// Shows the 3D shelf and the canvases in the look: brighter by day, its lights dimmer.
@@ -1422,6 +1434,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     _activeCheckout = null;
     sack.dispose();
     present.dispose();
+    _cancelMelted?.call();
+    lookMelting.dispose();
     shelfTicking.dispose();
     shelfMaxFps.dispose();
     centre.dispose();

@@ -47,10 +47,14 @@ void main() {
     expect(stage.sack.shown.value, 0, reason: 'not counted before it lands');
     expect(key('sack count'), findsNothing);
 
-    // A second tap while the present flies adds nothing.
+    // The button is off while the present flies: a second tap adds nothing. Nor does the sack open
+    // under it.
     await tester.tap(key('add to sack'));
     await frames(tester, 100);
     expect(shop.state.cart.count, 1);
+    await tester.tap(key('product sack'));
+    await frames(tester, 16);
+    expect(shop.state.sack, isFalse);
 
     // It hops off the turntable and flies over the page.
     await frames(tester, presentHopMs + 100 - 400);
@@ -63,5 +67,14 @@ void main() {
     expect(stage.present.flight.value, isNull);
     expect(stage.sack.shown.value, 1);
     expect(key('sack count'), findsWidgets);
+
+    // Both take taps again.
+    await tester.tap(key('add to sack'));
+    await frames(tester, presentInSackMs + 200);
+    expect(shop.state.cart.count, 2);
+    expect(stage.sack.shown.value, 2);
+    await tester.tap(key('product sack'));
+    await frames(tester, 900);
+    expect(shop.state.sack, isTrue);
   });
 }

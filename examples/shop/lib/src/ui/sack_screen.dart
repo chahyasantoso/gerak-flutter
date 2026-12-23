@@ -12,23 +12,23 @@ import '../motion/sack_stage.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'look.dart';
+import 'parts/back_button.dart';
 import 'parts/rolling_price.dart';
 import 'parts/sack_button.dart';
-import 'parts/sheet_scroll.dart';
 import 'type.dart';
 
 /// Where toy [id]'s picture in colourway [colourway] is, as tool/blender/thumbs.py renders it.
 String thumbAsset(String id, int colourway) =>
     'assets/thumbs/$id-$colourway.png';
 
-/// The sack: a sheet as tall as what is in it, a line for each toy in each colour and size, with
-/// its picture, a stepper for how many and its price, and the subtotal. It rises over the page
-/// below, which dims, and the sack grows out of the button that was tapped into the header. Pulled
-/// or flicked down, by its header or from the top of its list, it closes.
+/// The sack's page: a line for each toy in each colour and size, with its picture, a stepper for
+/// how many and its price, and the subtotal. Like the checkout, it slides in from the right over
+/// the page below, which dims, and the sack grows out of the button that was tapped into the
+/// header. A swipe from its left edge, its back button or a tap on the page below closes it.
 ///
-/// The lines spring in one after another as it opens (`GerakPresence`). A line is taken out with
+/// The lines catch up with it one after another as it opens (`GerakPresence`). A line is taken out with
 /// its cross, which throws it off the page, or swiped aside; the lines below slide up into its
-/// place, the sheet shrinks with them, and "Undo" puts it back. An empty sack hangs limp, with a
+/// place, and "Undo" puts it back. An empty sack hangs limp, with a
 /// button to go and find a toy.
 class SackScreen extends StatefulWidget {
   final HandSwipe<void> route;
@@ -40,26 +40,22 @@ class SackScreen extends StatefulWidget {
   State<SackScreen> createState() => _SackScreenState();
 }
 
-/// The height of the sheet's header: its handle, its sack and its title.
-const _headerHeight = 18 + sackHeaderSize + 14;
-
 /// What the list shows when the sack is empty, in place of its lines.
 const _nothing = 'nothing';
 
 class _SackScreenState extends State<SackScreen> {
   late final ShopStage _stage;
-  late final SheetScrollController _scroll;
 
   /// On the subtotal: the checkout's total flies from it.
   final GlobalKey _subtotal = GlobalKey();
 
-  /// How tall the list and what stands under it are, in px.
-  double? _listHeight, _footHeight;
+  /// Whether all the lines fit without scrolling.
+  bool _fits = false;
 
   /// The speed the line being taken out was swiped aside at; null when its cross was tapped.
   double? _aside;
 
-  /// Whether the sheet is opening, so its lines come in after it.
+  /// Whether the page is opening, so its lines come in with it.
   bool _opening = true;
 
   SackSheetStage get _sack => widget.stage;
@@ -68,19 +64,7 @@ class _SackScreenState extends State<SackScreen> {
   void initState() {
     super.initState();
     _stage = context.read<ShopStage>();
-    _sack.onPulledShut = context.read<ShopController>().closeSack;
-    _scroll = SheetScrollController(
-      pull: _sack.pull,
-      pulled: () => _sack.pulled,
-      letGo: _sack.letGo,
-    );
     WidgetsBinding.instance.addPostFrameCallback((_) => _opening = false);
-  }
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
   }
 
   /// Opens the checkout, its total flying from the right end of the subtotal's line.
@@ -94,11 +78,11 @@ class _SackScreenState extends State<SackScreen> {
     shop.openCheckout();
   }
 
-  /// The sheet is as tall as its header, its list and what stands under it.
-  void _fit() {
-    final list = _listHeight, foot = _footHeight;
-    if (!mounted || list == null || foot == null) return;
-    _sack.fit(_headerHeight + list + foot);
+  /// The list was laid out anew: whether its lines still fit.
+  bool _measured(ScrollMetricsNotification list) {
+    final fits = list.metrics.maxScrollExtent <= 0;
+    if (mounted && fits != _fits) setState(() => _fits = fits);
+    return false;
   }
 
   /// Line [key] was swiped aside at [speed] px a second: it goes on out that way.
@@ -111,7 +95,9 @@ class _SackScreenState extends State<SackScreen> {
     if (cue.calm) {
       if (!_opening) element.run(lineShow, lineFadeMs);
     } else {
-      element.run(lineEnter, _opening ? lineFirstMs + cue.stagger : 0.0);
+      _opening
+          ? element.run(lineArrive, cue.stagger)
+          : element.run(lineEnter, 0.0);
     }
   }
 
@@ -165,18 +151,37 @@ class _SackScreenState extends State<SackScreen> {
               },
             ),
           ),
-          ValueListenableBuilder<double>(
-            valueListenable: _sack.height,
-            builder: (context, height, child) => Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: height,
-              child: child!,
-            ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: layout.sheetTop,
+            bottom: 0,
             child: Moved(
               node: _sack.sheet,
-              child: _sheet(look, shop, cart, takenOut, layout, media),
+              child: _sheet(look, shop, cart, takenOut, media),
+            ),
+          ),
+          // The big sack in the header, which grows out of the button that was tapped.
+          Positioned(
+            left: layout.header.dx - sackHeaderSize / 2,
+            top: layout.header.dy - sackHeaderSize / 2,
+            child: IgnorePointer(
+              child: Moved(
+                node: _sack.header,
+                child: Sack(full: cart.count > 0, size: sackHeaderSize),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 14,
+            top: media.padding.top + 6,
+            child: Moved(
+              node: _sack.back,
+              child: PageBackButton(
+                label: 'Close the sack',
+                buttonKey: const ValueKey<String>('sack back'),
+                onTap: shop.closeSack,
+              ),
             ),
           ),
           EdgeSwipe(
@@ -193,113 +198,61 @@ class _SackScreenState extends State<SackScreen> {
     ShopController shop,
     Cart cart,
     CartLine? takenOut,
-    SackLayout layout,
     MediaQueryData media,
   ) {
     final bottom = math.max(media.padding.bottom, 12.0);
-    return GestureDetector(
+    // A tap on the sheet is its own, not the page's below.
+    return Listener(
       key: const ValueKey<String>('sack sheet'),
       behavior: HitTestBehavior.opaque,
-      // The close button is for a reader; without this the words would run into one.
-      excludeFromSemantics: true,
-      onVerticalDragUpdate: (d) => _sack.pull(d.delta.dy),
-      onVerticalDragEnd: (d) => _sack.letGo(d.velocity.pixelsPerSecond.dy),
-      onVerticalDragCancel: () => _sack.letGo(0),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(
-            child: RepaintBoundary(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: look.page,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(28),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: look.shadow,
-                      blurRadius: 20,
-                      offset: const Offset(0, -4),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _header(look, shop, cart.count),
-                    Expanded(child: _list(look, shop, cart, layout)),
-                    MeasuredHeight(
-                      onHeight: (px) {
-                        _footHeight = px;
-                        _fit();
-                      },
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (takenOut != null)
-                            _UndoBar(
-                              name: takenOut.toy.name,
-                              look: look,
-                              onUndo: shop.restoreLine,
-                            ),
-                          if (cart.isEmpty)
-                            SizedBox(height: bottom)
-                          else
-                            _Footer(
-                              look: look,
-                              subtotal: cart.subtotal,
-                              bottom: bottom,
-                              subtotalKey: _subtotal,
-                              onCheckout: () => _checkout(shop),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+      child: RepaintBoundary(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: look.page,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            boxShadow: [
+              BoxShadow(
+                color: look.shadow,
+                blurRadius: 20,
+                offset: const Offset(0, -4),
               ),
-            ),
+            ],
           ),
-          // The big sack in the header, which grows out of the button that was tapped.
-          Positioned(
-            left: layout.header - sackHeaderSize / 2,
-            top: sackHeaderMiddle - sackHeaderSize / 2,
-            child: IgnorePointer(
-              child: Moved(
-                node: _sack.header,
-                child: Sack(full: cart.count > 0, size: sackHeaderSize),
-              ),
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(look, cart.count),
+              Expanded(child: _list(look, shop, cart)),
+              if (takenOut != null)
+                _UndoBar(
+                  name: takenOut.toy.name,
+                  look: look,
+                  onUndo: shop.restoreLine,
+                ),
+              if (cart.isEmpty)
+                SizedBox(height: bottom)
+              else
+                _Footer(
+                  look: look,
+                  subtotal: cart.subtotal,
+                  bottom: bottom,
+                  subtotalKey: _subtotal,
+                  onCheckout: () => _checkout(shop),
+                ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _header(ShopLook look, ShopController shop, int count) => SizedBox(
-    height: _headerHeight,
+  Widget _header(ShopLook look, int count) => SizedBox(
+    height: sackHeaderHeight,
     child: Stack(
       children: [
-        // The handle: the sheet is pulled down by it.
-        Positioned(
-          top: 8,
-          left: 0,
-          right: 0,
-          child: Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: look.dim.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(2),
-              ),
-              child: const SizedBox(width: 36, height: 4),
-            ),
-          ),
-        ),
         Positioned(
           left: 20 + sackHeaderSize + 14,
-          right: 12 + 48,
+          right: 20,
           top: 30,
           child: Moved(
             node: _sack.title,
@@ -324,72 +277,40 @@ class _SackScreenState extends State<SackScreen> {
             ),
           ),
         ),
-        Positioned(
-          right: 10,
-          top: 18,
-          child: Moved(
-            node: _sack.back,
-            child: _CrossButton(
-              key: const ValueKey<String>('sack back'),
-              label: 'Close the sack',
-              ink: look.ink,
-              onTap: shop.closeSack,
-            ),
-          ),
-        ),
       ],
     ),
   );
 
-  Widget _list(
-    ShopLook look,
-    ShopController shop,
-    Cart cart,
-    SackLayout layout,
-  ) {
-    // While all of it fits, a line thrown out flies over the header and the footer.
-    final list = _listHeight, foot = _footHeight;
-    final fits =
-        list != null &&
-        foot != null &&
-        _headerHeight + list + foot <= layout.height - layout.sheetTop;
-    return SingleChildScrollView(
-      key: const ValueKey<String>('sack list'),
-      controller: _scroll,
-      clipBehavior: fits ? Clip.none : Clip.hardEdge,
-      physics: const ClampingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: MeasuredHeight(
-        onHeight: (px) {
-          final before = _listHeight;
-          _listHeight = px + 8;
-          _fit();
-          if (mounted && before != _listHeight) setState(() {});
-        },
-        child: GerakPresence<Object>(
-          name: 'line',
-          items: cart.isEmpty ? const [_nothing] : cart.lines,
-          itemKey: (item) => item is CartLine ? item.key : _nothing,
-          animateInitial: true,
-          staggerMs: lineStaggerMs,
-          enterRest: (_) => const {},
-          enter: _enter,
-          exit: _exit,
-          relayoutSpring: sackSizeSpring,
-          layout: (children) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
+  Widget _list(ShopLook look, ShopController shop, Cart cart) =>
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: _measured,
+        child: SingleChildScrollView(
+          key: const ValueKey<String>('sack list'),
+          // While all of it fits, a line thrown out flies over the header.
+          clipBehavior: _fits ? Clip.none : Clip.hardEdge,
+          physics: const ClampingScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: GerakPresence<Object>(
+            name: 'line',
+            items: cart.isEmpty ? const [_nothing] : cart.lines,
+            itemKey: (item) => item is CartLine ? item.key : _nothing,
+            animateInitial: true,
+            staggerMs: lineStaggerMs,
+            enterRest: (_) => const {},
+            enter: _enter,
+            exit: _exit,
+            relayoutSpring: lineSlideSpring,
+            layout: (children) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+            builder: (context, item, _) =>
+                _item(look, shop, item, leaving: false),
+            leavingBuilder: (context, item, _) =>
+                _item(look, shop, item, leaving: true),
           ),
-          builder: (context, item, _) =>
-              _item(look, shop, item, leaving: false),
-          leavingBuilder: (context, item, _) =>
-              _item(look, shop, item, leaving: true),
         ),
-      ),
-    );
-  }
+      );
 
   Widget _item(
     ShopLook look,
@@ -840,7 +761,7 @@ class _SignPainter extends CustomPainter {
   bool shouldRepaint(_SignPainter old) => old.minus != minus || old.ink != ink;
 }
 
-/// A small cross: takes a line out, or closes the sheet.
+/// A small cross: takes a line out.
 class _CrossButton extends StatelessWidget {
   final String label;
   final Color ink;
@@ -900,7 +821,7 @@ class _Empty extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+      padding: const EdgeInsets.fromLTRB(16, 72, 16, 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

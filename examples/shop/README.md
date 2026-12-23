@@ -92,22 +92,19 @@ the product page.
   point (`project3d`) and flies on an arc into the sack, spinning, and the toy grows back on the
   turntable. The sack counts the toy only when the present lands, and bumps (a `kick` on an add
   lane). The moves are in `lib/src/motion/present_flight.dart`.
-- A tap on "Add to sack" while a present is still flying counts at once: one present flies at a
-  time.
-- The sack button opens the sack as a bottom sheet (`lib/src/ui/sack_route.dart`), as tall as what
-  is in it. Like the product page, its route sets one gerak value: the sack flies from the button
-  to the sheet's header on an arc and grows, the sheet rises, and the lines come in one after
-  another.
-- The sheet follows a finger that pulls it down, by its header or from the top of its list
-  (`lib/src/ui/parts/sheet_scroll.dart`), and let go past a good part of its height, or flicked, it
-  closes; short of that it springs back (`flingTo`).
+- "Add to sack" and the sack button are off while a present flies: one toy goes in at a time, and
+  the sack's page does not open under it.
+- The sack button opens the sack's page (`lib/src/ui/sack_route.dart`), which slides in from the
+  right over the dimmed page below, as big as the checkout that opens over it. Like the product
+  page, its route sets one gerak value: the sack flies from the button to the page's header on an
+  arc and grows, and the lines come in one after another.
 - The lines are a `GerakPresence`. A line's stepper rolls its price and the subtotal. The × (or −
   at one) throws the line out (`throwOut`), or a swipe to the left takes it out (`SwipeAside`). The
-  lines below glide up into its place, the sheet shrinks with them on the same spring, and "Undo"
-  puts the line back where it stood. When the last line goes, the sheet says "Your sack is empty"
-  with a button to find a toy, and the sack's mouth flops.
-- Back closes the sack first, then the product page: its close button, a back key, the back gesture
-  or the edge swipe.
+  lines below glide up into its place, and "Undo" puts the line back where it stood. When the last
+  line goes, the page says "Your sack is empty" with a button to find a toy, and the sack's mouth
+  flops.
+- Back closes the sack first, then the product page: its back button, a back key, the back gesture
+  or the edge swipe. So does a tap on the dimmed page below.
 - With reduced motion no present flies, and the count, the page and the lines only fade.
 
 The checks:

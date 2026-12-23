@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shop/app.dart';
+import 'package:shop/src/motion/checkout_stage.dart';
 import 'package:shop/src/motion/shop_stage.dart';
 import 'package:shop/src/state/shop_controller.dart';
 import 'package:shop/src/ui/shop_page.dart';
@@ -45,8 +46,6 @@ Future<({ShopController shop, ShopStage stage})> _openSack(
   return (shop: shop, stage: page.read<ShopStage>());
 }
 
-double _top(WidgetTester tester) => tester.getTopLeft(_key('sack sheet')).dy;
-
 /// Drags from [at] by [by] over 20 frames, then holds still, so it lets go with no speed.
 Future<TestGesture> _pull(WidgetTester tester, Offset at, Offset by) async {
   final finger = await tester.startGesture(at);
@@ -62,95 +61,119 @@ void main() {
   for (final reduced in [false, true]) {
     final how = reduced ? ', with reduced motion' : '';
 
-    testWidgets('the sheet is as tall as what is in it$how', (tester) async {
+    testWidgets('it is as big as the checkout, whatever is in it$how', (
+      tester,
+    ) async {
       final (:shop, stage: _) = await _openSack(tester, reduced: reduced);
-      final two = _top(tester);
-      expect(two, greaterThan(_screen.height * 0.25));
-      // Both lines show whole between the header and the footer.
-      expect(
-        tester.getBottomLeft(_key('line robot/0/0')).dy,
-        lessThanOrEqualTo(tester.getTopLeft(_key('subtotal')).dy),
+      final checkout = checkoutLayout(_screen, EdgeInsets.zero);
+      final page = Rect.fromLTRB(
+        0,
+        checkout.sheetTop,
+        _screen.width,
+        _screen.height,
       );
+      expect(tester.getRect(_key('sack sheet')), page);
 
-      shop.removeLine('digger/0/0');
+      shop
+        ..removeLine('digger/0/0')
+        ..removeLine('robot/0/0');
       await frames(tester, 1000);
-      expect(_top(tester), greaterThan(two + 40));
+      expect(tester.getRect(_key('sack sheet')), page);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets(
-      'pulled down far enough it closes, and short it goes back$how',
-      (tester) async {
-        final (:shop, :stage) = await _openSack(tester, reduced: reduced);
-        final top = _top(tester);
-        final grip = Offset(_screen.width / 2, top + 12);
+    testWidgets('its back button and a tap on the page below close it$how', (
+      tester,
+    ) async {
+      final (:shop, :stage) = await _openSack(tester, reduced: reduced);
+      // A tap on the page itself does not.
+      await tester.tapAt(_screen.center(Offset.zero) + const Offset(0, 120));
+      await frames(tester, 100);
+      expect(shop.state.sack, isTrue);
 
-        final short = await _pull(tester, grip, const Offset(0, 80));
-        expect(_top(tester), closeTo(top + 80, 20));
-        await short.up();
-        await frames(tester, 800);
-        expect(shop.state.sack, isTrue);
-        expect(_top(tester), closeTo(top, 0.5));
+      await tester.tap(_key('sack back'));
+      await frames(tester, 900);
+      expect(shop.state.sack, isFalse);
+      expect(stage.activeSack, isNull);
+      expect(find.text('Your sack'), findsNothing);
 
-        final far = await _pull(tester, grip, const Offset(0, 320));
-        await far.up();
-        await frames(tester, 900);
-        expect(shop.state.sack, isFalse);
-        expect(stage.activeSack, isNull);
-        expect(find.text('Your sack'), findsNothing);
-      },
-    );
+      await tester.tap(_key('sack button'));
+      await frames(tester, 1000);
+      await tester.tapAt(const Offset(200, 20));
+      await frames(tester, 900);
+      expect(shop.state.sack, isFalse);
+    });
   }
 
-  testWidgets('a flick down closes it, by its header or its list', (
-    tester,
-  ) async {
+  testWidgets('it slides in from the right and out again', (tester) async {
     final (:shop, stage: _) = await _openSack(tester);
-    await tester.flingFrom(
-      Offset(_screen.width / 2, _top(tester) + 12),
-      const Offset(0, 90),
-      1500,
-    );
-    await frames(tester, 900);
-    expect(shop.state.sack, isFalse);
+    double left() => tester.getTopLeft(_key('sack sheet')).dx;
+    expect(left(), 0);
+    shop.closeSack();
+    await frames(tester, 200);
+    expect(left(), greaterThan(20));
+    expect(tester.getTopLeft(_key('sack sheet')).dy, 64);
+    await frames(tester, 700);
 
     await tester.tap(_key('sack button'));
-    await frames(tester, 1000);
-    await tester.fling(
-      _key('line digger/0/0'),
-      const Offset(0, 90),
-      1500,
-      warnIfMissed: false,
-    );
-    await frames(tester, 900);
-    expect(shop.state.sack, isFalse);
+    var last = _screen.width + 1;
+    for (var i = 0; i < 12; i++) {
+      await frames(tester, 32);
+      if (_key('sack sheet').evaluate().isEmpty) continue;
+      expect(left(), lessThanOrEqualTo(last));
+      last = left();
+    }
+    expect(last, lessThan(20));
   });
 
-  testWidgets('a full sack scrolls, and is pulled down only from its top', (
+  testWidgets(
+    'a swipe from the left edge closes it, and a pull down does not',
+    (tester) async {
+      final (:shop, stage: _) = await _openSack(tester);
+      final down = await _pull(
+        tester,
+        Offset(_screen.width / 2, 80),
+        const Offset(0, 320),
+      );
+      await down.up();
+      await frames(tester, 900);
+      expect(shop.state.sack, isTrue);
+      expect(tester.getTopLeft(_key('sack sheet')), const Offset(0, 64));
+
+      final aside = await _pull(
+        tester,
+        const Offset(4, 500),
+        const Offset(300, 0),
+      );
+      await aside.up();
+      await frames(tester, 900);
+      expect(shop.state.sack, isFalse);
+    },
+  );
+
+  testWidgets('a full sack scrolls between its header and its subtotal', (
     tester,
   ) async {
-    final (:shop, :stage) = await _openSack(
+    final (:shop, stage: _) = await _openSack(
       tester,
       toys: const ['digger', 'robot', 'train', 'rings', 'top'],
     );
-    final top = _top(tester);
-    final list = tester.getCenter(_key('sack list'));
-    final up = await _pull(tester, list, const Offset(0, -150));
+    final before = tester.getTopLeft(_key('line digger/0/0')).dy;
+    final up = await _pull(
+      tester,
+      tester.getCenter(_key('sack list')),
+      const Offset(0, -150),
+    );
     await up.up();
     await frames(tester, 500);
-    expect(_top(tester), closeTo(top, 0.5));
-
-    // Back down past the top: the list first, then the sheet; back up, the sheet first.
-    final finger = await _pull(tester, list, const Offset(0, 300));
-    expect(_top(tester), greaterThan(top + 60));
-    for (var i = 0; i < 20; i++) {
-      await finger.moveBy(const Offset(0, -15));
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    expect(_top(tester), closeTo(top, 0.5));
-    expect(stage.activeSack!.pulled, 0);
-    await finger.up();
-    await frames(tester, 500);
+    expect(
+      tester.getTopLeft(_key('line digger/0/0')).dy,
+      lessThan(before - 20),
+    );
+    expect(
+      tester.getBottomLeft(_key('line top/0/0')).dy,
+      lessThanOrEqualTo(tester.getTopLeft(_key('subtotal')).dy),
+    );
     expect(shop.state.sack, isTrue);
   });
 
