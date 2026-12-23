@@ -32,6 +32,37 @@ class _SwipedRoute extends GerakPageRoute<void> with HandSwipe<void> {
 }
 
 void main() {
+  testWidgets('with animations removed a page appears at once, unless its '
+      'controller keeps its length', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    Future<int> lengthOf(GerakPageRoute<void> route) async {
+      final navKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        _testApp(navKey: navKey, home: const Text('home')),
+      );
+      navKey.currentState!.push(route);
+      await tester.pump();
+      var ms = 0;
+      while (!route.animation!.isCompleted && ms < 2000) {
+        await tester.pump(const Duration(milliseconds: 1));
+        ms += 1;
+      }
+      await tester.pumpWidget(const SizedBox());
+      return ms;
+    }
+
+    RouteMotion fade() =>
+        RouteMotion.fadeThrough(duration: const Duration(milliseconds: 300));
+    final plain = GerakPageRoute<void>(
+      motion: fade(),
+      builder: (_) => const Text('page'),
+    );
+    expect(await lengthOf(plain), closeTo(15, 1));
+    expect(await lengthOf(_KeptRoute(motion: fade())), closeTo(300, 1));
+  });
+
   group('RouteMotionFrame', () {
     test('clamps scrimOpacity to [0, 1] and borderRadius to >= 0', () {
       const low = RouteMotionFrame(
@@ -1292,4 +1323,18 @@ class _MountCounterPageState extends State<_MountCounterPage> {
 
   @override
   Widget build(BuildContext context) => Text('mounted-$count');
+}
+
+/// The guide's way to a page that really fades with animations removed.
+class _KeptRoute extends GerakPageRoute<void> {
+  _KeptRoute({required RouteMotion super.motion})
+    : super(builder: (_) => const Text('page'));
+
+  @override
+  AnimationController createAnimationController() => AnimationController(
+    vsync: navigator!,
+    duration: transitionDuration,
+    reverseDuration: reverseTransitionDuration,
+    animationBehavior: AnimationBehavior.preserve,
+  );
 }

@@ -62,6 +62,11 @@ motion stutters by hand: on one phone, a touch moved the app to the slow cores a
 `FRAMES   #7 at 0.42 after 33.4, wait 0.3, UI 21.0 (tick 1.0, build 14.2, ...), GPU 6.1 | notes` is one slow frame: 42%
 of the way, 33.4 ms after the frame before it. All times are in ms.
 
+`FRAMES   middle (0.1 to 0.9): 41 frames, longest gap 16.7, worst GPU 9.8` sums up the middle of the move. Read it first:
+it matches what a user feels better than the number of slow frames does. A motion followed without `progress` has no such
+line. A gap marked `idle` is a wait in which no frame was asked for, which nobody sees; it is never the reason a frame is
+listed as slow.
+
 - **Where (`at`).** Look between 0.1 and 0.9 first. A pause right at the tap, before anything has visibly moved, went
   unnoticed even at 60 ms; the same pause in the middle is a stutter.
 - **UI is high:** something was built, laid out or painted that didn't need to be. The parts say which.
@@ -73,10 +78,6 @@ of the way, 33.4 ms after the frame before it. All times are in ms.
 - **On a 120 Hz screen** a frame has 8.3 ms, not 16.7. If only some frames make that, motion is uneven. Asking Android
   for 60 Hz may not hold, as one phone went to 120 at every touch. The app can keep the pace itself by drawing on every
   second refresh: see `examples/shop/lib/src/steady_frames.dart` in the gerak-flutter repo.
-
-<!-- Remove this paragraph once FrameLog leaves idle gaps after a landing out of its slow frames. -->
-**A false alarm after the landing:** the log keeps counting for a quarter of a second after a move. When nothing needs
-drawing, the next frame comes 100 ms or more later and is listed as slow, with a UI time of a few ms. Nobody sees it.
 
 ## Causes and fixes
 
@@ -133,8 +134,8 @@ class RenderDrawCount extends RenderProxyBox {
 
 ## When to stop
 
-- Judge by the longest gap between frames and the worst GPU time between 0.1 and 0.9, not by the number of slow
-  frames, which stayed high in builds that felt smooth.
+- Judge by the `middle` line, the longest gap between frames and the worst GPU time from 0.1 to 0.9, not by the number
+  of slow frames, which stayed high in builds that felt smooth.
 - For scale: one app was called smooth on a 120 Hz phone when, over 45 page moves, that gap was at most 25 ms and that
   GPU time at most 16 ms, with pauses of 15 to 60 ms left at the tap. In the shop, held to 60 frames a second, frames
   over 20 ms apart fell from 351 of 759 to 14 of 1000 as a toy opened, and from 17 of 175 to 4 of 188 as the checkout

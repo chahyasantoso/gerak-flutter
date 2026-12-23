@@ -225,6 +225,8 @@ MotionInputs checkoutWith<N>(
         // Out with the sheet, fading as it nears the edge, so nothing shows where it lands.
         return pose(
           x: width * (1 - Eases.cubicOut(t)),
+          y: 0,
+          scale: 1,
           opacity: _smooth(_span(t, 0, 0.4)),
         );
       }
@@ -234,6 +236,7 @@ MotionInputs checkoutWith<N>(
         x: dx * (1 - e),
         y: dy * (1 - e) - 60 * arc,
         scale: 1 + 0.15 * arc,
+        opacity: 1,
       );
     });
   }

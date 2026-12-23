@@ -60,6 +60,7 @@ void main() {
     expect(frame.parts, isNull, reason: 'not on a FrameLogBinding');
     expect(report.lines, [
       'FRAMES open page: 10 of 8.0 ms, 1 slow, worst UI 20.0, GPU 4.0',
+      'FRAMES   middle (0.1 to 0.9): 9 frames, longest gap 8.0, worst GPU 4.0',
       'FRAMES   #4 at 0.40 after 8.0, wait 0.0, UI 20.0, GPU 4.0 | picture taken',
     ]);
 
@@ -80,6 +81,71 @@ void main() {
     expect(report.period, 8.4);
     expect(report.slow, hasLength(30));
   });
+
+  testWidgets('a wait in which no frame was asked for is not slow', (
+    tester,
+  ) async {
+    final reports = <FrameReport>[];
+    final log = FrameLog(onReport: reports.add);
+    await tester.pumpWidget(const SizedBox());
+    log.start();
+    addTearDown(log.stop);
+    var at = 0.0;
+    var vsync = 1000;
+    // Draws a frame, and asks for the next one as it does, as motion under way would.
+    Future<void> frame({int after = 8, required bool more}) async {
+      tester.binding.scheduleFrame();
+      if (more) {
+        tester.binding.scheduleFrameCallback((_) {
+          tester.binding.addPostFrameCallback(
+            (_) => tester.binding.scheduleFrame(),
+          );
+        });
+      }
+      await tester.pump(Duration(milliseconds: after));
+      _time(tester, vsyncMs: vsync += after);
+    }
+
+    log.begin('move', progress: () => at);
+    for (var i = 0; i <= 10; i += 1) {
+      at = i / 10;
+      await frame(after: i == 5 ? 50 : 8, more: i < 10);
+    }
+    log.end();
+    await frame(after: 125, more: false);
+    await tester.pump(const Duration(seconds: 2));
+
+    final report = reports.single;
+    expect(
+      [for (final f in report.frames) f.idle],
+      [for (var i = 0; i < 11; i += 1) false, true],
+    );
+    expect(report.frames.last.since, 125);
+    expect([for (final (i, _) in report.slow) i], [5]);
+    expect(
+      report.lines[1],
+      'FRAMES   middle (0.1 to 0.9): 10 frames, longest gap 50.0, worst GPU 4.0',
+    );
+  });
+
+  test(
+    'the middle has a step that leaps over it, and none without progress',
+    () {
+      FrameNote note(double at, double since) => FrameNote()
+        ..progress = at
+        ..since = since;
+      final leap = FrameReport('open page', [
+        note(0, 0),
+        note(0.05, 8),
+        note(0.95, 90),
+        note(1, 8),
+      ]);
+      expect([for (final f in leap.middle) f.since], [90]);
+      final plain = FrameReport('drag', [note(0, 0), note(0, 8)]);
+      expect(plain.middle, isEmpty);
+      expect(plain.lines, hasLength(1));
+    },
+  );
 
   testWidgets('a page a Hero measures starts from 0', (tester) async {
     final reports = <FrameReport>[];

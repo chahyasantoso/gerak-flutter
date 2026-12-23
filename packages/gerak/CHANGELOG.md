@@ -8,6 +8,9 @@
 - `MotionPolicy` on the engine for reduced motion. A recording keeps the policy it began with.
 - Smoothed values trail a flung value along its path.
 - `Engine.stats`, typed pose keys (`PoseKey`, `pose`), and short calls such as `element.springTo`.
+- A move that stops returning a key it returned before, as when it becomes calm, is told in debug builds: printed, and
+  through `EngineObserver.onDroppedKeys`.
+- `unband`, the way back from `rubberBand`, and `firstLook`, which has a page drawn before it shows.
 - The `gerak-smooth` agent skill, for hunting down stutter on a phone.
 
 ## 1.0.0

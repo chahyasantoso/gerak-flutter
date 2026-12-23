@@ -178,6 +178,52 @@ final class ReducedTravelFinding extends SceneFinding {
   };
 }
 
+/// A move stopped returning keys it returned before, such as when it became calm, so those keys were
+/// left at a value it didn't choose.
+final class DroppedKeysFinding extends SceneFinding {
+  /// The tracked node label.
+  final String label;
+
+  /// The move's name, or "anonymous".
+  final String move;
+
+  /// The keys it left out.
+  final List<String> keys;
+
+  /// Whether it ran under reduced motion then.
+  final bool calm;
+
+  /// Scene clock time in ms when it left them out.
+  final double at;
+
+  @override
+  final String message;
+
+  /// Creates a [DroppedKeysFinding].
+  const DroppedKeysFinding({
+    required this.label,
+    required this.move,
+    required this.keys,
+    required this.calm,
+    required this.at,
+    required this.message,
+  });
+
+  @override
+  String get kind => 'droppedKeys';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'label': label,
+    'move': move,
+    'keys': keys,
+    'calm': calm,
+    'at': at,
+    'message': message,
+  };
+}
+
 /// A node kept moving continuously past the 5-second WCAG 2.2.2 auto-motion threshold under calm.
 final class AutoMotionFinding extends SceneFinding {
   /// The tracked node label.

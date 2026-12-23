@@ -9,10 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak/gerak.dart'
     show
         CueEvent,
+        DroppedKeys,
         EngineObserver,
         EngineStats,
         InspectableEngine,
-        MotionPolicy,
         Pose,
         RunStatus;
 import 'package:gerak/tools.dart' show JumpStep, formatNumber, jumpsIn;
@@ -21,6 +21,7 @@ import '../clock.dart';
 import '../curved/snapshot.dart' show Snapshot, debugOnSnapshotTaken;
 import '../morph_box.dart';
 import '../widget.dart';
+import 'calm_switch.dart';
 import 'capture.dart';
 import 'scene_finding.dart';
 import 'scene_script.dart';
@@ -160,19 +161,22 @@ final class _Sample {
 }
 
 final class _SceneEngineObserver extends EngineObserver {
-  final bool calm;
+  final CalmSwitch calm;
   final EngineObserver? previous;
-  final Set<InspectableEngine> engines = Set<InspectableEngine>.identity();
+  final void Function(DroppedKeys dropped) dropped;
   final List<CueEvent> cues = [];
 
-  _SceneEngineObserver({required this.calm, this.previous});
+  _SceneEngineObserver({
+    required this.calm,
+    required this.dropped,
+    this.previous,
+  });
+
+  Set<InspectableEngine> get engines => calm.engines;
 
   @override
   void onEngineCreated(InspectableEngine engine) {
-    engines.add(engine);
-    if (calm && !engine.disposed) {
-      engine.policy = MotionPolicy.reduced;
-    }
+    calm.add(engine);
     previous?.onEngineCreated(engine);
   }
 
@@ -186,6 +190,12 @@ final class _SceneEngineObserver extends EngineObserver {
   void onCue(InspectableEngine engine, CueEvent event) {
     cues.add(event);
     previous?.onCue(engine, event);
+  }
+
+  @override
+  void onDroppedKeys(InspectableEngine engine, DroppedKeys event) {
+    dropped(event);
+    previous?.onDroppedKeys(engine, event);
   }
 
   @override
@@ -722,6 +732,10 @@ int _cutsWithAncestors(Element element, GerakNode node) {
 /// leaves slow drawing out of its other frames, such as a 3D view's, can pump one more frame there
 /// that draws it. What it throws in that frame is reported as the walk's errors.
 ///
+/// [calm] checks the scene under reduced motion, and a [CalmStep] switches it on or off on the way. Any
+/// check reports a move that stops returning a key it returned before, as one that leaves a key out
+/// when it is calm does; [allowDroppedKeys] names nodes where that is meant, as [allowOverlap] does.
+///
 /// [checkCost] also reports what costs frames: a fade of over [costlyOpacityArea] px² held for more
 /// than [costlyOpacityFrames] frames, more than [maxAwakeAtRest] elements awake at rest, and a
 /// `Snapshot` whose picture was taken again more than [maxSamePictures] times with nothing changed.
@@ -754,6 +768,7 @@ Future<SceneReport> checkScene(
   Set<String> allowResizedText = const {},
   Set<String> allowAutoMotion = const {},
   Set<String> allowReducedTravel = const {},
+  Set<String> allowDroppedKeys = const {},
 }) async {
   final errors = <String>[];
   final structuredFindings = <SceneFinding>[];
@@ -1340,7 +1355,19 @@ Future<SceneReport> checkScene(
   setViewPadding(tester, padding);
   FrameClock.debugNowOverride = () => fakeNowMicros(tester) / 1000;
   final previousObserver = EngineObserver.debugObserver;
-  final observer = _SceneEngineObserver(calm: calm, previous: previousObserver);
+  final calmSwitch = CalmSwitch(on: calm);
+  // Where motion was reduced: from after the first frame number to the second, or to the end.
+  final calmSpans = <(int, int?)>[if (calm) (-1, null)];
+  double? calmSinceClockMs;
+  bool isCalmFrame(int at) => calmSpans.any(
+    (span) => at > span.$1 && at <= (span.$2 ?? double.infinity),
+  );
+  final dropped = <(double, DroppedKeys)>[];
+  final observer = _SceneEngineObserver(
+    calm: calmSwitch,
+    dropped: (event) => dropped.add((timeMs(), event)),
+    previous: previousObserver,
+  );
   EngineObserver.debugObserver = observer;
   if (checkCost) {
     debugOnSnapshotTaken = (box, picture) =>
@@ -1349,18 +1376,8 @@ Future<SceneReport> checkScene(
   try {
     if (loadFonts) await loadSdkFonts(tester);
     final child = app();
-    final rootApp = calm
-        ? Builder(
-            builder: (context) {
-              final data =
-                  MediaQuery.maybeOf(context) ??
-                  MediaQueryData.fromView(tester.view);
-              return MediaQuery(
-                data: data.copyWith(disableAnimations: true),
-                child: child,
-              );
-            },
-          )
+    final rootApp = calm || script.steps.any((step) => step is CalmStep)
+        ? calmSwitch.wrap(tester, child)
         : child;
     await tester.pumpWidget(captureBoundary(boundaryKey, rootApp));
     startMicros = fakeNowMicros(tester);
@@ -1465,6 +1482,17 @@ Future<SceneReport> checkScene(
         case WaitStep(:final ms):
           await frames(ms);
           checkOverText();
+        case CalmStep(:final on):
+          if (on != calmSwitch.on) {
+            if (on) {
+              calmSpans.add((frame, null));
+              calmSinceClockMs = fakeNowMicros(tester) / 1000;
+            } else {
+              calmSpans.last = (calmSpans.last.$1, frame);
+            }
+            calmSwitch.on = on;
+          }
+          await pumpFrame();
         case FrameStep(:final label):
           await capture(label);
       }
@@ -1514,15 +1542,42 @@ Future<SceneReport> checkScene(
       }
     }
     checkOverText();
-    if (calm) {
+    for (final (at, event) in dropped) {
+      final track = tracks[event.node];
+      final node = event.node;
+      final base =
+          track?.base ??
+          (node is GerakNode && node.name.isNotEmpty ? node.name : '$node');
+      if (_allowedName(allowDroppedKeys, track?.name ?? base, base)) continue;
+      final label = track?.label ?? base;
+      structuredFindings.add(
+        DroppedKeysFinding(
+          label: label,
+          move: event.move,
+          keys: event.keys.toList(),
+          calm: event.calm,
+          at: at,
+          message:
+              'dropped keys: $label had its move "${event.move}" stop returning '
+              '${event.keys.join(', ')} at ${formatNumber(at)} ms'
+              '${event.calm ? ' under reduced motion' : ''}, which leaves them at a value the move '
+              'did not choose; return the same keys every time, also when calm, or pass "$base" in '
+              'allowDroppedKeys',
+        ),
+      );
+    }
+    if (calmSpans.isNotEmpty) {
       _checkReducedTravel(
         tracks.values,
+        isCalmFrame,
         allowReducedTravel,
         structuredFindings,
       );
       _checkAutoMotion(
         tracks: tracks,
-        engines: observer.engines,
+        engines: calmSwitch.on ? observer.engines : const {},
+        isCalmFrame: isCalmFrame,
+        calmSinceClockMs: calmSinceClockMs,
         allowAutoMotion: allowAutoMotion,
         clockNowMs: fakeNowMicros(tester) / 1000,
         startClockMs: startMicros / 1000,
@@ -1880,6 +1935,7 @@ List<String> _jumpsOf(_Track track) {
 /// exceeding reduced-motion thresholds (`> 8 px`, `> 15 deg`, `> 10%`).
 void _checkReducedTravel(
   Iterable<_Track> tracks,
+  bool Function(int frame) isCalmFrame,
   Set<String> allowReducedTravel,
   List<SceneFinding> out,
 ) {
@@ -1894,7 +1950,7 @@ void _checkReducedTravel(
       for (final s in run) {
         final visible =
             (s.drawn['opacity'] ?? 1) >= 0.05 && s.drawn['inView'] != 0;
-        if (!visible) {
+        if (!visible || !isCalmFrame(s.frame)) {
           origin = null;
           continue;
         }
@@ -1954,6 +2010,8 @@ const _reactiveBindings = {'onValue', 'valueAsPose', 'follow', 'derived'};
 void _checkAutoMotion({
   required Map<GerakNode, _Track> tracks,
   required Set<InspectableEngine> engines,
+  required bool Function(int frame) isCalmFrame,
+  required double? calmSinceClockMs,
   required Set<String> allowAutoMotion,
   required double clockNowMs,
   required double startClockMs,
@@ -1970,7 +2028,9 @@ void _checkAutoMotion({
       final prev = track.samples[i - 1];
       final curr = track.samples[i];
       final frameGap = curr.frame - prev.frame;
-      if (frameGap > 3) {
+      if (frameGap > 3 ||
+          !isCalmFrame(prev.frame) ||
+          !isCalmFrame(curr.frame)) {
         streakStart = null;
         restFrames = 0;
         continue;
@@ -2051,7 +2111,13 @@ void _checkAutoMotion({
             : (run.at >= startClockMs - 1000
                   ? math.max(stats.lastTickAt, clockNowMs)
                   : (stats.tickCount > 0 ? stats.lastTickAt : sceneTimeMs));
-        final elapsed = nowMs - run.at;
+        // Only what it ran since motion was reduced counts.
+        final elapsed = math.min(
+          nowMs - run.at,
+          calmSinceClockMs == null
+              ? double.infinity
+              : clockNowMs - calmSinceClockMs,
+        );
         if (elapsed > maxElapsed) maxElapsed = elapsed;
       }
       if (maxElapsed > 5000.0) {

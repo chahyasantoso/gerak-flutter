@@ -28,6 +28,12 @@
   a page that an opaque route covers.
 - `SheetCascade` follows the engine's reduced motion unless `calm` is given.
 - Fixed: a disposed `Timeline` left its inner engine undisposed.
+- `FrameLog` no longer counts a gap in which no frame was asked for as slow, and sums up the middle of each motion in a
+  line of its own (`FrameReport.middle`, `FrameNote.idle`).
+- A `{"calm": true}` step in a scene script switches reduced motion on or off while the scene runs.
+- `checkScene` reports a move that stops returning a key it returned before (`DroppedKeysFinding`, `allowDroppedKeys`). A
+  `switch` over every `SceneFinding` or `SceneStep` needs a case for the new one.
+- `ReorderItemContext.shownIndex`, the place a row is shown at during a drag.
 - `GerakInspector`, `GerakPerfOverlay`, and `calm`, `checkCost` and `fling` in `checkScene`.
 
 ## 0.0.1

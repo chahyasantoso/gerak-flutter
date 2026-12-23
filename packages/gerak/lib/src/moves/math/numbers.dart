@@ -25,8 +25,59 @@ double rubberBand(
   required double max,
   required double give,
 }) {
+  _checkBand('rubberBand', n, min: min, max: max, give: give);
+  if (n < min) return min - _stretch(min - n, give);
+  if (n > max) return max + _stretch(n - max, give);
+  return n;
+}
+
+/// The pull that [rubberBand] shows at [shown]: [rubberBand] the other way round, for the same
+/// [min], [max] and [give].
+///
+/// To catch something with a finger while it is stretched past its end, start the raw drag here, so
+/// it goes on from where it is drawn:
+///
+/// ```dart
+/// pulled = unband(offset, min: 0, max: last, give: 80); // the finger goes down
+/// pulled += dx; // it moves
+/// offset = rubberBand(pulled, min: 0, max: last, give: 80);
+/// ```
+///
+/// Inside `[min, max]`, returns [shown] unchanged. No pull reaches a stretch of the whole [give], so
+/// one of more than 95% of it, as a spring that overshoots can show, counts as 95%.
+///
+/// Throws a [RangeError] as [rubberBand] does.
+double unband(
+  double shown, {
+  required double min,
+  required double max,
+  required double give,
+}) {
+  _checkBand('unband', shown, name: 'shown', min: min, max: max, give: give);
+  if (shown < min) return min - _unstretch(min - shown, give);
+  if (shown > max) return max + _unstretch(shown - max, give);
+  return shown;
+}
+
+/// How much of a pull past an edge shows at first, before it gets harder.
+const _bandEase = 0.55;
+
+double _stretch(double pull, double give) =>
+    (1 - 1 / (pull * _bandEase / give + 1)) * give;
+
+double _unstretch(double stretch, double give) =>
+    (1 / (1 - math.min(stretch / give, 0.95)) - 1) * give / _bandEase;
+
+void _checkBand(
+  String what,
+  double n, {
+  String name = 'n',
+  required double min,
+  required double max,
+  required double give,
+}) {
   if (!n.isFinite) {
-    throw RangeError.value(n, 'n', 'Must be a finite number.');
+    throw RangeError.value(n, name, 'Must be a finite number.');
   }
   if (!min.isFinite) {
     throw RangeError.value(min, 'min', 'Must be a finite number.');
@@ -36,21 +87,12 @@ double rubberBand(
   }
   if (min > max) {
     throw RangeError(
-      'rubberBand: min ($min) must be less than or equal to max ($max).',
+      '$what: min ($min) must be less than or equal to max ($max).',
     );
   }
   if (!(give.isFinite && give > 0)) {
     throw RangeError.value(give, 'give', 'Must be a finite number above 0.');
   }
-  if (n < min) {
-    final d = min - n;
-    return min - (1 - 1 / (d * 0.55 / give + 1)) * give;
-  }
-  if (n > max) {
-    final d = n - max;
-    return max + (1 - 1 / (d * 0.55 / give + 1)) * give;
-  }
-  return n;
 }
 
 /// Returns the target congruent to [to] modulo [period] that is closest to [from].

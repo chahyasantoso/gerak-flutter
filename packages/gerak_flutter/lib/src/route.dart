@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show PaintingContextCallback;
 import 'package:flutter/semantics.dart' show SemanticsBinding;
 import 'package:flutter/widgets.dart';
 import 'package:gerak/gerak.dart' show Direction, Engine, MotionPolicy, Value;
+import 'package:gerak/moves.dart' show firstLookOpacity;
 
 import 'route_motion.dart';
 import 'stage.dart';
@@ -450,10 +451,6 @@ class _GerakRouteMotionTransition extends StatefulWidget {
 
 class _GerakRouteMotionTransitionState
     extends State<_GerakRouteMotionTransition> {
-  /// The opacity a page is drawn at, once, before it is to be seen: too faint to see, and enough for
-  /// Flutter to draw it.
-  static const _faint = 0.004;
-
   late Listenable _listenable;
   final SnapshotController _snapshot = SnapshotController();
   final _PicturePainter _picture = _PicturePainter();
@@ -470,7 +467,7 @@ class _GerakRouteMotionTransitionState
     super.dispose();
   }
 
-  /// [opacity], or [_faint] in the first frame of a transition that shows the page only later. At 0
+  /// [opacity], or [firstLookOpacity] in the first frame of a transition that shows the page only later. At 0
   /// Flutter doesn't draw a page at all, so its first drawing, the slowest, would fall on the frame
   /// where it starts to show. As the transition sets off, hardly anything moves yet.
   double _firstLook(double opacity, {required bool moving}) {
@@ -488,7 +485,7 @@ class _GerakRouteMotionTransitionState
     if (at.$1 <= 0 || (_drawn && at != _faintAt)) return opacity;
     _drawn = true;
     _faintAt = at;
-    return _faint;
+    return firstLookOpacity;
   }
 
   @override

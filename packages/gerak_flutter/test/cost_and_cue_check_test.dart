@@ -878,6 +878,14 @@ void main() {
           nodes: ['a', 'b'],
           message: 'awake at rest: 2',
         ),
+        DroppedKeysFinding(
+          label: 'page',
+          move: 'fade',
+          keys: ['veil'],
+          calm: true,
+          at: 100,
+          message: 'dropped keys: page',
+        ),
       ];
 
       final kinds = <String>[];
@@ -896,6 +904,7 @@ void main() {
           ResizedTextFinding(:final kind, :final sizes) => '$kind:$sizes',
           AwakeAtRestFinding(:final kind, :final awakeCount) =>
             '$kind:$awakeCount',
+          DroppedKeysFinding(:final kind, :final keys) => '$kind:$keys',
         };
         kinds.add(finding.kind);
         expect(summary, startsWith('${finding.kind}:'));
@@ -914,6 +923,7 @@ void main() {
         'samePicture',
         'resizedText',
         'awakeAtRest',
+        'droppedKeys',
       ]);
     });
   });

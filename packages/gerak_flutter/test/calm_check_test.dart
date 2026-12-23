@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -462,5 +463,139 @@ void main() {
         expect(report.clean, isTrue, reason: '$report');
       },
     );
+  });
+
+  group('a calm step', () {
+    /// A page fade whose veil is left out when calm, resting where it is fully veiled.
+    Widget veiled({required bool whole}) => _MotionBox(
+      rest: const {'opacity': 1, 'veil': 1},
+      useMotionScope: true,
+      onStart: (el, engine) {
+        final open = engine.value(0);
+        el.run(
+          Move<void>(
+            (t, start, _, _) => start.calm
+                ? {'opacity': 1, if (whole) 'veil': 0}
+                : {'opacity': 1, 'veil': 1 - t},
+            name: 'fade',
+          ),
+          null,
+          time: open,
+        );
+        open.set(1);
+      },
+    );
+    SceneScript script(String steps) =>
+        SceneScript.parse('{"steps": [$steps], "settle": 300}');
+    const tap = '{"tap": {"key": "trigger"}}, {"wait": 100}';
+
+    testWidgets('finds a key left out once motion is reduced', (tester) async {
+      final report = await checkScene(
+        tester,
+        () => veiled(whole: false),
+        script('$tap, {"calm": true}'),
+        loadFonts: false,
+      );
+      final finding = report.structuredFindings.single as DroppedKeysFinding;
+      expect(finding.label, 'box');
+      expect(finding.move, 'fade');
+      expect(finding.keys, ['veil']);
+      expect(finding.calm, isTrue);
+      expect(report.clean, isFalse);
+
+      final allowed = await checkScene(
+        tester,
+        () => veiled(whole: false),
+        script('$tap, {"calm": true}'),
+        allowDroppedKeys: const {'box'},
+        loadFonts: false,
+      );
+      expect(allowed.findings, isEmpty);
+    });
+
+    testWidgets('is clean when the calm pose has the same keys', (
+      tester,
+    ) async {
+      final report = await checkScene(
+        tester,
+        () => veiled(whole: true),
+        script('$tap, {"calm": true}, {"wait": 100}, {"calm": false}'),
+        loadFonts: false,
+      );
+      expect(report.findings, isEmpty);
+      expect(report.errors, isEmpty);
+    });
+
+    testWidgets('looks for travel only while motion is reduced', (
+      tester,
+    ) async {
+      Widget slide() => _MotionBox(
+        onStart: (el, _) => el.run(_ungatedLinear('x', 0, 96, 300), null),
+      );
+      final before = await checkScene(
+        tester,
+        slide,
+        script('{"wait": 400}, {"calm": true}, {"wait": 100}'),
+        loadFonts: false,
+      );
+      expect(before.findings, isEmpty);
+      final during = await checkScene(
+        tester,
+        slide,
+        script('{"wait": 100}, {"calm": true}, {"wait": 400}'),
+        loadFonts: false,
+      );
+      expect(during.structuredFindings.single, isA<ReducedTravelFinding>());
+      final after = await checkScene(
+        tester,
+        slide,
+        script('{"calm": true}, {"calm": false}, {"wait": 400}'),
+        loadFonts: false,
+      );
+      expect(after.findings, isEmpty);
+    });
+
+    testWidgets('counts auto motion from when motion was reduced', (
+      tester,
+    ) async {
+      Future<SceneReport> pulse(int calmMs) => checkScene(
+        tester,
+        () => _MotionBox(onStart: (el, _) => el.run(_ungatedPulse, null)),
+        script('{"wait": 4000}, {"calm": true}, {"wait": $calmMs}'),
+        loadFonts: false,
+      );
+      expect((await pulse(2000)).findings, isEmpty);
+      expect(
+        (await pulse(6000)).structuredFindings.single,
+        isA<AutoMotionFinding>(),
+      );
+    });
+
+    testWidgets('switches the app in a reel too', (tester) async {
+      final seen = <bool>[];
+      final out = Directory.systemTemp.createTempSync('gerak_calm_reel');
+      addTearDown(() => out.deleteSync(recursive: true));
+      final report = await renderReel(
+        tester,
+        () => Builder(
+          builder: (context) {
+            seen.add(MediaQuery.disableAnimationsOf(context));
+            return veiled(whole: true);
+          },
+        ),
+        script: script('{"wait": 60}, {"calm": true}, {"wait": 60}'),
+        out: out.path,
+        size: const Size(80, 80),
+        verify: true,
+        loadFonts: false,
+      );
+      expect(report.errors, isEmpty);
+      expect(report.same, isTrue);
+      expect(seen, [false, true, false, true]);
+    });
+
+    test('must be true or false', () {
+      expect(() => script('{"calm": 1}'), throwsFormatException);
+    });
   });
 }

@@ -377,6 +377,30 @@ final class _Engine<N> implements Engine<N> {
     caught?.rethrowIt();
   }
 
+  /// What has been told of dropped keys: to the observer for each element, and printed for each move.
+  final Set<(int?, String, String)> _debugTold = {};
+
+  void _debugDropped(
+    ElementState<N> element,
+    RunState<N> run,
+    Set<String> keys, {
+    required bool calm,
+  }) {
+    final names = keys.join(', ');
+    if (!_debugTold.add((element.id, run.move, names))) return;
+    final dropped = DroppedKeys(
+      node: element.node,
+      move: run.move,
+      keys: Set.unmodifiable(keys),
+      calm: calm,
+    );
+    EngineObserver.debugObserver?.onDroppedKeys(this, dropped);
+    if (_debugTold.add((null, run.move, names))) {
+      // ignore: avoid_print
+      print('gerak: $dropped');
+    }
+  }
+
   Step _guard(RunState<N> run, Step step) => (t, start) {
     try {
       return step(t, start);
@@ -1209,6 +1233,11 @@ final class _Engine<N> implements Engine<N> {
       exit: LaneState<N>('', LaneMode.replace, double.infinity, -1, _full),
       calm: _policy.isReduced,
     );
+    assert(() {
+      state.debugOnDroppedKeys = (run, keys, {required calm}) =>
+          _debugDropped(state, run, keys, calm: calm);
+      return true;
+    }());
     _elements.add(state);
     _byId[id] = state;
     _emit(ElementCall(_clock.now(), id, node, Pose.of(rest)));

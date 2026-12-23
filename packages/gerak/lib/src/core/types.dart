@@ -513,6 +513,40 @@ abstract interface class InspectableEngine {
   ElementInspection<Object?>? inspectNode(Object? node);
 }
 
+/// Keys that a move returned before and now leaves out, told in debug builds through
+/// [EngineObserver.onDroppedKeys].
+///
+/// The engine can't tell what such a key should be: it goes back to what lies under the run, such as
+/// the element's rest pose, or stays where it last was. A move that returns fewer keys when
+/// [Start.calm] is true does this when reduced motion is switched on while it runs.
+final class DroppedKeys {
+  /// The node the move moves.
+  final Object? node;
+
+  /// The move's name, or "anonymous".
+  final String move;
+
+  /// The keys it left out.
+  final Set<String> keys;
+
+  /// Whether the move ran under reduced motion then.
+  final bool calm;
+
+  /// Creates a [DroppedKeys].
+  const DroppedKeys({
+    required this.node,
+    required this.move,
+    required this.keys,
+    required this.calm,
+  });
+
+  @override
+  String toString() =>
+      'the move "$move" on $node stopped returning ${keys.join(', ')}'
+      '${calm ? ' under reduced motion' : ''}; '
+      'return the same keys every time, also when calm';
+}
+
 /// Global debug hook notified of engine lifecycle, cue events, and ticks.
 abstract class EngineObserver {
   /// Optional global observer invoked by engines when set; null by default.
@@ -529,6 +563,9 @@ abstract class EngineObserver {
 
   /// Called whenever a cue fires on [engine].
   void onCue(InspectableEngine engine, CueEvent event) {}
+
+  /// Called in debug builds when a move stops returning a key it returned before.
+  void onDroppedKeys(InspectableEngine engine, DroppedKeys dropped) {}
 
   /// Called at the end of each tick drawn by [engine].
   void onTick(InspectableEngine engine, double now, EngineStats stats) {}

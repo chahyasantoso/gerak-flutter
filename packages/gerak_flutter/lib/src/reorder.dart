@@ -204,8 +204,13 @@ typedef ReorderItemBuilder<T> = Widget Function(
 /// visible single-pointer or keyboard reorder controls alongside drag-to-reorder
 /// (WCAG 2.5.7 Dragging Movements).
 final class ReorderItemContext {
-  /// The item's current zero-based index in the list.
+  /// The item's current zero-based index in the list. During a drag it stays where it was: the list
+  /// changes at the drop.
   final int index;
+
+  /// The place the item is shown at now, for a row that shows its number. During a drag the held item
+  /// counts where it would be put down, and each item it has passed one place along.
+  final int shownIndex;
 
   /// The total number of items in the list.
   final int itemCount;
@@ -231,13 +236,14 @@ final class ReorderItemContext {
   /// Creates a [ReorderItemContext].
   const ReorderItemContext({
     required this.index,
+    int? shownIndex,
     required this.itemCount,
     required this.state,
     required this.isLifted,
     required this.moveUp,
     required this.moveDown,
     required this.moveTo,
-  });
+  }) : shownIndex = shownIndex ?? index;
 }
 
 /// Long-press lift and drag-to-reorder list built on [GerakPresence].
@@ -1216,7 +1222,8 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
     SchedulerBinding.instance
       ..addPostFrameCallback((_) {
         if (_closing || !mounted || !identical(_pendingCommit, commit)) return;
-        _pendingCommit = null;
+        // The rows are shown in their old places again.
+        setState(() => _pendingCommit = null);
         _slots = const [];
         _siblingTargets.clear();
         _latestSiblingSettles = 0;
@@ -1237,6 +1244,28 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
       });
     }
     widget.onReorder(fromIndex, clamped);
+  }
+
+  /// Where the item at [index] is shown: where a drag would leave it, and once dropped, where it waits
+  /// for the list to change.
+  int _shownIndex(Object key, int index) {
+    if (_pendingCommit case final commit?) {
+      final place = commit.expectedKeys.indexOf(key);
+      return place < 0 ? index : place;
+    }
+    switch (_state) {
+      case IdleReorder() || LiftedReorder() || DroppingReorder():
+        return index;
+      case DraggingReorder(
+        key: final held,
+        :final fromIndex,
+        :final targetIndex,
+      ):
+        if (key == held) return targetIndex;
+        if (fromIndex < index && index <= targetIndex) return index - 1;
+        if (targetIndex <= index && index < fromIndex) return index + 1;
+        return index;
+    }
   }
 
   String _moveActionLabel({required String? itemLabel, required bool forward}) {
@@ -1303,6 +1332,7 @@ class _GerakReorderState<T> extends State<GerakReorder<T>>
 
         final itemContext = ReorderItemContext(
           index: index,
+          shownIndex: _shownIndex(key, index),
           itemCount: itemCount,
           state: _state,
           isLifted: isLifted,

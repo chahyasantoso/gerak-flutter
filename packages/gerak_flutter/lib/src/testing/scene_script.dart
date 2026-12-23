@@ -126,6 +126,14 @@ final class HoldStep extends SceneStep {
   });
 }
 
+/// Switches reduced motion on or off while the scene runs, as the phone's "Remove animations" setting
+/// does with the app open: in the app's `MediaQuery` and on its engines.
+final class CalmStep extends SceneStep {
+  /// Whether motion is reduced from here on.
+  final bool on;
+  const CalmStep(this.on);
+}
+
 /// Lets [ms] pass, a frame at a time.
 final class WaitStep extends SceneStep {
   /// How long to wait.
@@ -144,8 +152,8 @@ final class FrameStep extends SceneStep {
 /// `{"tap": {"key": "add"}}`, `{"drag": {"text": "Card 1"}, "by": [0, -300], "ms": 300}`,
 /// `{"fling": {"key": "list"}, "by": [0, -200], "speed": 1200}`,
 /// `{"type": {"key": "name"}, "text": "Back day", "ms": 600}`,
-/// `{"hold": {"text": "Card 1"}, "ms": 700, "by": [0, 120], "moveMs": 300}`, `{"wait": 500}` or
-/// `{"frame": "after add"}`; a target is `key`, `text`, `tooltip` or `semantics`.
+/// `{"hold": {"text": "Card 1"}, "ms": 700, "by": [0, 120], "moveMs": 300}`, `{"wait": 500}`,
+/// `{"calm": true}` or `{"frame": "after add"}`; a target is `key`, `text`, `tooltip` or `semantics`.
 @immutable
 final class SceneScript {
   /// The steps, played in order.
@@ -253,6 +261,13 @@ SceneStep _step(Object? raw, int index) {
     );
   }
   if (raw.containsKey('wait')) return WaitStep(number('wait', 0));
+  if (raw.containsKey('calm')) {
+    final on = raw['calm'];
+    if (on is! bool) {
+      throw FormatException('$where: "calm" must be true or false');
+    }
+    return CalmStep(on);
+  }
   if (raw.containsKey('frame')) {
     final label = raw['frame'];
     if (label is! String) {
@@ -261,7 +276,7 @@ SceneStep _step(Object? raw, int index) {
     return FrameStep(label);
   }
   throw FormatException(
-    '$where must have "tap", "drag", "fling", "type", "hold", "wait" or "frame"',
+    '$where must have "tap", "drag", "fling", "type", "hold", "wait", "calm" or "frame"',
   );
 }
 

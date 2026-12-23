@@ -17,7 +17,7 @@ plays, when a finger drags it, and when it turns round half way, with no jump.
 | --- | --- |
 | A page whose open and close gerak draws | `GerakPageRoute(builder:, transitionDuration:, onRoute: openValue.set)`, then runs on `time: openValue` |
 | A standard transition | `GerakPageRoute(motion: RouteMotion.cupertino(), builder:)`, or `sharedAxis`, `fadeThrough`, `predictiveBack`; `veil:` fades pages through their flat colour |
-| A page gerak moves that fades | `PageVeil(node:, color:, child:)` with `veil` in the pose, not `opacity`, on a flat background |
+| A page gerak moves that fades | `PageVeil(node:, color:, child:)` with `veil` in the pose, not `opacity`, on a flat background; `firstLook(t, opacity)` has it drawn before it shows |
 | Page motion kept with its route | subclass `GerakPageRoute` and override `onRoute`, `onGone`, `onDispose` and `buildPage` |
 | Motion that follows any route (`MaterialPageRoute`, a bottom sheet) | `routeValue(engine, ModalRoute.of(context)!)` in `didChangeDependencies`, `stop()` in `dispose` |
 | Motion on a page while another page covers it | `onSecondary` on `GerakPageRoute`, or `RouteValue.secondary` |

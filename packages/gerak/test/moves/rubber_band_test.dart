@@ -167,4 +167,46 @@ void main() {
       });
     });
   });
+
+  group('unband', () {
+    test('gives back the pull that rubberBand shows', () {
+      for (final pull in [
+        -300.0,
+        -20.0,
+        -0.1,
+        0.0,
+        42.5,
+        100.0,
+        101.0,
+        400.0,
+      ]) {
+        final shown = rubberBand(pull, min: 0, max: 100, give: 80);
+        expect(
+          unband(shown, min: 0, max: 100, give: 80),
+          closeTo(pull, 1e-6),
+          reason: 'pulled to $pull',
+        );
+      }
+    });
+
+    test('stays finite at and past a stretch no pull reaches', () {
+      final most = unband(180, min: 0, max: 100, give: 80);
+      expect(most.isFinite, isTrue);
+      expect(unband(500, min: 0, max: 100, give: 80), most);
+      expect(
+        unband(-400, min: 0, max: 100, give: 80),
+        closeTo(100 - most, 1e-6),
+      );
+      expect(rubberBand(most, min: 0, max: 100, give: 80), closeTo(176, 1e-6));
+    });
+
+    test('throws $RangeError as rubberBand does', () {
+      expect(
+        () => unband(double.nan, min: 0, max: 1, give: 1),
+        throwsRangeError,
+      );
+      expect(() => unband(0, min: 2, max: 1, give: 1), throwsRangeError);
+      expect(() => unband(0, min: 0, max: 1, give: 0), throwsRangeError);
+    });
+  });
 }
