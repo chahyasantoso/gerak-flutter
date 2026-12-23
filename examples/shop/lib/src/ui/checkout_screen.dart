@@ -414,7 +414,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             ),
             Positioned(
-              left: 12,
+              left: 14,
               top: media.padding.top + 6,
               child: Moved(
                 node: _stage.back,

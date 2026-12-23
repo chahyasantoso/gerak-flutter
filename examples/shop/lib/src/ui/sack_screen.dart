@@ -173,7 +173,7 @@ class _SackScreenState extends State<SackScreen> {
             ),
           ),
           Positioned(
-            left: 12,
+            left: 14,
             top: media.padding.top + 6,
             child: Moved(
               node: _sack.back,
