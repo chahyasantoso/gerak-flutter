@@ -25,21 +25,28 @@ class GerakStage {
   final Map<String, PausableTime> _pausables = {};
   bool _disposed = false;
 
-  /// Creates a [GerakStage] with an optional [clock], [writer], and initial [policy].
+  /// Creates a [GerakStage] with an optional [clock], [writer], initial [policy] and [history].
   ///
   /// When [clock] is omitted, an owned [FrameClock] is created and stopped on [dispose].
   /// When [writer] is omitted, a [WidgetWriter] is created; pass a custom writer (such as
   /// `routeWriters(WidgetWriter(), CanvasWriter(...))`) to drive additional render targets on the
   /// same engine.
+  ///
+  /// [history] is how many ms back [Engine.rewindTo] can go, 0 for not at all. A node taken out
+  /// then hides at once, but its [GerakNode.onRemoved] waits until no rewind can bring it back. A
+  /// widget that waits for that to close a gap, such as a `GerakPresence`, belongs on a stage
+  /// without a history.
   GerakStage({
     Clock? clock,
     Writer<Object?>? writer,
     MotionPolicy policy = MotionPolicy.full,
+    double history = 0,
   }) : this._(
          clock ?? FrameClock(),
          clock == null,
          writer ?? WidgetWriter(),
          policy,
+         history,
        );
 
   GerakStage._(
@@ -47,10 +54,12 @@ class GerakStage {
     this._ownsClock,
     Writer<Object?> writer,
     MotionPolicy policy,
+    double history,
   ) : engine = createEngine<Object?>(
         clock: clock,
         writer: writer,
         policy: policy,
+        history: history,
       );
 
   /// The active [MotionPolicy] on [engine].

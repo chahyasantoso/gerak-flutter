@@ -18,10 +18,14 @@ final class Bench {
   Bench._(this.clock, this.writer, this.engine);
 }
 
-Bench bench() {
+Bench bench({double history = 0}) {
   final clock = ManualClock(0);
   final writer = CollectingWriter<Node>(clock);
-  return Bench._(clock, writer, createEngine(clock: clock, writer: writer));
+  return Bench._(
+    clock,
+    writer,
+    createEngine(clock: clock, writer: writer, history: history),
+  );
 }
 
 /// A clock like a browser's: time moves without drawing, so a call can land between two frames.

@@ -50,7 +50,11 @@ void replay<N>(
   required Writer<N> writer,
   required List<double> times,
 }) {
-  final engine = createEngine(clock: clock, writer: writer);
+  final engine = createEngine(
+    clock: clock,
+    writer: writer,
+    history: calls.any((call) => call is RewindCall<N>) ? double.infinity : 0,
+  );
   final elements = <int, Element<N>>{};
   final runs = <int, Run<Object?>>{};
   final values = <int, Value>{};
@@ -167,6 +171,10 @@ void replay<N>(
         }
       case RateCall<N>(:final value, :final rate, :final ms):
         _known(pausables, value, 'pausable time').setRate(rate, ms: ms);
+      case RewindCall<N>(:final to):
+        engine.rewindTo(to);
+      case ResumeCall<N>():
+        engine.resume();
       case PolicyCall<N>(:final policy):
         engine.policy = policy;
       case CueCall<N>(:final name, :final at, :final run):

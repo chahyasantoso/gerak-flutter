@@ -362,12 +362,16 @@ Pose? _stepAt<N>(
 void fixBases<N>(ElementState<N> element, PausableTimeState value, double now) {
   for (final lane in lanesInOrder(element)) {
     for (final run in lane.runs) {
-      if (!identical(run.time, value)) continue;
-      for (final segment in run.segments) {
-        if (segment is MoveSegment && segment.from <= now) {
-          segment.base ??= readingAt(value, segment.from);
-        }
-      }
+      if (identical(run.time, value)) fixRunBases(run, value, now);
+    }
+  }
+}
+
+/// [fixBases] for one [run] on [value].
+void fixRunBases<N>(RunState<N> run, PausableTimeState value, double now) {
+  for (final segment in run.segments) {
+    if (segment is MoveSegment && segment.from <= now) {
+      segment.base ??= readingAt(value, segment.from);
     }
   }
 }
@@ -1021,6 +1025,46 @@ bool _hasAnyClaim<N>(ElementState<N> element, RunState<N> run, double time) {
     }
   }
   return false;
+}
+
+/// Whether [prune] may find something to drop from [element].
+bool mayPrune<N>(ElementState<N> element) {
+  for (final lane in lanesInOrder(element)) {
+    if (lane.events.isNotEmpty || lane.runs.length > 1) return true;
+    for (final run in lane.runs) {
+      if (run.segments.length > 1) return true;
+    }
+  }
+  return false;
+}
+
+/// How many runs, segments and events [element] holds: what [prune] drops from.
+int heldBy<N>(ElementState<N> element) {
+  var held = 0;
+  for (final lane in lanesInOrder(element)) {
+    held += lane.events.length + lane.runs.length;
+    for (final run in lane.runs) {
+      held += run.segments.length;
+    }
+  }
+  return held;
+}
+
+/// Lets the runs of [element] on a value that ended after [time] go on, as they were then.
+void unendAfter<N>(ElementState<N> element, double time) {
+  for (final lane in lanesInOrder(element)) {
+    for (final run in lane.runs) {
+      for (final segment in run.segments) {
+        if (segment is! MoveSegment) continue;
+        final learned = segment.learned;
+        final endedAt = learned?.endedAt;
+        if (learned == null || endedAt == null || endedAt <= time) continue;
+        learned
+          ..endedAt = null
+          ..rest = null;
+      }
+    }
+  }
 }
 
 /// Drops what no query at or after [time] can see: runs a release emptied out, runs a later run

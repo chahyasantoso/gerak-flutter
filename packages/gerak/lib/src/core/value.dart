@@ -532,6 +532,29 @@ double readValue(ValueState value, double time) {
   return valueAt(value, time);
 }
 
+/// Forgets what happened to [value] after [time], as if it had not.
+void forgetValueAfter(ValueState value, double time) {
+  switch (value) {
+    case SetValueState():
+      value.history = _until(value.history, (entry) => entry.at <= time);
+    case SmoothValueState():
+      value.segments = _until(value.segments, (entry) => entry.at <= time);
+    case PausableTimeState(:final history):
+      final kept = _until(history, (entry) => entry.at <= time);
+      // One made after it begins at it instead.
+      final first = history.first;
+      value.history = kept.first.at <= time
+          ? kept
+          : [TimeEntry(time, 0, first.running, rate: first.toRate)];
+  }
+}
+
+/// The entries that pass [holds], or the first when none does.
+List<E> _until<E>(List<E> entries, bool Function(E entry) holds) {
+  final kept = entries.where(holds).toList();
+  return kept.isEmpty ? [entries.first] : kept;
+}
+
 ({PausableTimeState value, double reading})? _readingSample;
 
 /// Runs [work] with the pausable time [value] reading [reading], restoring what it read afterwards.

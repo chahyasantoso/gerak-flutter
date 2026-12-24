@@ -731,6 +731,35 @@ abstract interface class Engine<N> implements InspectableEngine {
   /// Calls [listener] whenever a cue fires on this engine. Returns a function that removes it.
   void Function() onCue(void Function(CueEvent event) listener);
 
+  /// Shows every element where it was at [time] on this engine's clock, and holds it there: call it
+  /// again with another time, earlier or later, to play the past back at any speed. [time] is kept
+  /// within what the engine has, the `history` [createEngine] was given; gives the time shown.
+  ///
+  /// [Engine.time] reads that time meanwhile. [watch], [cross], [after] and [cue] wait. Nodes that
+  /// came later are taken out, their place kept, and those gone since are back.
+  ///
+  /// ```dart
+  /// // Each frame, while the rewind button is held:
+  /// engine.rewindTo(engine.time().current - 2 * frameMs);
+  /// // When it is let go:
+  /// engine.resume();
+  /// ```
+  ///
+  /// Throws a [StateError] on an engine made without a history.
+  double rewindTo(double time);
+
+  /// Whether the engine is held at a moment of its past by [rewindTo].
+  bool get rewinding;
+
+  /// Goes on from the moment [rewindTo] shows, as if nothing after it had happened: every run at
+  /// the speed it had then, a timer or cue that has since gone off due again. What was made after
+  /// it is let go. Does nothing when the engine is not rewinding.
+  ///
+  /// A call that changes the motion while the engine rewinds, such as a new run, resumes it first,
+  /// so that run starts from the pose and speed of the moment shown. What the app itself keeps,
+  /// such as a score, is the app's to put back.
+  void resume();
+
   /// Calls [listener] with every call made on the engine, its elements, runs and values; returns a
   /// function that stops it. [record] uses it.
   void Function() onCall(void Function(Call<N> call) listener);
@@ -772,7 +801,7 @@ final class ValueWeight extends Weight {
 
 /// One engine call, stamped with the clock time it was made at. Elements, runs and values are ids.
 sealed class Call<N> {
-  /// Clock ms the call was made at.
+  /// Clock ms the call was made at. A rewind doesn't take it back.
   final double time;
   const Call(this.time);
 }
@@ -1043,6 +1072,21 @@ final class PauseCall<N> extends Call<N> {
   /// Whether it was resumed rather than paused.
   final bool running;
   const PauseCall(super.time, this.value, this.running);
+}
+
+/// [Engine.rewindTo] showed a moment of the past.
+final class RewindCall<N> extends Call<N> {
+  /// The moment shown, on the engine's clock.
+  final double to;
+
+  /// Creates a recorded [Engine.rewindTo] call at [time].
+  const RewindCall(super.time, this.to);
+}
+
+/// [Engine.resume] went on from the moment shown.
+final class ResumeCall<N> extends Call<N> {
+  /// Creates a recorded [Engine.resume] call at [time].
+  const ResumeCall(super.time);
 }
 
 /// [Engine.policy] set the motion policy.

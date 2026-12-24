@@ -567,6 +567,15 @@ final class _KeepingEngine<N> implements Engine<N> {
       _engine.pausableTime(running: running, rate: rate);
 
   @override
+  double rewindTo(double time) => _engine.rewindTo(time);
+
+  @override
+  bool get rewinding => _engine.rewinding;
+
+  @override
+  void resume() => _engine.resume();
+
+  @override
   void Function() after(double ms, void Function() fn) => _engine.after(ms, fn);
 
   @override
@@ -719,6 +728,8 @@ _PassResult _runPass(
       case PausableTimeCall<MotionToken>():
       case PauseCall<MotionToken>():
       case RateCall<MotionToken>():
+      case RewindCall<MotionToken>():
+      case ResumeCall<MotionToken>():
       case PolicyCall<MotionToken>():
       case CueCall<MotionToken>():
         break;

@@ -21,7 +21,12 @@ final class _Step {
 final class _Scene {
   final ManualClock clock = ManualClock();
   late final CollectingWriter<String> writer = CollectingWriter(clock);
-  late final Engine<String> engine = createEngine(clock: clock, writer: writer);
+  final double history;
+  late final Engine<String> engine = createEngine(
+    clock: clock,
+    writer: writer,
+    history: history,
+  );
   late final Recording<String> recording = record(engine);
   late final Value value = engine.value(0);
   late final Signal smooth = engine.smooth(value);
@@ -32,7 +37,10 @@ final class _Scene {
   ];
   final List<Run<Object?>> runs = [];
 
-  _Scene() {
+  /// The elements a script made part way through, by name.
+  final Map<String, Element<String>> spawned = {};
+
+  _Scene({this.history = 0}) {
     recording;
     elements;
     smooth;
@@ -40,14 +48,44 @@ final class _Scene {
   }
 
   Map<String, Pose> poses() => {
-    for (final element in elements) element.node: element.inspect().pose,
+    for (final element in engine.inspectAll()) element.node: element.pose,
   };
 }
 
 const _lanes = ['main', 'main', 'add', 'over'];
 
-/// A script of calls made at random, the same for the same [seed].
-List<_Step> _script(int seed) {
+/// A call on an element that comes, goes or follows others, or on how all of them move.
+_Step _life(math.Random random, double at, String name) {
+  final x = random.nextDouble() * 600 - 300;
+  final ms = 60 + random.nextDouble() * 840;
+  final of = random.nextInt(3);
+  return switch (random.nextInt(5)) {
+    0 || 1 => _Step(at, 'spawn $name', (scene) {
+      final made = scene.engine.element(name, {'x': x, 'opacity': 1});
+      scene.spawned[name] = made;
+      scene.runs.add(made.run(springTo, SpringToParams(to: {'x': -x})));
+    }, still: false),
+    2 => _Step(at, 'throw one spawned', (scene) {
+      if (scene.spawned.isEmpty) return;
+      scene.spawned.values.last.removeWith(
+        throwOut,
+        ThrowOutParams(vx: x, vy: -100, ms: ms),
+      );
+    }, still: false),
+    3 => _Step(at, 'shadow $name', (scene) {
+      scene.engine.derive(name, [
+        scene.elements[of],
+      ], (poses) => {'x': (poses.first['x'] ?? 0) + 5});
+    }, still: false),
+    _ => _Step(at, 'policy $of', (scene) {
+      scene.engine.policy = of == 0 ? MotionPolicy.reduced : MotionPolicy.full;
+    }, still: false),
+  };
+}
+
+/// A script of calls made at random, the same for the same [seed]. With [life], elements also come
+/// and go in it.
+List<_Step> _script(int seed, {bool life = false}) {
   final random = math.Random(seed);
   double within(double low, double high) =>
       low + (high - low) * random.nextDouble();
@@ -56,6 +94,10 @@ List<_Step> _script(int seed) {
   for (var i = 0; i < 14; i += 1) {
     // Some calls come together, as from one tap; the others between frames.
     if (random.nextInt(4) > 0) at += within(1, 220);
+    if (life && random.nextInt(5) == 0) {
+      steps.add(_life(random, at, 'n$i'));
+      continue;
+    }
     final e = random.nextInt(3);
     final lane = _lanes[random.nextInt(_lanes.length)];
     final key = random.nextBool() ? 'x' : 'y';
@@ -247,16 +289,89 @@ String? _difference(
   return null;
 }
 
+/// Plays [steps], and three times on the way shows six moments of the past and goes on from the
+/// last. Gives where a pose was not the one an engine that never rewound has at that time.
+String? _rewound(List<_Step> steps, int seed) {
+  const until = 2400.0;
+  final frames = [for (var t = 0.0; t <= until; t += 16) t];
+  final plain = _play(steps, frames, frames.toSet());
+  final random = math.Random(seed);
+  final scene = _Scene(history: 1500);
+  final time = scene.engine.time();
+  // What the script itself holds at each frame, which is the app's to put back.
+  final held = <double, (int, Map<String, Element<String>>)>{};
+  var from = -1.0;
+
+  String? compare(double at, String doing) {
+    final expected = plain[at]!;
+    final poses = scene.poses();
+    final found = expected.keys.length == poses.keys.length
+        ? _difference(expected, poses, within: 1e-5)
+        : 'the nodes are ${expected.keys} and ${poses.keys}';
+    return found == null ? null : '$doing $at: $found';
+  }
+
+  String? play(double to) {
+    final times = {
+      ...frames,
+      for (final step in steps) step.at,
+    }.where((at) => at > from && at <= to).toList()..sort();
+    for (final at in times) {
+      final clock = scene.clock.now() + at - time.current;
+      plain.containsKey(at) ? scene.clock.to(clock) : scene.clock.set(clock);
+      for (final step in steps) {
+        if (step.at > from && step.at <= at) step.call(scene);
+      }
+      from = at;
+      if (!plain.containsKey(at)) continue;
+      held[at] = (scene.runs.length, {...scene.spawned});
+      final found = compare(at, 'playing');
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  final turns = [for (var i = 0; i < 3; i += 1) 300.0 + random.nextInt(1900)]
+    ..sort();
+  for (final turn in turns) {
+    final found = play(turn);
+    if (found != null) return found;
+    final now = time.current;
+    final seen = [
+      for (final at in frames)
+        if (at <= now && at >= now - 1400) at,
+    ];
+    var to = now;
+    for (var i = 0; i < 6; i += 1) {
+      to = seen[random.nextInt(seen.length)];
+      scene.clock.to(scene.clock.now() + 16);
+      scene.engine.rewindTo(to);
+      final found = compare(to, 'from $now back at');
+      if (found != null) return found;
+    }
+    scene.clock.set(scene.clock.now() + 40);
+    scene.engine.resume();
+    final (runs, spawned) = held[to]!;
+    scene.runs.length = runs;
+    scene.spawned
+      ..clear()
+      ..addAll(spawned);
+    from = to;
+  }
+  return play(until);
+}
+
 void main() {
   /// Fails with the scripts, of [count], that [check] found something wrong in. Raise the count to
   /// search further, as after a change to the engine.
   void expectNone(
     String? Function(List<_Step> steps) check, {
     int count = 200,
+    bool life = false,
   }) {
     final wrong = <String>[];
     for (var seed = 0; seed < count; seed += 1) {
-      final steps = _script(seed);
+      final steps = _script(seed, life: life);
       String? found;
       try {
         found = check(steps);
@@ -348,6 +463,10 @@ void main() {
         }
         return null;
       }, count: 30);
+    });
+
+    test('draw the same poses when rewound and gone on from', () {
+      expectNone((steps) => _rewound(steps, steps.length), life: true);
     });
   });
 }

@@ -6,6 +6,7 @@ import '../moves/math/spring.dart';
 import 'compose.dart' show identity;
 import 'element.dart';
 import 'envelope.dart';
+import 'history.dart';
 import 'starts.dart';
 import 'types.dart';
 import 'value.dart';
@@ -41,13 +42,15 @@ final Move<Pose> _holdPose = Move<Pose>(
 );
 
 final class _AfterTimer {
+  final double made;
   final double at;
   final void Function() fn;
-  const _AfterTimer(this.at, this.fn);
+  const _AfterTimer(this.made, this.at, this.fn);
 }
 
 final class _PendingCue<N> {
   final String name;
+  final double made;
 
   /// When it fires, or null for when [run] lands.
   final double? fireAt;
@@ -56,6 +59,7 @@ final class _PendingCue<N> {
   final RunState<N>? runState;
   const _PendingCue({
     required this.name,
+    required this.made,
     required this.fireAt,
     this.run,
     this.element,
@@ -189,11 +193,50 @@ bool _startedBy<N>(FadeEvent event, RunState<N> run) {
 
 /// Makes an engine that writes every element's pose through [writer] on [clock]'s frames,
 /// starting under [policy].
+///
+/// With a [history] in ms, it keeps what it takes to show its last [history] ms again and to go on
+/// from any moment in them: see [Engine.rewindTo]. A node taken out then stays hidden that long
+/// before the writer is told to let it go, as a rewind may bring it back.
 Engine<N> createEngine<N>({
   required Clock clock,
   required Writer<N> writer,
   MotionPolicy policy = MotionPolicy.full,
-}) => _Engine<N>(clock, writer, policy);
+  double history = 0,
+}) {
+  if (history.isNaN || history < 0) {
+    throw RangeError.value(
+      history,
+      'history',
+      'gerak: history is a number of ms, at least 0',
+    );
+  }
+  return _Engine<N>(clock, writer, policy, history);
+}
+
+/// The engine's own time: the clock's, less what rewinds have taken back.
+final class _EngineClock implements Clock {
+  final Clock base;
+  double _takenBack = 0;
+
+  /// The time it stands at while the engine is held in a rewind.
+  double? held;
+
+  _EngineClock(this.base);
+
+  @override
+  double now() => held ?? base.now() - _takenBack;
+
+  @override
+  void schedule(void Function() tick) => base.schedule(tick);
+
+  /// Goes on from where it is held.
+  void release() {
+    final from = held;
+    if (from == null) return;
+    _takenBack = base.now() - from;
+    held = null;
+  }
+}
 
 final class _TimeSignal implements Signal {
   final Clock _clock;
@@ -238,6 +281,30 @@ final class _EngineWorld<N> implements World {
   }
 }
 
+/// An engine held at a moment of its past by [Engine.rewindTo].
+final class _Hold<N> {
+  /// The engine's time when the rewind began, and the oldest it can show.
+  final double from;
+  final double oldest;
+  final MotionPolicy policy;
+  final Map<ElementState<N>, GoneElement<N>> gone;
+
+  /// What every element was when the rewind began.
+  final Map<ElementState<N>, ElementMemo<N>> last;
+
+  /// The elements whose nodes show now.
+  Set<ElementState<N>> shown;
+
+  _Hold({
+    required this.from,
+    required this.oldest,
+    required this.policy,
+    required this.gone,
+    required this.last,
+    required this.shown,
+  });
+}
+
 /// The world a move of one element sees: reading another element marks it as a reader.
 final class _OwnWorld<N> implements World {
   final _Engine<N> _engine;
@@ -253,7 +320,7 @@ final class _OwnWorld<N> implements World {
 }
 
 final class _Engine<N> implements Engine<N> {
-  final Clock _clock;
+  final _EngineClock _clock;
   final Writer<N> _writer;
   MotionPolicy _policy;
   final Set<ElementState<N>> _elements = {};
@@ -306,6 +373,7 @@ final class _Engine<N> implements Engine<N> {
   final Expando<({ElementState<N> element, String key})> _elementSignals =
       Expando();
   final Set<SetValueState> _flingingValues = {};
+  late final double _madeAt;
   int _crossOrder = 0;
   late final Signal _timeSignal = _TimeSignal(_clock);
   late final Move<_DerivedParams<N>> _derived = Move(
@@ -315,7 +383,14 @@ final class _Engine<N> implements Engine<N> {
     name: 'derived',
   );
 
-  _Engine(this._clock, this._writer, this._policy) {
+  /// What a rewind needs, or null when the engine was made with none.
+  final EngineHistory<N, _AfterTimer, _PendingCue<N>>? _history;
+  _Hold<N>? _hold;
+
+  _Engine(Clock clock, this._writer, this._policy, double history)
+    : _clock = _EngineClock(clock),
+      _history = history > 0 ? EngineHistory(history) : null {
+    _madeAt = _clock.now();
     EngineObserver.debugObserver?.onEngineCreated(this);
   }
 
@@ -345,23 +420,26 @@ final class _Engine<N> implements Engine<N> {
   @override
   set policy(MotionPolicy value) {
     _failed = null;
-    final now = _clock.now();
-    _emit(PolicyCall(now, value));
+    _emit(PolicyCall(_calledAt, value));
     if (value == _policy) return;
     if (disposed) {
       _policy = value;
       return;
     }
+    resume();
+    final now = _clock.now();
     _Caught? caught;
     void onError(Object error, StackTrace stack) {
       caught ??= _Caught(error, stack);
     }
 
     _recover(now, _settleBefore, onError);
+    _history?.rememberPolicy(_policy, now);
     _policy = value;
     final calm = value.isReduced;
     for (final element in _elements) {
       _wake(element);
+      _remember(element, now);
       _recover(
         now,
         () => updateElementPolicy(
@@ -431,6 +509,9 @@ final class _Engine<N> implements Engine<N> {
     }
   }
 
+  /// The time on the caller's clock, which a rewind doesn't take back: what a [Call] is stamped with.
+  double get _calledAt => _clock.base.now();
+
   void _emit(Call<N> call) {
     for (final listener in [..._listeners]) {
       listener(call);
@@ -439,10 +520,10 @@ final class _Engine<N> implements Engine<N> {
 
   /// With [drawNow] false, a change made part way through a frame still waits for the next tick.
   void _schedule({bool drawNow = true}) {
-    if (disposed) return;
+    if (disposed || _hold != null) return;
     // Part way through a frame, as while widgets build, this frame's tick has passed: write the
     // change now, or it shows a frame late. A draw that fails is left to the next tick to report.
-    final clock = _clock;
+    final clock = _clock.base;
     final midFrame = drawNow && clock is FrameAwareClock && clock.midFrame;
     if (midFrame && _drawing == 0) {
       // A clock that can hold the draw to later in the frame gets every change made before then
@@ -541,9 +622,10 @@ final class _Engine<N> implements Engine<N> {
   void _runTimers(double now, _OnError onError) {
     if (_afterTimers.isEmpty) return;
     for (final timer in [..._afterTimers]) {
-      if (disposed) break;
+      if (disposed || _hold != null) break;
       if (timer.at > now) continue;
       if (!_afterTimers.remove(timer)) continue;
+      _history?.timers.add((what: timer, made: timer.made, fired: now));
       try {
         timer.fn();
       } catch (error, stack) {
@@ -580,7 +662,7 @@ final class _Engine<N> implements Engine<N> {
   void _runCues(double now, _OnError onWatchError) {
     if (_pendingCues.isEmpty) return;
     for (final cue in [..._pendingCues]) {
-      if (disposed) break;
+      if (disposed || _hold != null) break;
       if (!_pendingCues.contains(cue)) continue;
       if (_isRunCueCancelled(cue, now)) {
         _pendingCues.remove(cue);
@@ -588,6 +670,7 @@ final class _Engine<N> implements Engine<N> {
       }
       if (!cue.isDue(now)) continue;
       _pendingCues.remove(cue);
+      _history?.cues.add((what: cue, made: cue.made, fired: now));
       final runState = cue.runState;
       final CueEvent event = runState == null
           ? TimedCue(at: now, name: cue.name)
@@ -655,6 +738,29 @@ final class _Engine<N> implements Engine<N> {
   }
 
   void _detach(ElementState<N> element) {
+    final history = _history;
+    if (history != null) {
+      history.gone.add(
+        GoneElement(
+          element: element,
+          at: _clock.now(),
+          reader: _readers.contains(element),
+          dependents: {...?_derivedFrom[element]},
+          inputs: {
+            for (final MapEntry(:key, :value) in _derivedFrom.entries)
+              if (value.contains(element)) key,
+          },
+        ),
+      );
+    }
+    _unlink(element);
+    // A rewind may bring it back, so its node only hides until it no longer can.
+    if (!disposed) _writer.detach(element.node, keep: history != null);
+    _dirty = true;
+  }
+
+  /// Takes [element] out of all that finds it.
+  void _unlink(ElementState<N> element) {
     _elements.remove(element);
     _starts.forget(element);
     _readers.remove(element);
@@ -667,9 +773,48 @@ final class _Engine<N> implements Engine<N> {
       dependents.remove(element);
     }
     _byId.remove(element.id);
-    if (!disposed) _writer.detach(element.node);
-    _dirty = true;
   }
+
+  /// Keeps what [element] is for a rewind, before a call at [now] changes it.
+  void _remember(ElementState<N> element, double now) =>
+      _history?.remember(element, now);
+
+  /// Prunes [element], keeping what it was for a rewind when that drops anything.
+  void _prune(ElementState<N> element, double now) {
+    final history = _history;
+    if (history == null || !mayPrune(element)) {
+      prune(element, now - 1);
+      return;
+    }
+    final before = heldBy(element);
+    final kept = history.remember(element, now);
+    prune(element, now - 1);
+    if (kept && heldBy(element) == before) history.forgetLast(element);
+  }
+
+  /// Lets go of the nodes that no rewind can bring back any more.
+  void _forgetBefore(double time) {
+    final history = _history;
+    if (history == null) return;
+    final past = history.forgetBefore(time);
+    if (past.isEmpty) return;
+    final inUse = _nodesInUse(history);
+    for (final element in past) {
+      if (disposed) return;
+      if (inUse.contains(element.node)) continue;
+      _writer.detach(element.node);
+      _dirty = true;
+    }
+  }
+
+  /// The nodes with an element, or with one that a rewind can bring back: one made again on the
+  /// node of an element let go keeps it.
+  Set<N> _nodesInUse(
+    EngineHistory<N, _AfterTimer, _PendingCue<N>> history,
+  ) => {
+    for (final element in _elements) element.node,
+    for (final gone in history.gone) gone.element.node,
+  };
 
   void _use(ElementState<N> element, ValueState value) {
     (_users[value] ??= {}).add(element);
@@ -947,7 +1092,7 @@ final class _Engine<N> implements Engine<N> {
 
   @override
   void draw() {
-    if (disposed) return;
+    if (disposed || _hold != null) return;
     if (_debugFrozen) {
       _frozenTickPending = true;
       return;
@@ -1066,10 +1211,10 @@ final class _Engine<N> implements Engine<N> {
         if (!element.awake || !_elements.contains(element)) continue;
         _failed = null;
         try {
-          prune(element, now - 1);
+          _prune(element, now);
         } catch (error, stack) {
           _dropFailed(error, stack, now, onError);
-          _recover(now, () => prune(element, now - 1), onError);
+          _recover(now, () => _prune(element, now), onError);
         }
       }
       if (caught == null) {
@@ -1080,6 +1225,10 @@ final class _Engine<N> implements Engine<N> {
         }
       }
       _horizon = now - 1;
+      if (_history case final history?) {
+        _forgetBefore(now - history.ms);
+        if (history.gone.isNotEmpty) again = true;
+      }
       if (_runWatchers(now, onWatchError)) _dirty = true;
       for (final state in [..._flingingValues]) {
         if (disposed) break;
@@ -1144,12 +1293,208 @@ final class _Engine<N> implements Engine<N> {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _hold = null;
     _afterTimers.clear();
     _flingingValues.clear();
     _pendingCues.clear();
     _cueListeners.clear();
     _writer.dispose();
     EngineObserver.debugObserver?.onEngineDisposed(this);
+  }
+
+  @override
+  bool get rewinding => _hold != null;
+
+  @override
+  double rewindTo(double time) {
+    final history = _history;
+    if (history == null) {
+      throw StateError(
+        'gerak: this engine keeps no history to rewind; give createEngine a history',
+      );
+    }
+    if (time.isNaN) throw RangeError('gerak: rewindTo takes a time in ms');
+    if (disposed) return _clock.now();
+    final hold = _hold ??= _beginHold(history);
+    final to = math.min(hold.from, math.max(hold.oldest, time));
+    _emit(RewindCall(_calledAt, to));
+    _show(history, hold, to);
+    return to;
+  }
+
+  _Hold<N> _beginHold(EngineHistory<N, _AfterTimer, _PendingCue<N>> history) {
+    _failed = null;
+    final now = _clock.now();
+    _recover(now, _settleBefore, (_, _) {});
+    final all = {..._elements, for (final gone in history.gone) gone.element};
+    for (final element in all) {
+      for (final run in runsOf(element)) {
+        final time = run.time;
+        if (time is PausableTimeState) fixRunBases(run, time, now);
+      }
+    }
+    return _Hold(
+      from: now,
+      oldest: [now - history.ms, history.from, _madeAt].reduce(math.max),
+      policy: _policy,
+      gone: {for (final gone in history.gone) gone.element: gone},
+      last: {
+        for (final element in all)
+          element: ElementMemo(element, double.infinity),
+      },
+      shown: {..._elements},
+    );
+  }
+
+  /// Puts everything back as it was at [to] and writes it.
+  void _show(
+    EngineHistory<N, _AfterTimer, _PendingCue<N>> history,
+    _Hold<N> hold,
+    double to,
+  ) {
+    _clock.held = to;
+    _horizon = to - 1;
+    _policy = history.policyAt(to) ?? hold.policy;
+    final wasLeaving = {
+      for (final element in hold.shown)
+        if (element.notifiedLeaving) element,
+    };
+    _elements.clear();
+    _byId.clear();
+    // Every element first: one may read another.
+    for (final MapEntry(key: element, value: last) in hold.last.entries) {
+      final gone = hold.gone[element];
+      if (!history.isBornBy(element, to) || (gone != null && gone.at <= to)) {
+        continue;
+      }
+      (history.memoAt(element, to) ?? last).restore();
+      unendAfter(element, to);
+      _elements.add(element);
+      _byId[element.id] = element;
+    }
+    for (final element in hold.shown.difference(_elements)) {
+      _writer.detach(element.node, keep: true);
+    }
+    for (final element in _elements) {
+      Pose pose;
+      try {
+        pose = compose(element, to);
+      } on Object {
+        // Its move throws, as it did then.
+        pose = element.written ?? element.rest;
+      }
+      final leaving = element.notifiedLeaving;
+      final shown = hold.shown.contains(element);
+      final stays = shown && wasLeaving.contains(element) && !leaving;
+      // Taken out and put back, a node that was leaving is in place again.
+      if (stays) _writer.detach(element.node, keep: true);
+      if (!shown || stays || !_samePose(pose, element.written)) {
+        _writer.write(element.node, pose);
+        element.written = pose;
+      }
+      if (leaving && !(shown && wasLeaving.contains(element))) {
+        _writer.leaving(element.node);
+      }
+    }
+    hold.shown = {..._elements};
+    _writer.flush();
+  }
+
+  @override
+  void resume() {
+    final hold = _hold;
+    final history = _history;
+    if (hold == null || history == null) return;
+    if (!disposed) _emit(ResumeCall(_calledAt));
+    final to = _clock.now();
+    _hold = null;
+    _clock.release();
+    if (disposed) return;
+
+    // What was made after this moment never was.
+    final unborn = <N>{};
+    for (final MapEntry(key: element, value: last) in hold.last.entries) {
+      final here = {...runsOf(element)};
+      if (!_elements.contains(element)) {
+        if (history.isBornBy(element, to)) {
+          // Let go by then, but maybe shown on the way here: as it was when it went, for the next
+          // rewind.
+          last.restore();
+          continue;
+        }
+        for (final run in [...last.runs, ...history.runsAfter(element, to)]) {
+          run.dropped = true;
+        }
+        _unlink(element);
+        history.forgetElement(element);
+        unborn.add(element.node);
+        continue;
+      }
+      for (final run in [...last.runs, ...history.runsAfter(element, to)]) {
+        if (!here.contains(run)) run.dropped = true;
+      }
+    }
+    for (final gone in hold.gone.values) {
+      if (gone.at <= to || !_elements.contains(gone.element)) continue;
+      if (gone.reader) _readers.add(gone.element);
+      for (final dependent in gone.dependents) {
+        if (_elements.contains(dependent)) {
+          (_derivedFrom[gone.element] ??= {}).add(dependent);
+        }
+      }
+      for (final input in gone.inputs) {
+        if (_elements.contains(input)) {
+          (_derivedFrom[input] ??= {}).add(gone.element);
+        }
+      }
+    }
+
+    // What went off after this moment is still to come, if it was asked for by then.
+    for (final fired in history.timers) {
+      if (fired.fired > to) _afterTimers.add(fired.what);
+    }
+    _afterTimers.removeWhere((timer) => timer.made > to);
+    for (final fired in history.cues) {
+      if (fired.fired > to) _pendingCues.add(fired.what);
+    }
+    _pendingCues.removeWhere((cue) => cue.made > to);
+    history.forgetAfter(to);
+
+    for (final node in unborn.difference(_nodesInUse(history))) {
+      _writer.detach(node);
+      _dirty = true;
+    }
+
+    _pendingCuts.clear();
+    for (final element in _elements) {
+      element.awake = true;
+      _starts.forget(element);
+      for (final lane in lanesInOrder(element)) {
+        if (lane.weight case ValueLaneWeight(:final value)) {
+          _use(element, value);
+        }
+        for (final run in lane.runs) {
+          if (run.time case final time?) _use(element, time);
+          for (final segment in run.segments) {
+            if (segment.from > to) _starts.push(segment.from, element);
+          }
+        }
+      }
+    }
+    _Caught? caught;
+    for (final value in history.values) {
+      if (value is! SetValueState) continue;
+      if (settling(value, to)) _flingingValues.add(value);
+      final tracker = _setCrossings[value];
+      if (tracker == null) continue;
+      final before = tracker.last;
+      tracker.last = valueAt(value, to);
+      _fireCrossings(tracker.entries, before, tracker.last, (error, stack) {
+        caught ??= _Caught(error, stack);
+      });
+    }
+    _schedule(drawNow: false);
+    caught?.rethrowIt();
   }
 
   void _checkLive() {
@@ -1231,6 +1576,7 @@ final class _Engine<N> implements Engine<N> {
   @override
   Element<N> element(N node, Pose rest) {
     _checkLive();
+    resume();
     final id = _ids++;
     final state = ElementState<N>(
       id: id,
@@ -1247,12 +1593,13 @@ final class _Engine<N> implements Engine<N> {
     }());
     _elements.add(state);
     _byId[id] = state;
-    _emit(ElementCall(_clock.now(), id, node, Pose.of(rest)));
+    _history?.addElement(state, _clock.now());
+    _emit(ElementCall(_calledAt, id, node, Pose.of(rest)));
     final written = Pose.of(state.rest);
     state.written = written;
     _writer.write(node, written);
     _dirty = true;
-    final clock = _clock;
+    final clock = _clock.base;
     if (_drawing == 0 && clock is FrameAwareClock && clock.midFrame) {
       // Part way through a frame its rest, written above, is all this frame needs from a new
       // element: flushed now, it shows this frame, and the next tick draws it with the rest. A
@@ -1283,6 +1630,7 @@ final class _Engine<N> implements Engine<N> {
     if (inputs.isEmpty) {
       throw RangeError('gerak: derive requires at least one input element');
     }
+    resume();
     for (final input in inputs) {
       if (_ownHandles[input] != true) {
         throw RangeError(
@@ -1314,24 +1662,22 @@ final class _Engine<N> implements Engine<N> {
     final state = SetValueState(_ids++, bounded, bounds: bounds);
     final handle = _ValueHandle<N>(this, state);
     _values[handle] = state;
+    _history?.addValue(state);
     _emit(
-      ValueCall(
-        _clock.now(),
-        state.id,
-        initial,
-        min: min,
-        max: max,
-        give: give,
-      ),
+      ValueCall(_calledAt, state.id, initial, min: min, max: max, give: give),
     );
     return handle;
   }
 
+  /// From when values keep what they read: a speed looks back 100 ms, a rewind all of its history.
+  double _keepValuesFrom(double now) => now - 200 - (_history?.ms ?? 0);
+
   void _set(SetValueState state, double n, bool jump) {
+    resume();
     _failed = null;
     final now = _clock.now();
     final next = state.bounds?.apply(n) ?? n;
-    _emit(SetCall(now, state.id, n, jump));
+    _emit(SetCall(_calledAt, state.id, n, jump));
     _Caught? caught;
     void onError(Object error, StackTrace stack) {
       caught ??= _Caught(error, stack);
@@ -1340,7 +1686,7 @@ final class _Engine<N> implements Engine<N> {
     _recover(now, _settleBefore, onError);
     final previous = valueAt(state, now);
     _flingingValues.remove(state);
-    setValue(state, now, next, now - 200, jump);
+    setValue(state, now, next, _keepValuesFrom(now), jump);
     final using = _users[state] ?? <ElementState<N>>{};
     if (jump) {
       for (final element in using) {
@@ -1401,13 +1747,14 @@ final class _Engine<N> implements Engine<N> {
       spring: spring,
       restSpeed: restSpeed,
     );
+    resume();
     final now = _clock.now();
     final pointsCopy = points == null
         ? null
         : List<double>.unmodifiable(points);
     _emit(
       FlingCall(
-        now,
+        _calledAt,
         state.id,
         speed: speed,
         rate: rate,
@@ -1427,7 +1774,7 @@ final class _Engine<N> implements Engine<N> {
     final result = flingValue(
       state,
       now,
-      now - 200,
+      _keepValuesFrom(now),
       points: pointsCopy,
       snap: snap,
       speed: speed,
@@ -1515,7 +1862,8 @@ final class _Engine<N> implements Engine<N> {
     );
     final handle = _SignalHandle(_clock, state);
     _values[handle] = state;
-    _emit(SmoothCall(now, state.id, sourceState.id, k, c));
+    _history?.addValue(state);
+    _emit(SmoothCall(_calledAt, state.id, sourceState.id, k, c));
     return handle;
   }
 
@@ -1529,7 +1877,8 @@ final class _Engine<N> implements Engine<N> {
     final state = PausableTimeState(_ids++, now, running, rate);
     final handle = _PausableTimeHandle<N>(this, state);
     _values[handle] = state;
-    _emit(PausableTimeCall(now, state.id, running, rate: rate));
+    _history?.addValue(state);
+    _emit(PausableTimeCall(_calledAt, state.id, running, rate: rate));
     return handle;
   }
 
@@ -1544,8 +1893,9 @@ final class _Engine<N> implements Engine<N> {
   }
 
   void _setRunning(PausableTimeState state, bool running) {
+    if (runningAt(state, _clock.now()) != running) resume();
     final now = _clock.now();
-    _emit(PauseCall(now, state.id, running));
+    _emit(PauseCall(_calledAt, state.id, running));
     if (runningAt(state, now) == running) return;
     _changeTime(
       state,
@@ -1563,8 +1913,9 @@ final class _Engine<N> implements Engine<N> {
         'gerak: a rate turns over a finite ms, at least 0',
       );
     }
+    resume();
     final now = _clock.now();
-    _emit(RateCall(now, state.id, rate, ms));
+    _emit(RateCall(_calledAt, state.id, rate, ms));
     _changeTime(
       state,
       now,
@@ -1590,7 +1941,7 @@ final class _Engine<N> implements Engine<N> {
     for (final element in using) {
       fixBases(element, state, now);
     }
-    change(now - 200);
+    change(_keepValuesFrom(now));
     // Asleep while it was paused, they move again; paused, they are drawn once more and sleep.
     for (final element in using) {
       _wake(element);
@@ -1609,11 +1960,13 @@ final class _Engine<N> implements Engine<N> {
       throw RangeError('gerak: after delay must be finite and at least 0');
     }
     if (disposed) return () {};
-    final entry = _AfterTimer(_clock.now() + ms, fn);
+    final now = _clock.now();
+    final entry = _AfterTimer(now, now + ms, fn);
     _afterTimers.add(entry);
     _schedule(drawNow: false);
     return () {
       _afterTimers.remove(entry);
+      _history?.timers.removeWhere((fired) => identical(fired.what, entry));
     };
   }
 
@@ -1636,7 +1989,7 @@ final class _Engine<N> implements Engine<N> {
     }
     if (disposed) return () {};
     final now = _clock.now();
-    _emit(CueCall<N>(now, name, at: at, run: runEntry?.runId));
+    _emit(CueCall<N>(_calledAt, name, at: at, run: runEntry?.runId));
     if (run != null) {
       final element = runEntry!.element;
       final runState = runEntry.runState;
@@ -1652,6 +2005,7 @@ final class _Engine<N> implements Engine<N> {
     }
     final pending = _PendingCue<N>(
       name: name,
+      made: now,
       fireAt: at ?? (run == null ? now : null),
       run: run,
       element: runEntry?.element,
@@ -1661,6 +2015,7 @@ final class _Engine<N> implements Engine<N> {
     _schedule();
     return () {
       _pendingCues.remove(pending);
+      _history?.cues.removeWhere((fired) => identical(fired.what, pending));
     };
   }
 
@@ -1912,7 +2267,9 @@ final class _ElementHandle<N> implements Element<N> {
     Signal? weightBy,
   }) {
     final engine = _engine;
-    engine._failed = null;
+    engine
+      ..resume()
+      .._failed = null;
     if (weight != null && weightBy != null) {
       throw ArgumentError('gerak: a lane takes weight or weightBy, not both');
     }
@@ -1923,7 +2280,7 @@ final class _ElementHandle<N> implements Element<N> {
         : null;
     engine._emit(
       LaneCall(
-        engine._clock.now(),
+        engine._calledAt,
         id,
         name,
         mode,
@@ -1933,7 +2290,9 @@ final class _ElementHandle<N> implements Element<N> {
     );
     if (!_live()) return;
     final now = engine._settleBefore();
-    engine._wake(_state);
+    engine
+      .._remember(_state, now)
+      .._wake(_state);
     engine._declare(_state, name, mode, order, laneWeight);
     if (laneWeight is ValueLaneWeight) engine._use(_state, laneWeight.value);
     engine._relearn(now, engine._around(_state));
@@ -1943,12 +2302,16 @@ final class _ElementHandle<N> implements Element<N> {
   @override
   void release(String name, {required double ms, double? at}) {
     final engine = _engine;
-    engine._failed = null;
-    engine._emit(ReleaseCall(engine._clock.now(), id, name, ms, at));
+    engine
+      ..resume()
+      .._failed = null;
+    engine._emit(ReleaseCall(engine._calledAt, id, name, ms, at));
     final lane = engine._laneNamed(_state, name);
     if (!_live() || lane == null) return;
     final now = engine._settleBefore();
-    engine._wake(_state);
+    engine
+      .._remember(_state, now)
+      .._wake(_state);
     final from = math.max(at ?? now, now);
     insertEvent(lane.events, ReleaseEvent(from, ms, engine._seq++));
     engine._relearn(now, engine._around(_state));
@@ -1964,26 +2327,21 @@ final class _ElementHandle<N> implements Element<N> {
     Signal? time,
   }) {
     final engine = _engine;
-    engine._failed = null;
+    engine
+      ..resume()
+      .._failed = null;
     final timeState = time == null ? null : engine._stateOf(time);
     final runId = engine._ids++;
     final laneName = lane ?? _main;
     R bound<R>(R Function<Q>(Move<Q> move, Q params) use) =>
         use<P>(move, params);
     engine._emit(
-      RunCall(
-        engine._clock.now(),
-        id,
-        runId,
-        laneName,
-        at,
-        timeState?.id,
-        bound,
-      ),
+      RunCall(engine._calledAt, id, runId, laneName, at, timeState?.id, bound),
     );
     RunState<N>? runState;
     if (_live()) {
       final now = engine._settleBefore();
+      engine._remember(_state, now);
       final laneState =
           engine._laneNamed(_state, laneName) ??
           engine._declare(_state, laneName, LaneMode.add, null, null);
@@ -2036,8 +2394,10 @@ final class _ElementHandle<N> implements Element<N> {
       }
     }
     final engine = _engine;
-    engine._failed = null;
-    engine._emit(CutCall(engine._clock.now(), id));
+    engine
+      ..resume()
+      .._failed = null;
+    engine._emit(CutCall(engine._calledAt, id));
     if (_live()) {
       engine._wake(_state);
       engine._markCut(_state);
@@ -2047,8 +2407,8 @@ final class _ElementHandle<N> implements Element<N> {
 
   @override
   void cut() {
-    final engine = _engine;
-    engine._emit(CutCall(engine._clock.now(), id));
+    final engine = _engine..resume();
+    engine._emit(CutCall(engine._calledAt, id));
     if (!_live()) return;
     engine._markCut(_state);
     engine._schedule();
@@ -2081,6 +2441,7 @@ final class _ElementHandle<N> implements Element<N> {
 
   @override
   void stop({String? lane}) {
+    _engine.resume();
     for (final state in lanesInOrder(_state)) {
       if (lane != null && state.name != lane) continue;
       for (final run in [...state.runs]) {
@@ -2102,10 +2463,14 @@ final class _ElementHandle<N> implements Element<N> {
   /// Ends an exit already playing: the element goes on the next draw.
   void _cutShort() {
     final engine = _engine;
-    engine._failed = null;
-    engine._emit(RemoveCall(engine._clock.now(), id, null, null, now: true));
+    engine
+      ..resume()
+      .._failed = null;
+    engine._emit(RemoveCall(engine._calledAt, id, null, null, now: true));
     final now = engine._settleBefore();
-    engine._wake(_state);
+    engine
+      .._remember(_state, now)
+      .._wake(_state);
     for (final run in [..._state.exit.runs]) {
       _drop(run);
     }
@@ -2123,11 +2488,15 @@ final class _ElementHandle<N> implements Element<N> {
 
   void _remove(Bound? bound, Step? step, Move<Object?>? exit, double? at) {
     final engine = _engine;
-    engine._failed = null;
-    engine._emit(RemoveCall(engine._clock.now(), id, bound, at));
+    engine
+      ..resume()
+      .._failed = null;
+    engine._emit(RemoveCall(engine._calledAt, id, bound, at));
     if (!_live() || _state.removeAt != null) return;
     final now = engine._settleBefore();
-    engine._wake(_state);
+    engine
+      .._remember(_state, now)
+      .._wake(_state);
     final from = math.max(at ?? now, now);
     final exitRun = step == null || exit == null
         ? null
@@ -2205,12 +2574,16 @@ final class _RunHandle<N, P> implements Run<P> {
   void change(P next) {
     final engine = _element._engine;
     final state = _element._state;
-    engine._failed = null;
-    engine._emit(ChangeCall(engine._clock.now(), _runId, next));
+    engine
+      ..resume()
+      .._failed = null;
+    engine._emit(ChangeCall(engine._calledAt, _runId, next));
     final runState = _runState;
     if (runState == null || runState.dropped || !_element._live()) return;
     final now = engine._settleBefore();
-    engine._wake(state);
+    engine
+      .._remember(state, now)
+      .._wake(state);
     final saved = [...runState.segments];
     final step = engine._guard(
       runState,
@@ -2254,12 +2627,16 @@ final class _RunHandle<N, P> implements Run<P> {
   void stop() {
     final engine = _element._engine;
     final state = _element._state;
-    engine._failed = null;
-    engine._emit(StopCall(engine._clock.now(), _runId));
+    engine
+      ..resume()
+      .._failed = null;
+    engine._emit(StopCall(engine._calledAt, _runId));
     final runState = _runState;
     if (runState == null || runState.dropped || !_element._live()) return;
     final now = engine._settleBefore();
-    engine._wake(state);
+    engine
+      .._remember(state, now)
+      .._wake(state);
     if (now < runState.startAt) {
       _drop(runState);
     } else if (takenOver(state, runState, now)) {
