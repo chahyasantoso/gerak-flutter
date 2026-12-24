@@ -20,6 +20,7 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
   with `fadeColour` and `fadeTextStyle`. Either keeps a fade from drawing offscreen first. See
   [Keeping it smooth](../gerak/doc/guide.md#keeping-it-smooth).
 - **Canvas:** `CanvasWriter` and `GerakCanvas` draw many things, such as particles, in one painter.
+  `SpriteWriter` draws hundreds of sprites from one image in one call.
   `composeWriters` and `routeWriters` send poses to more than one writer.
 - **Text:** `splitText` cuts text into letters or words, each with a node, and `SplitText` lays the
   whole text out once and places each piece at its measured box.

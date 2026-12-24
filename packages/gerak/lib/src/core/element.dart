@@ -349,7 +349,12 @@ Pose? _stepAt<N>(
 ) {
   if (run.time is! PausableTimeState) return segment.step(t, learned.start);
   final previous = _posedAt;
-  _posedAt = (own: segment.from + t, clock: time);
+  final own = segment.from + t;
+  // Never paused nor slowed since, the time is the clock's own, and there is nothing to tell.
+  if (previous == null && (own - time).abs() < 1e-9) {
+    return segment.step(t, learned.start);
+  }
+  _posedAt = (own: own, clock: time);
   try {
     return segment.step(t, learned.start);
   } finally {

@@ -300,6 +300,8 @@ String? _rewound(List<_Step> steps, int seed) {
   final time = scene.engine.time();
   // What the script itself holds at each frame, which is the app's to put back.
   final held = <double, (int, Map<String, Element<String>>)>{};
+  // The engine's own time at each frame, which adding and taking back may put a hair off it.
+  final shown = <double, double>{};
   var from = -1.0;
 
   String? compare(double at, String doing) {
@@ -325,6 +327,7 @@ String? _rewound(List<_Step> steps, int seed) {
       from = at;
       if (!plain.containsKey(at)) continue;
       held[at] = (scene.runs.length, {...scene.spawned});
+      shown[at] = time.current;
       final found = compare(at, 'playing');
       if (found != null) return found;
     }
@@ -345,7 +348,7 @@ String? _rewound(List<_Step> steps, int seed) {
     for (var i = 0; i < 6; i += 1) {
       to = seen[random.nextInt(seen.length)];
       scene.clock.to(scene.clock.now() + 16);
-      scene.engine.rewindTo(to);
+      scene.engine.rewindTo(shown[to]!);
       final found = compare(to, 'from $now back at');
       if (found != null) return found;
     }

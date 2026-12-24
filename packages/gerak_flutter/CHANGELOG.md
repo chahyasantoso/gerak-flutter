@@ -1,5 +1,7 @@
 ## Unreleased
 
+- `SpriteWriter`, a canvas writer that draws many nodes from one image in a single call.
+- `GerakStage(history:)` for an engine that can be rewound.
 - `GerakStage` and `GerakStageScope`.
 - `GerakPresence`, `SliverGerakPresence` and `GerakReorder`. `onReorder` may return a `Future` when the app
   saves before it changes its list.

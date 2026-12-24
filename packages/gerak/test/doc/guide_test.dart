@@ -171,6 +171,39 @@ void main() {
     expect(report.clean, isTrue, reason: '${report.toJson()}');
   });
 
+  test('rewind', () {
+    engine = createEngine<String>(clock: clock, writer: writer, history: 5000);
+    const frameMs = 16.0;
+    final box = engine.element('box', const {'x': 0})
+      ..run(springTo, const SpringToParams(to: {'x': 50}));
+    clock.step(200);
+    final then = box.inspect().pose['x']!;
+    // The first step of the loop is the last ms it goes forwards.
+    clock.step(304);
+    for (var i = 0; i < 10; i += 1) {
+      clock.step(frameMs);
+      engine.rewindTo(engine.time().current - 2 * frameMs);
+    }
+    expect(engine.time().current, closeTo(200, 1e-9));
+    expect(box.inspect().pose['x'], closeTo(then, 1e-9));
+    engine.resume();
+    clock.step(100);
+    expect(engine.time().current, closeTo(300, 1e-9));
+  });
+
+  test('slow motion', () {
+    final ambient = engine.pausableTime()..setRate(0.25, ms: 200);
+    clock
+      ..step(200)
+      ..step(100);
+    expect(ambient.rate, 0.25);
+    expect(ambient.current, closeTo(125 + 25, 1e-9));
+    final box = engine.element('box', const {'x': 0})
+      ..run(carrySpeed(easeTo), const EaseToParams(to: {'x': 50}, ms: 300));
+    clock.step(400);
+    expect(box.inspect().pose['x'], 50);
+  });
+
   test('record and replay', () {
     final recording = record(engine);
     engine

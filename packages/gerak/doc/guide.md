@@ -123,6 +123,9 @@ Moved(node: box, builder: (context, pose, child) => Text('${pose['x']?.round()}'
 - `CanvasWriter<N>(draw: (canvas, node, pose) {...})` keeps the poses of many light nodes, such as particles, and
   `GerakCanvas(writer:, origin:, size:)` paints them all in one `CustomPaint`, in the order they were made. Use it when
   there are hundreds of things, not for widgets.
+- `SpriteWriter<N>(image:, sprite: (node, pose) => rect)` is a canvas writer for nodes that are each a part of one
+  image, such as coins or sparks in a game: it draws them all in one call. The pose places, turns, scales and fades
+  each about its centre. Give `imageScale: 3` for an image drawn for a 3x screen.
 - `composeWriters([a, b])` sends every pose to each writer. `routeWriters<A, B>(a, b)` sends a node of type `A` to `a`
   and one of type `B` to `b`, which is how one engine moves widgets and canvas particles, or widgets and 3D nodes:
 
@@ -309,14 +312,15 @@ same poses at 30 and 60 fps.
 | `along` | `AlongParams(path:, ms:, ease:, rotate:)` | Travels a `path(...)` at even speed; `rotate: true` turns with the curve. |
 
 `springTo`, `kick`, `shift`, `arc`, `throwOut` and `follow` carry the speed the element already had; `easeTo` sets its
-own. A spring rings when damping is below `2 * sqrt(stiffness)`; the defaults sit just under that, settled to the eye
+own, unless it runs as `carrySpeed(easeTo)`. A spring rings when damping is below `2 * sqrt(stiffness)`; the defaults sit just under that, settled to the eye
 in about half a second.
 
 Wrappers and helpers:
 
 - `loop(move, ms:)` repeats a move every `ms`. A move shorter than `ms` holds where it ended until the next round, so a
   flight and the wait before the next one are one loop. `stepped(move, fps:)` snaps it to a global grid of `fps` frames a second,
-  for a deliberately choppy look. `scrub(move, ms:)` clamps `t` to `[0, ms]` so a value-driven run plays backwards
+  for a deliberately choppy look. `carrySpeed(move, ms:)` has a move that sets its own speed (`easeTo`, `keyframes`,
+  `along`) set off at the speed the element has and still land where and when it did. `scrub(move, ms:)` clamps `t` to `[0, ms]` so a value-driven run plays backwards
   when the value falls and never ends.
 - `Eases.linear`, `sineIn`/`Out`/`InOut`, `quad*`, `cubic*`, `quart*`, `expo*`, `back*`, `elasticOut`, `bounceIn`,
   `bounceOut`. `backEase(amount:, direction: EaseDirection.outward)`, `springEase(SpringOptions(...))` and
@@ -380,6 +384,9 @@ drag.set(details.localPosition.dx / width - 0.5);
   (`run(move, params, time: ambient)`) takes its `t` from the ms that time has run since the run started, so a loop
   holds where it is while paused, lets the engine sleep, and goes on from there when resumed, with no jump. Use it for
   ambient motion nobody sees for a while, such as a scene under a sheet. It cannot weight a lane.
+- `ambient.setRate(0.25, ms: 200)` turns that time to a quarter of the clock's, evenly over 200 ms: slow motion for the
+  runs on it, while the rest goes on. The motion stays smooth through the turn, and a run started while the time is slow
+  or paused carries the speed it finds.
 - A run started while Flutter builds a frame (in `build`, `didUpdateWidget`, a listener the build calls) is drawn in
   that same frame, so its first pose shows with the new layout. A run started between frames, as from a tap, is drawn
   at the next frame. `engine.draw()` composes and writes every element now; it is rarely needed by hand.
@@ -772,6 +779,33 @@ seeking, replays and the checks possible.
   them (`Recording.calls`, `stop()`), and `replay(calls, clock:, writer:, times:)` makes them again on a fresh engine,
   drawing a frame at each of `times`. A replay of a recording draws the same poses.
 - `seeded(seed)` for anything scattered; never `Random()` in a move.
+
+## Rewind
+
+An engine made with a `history` can show its last seconds again, and go on from any moment in them:
+
+```dart
+final engine = createEngine<Object>(clock: clock, writer: writer, history: 5000);
+
+// Each frame while the button is held, twice as fast as it played:
+engine.rewindTo(engine.time().current - 2 * frameMs);
+
+// When it is let go:
+engine.resume();
+```
+
+- `rewindTo(time)` puts every element where it was at `time`, forwards or backwards, and holds it there. The poses are the
+  ones it drew then, not a film played back, so any speed is smooth. It gives the time shown, which is kept within the
+  history. `engine.rewinding` tells whether it is held.
+- `resume()` goes on from there at the speed everything had, as if nothing after it had happened. A new run, or any call
+  that changes the motion, resumes by itself first: a hero caught in the middle of a rewind flies on from there.
+- Runs, values, pausable times and the motion policy go back too. A node taken out since comes back, and one made since
+  is let go. Timers from `after` and cues that went off since are due again.
+- What the app keeps itself, such as a score or which level it is, is the app's to put back.
+- `engine.time()` goes back with the rewind, so read it rather than the clock for the `at:` of a run.
+- A node taken out hides at once, but `GerakNode.onRemoved` waits until no rewind can bring it back. Widgets that wait
+  for it to close a gap (`GerakPresence`, `GerakReorder`) belong on an engine without a history.
+- `GerakStage(history: 5000)` makes its engine with one. Without a history nothing is kept and `rewindTo` throws.
 
 ## Checking the motion
 

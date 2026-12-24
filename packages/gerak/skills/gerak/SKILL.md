@@ -63,7 +63,9 @@ relayout), which also exports the core with its `Element` as `GerakElement`, and
   gives the time, with the painter placing each from it. Keep an element each only for things that react on their own.
 - **Motion nobody sees pauses on a pausable time.** Run ambient loops with `time: engine.pausableTime()` and
   `pause()` it while they are hidden: they hold, let the engine sleep, and go on from there on `resume()`. Stopping
-  and restarting a loop, or fading its lane, jumps.
+  and restarting a loop, or fading its lane, jumps. `setRate(0.25, ms: 200)` on that time is slow motion.
+- **A rewind is the engine's.** `createEngine(history: ms)`, then `engine.rewindTo(time)` each frame and `resume()`.
+  Never record poses to play them back: they can't be gone on from.
 - **Input is a value.** A scroll offset, a drag or a slider is `engine.value(0)` set from the listener
   (`scrollController.addListener(() => offset.set(controller.offset))`). Smooth one source once with
   `engine.smooth` and share the signal; every run reading it then agrees.
