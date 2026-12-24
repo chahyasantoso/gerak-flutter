@@ -80,12 +80,14 @@ typedef MoveFn<P> = Pose? Function(
 base class Move<P> {
   final MoveFn<P> _fn;
   final MoveTimingFn<P>? _timing;
+  final bool Function(Start start)? _holds;
 
   /// The move's name as `runs()` lists it.
   final String name;
 
-  /// Creates a named move with optional [timing] metadata.
-  const Move(this._fn, {this.name = 'anonymous', this._timing});
+  /// Creates a named move with optional [timing] metadata, and [holds] for one that can hold still
+  /// without ending.
+  const Move(this._fn, {this.name = 'anonymous', this._timing, this._holds});
 
   /// Runs the move at its own time [t] in ms; null once it is finished.
   Pose? call(double t, Start start, P params, World world) =>
@@ -93,6 +95,11 @@ base class Move<P> {
 
   /// Relative landing and settling durations in ms for [start] and [params], or null if unknown.
   MoveTiming? timing(Start start, P params) => _timing?.call(start, params);
+
+  /// Whether a run from [start] holds one pose for as long as it runs, as a [loop] does under
+  /// reduced motion: the engine then rests, where a move that never returns null would keep it
+  /// drawing.
+  bool holds(Start start) => _holds?.call(start) ?? false;
 }
 
 /// Where the engine reads time and asks for frames: [FrameClock] in Flutter, [ManualClock] in
@@ -236,6 +243,16 @@ abstract interface class PausableTime implements Signal {
 
   /// Starts the time again now, from what it read when it was paused. Does nothing when it runs.
   void resume();
+
+  /// The ms it passes for each ms of the clock: 1 keeps step with it, 0.25 is slow motion at a
+  /// quarter of the speed. While it is paused, the rate it goes on at.
+  double get rate;
+
+  /// Slows the time down or speeds it up to [rate], above 0, from now on: at once, or turning to it
+  /// evenly over [ms] of the clock. Every run on it goes on from where it is.
+  ///
+  /// A run started on it carries its speed over, whatever the rate; pause it to stop it.
+  void setRate(double rate, {double ms = 0});
 }
 
 /// A move running on an element: change its params, or stop it.
@@ -696,10 +713,11 @@ abstract interface class Engine<N> implements InspectableEngine {
   /// The clock's time in ms as a signal; the same object on every call. Not a run's `time` or a lane's weight.
   Signal time();
 
-  /// A time of its own, at 0 now and running unless [running] is false, that the app pauses and
-  /// resumes: a run's `time` for motion that should stop where it is while nobody sees it and
-  /// carry on from there. Not a lane's weight or a smooth source.
-  PausableTime pausableTime({bool running = true});
+  /// A time of its own, at 0 now and running unless [running] is false, that the app pauses,
+  /// resumes and slows down: a run's `time` for motion that should stop where it is while nobody
+  /// sees it and carry on from there, or play in slow motion. [rate] is the ms it passes for each
+  /// ms of the clock. Not a lane's weight or a smooth source.
+  PausableTime pausableTime({bool running = true, double rate = 1});
 
   /// Calls [fn] once after [ms] on this engine's clock; returns a function that cancels it.
   /// Pending callbacks do not run after [dispose].
@@ -996,7 +1014,25 @@ final class PausableTimeCall<N> extends Call<N> {
 
   /// Whether it began running.
   final bool running;
-  const PausableTimeCall(super.time, this.value, this.running);
+
+  /// The ms it passes for each ms of the clock.
+  final double rate;
+  const PausableTimeCall(super.time, this.value, this.running, {this.rate = 1});
+}
+
+/// [PausableTime.setRate] slowed a time down or sped it up.
+final class RateCall<N> extends Call<N> {
+  /// The time's id.
+  final int value;
+
+  /// The rate it turns to.
+  final double rate;
+
+  /// How long it takes to turn to it, in clock ms.
+  final double ms;
+
+  /// Creates a recorded [PausableTime.setRate] call at [time].
+  const RateCall(super.time, this.value, this.rate, this.ms);
 }
 
 /// [PausableTime.pause] or [PausableTime.resume] was called.

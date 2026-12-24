@@ -247,7 +247,8 @@ final class _OwnWorld<N> implements World {
   @override
   Pose poseOf(Identified element, double time) {
     _engine._readers.add(_state);
-    return _engine._world.poseOf(element, time);
+    final clockTime = clockTimeOf(time);
+    return outsideMove(() => _engine._world.poseOf(element, clockTime));
   }
 }
 
@@ -1202,6 +1203,7 @@ final class _Engine<N> implements Engine<N> {
     double startAt,
     ValueState? time,
     String moveName, {
+    required bool Function(Start start) holds,
     MoveTiming? Function(Start start)? timing,
   }) {
     final run = RunState<N>(
@@ -1213,7 +1215,12 @@ final class _Engine<N> implements Engine<N> {
       time: time,
     );
     run.segments.add(
-      MoveSegment(startAt, _guard(run, _stepOn(time, step)), timing: timing),
+      MoveSegment(
+        startAt,
+        _guard(run, _stepOn(time, step)),
+        holds: holds,
+        timing: timing,
+      ),
     );
     insertRun(lane, run);
     insertEvent(lane.events, StartEvent(startAt, run.seq));
@@ -1516,20 +1523,62 @@ final class _Engine<N> implements Engine<N> {
   Signal time() => _timeSignal;
 
   @override
-  PausableTime pausableTime({bool running = true}) {
+  PausableTime pausableTime({bool running = true, double rate = 1}) {
+    _checkRate(rate);
     final now = _clock.now();
-    final state = PausableTimeState(_ids++, now, running);
+    final state = PausableTimeState(_ids++, now, running, rate);
     final handle = _PausableTimeHandle<N>(this, state);
     _values[handle] = state;
-    _emit(PausableTimeCall(now, state.id, running));
+    _emit(PausableTimeCall(now, state.id, running, rate: rate));
     return handle;
   }
 
+  void _checkRate(double rate) {
+    if (!rate.isFinite || rate <= 0) {
+      throw RangeError.value(
+        rate,
+        'rate',
+        'gerak: a pausable time takes a finite rate above 0; use pause() to stop it',
+      );
+    }
+  }
+
   void _setRunning(PausableTimeState state, bool running) {
-    _failed = null;
     final now = _clock.now();
     _emit(PauseCall(now, state.id, running));
     if (runningAt(state, now) == running) return;
+    _changeTime(
+      state,
+      now,
+      (keepFrom) => setRunning(state, now, running, keepFrom),
+    );
+  }
+
+  void _setRate(PausableTimeState state, double rate, double ms) {
+    _checkRate(rate);
+    if (!ms.isFinite || ms < 0) {
+      throw RangeError.value(
+        ms,
+        'ms',
+        'gerak: a rate turns over a finite ms, at least 0',
+      );
+    }
+    final now = _clock.now();
+    _emit(RateCall(now, state.id, rate, ms));
+    _changeTime(
+      state,
+      now,
+      (keepFrom) => setRate(state, now, rate, ms, keepFrom),
+    );
+  }
+
+  /// Makes [change] to how [state] goes on from [now], keeping every run on it where it is.
+  void _changeTime(
+    PausableTimeState state,
+    double now,
+    void Function(double keepFrom) change,
+  ) {
+    _failed = null;
     _Caught? caught;
     void onError(Object error, StackTrace stack) {
       caught ??= _Caught(error, stack);
@@ -1541,7 +1590,7 @@ final class _Engine<N> implements Engine<N> {
     for (final element in using) {
       fixBases(element, state, now);
     }
-    setRunning(state, now, running, now - 200);
+    change(now - 200);
     // Asleep while it was paused, they move again; paused, they are drawn once more and sleep.
     for (final element in using) {
       _wake(element);
@@ -1827,6 +1876,13 @@ final class _PausableTimeHandle<N> implements PausableTime {
 
   @override
   void resume() => _engine._setRunning(_state, true);
+
+  @override
+  double get rate => rateAt(_state, _engine._clock.now());
+
+  @override
+  void setRate(double rate, {double ms = 0}) =>
+      _engine._setRate(_state, rate, ms);
 }
 
 final class _ElementHandle<N> implements Element<N> {
@@ -1948,6 +2004,7 @@ final class _ElementHandle<N> implements Element<N> {
         startAt,
         timeState,
         move.name,
+        holds: move.holds,
         timing: (start) => move.timing(start, params),
       );
       if (timeState != null) engine._use(_state, timeState);
@@ -2039,7 +2096,7 @@ final class _ElementHandle<N> implements Element<N> {
       _cutShort();
       return;
     }
-    _remove(null, null, '', at);
+    _remove(null, null, null, at);
   }
 
   /// Ends an exit already playing: the element goes on the next draw.
@@ -2061,10 +2118,10 @@ final class _ElementHandle<N> implements Element<N> {
   void removeWith<P>(Move<P> exit, P params, {double? at}) {
     R bound<R>(R Function<Q>(Move<Q> move, Q params) use) =>
         use<P>(exit, params);
-    _remove(bound, (t, start) => exit(t, start, params, _own), exit.name, at);
+    _remove(bound, (t, start) => exit(t, start, params, _own), exit, at);
   }
 
-  void _remove(Bound? bound, Step? step, String exitName, double? at) {
+  void _remove(Bound? bound, Step? step, Move<Object?>? exit, double? at) {
     final engine = _engine;
     engine._failed = null;
     engine._emit(RemoveCall(engine._clock.now(), id, bound, at));
@@ -2072,7 +2129,7 @@ final class _ElementHandle<N> implements Element<N> {
     final now = engine._settleBefore();
     engine._wake(_state);
     final from = math.max(at ?? now, now);
-    final exitRun = step == null
+    final exitRun = step == null || exit == null
         ? null
         : engine._begin(
             _state,
@@ -2081,7 +2138,8 @@ final class _ElementHandle<N> implements Element<N> {
             step,
             from,
             null,
-            exitName,
+            exit.name,
+            holds: exit.holds,
           );
     _state.removeAt = from;
     try {
@@ -2164,14 +2222,21 @@ final class _RunHandle<N, P> implements Run<P> {
     MoveTiming? nextTiming(Start start) => _move.timing(start, next);
     if (now < runState.startAt) {
       runState.segments = [
-        MoveSegment(runState.startAt, step, timing: nextTiming),
+        MoveSegment(
+          runState.startAt,
+          step,
+          holds: _move.holds,
+          timing: nextTiming,
+        ),
       ];
       runState.lastEvalTime = null;
       engine._starts.push(runState.startAt, state);
     } else if (takenOver(state, runState, now)) {
       return;
     } else {
-      runState.segments.add(MoveSegment(now, step, timing: nextTiming));
+      runState.segments.add(
+        MoveSegment(now, step, holds: _move.holds, timing: nextTiming),
+      );
       runState.lastEvalTime = null;
       engine._starts.push(now, state);
     }

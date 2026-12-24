@@ -154,8 +154,8 @@ void replay<N>(
           spring: spring,
           restSpeed: restSpeed,
         );
-      case PausableTimeCall<N>(:final value, :final running):
-        final created = engine.pausableTime(running: running);
+      case PausableTimeCall<N>(:final value, :final running, :final rate):
+        final created = engine.pausableTime(running: running, rate: rate);
         pausables[value] = created;
         signals[value] = created;
       case PauseCall<N>(:final value, :final running):
@@ -165,6 +165,8 @@ void replay<N>(
         } else {
           time.pause();
         }
+      case RateCall<N>(:final value, :final rate, :final ms):
+        _known(pausables, value, 'pausable time').setRate(rate, ms: ms);
       case PolicyCall<N>(:final policy):
         engine.policy = policy;
       case CueCall<N>(:final name, :final at, :final run):

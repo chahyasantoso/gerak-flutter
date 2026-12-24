@@ -1,6 +1,7 @@
 /// gerak's library of moves, easing curves and the math behind them.
 library;
 
+export 'src/moves/carry_speed.dart';
 export 'src/moves/decay.dart';
 export 'src/moves/first_look.dart';
 export 'src/moves/keyframes.dart';

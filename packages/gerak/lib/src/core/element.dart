@@ -62,6 +62,9 @@ sealed class Segment {
 final class MoveSegment extends Segment {
   final Step step;
   final MoveTiming? Function(Start start)? timing;
+
+  /// Whether the move holds one pose from the start it gets on.
+  final bool Function(Start start) holds;
   Learned? learned;
 
   /// On a pausable time, what it read at [from], once the engine has fixed it: the time may
@@ -70,7 +73,13 @@ final class MoveSegment extends Segment {
 
   /// Whether the segment only goes on with the one before it, under another motion policy.
   final bool policyOnly;
-  MoveSegment(super.from, this.step, {this.timing, this.policyOnly = false});
+  MoveSegment(
+    super.from,
+    this.step, {
+    required this.holds,
+    this.timing,
+    this.policyOnly = false,
+  });
 }
 
 final class StopSegment extends Segment {
@@ -303,7 +312,49 @@ Set<String> claims<N>(
 double _moveTime<N>(RunState<N> run, MoveSegment segment, double time) {
   final on = run.time;
   if (on is! PausableTimeState) return time - segment.from;
-  return readingAt(on, time) - (segment.base ?? readingAt(on, segment.from));
+  final reading = sampledReading(on) ?? readingAt(on, time);
+  return reading - (segment.base ?? readingAt(on, segment.from));
+}
+
+/// The clock time a move is posed at when that is not its run's start plus its own `t`, as on a
+/// pausable time that has been paused or slowed.
+({double own, double clock})? _posedAt;
+
+/// The clock time a move means by [time], which it works out as its run's start plus its `t`.
+double clockTimeOf(double time) {
+  final posed = _posedAt;
+  if (posed == null) return time;
+  return time == posed.own ? posed.clock : time + (posed.clock - posed.own);
+}
+
+/// Runs [work], which poses another element, outside the move being posed now.
+T outsideMove<T>(T Function() work) {
+  final previous = _posedAt;
+  if (previous == null) return work();
+  _posedAt = null;
+  try {
+    return work();
+  } finally {
+    _posedAt = previous;
+  }
+}
+
+/// What the move of [segment] returns at clock [time].
+Pose? _stepAt<N>(
+  RunState<N> run,
+  MoveSegment segment,
+  Learned learned,
+  double t,
+  double time,
+) {
+  if (run.time is! PausableTimeState) return segment.step(t, learned.start);
+  final previous = _posedAt;
+  _posedAt = (own: segment.from + t, clock: time);
+  try {
+    return segment.step(t, learned.start);
+  } finally {
+    _posedAt = previous;
+  }
 }
 
 /// Fixes what [value] read at the start of each started segment of [element]'s runs on it, before
@@ -413,13 +464,15 @@ Pose? runPose<N>(
       // A pausable time is a clock of the run's own, not a number the move maps.
       final on = run.time;
       final timed = on == null || on is PausableTimeState;
-      final (pose, isMoving) = _movePose(
-        segment.step,
-        learned,
-        timed ? null : on,
-        _moveTime(run, segment, time),
-        time,
-      );
+      final t = _moveTime(run, segment, time);
+      // Only a sampled reading goes back past the segment's start: the pose there is what the move
+      // would have come from.
+      final (
+        pose,
+        isMoving,
+      ) = t < 0 && on is PausableTimeState && sampledReading(on) != null
+          ? (_poseBefore(run, segment, learned, t, time), true)
+          : _movePose(run, segment, learned, timed ? null : on, t, time);
       assert(!isMoving || _debugCheckKeys(element, run, learned, pose));
       if (timed &&
           !identical(run.lane, element.exit) &&
@@ -456,15 +509,33 @@ bool _debugCheckKeys<N>(
   return true;
 }
 
-(Pose, bool) _movePose(
-  Step step,
+/// The pose at [t], before the segment began, in a straight line back from its first ms.
+Pose _poseBefore<N>(
+  RunState<N> run,
+  MoveSegment segment,
+  Learned learned,
+  double t,
+  double time,
+) {
+  final first = _stepAt(run, segment, learned, 0, time) ?? learned.start.pose;
+  final next = _stepAt(run, segment, learned, -t, time) ?? first;
+  return {
+    for (final MapEntry(key: name, :value) in first.entries)
+      name: 2 * value - (next[name] ?? value),
+  };
+}
+
+(Pose, bool) _movePose<N>(
+  RunState<N> run,
+  MoveSegment segment,
   Learned learned,
   ValueState? value,
   double t,
   double time,
 ) {
+  final step = segment.step;
   if (value == null) {
-    final pose = step(t, learned.start);
+    final pose = _stepAt(run, segment, learned, t, time);
     if (pose == null) return (_restOf(step, learned, t), false);
     if (t > learned.seen) learned.seen = t;
     return (pose, true);
@@ -477,7 +548,7 @@ bool _debugCheckKeys<N>(
 }
 
 /// Whether the run's segment at [time] is still moving: started, on the clock or on a running
-/// pausable time and not yet null, or on a smoothed value that has not yet landed.
+/// pausable time and not yet null nor holding still, or on a smoothed value that has not yet landed.
 bool moving<N>(ElementState<N> element, RunState<N> run, double time) {
   final i = _segmentAt(run, time, run.segments.length);
   if (i < 0) return false;
@@ -492,11 +563,13 @@ bool moving<N>(ElementState<N> element, RunState<N> run, double time) {
       } else if (on != null) {
         return settling(on, time);
       }
+      final learned = learn(element, run, i);
+      if (segment.holds(learned.start)) return false;
       if (run.lastEvalTime == time && run.lastEvalSegment == i) {
         return run.lastEvalMoving;
       }
-      final learned = learn(element, run, i);
-      return segment.step(_moveTime(run, segment, time), learned.start) != null;
+      final t = _moveTime(run, segment, time);
+      return _stepAt(run, segment, learned, t, time) != null;
   }
 }
 
@@ -514,7 +587,8 @@ RunStatus runStatus<N>(ElementState<N> element, RunState<N> run, double time) {
       if (on != null && on is! PausableTimeState) {
         return _ended(learned, time) ? RunStatus.ended : RunStatus.running;
       }
-      return segment.step(_moveTime(run, segment, time), learned.start) == null
+      final t = _moveTime(run, segment, time);
+      return _stepAt(run, segment, learned, t, time) == null
           ? RunStatus.ended
           : RunStatus.running;
   }
@@ -627,13 +701,9 @@ Learned _learnMove<N>(
     return view;
   }
 
-  return withSample(null, () {
+  return _afresh(() {
     final now = viewAt(at);
-    final before = withSample(at, () => viewAt(at - 1));
-    final Pose speed = {};
-    for (final MapEntry(key: name, :value) in now.entries) {
-      speed[name] = (value - (before[name] ?? value)) * 1000;
-    }
+    final speed = _speedAt(run.time, at, now, viewAt);
     final mode = lane.mode;
     final calm = element.calm;
     final probe = segment.step(
@@ -708,6 +778,49 @@ Learned _learnMove<N>(
       return true;
     }());
     return learned;
+  });
+}
+
+/// Runs [work] as the clock and every value were at the time it asks for, whatever is being sampled.
+T _afresh<T>(T Function() work) =>
+    outsideMove(() => withReading(null, 0, () => withSample(null, work)));
+
+/// The speed at [at] of what [viewAt] shows, [now] there, per second of the time [on] a run starting
+/// there goes by.
+///
+/// On a pausable time, what other runs on it do counts by that time's own ms. So a run started
+/// while it is paused goes on, once it resumes, as fast as the one before it went; and what moves on
+/// the clock counts by how much of it passes in one ms of a slowed time.
+Pose _speedAt(
+  ValueState? on,
+  double at,
+  Pose now,
+  Pose Function(double time) viewAt,
+) {
+  Pose change(double? reading) {
+    final before = withSample(
+      at,
+      () => reading == null || on is! PausableTimeState
+          ? viewAt(at - 1)
+          : withReading(on, reading, () => viewAt(at - 1)),
+    );
+    return {
+      for (final MapEntry(key: name, :value) in now.entries)
+        name: value - (before[name] ?? value),
+    };
+  }
+
+  if (on is! PausableTimeState) {
+    return change(null)..updateAll((_, value) => value * 1000);
+  }
+  final reading = readingAt(on, at);
+  final both = change(reading - 1);
+  final rate = runningAt(on, at) ? rateAt(on, at) : 1.0;
+  if (rate == 1) return both..updateAll((_, value) => value * 1000);
+  final byClock = change(reading);
+  return both..updateAll((name, value) {
+    final clock = byClock[name] ?? 0;
+    return (value - clock + clock / rate) * 1000;
   });
 }
 
@@ -798,6 +911,7 @@ void updateElementPolicy<N>(
         final next = MoveSegment(
           now,
           segment.step,
+          holds: segment.holds,
           timing: segment.timing,
           policyOnly: true,
         );

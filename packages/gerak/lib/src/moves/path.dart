@@ -150,20 +150,27 @@ final class AlongParams {
 
 /// Travels [AlongParams.path]'s shape from the element's current pose at even speed over `ms`,
 /// optionally turning `rotate` by the heading change since the path's start.
-final along = Move<AlongParams>((t, start, params, _) {
-  checkMs('along', params.ms);
-  if (t >= params.ms + 1) return null;
-  final u = (params.ease ?? Eases.linear)(clamp(t / params.ms, 0, 1));
-  checkNumber('along', 'u', u);
-  final first = params.path.sample(0);
-  final here = params.path.sample(u);
-  final Pose pose = {
-    'x': (start.pose['x'] ?? 0) + (here.x - first.x),
-    'y': (start.pose['y'] ?? 0) + (here.y - first.y),
-  };
-  if (params.rotate) {
-    pose['rotate'] =
-        (start.pose['rotate'] ?? 0) + (here.heading - first.heading);
-  }
-  return pose;
-}, name: 'along');
+final along = Move<AlongParams>(
+  (t, start, params, _) {
+    checkMs('along', params.ms);
+    if (t >= params.ms + 1) return null;
+    final u = (params.ease ?? Eases.linear)(clamp(t / params.ms, 0, 1));
+    checkNumber('along', 'u', u);
+    final first = params.path.sample(0);
+    final here = params.path.sample(u);
+    final Pose pose = {
+      'x': (start.pose['x'] ?? 0) + (here.x - first.x),
+      'y': (start.pose['y'] ?? 0) + (here.y - first.y),
+    };
+    if (params.rotate) {
+      pose['rotate'] =
+          (start.pose['rotate'] ?? 0) + (here.heading - first.heading);
+    }
+    return pose;
+  },
+  name: 'along',
+  timing: (_, params) {
+    checkMs('along', params.ms);
+    return (lands: params.ms, settles: params.ms);
+  },
+);

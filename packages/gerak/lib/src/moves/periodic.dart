@@ -61,40 +61,44 @@ final oscillate = Move<OscillateParams>((t, start, params, _) {
 /// short move with a wait after it is one loop.
 ///
 /// Under reduced motion (`start.calm`), holds the wrapped move's first frame (or `start.pose` if it
-/// returns null).
+/// returns null) and lets the engine rest.
 Move<P> loop<P>(Move<P> move, {required double ms}) {
   checkMs('loop', ms);
   // Where a run's move ends and the pose it holds, found once per start and params: the halving
   // takes some 40 calls, and a long wait would pay them on every frame of it.
   final ends = Expando<_LoopEnd<P>>();
-  return Move<P>((t, start, params, world) {
-    if (start.calm) return move(0, start, params, world) ?? start.pose;
-    final u = wrap(t, ms);
-    final end = ends[start];
-    if (end != null && identical(end.params, params) && u > end.at) {
-      return end.pose;
-    }
-    final pose = move(u, start, params, world);
-    if (pose != null) return pose;
-    // Ended before ms: find where by halving the round, and hold that pose.
-    if (move(0, start, params, world) == null) {
-      ends[start] = _LoopEnd(params, double.negativeInfinity, start.pose);
-      return start.pose;
-    }
-    var lo = 0.0;
-    var hi = u;
-    for (var i = 0; i < 40 && hi - lo > 1e-9; i += 1) {
-      final mid = (lo + hi) / 2;
-      if (move(mid, start, params, world) == null) {
-        hi = mid;
-      } else {
-        lo = mid;
+  return Move<P>(
+    (t, start, params, world) {
+      if (start.calm) return move(0, start, params, world) ?? start.pose;
+      final u = wrap(t, ms);
+      final end = ends[start];
+      if (end != null && identical(end.params, params) && u > end.at) {
+        return end.pose;
       }
-    }
-    final held = move(lo, start, params, world)!;
-    ends[start] = _LoopEnd(params, lo, held);
-    return held;
-  }, name: move.name);
+      final pose = move(u, start, params, world);
+      if (pose != null) return pose;
+      // Ended before ms: find where by halving the round, and hold that pose.
+      if (move(0, start, params, world) == null) {
+        ends[start] = _LoopEnd(params, double.negativeInfinity, start.pose);
+        return start.pose;
+      }
+      var lo = 0.0;
+      var hi = u;
+      for (var i = 0; i < 40 && hi - lo > 1e-9; i += 1) {
+        final mid = (lo + hi) / 2;
+        if (move(mid, start, params, world) == null) {
+          hi = mid;
+        } else {
+          lo = mid;
+        }
+      }
+      final held = move(lo, start, params, world)!;
+      ends[start] = _LoopEnd(params, lo, held);
+      return held;
+    },
+    name: move.name,
+    holds: (start) => start.calm,
+  );
 }
 
 /// Where a looped move ended for one run: after [at] in each round it holds [pose].
