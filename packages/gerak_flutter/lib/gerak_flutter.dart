@@ -22,7 +22,8 @@ export 'package:gerak/moves.dart'
         unband,
         valueAsPose;
 
-export 'src/canvas.dart' show CanvasWriter, GerakCanvas, CanvasDraw;
+export 'src/canvas.dart'
+    show CanvasWriter, GerakCanvas, CanvasDraw, SpriteWriter;
 export 'src/clock.dart' show FrameClock;
 export 'src/curved/bent_mesh.dart'
     show BentMesh, cardMatrix, nearnessOf, projectPoint;
