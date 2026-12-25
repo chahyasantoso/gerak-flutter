@@ -1,7 +1,14 @@
 ## Unreleased
 
 - `SpriteWriter`, a canvas writer that draws many nodes from one image in a single call.
-- `GerakStage(history:)` for an engine that can be rewound.
+- `GerakStage(history:)` for an engine that can be rewound: `Engine.rewindTo` shows any moment of its last seconds, and
+  `resume` goes on from there. On such an engine a node taken out hides at once, but `GerakNode.onRemoved` waits until no
+  rewind can bring it back, so keep `GerakPresence` and `GerakReorder` on an engine without a history.
+- From gerak, which this package exports: `PausableTime.setRate` for slow motion, and fixes to runs and `follow` on a paused
+  time and to a `loop` under reduced motion. gerak's own changelog has them all, with `carrySpeed` in
+  `package:gerak/moves.dart`.
+- Changed: a `switch` over every kind of `Call` needs `RateCall`, `RewindCall` and `ResumeCall`, and a class of your own that
+  implements `Engine` or `PausableTime` needs their new members.
 - `GerakStage` and `GerakStageScope`.
 - `GerakPresence`, `SliverGerakPresence` and `GerakReorder`. `onReorder` may return a `Future` when the app
   saves before it changes its list.
