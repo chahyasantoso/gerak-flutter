@@ -1912,8 +1912,7 @@ final class _ElementHandle<N> implements Element<N> {
     final timeState = time == null ? null : engine._stateOf(time);
     final runId = engine._ids++;
     final laneName = lane ?? _main;
-    R bound<R>(R Function<Q>(Move<Q> move, Q params) use) =>
-        use<P>(move, params);
+    final bound = _BoundMove<P>(move, params).use;
     engine._emit(
       RunCall(
         engine._clock.now(),
@@ -2059,8 +2058,7 @@ final class _ElementHandle<N> implements Element<N> {
 
   @override
   void removeWith<P>(Move<P> exit, P params, {double? at}) {
-    R bound<R>(R Function<Q>(Move<Q> move, Q params) use) =>
-        use<P>(exit, params);
+    final bound = _BoundMove<P>(exit, params).use;
     _remove(bound, (t, start) => exit(t, start, params, _own), exit.name, at);
   }
 
@@ -2100,6 +2098,19 @@ final class _ElementHandle<N> implements Element<N> {
     // this frame, so the exit starts on the next tick.
     engine._schedule(drawNow: false);
   }
+}
+
+/// A move with its params, for a [Bound] that hands both to a generic callback. A class rather than
+/// a closure inside `run` and `removeWith`, because dart2js crashes on that closure, so nothing
+/// built on gerak could be compiled for the web.
+final class _BoundMove<P> {
+  final Move<P> _move;
+  final P _params;
+
+  const _BoundMove(this._move, this._params);
+
+  R use<R>(R Function<Q>(Move<Q> move, Q params) callback) =>
+      callback<P>(_move, _params);
 }
 
 // Stands for the move of a run that is only being stopped.
