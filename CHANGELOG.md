@@ -1,0 +1,80 @@
+# Changelog
+
+What changed in the whole repository, newest first: the packages, the examples and the project itself. For every change to a
+package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) and
+[gerak_flutter](packages/gerak_flutter/CHANGELOG.md). Nothing is on pub.dev yet, so the entries go by date.
+
+## Unreleased
+
+Rewind, slow motion and sprites ([#40](https://github.com/chahyasantoso/gerak-flutter/pull/40)).
+Where an entry came with another pull request, it says so.
+
+- **gerak:** an engine made with a `history` can show its last seconds again with `rewindTo` and go on from any moment in them.
+  `PausableTime.setRate` is slow motion for the runs on that time. `carrySpeed` has `easeTo`, `keyframes` and `along` set off
+  at the speed the element has.
+- **gerak, fixed:** a run started on a paused time lost its speed, `follow` on a paused time threw, a `loop` under reduced
+  motion kept the engine awake, and `lands`, `settles` and cues did nothing for `keyframes` and `along`.
+- **gerak, to change in an app:** a `switch` over every kind of `Call` needs `RateCall`, `RewindCall` and `ResumeCall`, and a
+  class that implements `Engine` or `PausableTime` needs their new members.
+- **gerak_flutter:** `SpriteWriter` draws many nodes from one image in a single call, and `GerakStage` takes a `history`.
+- **gerak, fixed:** apps built on gerak compile for the web again ([#41](https://github.com/chahyasantoso/gerak-flutter/pull/41)).
+- **Examples:** `motion_art`, workout artwork whose scenes react to each rep and hand one ball and one line on ([#41](https://github.com/chahyasantoso/gerak-flutter/pull/41)).
+- **Project:** GitHub analyzes and tests every package on each pull request and on main. [Ideas for what could come
+  next](docs/next-ideas.md) are written down, and this changelog is new.
+
+## 23 December 2026
+
+- **gerak and gerak_flutter:** eight problems found in Playlift are fixed. Debug builds and `checkScene` tell of a move that
+  stops returning a key, `firstLook` draws a page before it shows, and `unband` is the way back from `rubberBand` ([#39](https://github.com/chahyasantoso/gerak-flutter/pull/39)).
+- **gerak_flutter:** page transitions stay steady. Zooming pages move as a picture, `veil:` fades a page without a layer, late
+  frames hold a transition up instead of making it jump, and `FrameLog` reports slow frames ([#33](https://github.com/chahyasantoso/gerak-flutter/pull/33)).
+- **gerak_flutter:** `GerakReorder` tells of a move at the drop, `GerakPageRoute` waits for its page to be built, and
+  `checkCost` reports needless pictures ([#32](https://github.com/chahyasantoso/gerak-flutter/pull/32)).
+- **gerak_flutter, fixed:** `relayout` under reduced motion, removing an item from a `GerakReorder`, uneven steps under a
+  finger ([#31](https://github.com/chahyasantoso/gerak-flutter/pull/31)), and a crash in `checkCost` ([#35](https://github.com/chahyasantoso/gerak-flutter/pull/35)).
+- **Skills:** `gerak-smooth`, for hunting down stutter on a phone ([#38](https://github.com/chahyasantoso/gerak-flutter/pull/38)).
+- **Shop:** the sack is a full page from the right, and buttons wait while the animation they start runs ([#37](https://github.com/chahyasantoso/gerak-flutter/pull/37)). Page moves are
+  lighter: fades are pictures, and nothing 3D is drawn under a sheet ([#34](https://github.com/chahyasantoso/gerak-flutter/pull/34)).
+
+## 22 December 2026
+
+- **gerak and gerak_flutter:** the motion and UX roadmap ([#29](https://github.com/chahyasantoso/gerak-flutter/pull/29)).
+  - Gestures: springs by feel, `decay`, `snapTo`, flung and bounded values, rubber bands.
+  - Lists: `GerakPresence`, `SliverGerakPresence` and `GerakReorder`.
+  - Transitions: `RouteMotion` presets, `MorphBox`, flights that can change target, `CollapsingHeader`.
+  - Reduced motion for a whole engine with `MotionPolicy`, and named cues, also as haptics.
+  - `GerakStage`, `PauseWhenHidden`, `GerakInspector` and `GerakPerfOverlay`.
+- **Shop:** a sack whose lines can be swiped away and brought back, and a checkout that stops at a step not finished ([#30](https://github.com/chahyasantoso/gerak-flutter/pull/30)).
+
+## 21 December 2026
+
+- **gerak_flutter:** letter motion with `SwapText` and `TypedText` ([#21](https://github.com/chahyasantoso/gerak-flutter/pull/21)), `EasedValue` and `GerakSwitcher` ([#26](https://github.com/chahyasantoso/gerak-flutter/pull/26)), `SwipeAside`
+  ([#27](https://github.com/chahyasantoso/gerak-flutter/pull/27)), `Moved.mirror` ([#25](https://github.com/chahyasantoso/gerak-flutter/pull/25)), and `BentMesh` and `Snapshot` for curved cards ([#19](https://github.com/chahyasantoso/gerak-flutter/pull/19)). `Moved` no longer rebuilds for each pose,
+  and `RollingCount` reuses what has not changed ([#20](https://github.com/chahyasantoso/gerak-flutter/pull/20)).
+- **gerak and gerak_flutter:** `SheetCascade`, and a route that drives the app's own value ([#18](https://github.com/chahyasantoso/gerak-flutter/pull/18)). `onShown`, more room in
+  `RollingCount`, and `idleInputs` ([#17](https://github.com/chahyasantoso/gerak-flutter/pull/17)). Motion inputs with types ([#24](https://github.com/chahyasantoso/gerak-flutter/pull/24)).
+- **Scene check:** steadier timing, a finding for things drawn before they are moved, and names in findings ([#16](https://github.com/chahyasantoso/gerak-flutter/pull/16)).
+- **gerak_scene:** moved to flutter_scene 0.25.1, whose world is right-handed: a scene written for 0.24 comes out mirrored
+  until it is changed ([#28](https://github.com/chahyasantoso/gerak-flutter/pull/28)).
+- **Examples:** the shop is the one complete example. `lists`, `stickman_scroll`, `landscape`, `bang_motion` and `arm` are gone
+  ([#23](https://github.com/chahyasantoso/gerak-flutter/pull/23)), and the shop and the cookie jar use the new text widgets ([#22](https://github.com/chahyasantoso/gerak-flutter/pull/22)).
+
+## 17 to 18 December 2026
+
+- **gerak:** pausable times, `Engine.after`, `Element.set`, and much less work per frame ([#14](https://github.com/chahyasantoso/gerak-flutter/pull/14), [#15](https://github.com/chahyasantoso/gerak-flutter/pull/15)).
+- **gerak_flutter:** `routeValue` and `GerakPageRoute` for motion that follows a route, fades without a layer with
+  `Moved(fadeScope: true)`, and swipe gestures ([#15](https://github.com/chahyasantoso/gerak-flutter/pull/15)). `Eased`, `RollingCount` and `RouteFlight`, and scripts that type and
+  long-press, from building Playlift ([#3](https://github.com/chahyasantoso/gerak-flutter/pull/3)).
+- **gerak_scene:** a `visible` pose key, and no writes for what did not change.
+- **Shop:** an editorial home, a loading page, launch screens and QRIS payment ([#5](https://github.com/chahyasantoso/gerak-flutter/pull/5)), then smoother on a Poco X6 ([#14](https://github.com/chahyasantoso/gerak-flutter/pull/14), [#15](https://github.com/chahyasantoso/gerak-flutter/pull/15)).
+- **Project:** the examples sit in one `examples/` folder ([#4](https://github.com/chahyasantoso/gerak-flutter/pull/4)), and [a page compares gerak with plain
+  Flutter](packages/gerak_flutter/doc/why-gerak.md).
+
+## 15 to 16 December 2026
+
+- **gerak:** the engine, moves, timeline, paths, rig and motion check, ported to Dart from the web version, with the
+  `gerak:check`, `gerak:docs` and `gerak:skills` commands.
+- **gerak_flutter:** the frame clock, widget and canvas writers, split text, the scrubber, scroll values, layout moves, depth,
+  and the scene check and reel render.
+- **gerak_scene:** a writer that moves flutter_scene nodes, and the blocks example.
+- **Shop:** the Christmas toy shop, with a 3D shelf, toy pages, a gift sack, a checkout and an order page ([#1](https://github.com/chahyasantoso/gerak-flutter/pull/1)).

@@ -563,8 +563,17 @@ final class _KeepingEngine<N> implements Engine<N> {
   Signal time() => _engine.time();
 
   @override
-  PausableTime pausableTime({bool running = true}) =>
-      _engine.pausableTime(running: running);
+  PausableTime pausableTime({bool running = true, double rate = 1}) =>
+      _engine.pausableTime(running: running, rate: rate);
+
+  @override
+  double rewindTo(double time) => _engine.rewindTo(time);
+
+  @override
+  bool get rewinding => _engine.rewinding;
+
+  @override
+  void resume() => _engine.resume();
 
   @override
   void Function() after(double ms, void Function() fn) => _engine.after(ms, fn);
@@ -718,6 +727,9 @@ _PassResult _runPass(
       case FlingCall<MotionToken>():
       case PausableTimeCall<MotionToken>():
       case PauseCall<MotionToken>():
+      case RateCall<MotionToken>():
+      case RewindCall<MotionToken>():
+      case ResumeCall<MotionToken>():
       case PolicyCall<MotionToken>():
       case CueCall<MotionToken>():
         break;

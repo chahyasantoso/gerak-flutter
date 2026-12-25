@@ -80,12 +80,14 @@ typedef MoveFn<P> = Pose? Function(
 base class Move<P> {
   final MoveFn<P> _fn;
   final MoveTimingFn<P>? _timing;
+  final bool Function(Start start)? _holds;
 
   /// The move's name as `runs()` lists it.
   final String name;
 
-  /// Creates a named move with optional [timing] metadata.
-  const Move(this._fn, {this.name = 'anonymous', this._timing});
+  /// Creates a named move with optional [timing] metadata, and [holds] for one that can hold still
+  /// without ending.
+  const Move(this._fn, {this.name = 'anonymous', this._timing, this._holds});
 
   /// Runs the move at its own time [t] in ms; null once it is finished.
   Pose? call(double t, Start start, P params, World world) =>
@@ -93,6 +95,11 @@ base class Move<P> {
 
   /// Relative landing and settling durations in ms for [start] and [params], or null if unknown.
   MoveTiming? timing(Start start, P params) => _timing?.call(start, params);
+
+  /// Whether a run from [start] holds one pose for as long as it runs, as a [loop] does under
+  /// reduced motion: the engine then rests, where a move that never returns null would keep it
+  /// drawing.
+  bool holds(Start start) => _holds?.call(start) ?? false;
 }
 
 /// Where the engine reads time and asks for frames: [FrameClock] in Flutter, [ManualClock] in
@@ -236,6 +243,16 @@ abstract interface class PausableTime implements Signal {
 
   /// Starts the time again now, from what it read when it was paused. Does nothing when it runs.
   void resume();
+
+  /// The ms it passes for each ms of the clock: 1 keeps step with it, 0.25 is slow motion at a
+  /// quarter of the speed. While it is paused, the rate it goes on at.
+  double get rate;
+
+  /// Slows the time down or speeds it up to [rate], above 0, from now on: at once, or turning to it
+  /// evenly over [ms] of the clock. Every run on it goes on from where it is.
+  ///
+  /// A run started on it carries its speed over, whatever the rate; pause it to stop it.
+  void setRate(double rate, {double ms = 0});
 }
 
 /// A move running on an element: change its params, or stop it.
@@ -696,10 +713,11 @@ abstract interface class Engine<N> implements InspectableEngine {
   /// The clock's time in ms as a signal; the same object on every call. Not a run's `time` or a lane's weight.
   Signal time();
 
-  /// A time of its own, at 0 now and running unless [running] is false, that the app pauses and
-  /// resumes: a run's `time` for motion that should stop where it is while nobody sees it and
-  /// carry on from there. Not a lane's weight or a smooth source.
-  PausableTime pausableTime({bool running = true});
+  /// A time of its own, at 0 now and running unless [running] is false, that the app pauses,
+  /// resumes and slows down: a run's `time` for motion that should stop where it is while nobody
+  /// sees it and carry on from there, or play in slow motion. [rate] is the ms it passes for each
+  /// ms of the clock. Not a lane's weight or a smooth source.
+  PausableTime pausableTime({bool running = true, double rate = 1});
 
   /// Calls [fn] once after [ms] on this engine's clock; returns a function that cancels it.
   /// Pending callbacks do not run after [dispose].
@@ -712,6 +730,35 @@ abstract interface class Engine<N> implements InspectableEngine {
 
   /// Calls [listener] whenever a cue fires on this engine. Returns a function that removes it.
   void Function() onCue(void Function(CueEvent event) listener);
+
+  /// Shows every element where it was at [time] on this engine's clock, and holds it there: call it
+  /// again with another time, earlier or later, to play the past back at any speed. [time] is kept
+  /// within what the engine has, the `history` [createEngine] was given; gives the time shown.
+  ///
+  /// [Engine.time] reads that time meanwhile. [watch], [cross], [after] and [cue] wait. Nodes that
+  /// came later are taken out, their place kept, and those gone since are back.
+  ///
+  /// ```dart
+  /// // Each frame, while the rewind button is held:
+  /// engine.rewindTo(engine.time().current - 2 * frameMs);
+  /// // When it is let go:
+  /// engine.resume();
+  /// ```
+  ///
+  /// Throws a [StateError] on an engine made without a history.
+  double rewindTo(double time);
+
+  /// Whether the engine is held at a moment of its past by [rewindTo].
+  bool get rewinding;
+
+  /// Goes on from the moment [rewindTo] shows, as if nothing after it had happened: every run at
+  /// the speed it had then, a timer or cue that has since gone off due again. What was made after
+  /// it is let go. Does nothing when the engine is not rewinding.
+  ///
+  /// A call that changes the motion while the engine rewinds, such as a new run, resumes it first,
+  /// so that run starts from the pose and speed of the moment shown. What the app itself keeps,
+  /// such as a score, is the app's to put back.
+  void resume();
 
   /// Calls [listener] with every call made on the engine, its elements, runs and values; returns a
   /// function that stops it. [record] uses it.
@@ -754,7 +801,7 @@ final class ValueWeight extends Weight {
 
 /// One engine call, stamped with the clock time it was made at. Elements, runs and values are ids.
 sealed class Call<N> {
-  /// Clock ms the call was made at.
+  /// Clock ms the call was made at. A rewind doesn't take it back.
   final double time;
   const Call(this.time);
 }
@@ -996,7 +1043,25 @@ final class PausableTimeCall<N> extends Call<N> {
 
   /// Whether it began running.
   final bool running;
-  const PausableTimeCall(super.time, this.value, this.running);
+
+  /// The ms it passes for each ms of the clock.
+  final double rate;
+  const PausableTimeCall(super.time, this.value, this.running, {this.rate = 1});
+}
+
+/// [PausableTime.setRate] slowed a time down or sped it up.
+final class RateCall<N> extends Call<N> {
+  /// The time's id.
+  final int value;
+
+  /// The rate it turns to.
+  final double rate;
+
+  /// How long it takes to turn to it, in clock ms.
+  final double ms;
+
+  /// Creates a recorded [PausableTime.setRate] call at [time].
+  const RateCall(super.time, this.value, this.rate, this.ms);
 }
 
 /// [PausableTime.pause] or [PausableTime.resume] was called.
@@ -1007,6 +1072,21 @@ final class PauseCall<N> extends Call<N> {
   /// Whether it was resumed rather than paused.
   final bool running;
   const PauseCall(super.time, this.value, this.running);
+}
+
+/// [Engine.rewindTo] showed a moment of the past.
+final class RewindCall<N> extends Call<N> {
+  /// The moment shown, on the engine's clock.
+  final double to;
+
+  /// Creates a recorded [Engine.rewindTo] call at [time].
+  const RewindCall(super.time, this.to);
+}
+
+/// [Engine.resume] went on from the moment shown.
+final class ResumeCall<N> extends Call<N> {
+  /// Creates a recorded [Engine.resume] call at [time].
+  const ResumeCall(super.time);
 }
 
 /// [Engine.policy] set the motion policy.

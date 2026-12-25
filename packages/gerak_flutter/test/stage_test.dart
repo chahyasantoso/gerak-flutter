@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gerak/moves.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 
 class _CustomStage extends GerakStage {
@@ -36,6 +37,65 @@ void main() {
 
         expect(custom, isA<GerakStage>());
         expect(custom.policy, equals(MotionPolicy.reduced));
+      });
+    });
+
+    group('history', () {
+      testWidgets('shows the past of its nodes again and goes on from it', (
+        tester,
+      ) async {
+        final clock = ManualClock();
+        final stage = GerakStage(clock: clock, history: 1000);
+        addTearDown(stage.dispose);
+        final removed = <GerakNode>[];
+        final node = GerakNode(name: 'box', onRemoved: removed.add);
+        const box = SizedBox.square(key: Key('box'), dimension: 10);
+        await tester.pumpWidget(
+          Align(
+            alignment: Alignment.topLeft,
+            child: Moved(node: node, child: box),
+          ),
+        );
+        double left() => tester.getTopLeft(find.byKey(const Key('box'))).dx;
+
+        final element = stage.engine.element(node, const {'x': 0});
+        clock.to(100);
+        element.run(springTo, const SpringToParams(to: {'x': 300}));
+        clock.to(200);
+        await tester.pump();
+        final then = left();
+        expect(then, greaterThan(0));
+        clock.to(500);
+        element.remove();
+        clock.to(600);
+        await tester.pump();
+        expect(node.state, NodeState.kept);
+        expect(removed, isEmpty);
+
+        stage.engine.rewindTo(200);
+        await tester.pump();
+        expect(node.state, NodeState.placed);
+        expect(left(), closeTo(then, 1e-6));
+        stage.engine.resume();
+        clock.to(700);
+        await tester.pump();
+        expect(left(), greaterThan(then));
+
+        element.remove();
+        clock
+          ..to(800)
+          ..to(1700);
+        expect(removed, isEmpty);
+        clock
+          ..to(1900)
+          ..to(1920);
+        expect(removed, [node]);
+      });
+
+      test('is off unless asked for', () {
+        final stage = GerakStage(clock: ManualClock());
+        addTearDown(stage.dispose);
+        expect(() => stage.engine.rewindTo(0), throwsStateError);
       });
     });
 

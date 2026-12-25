@@ -12,8 +12,10 @@ Many small things (crumbs, sparks, confetti) are cheaper as entries on one canva
   for things thrown or tapped on their own.
 - `CanvasWriter(selfFade: true)` fades by the paint's alpha instead of a layer per node: read `pose['opacity']` in
   `draw`.
+- Particles that are each a picture go in one image and a `SpriteWriter(image:, sprite:)`, which draws them all in one
+  call: for hundreds of them.
 - Scatter with `seeded(seed)`, never `Random()`, so the check sees the same burst at 60 and 30 fps.
 - Throw a particle with `kick` (a speed) or `arc` (a path that lands), and remove it with `removeWith` or at the end
   of its run, so the writer forgets it.
 
-Look up: `CanvasWriter`, `GerakCanvas`, `routeWriters`, `composeWriters`, `seeded`, `kick`, `arc`, `throwOut`.
+Look up: `CanvasWriter`, `SpriteWriter`, `GerakCanvas`, `routeWriters`, `composeWriters`, `seeded`, `kick`, `arc`, `throwOut`.

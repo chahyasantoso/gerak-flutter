@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import '../moves/math/decay.dart';
-import '../moves/math/numbers.dart' show rubberBand;
+import '../moves/math/numbers.dart' show mix, rubberBand;
 import '../moves/math/spring.dart';
 import 'types.dart';
 
@@ -146,42 +146,82 @@ final class SetValueState extends ValueState {
     : history = [ManualEntry(double.negativeInfinity, initial, false)];
 }
 
-/// From [at] on, a pausable time read [reading] ms and was [running] or paused.
+/// From [at] on, a pausable time reads [reading] ms and is [running] or paused. While it runs it
+/// goes at [rate] at first, and over [ms] turns evenly to [toRate].
 final class TimeEntry {
   final double at;
   final double reading;
   final bool running;
-  const TimeEntry(this.at, this.reading, this.running);
+
+  /// Ms it passes for each ms of the clock at [at].
+  final double rate;
+
+  /// The rate it turns to over [ms], and keeps after.
+  final double toRate;
+
+  /// How long it takes to turn to [toRate], in clock ms; 0 when it is there.
+  final double ms;
+
+  const TimeEntry(
+    this.at,
+    this.reading,
+    this.running, {
+    this.rate = 1,
+    double? toRate,
+    this.ms = 0,
+  }) : toRate = toRate ?? rate;
+
+  double readingAt(double time) {
+    if (!running) return reading;
+    final since = time - at;
+    if (ms <= 0) return reading + since * toRate;
+    final turning = math.min(since, ms);
+    return reading +
+        rate * turning +
+        (toRate - rate) * turning * turning / (2 * ms) +
+        toRate * (since - turning);
+  }
+
+  /// The rate at [time], or while it is paused the rate it goes on at.
+  double rateAt(double time) {
+    if (ms <= 0) return toRate;
+    if (!running) return rate;
+    return mix(rate, toRate, math.min(1, (time - at) / ms));
+  }
+
+  /// What is left at [time] of turning to [toRate], in clock ms.
+  double turningAt(double time) => running ? math.max(0, ms - (time - at)) : ms;
 }
 
 /// A time the app pauses and resumes: the ms that have passed while it ran, kept as the clock
 /// times it was paused and resumed at so a past time reads what it read then.
 final class PausableTimeState extends ValueState {
   List<TimeEntry> history;
-  PausableTimeState(super.id, double at, bool running)
-    : history = [TimeEntry(at, 0, running)];
+  PausableTimeState(super.id, double at, bool running, [double rate = 1])
+    : history = [TimeEntry(at, 0, running, rate: rate)];
+}
+
+/// The entry that says what [value] read at [time], or null before it was made.
+TimeEntry? _timeEntryAt(PausableTimeState value, double time) {
+  final history = value.history;
+  for (var i = history.length - 1; i >= 0; i -= 1) {
+    if (history[i].at <= time) return history[i];
+  }
+  return null;
 }
 
 /// What the pausable time [value] read at clock [time]: 0 before it was made.
-double readingAt(PausableTimeState value, double time) {
-  final history = value.history;
-  for (var i = history.length - 1; i >= 0; i -= 1) {
-    final entry = history[i];
-    if (entry.at <= time) {
-      return entry.running ? entry.reading + (time - entry.at) : entry.reading;
-    }
-  }
-  return history[0].reading;
-}
+double readingAt(PausableTimeState value, double time) =>
+    _timeEntryAt(value, time)?.readingAt(time) ?? value.history[0].reading;
 
 /// Whether the pausable time [value] was running at clock [time].
-bool runningAt(PausableTimeState value, double time) {
-  final history = value.history;
-  for (var i = history.length - 1; i >= 0; i -= 1) {
-    if (history[i].at <= time) return history[i].running;
-  }
-  return false;
-}
+bool runningAt(PausableTimeState value, double time) =>
+    _timeEntryAt(value, time)?.running ?? false;
+
+/// The ms [value] passes for each ms of the clock at [time]; while it is paused, the rate it goes
+/// on at.
+double rateAt(PausableTimeState value, double time) =>
+    (_timeEntryAt(value, time) ?? value.history[0]).rateAt(time);
 
 /// Pauses or resumes [value] at [at], forgetting what no time from [keepFrom] on reads.
 void setRunning(
@@ -190,11 +230,50 @@ void setRunning(
   bool running,
   double keepFrom,
 ) {
-  final reading = readingAt(value, at);
-  if (value.history.length > 1 && value.history.last.at == at) {
+  final entry = value.history.last;
+  _addTimeEntry(
+    value,
+    TimeEntry(
+      at,
+      entry.readingAt(at),
+      running,
+      rate: entry.rateAt(at),
+      toRate: entry.toRate,
+      ms: entry.turningAt(at),
+    ),
+    keepFrom,
+  );
+}
+
+/// Turns [value]'s rate to [rate] over [ms] from [at] on, forgetting what no time from [keepFrom]
+/// on reads.
+void setRate(
+  PausableTimeState value,
+  double at,
+  double rate,
+  double ms,
+  double keepFrom,
+) {
+  final entry = value.history.last;
+  _addTimeEntry(
+    value,
+    TimeEntry(
+      at,
+      entry.readingAt(at),
+      entry.running,
+      rate: ms > 0 ? entry.rateAt(at) : rate,
+      toRate: rate,
+      ms: ms,
+    ),
+    keepFrom,
+  );
+}
+
+void _addTimeEntry(PausableTimeState value, TimeEntry entry, double keepFrom) {
+  if (value.history.length > 1 && value.history.last.at == entry.at) {
     value.history.removeLast();
   }
-  value.history.add(TimeEntry(at, reading, running));
+  value.history.add(entry);
   // The last entry before keepFrom still says what times from keepFrom read.
   var first = 0;
   for (var i = 0; i < value.history.length; i += 1) {
@@ -394,7 +473,7 @@ double speedAt(ValueState value, double time) {
     case SmoothValueState():
       return _smoothStateAt(value, time).speed;
     case PausableTimeState():
-      return runningAt(value, time) ? 1000 : 0;
+      return runningAt(value, time) ? 1000 * rateAt(value, time) : 0;
   }
 }
 
@@ -451,6 +530,50 @@ double readValue(ValueState value, double time) {
     return valueAt(value, at) - speedAt(value, at) / 1000;
   }
   return valueAt(value, time);
+}
+
+/// Forgets what happened to [value] after [time], as if it had not.
+void forgetValueAfter(ValueState value, double time) {
+  switch (value) {
+    case SetValueState():
+      value.history = _until(value.history, (entry) => entry.at <= time);
+    case SmoothValueState():
+      value.segments = _until(value.segments, (entry) => entry.at <= time);
+    case PausableTimeState(:final history):
+      final kept = _until(history, (entry) => entry.at <= time);
+      // One made after it begins at it instead.
+      final first = history.first;
+      value.history = kept.first.at <= time
+          ? kept
+          : [TimeEntry(time, 0, first.running, rate: first.toRate)];
+  }
+}
+
+/// The entries that pass [holds], or the first when none does.
+List<E> _until<E>(List<E> entries, bool Function(E entry) holds) {
+  final kept = entries.where(holds).toList();
+  return kept.isEmpty ? [entries.first] : kept;
+}
+
+({PausableTimeState value, double reading})? _readingSample;
+
+/// Runs [work] with the pausable time [value] reading [reading], restoring what it read afterwards.
+T withReading<T>(PausableTimeState? value, double reading, T Function() work) {
+  final previous = _readingSample;
+  _readingSample = value == null ? null : (value: value, reading: reading);
+  try {
+    return work();
+  } finally {
+    _readingSample = previous;
+  }
+}
+
+/// What [withReading] has [value] read, or null outside it.
+double? sampledReading(PausableTimeState value) {
+  final sample = _readingSample;
+  return sample != null && identical(sample.value, value)
+      ? sample.reading
+      : null;
 }
 
 /// The time an `ended` check on a value run compares against `endedAt`.

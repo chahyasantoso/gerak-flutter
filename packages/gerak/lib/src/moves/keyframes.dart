@@ -143,45 +143,52 @@ Map<String, List<_Knot>> _smoothKnots(List<Keyframe> stops, Pose startPose) {
 }
 
 /// Eases through ordered `stops`, holding omitted properties, until `last.at + 1`, then null.
-final keyframes = Move<KeyframesParams>((t, start, params, _) {
-  final stops = params.stops;
-  final lastAt = _checkStops(stops);
-  final smooth = params.smooth;
-  if (smooth != null) {
-    final byKey = _smoothKnots(stops, start.pose);
+final keyframes = Move<KeyframesParams>(
+  (t, start, params, _) {
+    final stops = params.stops;
+    final lastAt = _checkStops(stops);
+    final smooth = params.smooth;
+    if (smooth != null) {
+      final byKey = _smoothKnots(stops, start.pose);
+      if (t >= lastAt + 1) return null;
+      return {
+        for (final MapEntry(key: name, value: knots) in byKey.entries)
+          name: _sampleSmooth(knots, t, smooth),
+      };
+    }
     if (t >= lastAt + 1) return null;
-    return {
-      for (final MapEntry(key: name, value: knots) in byKey.entries)
-        name: _sampleSmooth(knots, t, smooth),
-    };
-  }
-  if (t >= lastAt + 1) return null;
 
-  final Pose pose = {};
-  for (final stop in stops) {
-    for (final name in stop.to.keys) {
-      if (!pose.containsKey(name)) {
-        pose[name] = start.pose[name] ?? identity(name);
+    final Pose pose = {};
+    for (final stop in stops) {
+      for (final name in stop.to.keys) {
+        if (!pose.containsKey(name)) {
+          pose[name] = start.pose[name] ?? identity(name);
+        }
       }
     }
-  }
 
-  double prevAt = 0;
-  for (final stop in stops) {
-    final u = t >= stop.at
-        ? 1.0
-        : t <= prevAt
-        ? 0.0
-        : (t - prevAt) / (stop.at - prevAt);
-    if (u == 1) {
-      pose.addAll(stop.to);
-    } else if (u > 0) {
-      final eased = (stop.ease ?? Eases.linear)(u);
-      for (final MapEntry(key: name, value: target) in stop.to.entries) {
-        pose[name] = mix(pose[name] ?? target, target, eased);
+    double prevAt = 0;
+    for (final stop in stops) {
+      final u = t >= stop.at
+          ? 1.0
+          : t <= prevAt
+          ? 0.0
+          : (t - prevAt) / (stop.at - prevAt);
+      if (u == 1) {
+        pose.addAll(stop.to);
+      } else if (u > 0) {
+        final eased = (stop.ease ?? Eases.linear)(u);
+        for (final MapEntry(key: name, value: target) in stop.to.entries) {
+          pose[name] = mix(pose[name] ?? target, target, eased);
+        }
       }
+      prevAt = stop.at;
     }
-    prevAt = stop.at;
-  }
-  return pose;
-}, name: 'keyframes');
+    return pose;
+  },
+  name: 'keyframes',
+  timing: (_, params) {
+    final end = _checkStops(params.stops);
+    return (lands: end, settles: end);
+  },
+);

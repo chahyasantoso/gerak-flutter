@@ -1,5 +1,15 @@
 ## Unreleased
 
+- Rewind: an engine made with a `history` shows any moment of it with `Engine.rewindTo`, and `resume` goes on from there
+  at the speed everything had.
+- `PausableTime.setRate` for slow motion, and `Engine.pausableTime(rate:)`.
+- `carrySpeed`, which has `easeTo`, `keyframes` or `along` set off at the speed the element has.
+- `Run.lands`, `Run.settles` and cues work for `keyframes` and `along`.
+- Fixed: a run started while its pausable time was paused lost the speed the element had.
+- Fixed: `follow` on a pausable time that had been paused threw a `RangeError`.
+- Fixed: a `loop` that rests under reduced motion kept the engine awake.
+- `Call` has three new kinds, `RateCall`, `RewindCall` and `ResumeCall`: a `switch` over every kind needs them. A class of
+  your own that implements `Engine` or `PausableTime` needs their new members.
 - Springs by feel (`SpringOptions.feel`) and spring tokens (`GerakMotion`).
 - `decay`, `snapTo`, `Value.flingTo`, and values with bounds and rubber-band give.
 - `wrap` on `springTo`, `easeTo` and `snapTo` to turn the short way round.

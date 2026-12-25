@@ -19,6 +19,9 @@ String kindOf<N>(Call<N> call) => switch (call) {
   FlingCall() => 'fling',
   PausableTimeCall() => 'pausable time',
   PauseCall() => 'pause',
+  RateCall() => 'rate',
+  RewindCall() => 'rewind',
+  ResumeCall() => 'resume',
   PolicyCall() => 'policy',
   CueCall() => 'cue',
 };

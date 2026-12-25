@@ -1,0 +1,50 @@
+# Analyzes and tests every package on each pull request and on main.
+#
+# Tests that draw in 3D need Flutter GPU, which these machines don't have: run those on a computer
+# that does, as packages/gerak_scene/README.md and examples/shop/README.md say.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: ${{ matrix.directory }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - directory: packages/gerak
+            test: dart test
+          - directory: packages/gerak_flutter
+            test: flutter test
+          - directory: packages/gerak_scene
+            test: flutter test test/lens_test.dart test/rig_skeleton_test.dart
+          - directory: examples/motion_art
+            test: flutter test
+          - directory: examples/shop
+            test: flutter test --exclude-tags gpu
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.4
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: ${{ matrix.test }}

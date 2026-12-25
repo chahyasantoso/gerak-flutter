@@ -10,7 +10,13 @@ final class SteppedMove<P> extends Move<P> {
   /// The grid's frame rate.
   final double fps;
 
-  SteppedMove._(super.fn, this.fps, {required super.name, super.timing});
+  SteppedMove._(
+    super.fn,
+    this.fps, {
+    required super.name,
+    super.timing,
+    super.holds,
+  });
 }
 
 /// The [fps] of a move wrapped with [stepped], or null.
@@ -28,6 +34,7 @@ Move<P> stepped<P>(Move<P> move, {required double fps}) {
     },
     fps,
     name: move.name,
+    holds: move.holds,
     timing: (start, params) {
       final base = move.timing(start, params);
       if (base == null) return null;
