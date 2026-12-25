@@ -37,6 +37,8 @@ product page, a gift sack, a three-step checkout and an order page with a sleigh
 whole shopping trip on three phone sizes and render that trip as a reel. Everything else is shown by
 each package's own tests.
 
+What changed, and when, is in [CHANGELOG.md](CHANGELOG.md).
+
 ## Split text
 
 `splitText('Cookie jar')` cuts text into letters (grapheme clusters, so emoji and accents stay
