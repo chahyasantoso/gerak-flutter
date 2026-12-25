@@ -6,13 +6,13 @@ import 'package:shop/src/motion/shop_stage.dart';
 import 'package:shop/src/ui/melt_painter.dart';
 import 'package:shop/src/ui/order_painter.dart';
 import 'package:shop/src/ui/sky_painter.dart';
-import 'package:shop/src/ui/sparkle_painter.dart';
+import 'package:shop/src/ui/sprite_painter.dart';
 
 import '../support/shop_tests.dart' show testClock;
 
 /// A stage that paces its 3D views as on a phone, with no 3D loaded.
 ShopStage _stage([FrameClock? clock]) => ShopStage(
-  drawSparkle: drawSparkle,
+  drawSprites: drawSpriteSheet,
   drawSky: drawSky,
   drawOrder: drawOrder,
   drawMelt: drawMelt,

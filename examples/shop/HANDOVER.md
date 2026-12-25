@@ -109,9 +109,17 @@ calm version of its move (`calm: true`).
   and the carousel stand over the shelf's foot, above the bottom inset, with no panel behind them.
   Edge to edge, transparent system bars. `main.dart` locks portrait; Android and iOS manifests too.
 - `ui/stage_view.dart`: `shelfCamera(size, topInset, bottomInset)`; the stand shows at `_standShown`
-  (0.9) of its size. Layers: sky gradient, moon or sun, masthead, one `SceneView` that draws the
-  shelf, the veil that dims it and the turntable in one pass, the sky canvas (snow, sleigh), the
-  sparkle canvas, an error note when 3D cannot start.
+  (0.9) of its size. Layers: sky gradient, moon or sun, the sky canvas (sleigh, shooting stars),
+  masthead, one `SceneView` that draws the shelf, the veil that dims it and the turntable in one pass,
+  the falling snow, the sparkle canvas, an error note when 3D cannot start. `SkySpace` fits a canvas in
+  the sky's own px over the view.
+- `motion/sprites.dart` and `ui/sprite_painter.dart`: the falling snow, sparks and specks are
+  `SpriteWriter`s on one `SpriteSheet`, drawn once as the stage is made, in both looks. `SnowWriter`
+  makes the snow's one node a sprite for each flake; `SparkleWriter` places the specks after the
+  frame's other writes.
+- `motion/toy_cover.dart` (`ToyCover`): the sparkle canvas is over the 3D view, so a speck of the
+  tree's asks here whether a toy stands in front of it. Trying a model's triangles is dear (about
+  0.2 ms each in a browser on a cloud machine), so each speck's answer holds for 50 ms.
 - `ui/topic_index.dart`: the topics and the red line under the chosen one. The line is placed by
   measuring the words in the font they are drawn in (the `DefaultTextStyle` merged with the topic's
   own style); measured without it, the line stood off its word.
@@ -130,8 +138,8 @@ calm version of its move (`calm: true`).
   (the stage plus pure motion files), `models/` (loading the GLBs), `ui/`, and `app.dart` wiring
   with provider over a `MaterialApp`.
 - **The shop's engine** is in `motion/shop_stage.dart`, on a `GerakStage`, and its writer is
-  `routeWriters<GerakNode, Object>(widgets, routeWriters<MeltSheet, Object>(sheets, routeWriters<Sparkle, Object>(sparkles,
-  routeWriters<SkyThing, Node>(sky, SceneWriter(custom: {'glow': writeGlow}))))`.
+  `routeWriters<GerakNode, Object>(widgets, routeWriters<MeltSheet, Object>(sheets, routeWriters<Snow, Object>(snow,
+  routeWriters<SkyThing, Object>(sky, routeWriters<Node, Sparkle>(SceneWriter(custom: {'glow': writeGlow}), sparkles)))))`.
 - **The sack and the checkout have engines of their own.** Each route claims its stage
   (`ShopStage.claimSack`, `claimCheckout`: `SackSheetStage`, `CheckoutStage`) and disposes it when it
   unmounts. `SackBadge` (`ShopStage.sack`) is what outlives the sheet: the count the buttons show, the
@@ -362,8 +370,8 @@ route, so Back, the back key and "Back to the shop" all end the order the same w
   `Placed`, and it goes with the checkout's route. The old order number's nodes are disposed only at the
   next order or with the stage, because the engine lets go of them on its next frame (disposing at
   once threw "A GerakNode was used after being disposed").
-- UI: `ui/order_panel.dart` (`OrderPanel`: title, label, number, note, the canvas, the button,
-  keyed `back to the shop`), `ui/order_painter.dart` (`drawOrder`: sparks, the sack, and the sky's
+- UI: `ui/order_panel.dart` (`OrderPanel`: title, label, number, note, the canvas, the sparks' own over it, the button,
+  keyed `back to the shop`), `ui/order_painter.dart` (`drawOrder`: the sack, and the sky's
   sleigh through the new public `drawSleigh` in `sky_painter.dart`). `checkout_screen.dart` lays
   the panel over the sheet below the header (`checkoutHeaderHeight`), switches the back button to
   "Back to the shop", hides the edge swipe, and keeps the last cart while the page closes.

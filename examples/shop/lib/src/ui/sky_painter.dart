@@ -7,41 +7,27 @@ import '../motion/shop_stage.dart';
 
 /// The sky's paints in one look.
 final class _SkyPaints {
-  final Paint flakeHalo, flake, sleighFill, sleighLine, sleighThinLine;
+  final Paint sleighFill, sleighLine, sleighThinLine;
 
-  _SkyPaints({
-    required Color flakeHalo,
-    required Color flake,
-    required Color sleigh,
-  }) : flakeHalo = Paint()..color = flakeHalo,
-       flake = Paint()..color = flake,
-       sleighFill = Paint()..color = sleigh,
-       sleighLine = Paint()
-         ..color = sleigh
-         ..style = PaintingStyle.stroke
-         ..strokeWidth = 1.6
-         ..strokeCap = StrokeCap.round,
-       sleighThinLine = Paint()
-         ..color = sleigh
-         ..style = PaintingStyle.stroke
-         ..strokeWidth = 0.8
-         ..strokeCap = StrokeCap.round;
+  _SkyPaints({required Color sleigh})
+    : sleighFill = Paint()..color = sleigh,
+      sleighLine = Paint()
+        ..color = sleigh
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round,
+      sleighThinLine = Paint()
+        ..color = sleigh
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8
+        ..strokeCap = StrokeCap.round;
 }
 
-/// At night: white flakes and a pale gold sleigh against the dark.
-final _night = _SkyPaints(
-  flakeHalo: const Color(0x44FFFFFF),
-  flake: const Color(0xEEFFFFFF),
-  sleigh: const Color(0xFFFFE6A8),
-);
+/// At night: a pale gold sleigh against the dark.
+final _night = _SkyPaints(sleigh: const Color(0xFFFFE6A8));
 
-/// By day: white flakes in a blue-grey rim, so they show against the pale sky, and the sleigh a
-/// dark silhouette.
-final _day = _SkyPaints(
-  flakeHalo: const Color(0x667C94B0),
-  flake: const Color(0xFFFFFFFF),
-  sleigh: const Color(0xFF3D4A63),
-);
+/// By day: the sleigh a dark silhouette against the pale sky.
+final _day = _SkyPaints(sleigh: const Color(0xFF3D4A63));
 
 final _red = Paint()..color = const Color(0xFFE0453C);
 final _starHalo = Paint()..color = const Color(0x44FFFFFF);
@@ -71,9 +57,9 @@ Paint _fade(Paint base, Paint scratch, double opacity) {
     ..strokeCap = base.strokeCap;
 }
 
-/// Draws the snow, each flake a soft dot where its way has it at the pose's `t`, the sleigh as a silhouette facing +x, or, at night, a shooting
-/// star heading along +x with its tail behind it, as long as its pose's `tail` says, faded by
-/// [opacity]. By day the flakes are blue-grey and the sleigh dark, and no shooting star shows.
+/// Draws the sleigh as a silhouette facing +x, or, at night, a shooting star heading along +x with
+/// its tail behind it, as long as its pose's `tail` says, faded by [opacity]. By day the sleigh is
+/// dark, and no shooting star shows.
 void drawSky(
   Canvas canvas,
   SkyThing thing,
@@ -85,16 +71,6 @@ void drawSky(
   if (alpha <= 0) return;
   final paints = night ? _night : _day;
   switch (thing) {
-    case Snow(:final flakes):
-      final t = pose['t'] ?? 0;
-      final halo = _fade(paints.flakeHalo, _scratchFill1, alpha);
-      final core = _fade(paints.flake, _scratchFill2, alpha);
-      for (final flake in flakes) {
-        final at = Offset(flake.xAt(t), flake.yAt(t));
-        canvas
-          ..drawCircle(at, 3.4 * flake.scale, halo)
-          ..drawCircle(at, 2.0 * flake.scale, core);
-      }
     case Sleigh():
       _drawSleigh(canvas, paints, alpha);
     case ShootingStar():

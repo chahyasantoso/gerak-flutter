@@ -8,10 +8,10 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../motion/shelf_layout.dart';
 import '../motion/shop_stage.dart';
-import '../motion/sky.dart';
 import '../state/shop_controller.dart';
 import 'look.dart';
 import 'sky_painter.dart';
+import 'sky_space.dart';
 import 'top_bar.dart';
 
 /// How far a drag across the shelf moves the carousel, per px: a drag of about half the screen
@@ -198,6 +198,8 @@ class StageView extends StatelessWidget {
                   ),
                 ),
               ),
+              // The sleigh and the shooting stars, far off: behind everything but the sky.
+              Positioned.fill(child: SkySpace(writer: stage.sky)),
               // Behind the shelf, so the toy at the front stands over its letters.
               if (mastheadTop case final top?)
                 Positioned(
@@ -262,23 +264,12 @@ class StageView extends StatelessWidget {
                     ),
                   ),
                 ),
-              // The snow and the sleigh, in the sky's own space, filling the stage.
+              // The falling snow, in the air between the shelf and the screen.
               Positioned.fill(
                 child: Moved(
                   node: stage.product.snow,
                   selfFade: true,
-                  child: ClipRect(
-                    child: FittedBox(
-                      fit: BoxFit.cover,
-                      child: SizedBox(
-                        width: skyWidth,
-                        height: skyHeight,
-                        child: RepaintBoundary(
-                          child: GerakCanvas(writer: stage.sky),
-                        ),
-                      ),
-                    ),
-                  ),
+                  child: SkySpace(writer: stage.snow),
                 ),
               ),
               Positioned.fill(

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/checkout.dart';
 import '../motion/order_motion.dart';
 import '../motion/order_stage.dart';
+import '../motion/sprites.dart' show Spark;
 import 'look.dart';
 import 'type.dart';
 
@@ -16,6 +17,9 @@ class OrderPanel extends StatelessWidget {
 
   /// The canvas writer the sparks, the sack and the sleigh are drawn with.
   final CanvasWriter<OrderThing> things;
+
+  /// The sparks that fly up over them.
+  final CanvasWriter<Spark> sparks;
 
   final Checkout checkout;
 
@@ -32,6 +36,7 @@ class OrderPanel extends StatelessWidget {
     super.key,
     required this.stage,
     required this.things,
+    required this.sparks,
     required this.checkout,
     required this.count,
     required this.bottom,
@@ -134,10 +139,11 @@ class OrderPanel extends StatelessWidget {
                     ),
                   ),
                 ),
-                // The sparks, the sack and the sleigh, which flies in from above the sheet.
+                // The sack and the sleigh, which flies in from above the sheet, and the sparks over them.
                 Positioned.fill(
                   child: IgnorePointer(child: GerakCanvas(writer: things)),
                 ),
+                Positioned.fill(child: GerakCanvas(writer: sparks)),
                 Positioned(
                   left: 20,
                   right: 20,

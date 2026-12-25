@@ -26,7 +26,7 @@ import 'src/ui/sack_route.dart';
 import 'src/ui/shop_page.dart';
 import 'src/ui/shop_theme.dart';
 import 'src/ui/sky_painter.dart';
-import 'src/ui/sparkle_painter.dart';
+import 'src/ui/sprite_painter.dart';
 
 /// Wires the shop: the stage with its one engine and its 3D shelf, the controller over it, and
 /// the page. The stage starts building the 3D shelf as soon as it is made; the loading page shows
@@ -104,7 +104,7 @@ class ShopApp extends StatelessWidget {
           ChangeNotifierProvider(
             create: (_) => ShopStage(
               clock: clock,
-              drawSparkle: drawSparkle,
+              drawSprites: drawSpriteSheet,
               drawSky: drawSky,
               drawOrder: drawOrder,
               drawMelt: drawMelt,
