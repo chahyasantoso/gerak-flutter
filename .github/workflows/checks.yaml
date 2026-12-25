@@ -31,6 +31,8 @@ jobs:
             test: flutter test
           - directory: packages/gerak_scene
             test: flutter test test/lens_test.dart test/rig_skeleton_test.dart
+          - directory: examples/motion_art
+            test: flutter test
           - directory: examples/shop
             test: flutter test --exclude-tags gpu
     defaults:

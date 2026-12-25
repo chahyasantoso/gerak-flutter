@@ -7,6 +7,7 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
 ## Unreleased
 
 Rewind, slow motion and sprites ([#40](https://github.com/chahyasantoso/gerak-flutter/pull/40)).
+Where an entry came with another pull request, it says so.
 
 - **gerak:** an engine made with a `history` can show its last seconds again with `rewindTo` and go on from any moment in them.
   `PausableTime.setRate` is slow motion for the runs on that time. `carrySpeed` has `easeTo`, `keyframes` and `along` set off
@@ -16,6 +17,8 @@ Rewind, slow motion and sprites ([#40](https://github.com/chahyasantoso/gerak-fl
 - **gerak, to change in an app:** a `switch` over every kind of `Call` needs `RateCall`, `RewindCall` and `ResumeCall`, and a
   class that implements `Engine` or `PausableTime` needs their new members.
 - **gerak_flutter:** `SpriteWriter` draws many nodes from one image in a single call, and `GerakStage` takes a `history`.
+- **gerak, fixed:** apps built on gerak compile for the web again ([#41](https://github.com/chahyasantoso/gerak-flutter/pull/41)).
+- **Examples:** `motion_art`, workout artwork whose scenes react to each rep and hand one ball and one line on ([#41](https://github.com/chahyasantoso/gerak-flutter/pull/41)).
 - **Project:** GitHub analyzes and tests every package on each pull request and on main. [Ideas for what could come
   next](docs/next-ideas.md) are written down, and this changelog is new.
 
