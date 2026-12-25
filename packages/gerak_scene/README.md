@@ -20,6 +20,28 @@ engine.element(cube).run(springTo, {'to': {'y': 1.0, 'rotateY': 90.0}});
 Rest place, turn and scale are read on the first write. A key that leaves the pose puts the node
 back. `custom` takes your own keys. `detach(keep: true)` leaves a placeholder at the node's index.
 
+## Many small pictures
+
+`SceneSpriteWriter` draws many small flat pictures that always face the camera, such as snow,
+smoke, sparks or coins, all in one call. They are in the scene, so whatever stands in front of one
+hides it. The pictures are the cells of one image.
+
+```dart
+final flakes = SceneSpriteWriter<Flake>(
+  columns: 4, // cells across the image
+  cell: (flake, pose) => flake.kind,
+  size: (flake) => 0.1, // in the scene's units
+  from: (flake) => flake.start, // where its x, y and z count from
+);
+scene.add(flakes.node);
+flakes.texture = await Texture2D.fromImage(sheet); // once flutter_scene is ready
+```
+
+It takes `x`, `y`, `z`, `rotate`, `scale`, `scaleX`, `scaleY` and `opacity`. Set the texture before
+`Scene.warmUp`, so the first burst doesn't wait for its shader. `routeWriters` puts it on one engine
+with a `SceneWriter`. The sprites take no light, and ones that overlap are drawn in the order they
+were first written. For pictures on a flat canvas, use `SpriteWriter` of gerak_flutter.
+
 ## Skinned models and the rig
 
 `rigSkeleton` lays a gerak `rig` onto a skinned model's joint nodes. The rig works in the x-y plane

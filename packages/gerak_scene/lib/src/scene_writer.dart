@@ -4,12 +4,11 @@ import 'package:gerak/gerak.dart';
 import 'package:gerak/tools.dart' show quaternionFromEuler3dAngles;
 import 'package:vector_math/vector_math.dart' as vm;
 
+import 'finite.dart';
+
 /// Writes one custom pose key's finite value onto a node, such as a morph weight or a light's
 /// intensity.
 typedef ScenePropertyWriter = void Function(Node node, double value);
-
-double _finiteOr(double? value, double fallback) =>
-    value != null && value.isFinite ? value : fallback;
 
 bool _samePose(Pose a, Pose b) {
   if (a.length != b.length) return false;
@@ -176,9 +175,9 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
     final state = existing ?? (_states[node] = _NodeState(node, ++_writes));
     state.pose = Pose.of(pose);
 
-    final x = _finiteOr(pose['x'], 0);
-    final y = _finiteOr(pose['y'], 0);
-    final z = _finiteOr(pose['z'], 0);
+    final x = finiteOr(pose['x'], 0);
+    final y = finiteOr(pose['y'], 0);
+    final z = finiteOr(pose['z'], 0);
     if (x != state.lastX || y != state.lastY || z != state.lastZ) {
       state
         ..lastX = x
@@ -190,9 +189,9 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
         ..z += z;
     }
 
-    final rx = _finiteOr(pose['rotateX'], 0);
-    final ry = _finiteOr(pose['rotateY'], 0);
-    final rz = _finiteOr(pose['rotate'], 0);
+    final rx = finiteOr(pose['rotateX'], 0);
+    final ry = finiteOr(pose['rotateY'], 0);
+    final rz = finiteOr(pose['rotate'], 0);
     if (rx != state.lastRx || ry != state.lastRy || rz != state.lastRz) {
       state
         ..lastRx = rx
@@ -210,10 +209,10 @@ final class SceneWriter extends Writer<Node> with ChangeNotifier {
       }
     }
 
-    final s = _finiteOr(pose['scale'], 1);
-    final sx = s * _finiteOr(pose['scaleX'], 1);
-    final sy = s * _finiteOr(pose['scaleY'], 1);
-    final sz = s * _finiteOr(pose['scaleZ'], 1);
+    final s = finiteOr(pose['scale'], 1);
+    final sx = s * finiteOr(pose['scaleX'], 1);
+    final sy = s * finiteOr(pose['scaleY'], 1);
+    final sz = s * finiteOr(pose['scaleZ'], 1);
     if (sx != state.lastSx || sy != state.lastSy || sz != state.lastSz) {
       state
         ..lastSx = sx

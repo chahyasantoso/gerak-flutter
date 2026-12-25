@@ -28,8 +28,8 @@ SpriteSheet drawSpriteSheet() {
   final picture = recorder.endRecording();
   const side = SpriteSheet.cell * SpriteSheet.scale;
   final image = picture.toImageSync(
-    (ShopSprite.values.length * side).round(),
-    (2 * side).round(),
+    (SpriteSheet.columns * side).round(),
+    (SpriteSheet.rows * side).round(),
   );
   picture.dispose();
   return SpriteSheet(image);

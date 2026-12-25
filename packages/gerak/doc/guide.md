@@ -33,7 +33,7 @@ Libraries:
 | `package:gerak/tools.dart` | `checkMotion`, `record`, `replay`, `jumpsIn`, the docs reader |
 | `package:gerak_flutter/gerak_flutter.dart` | everything above but tools and rig, plus the Flutter clock, writers and widgets |
 | `package:gerak_flutter/testing.dart` | `checkScene`, `SceneScript`, `renderReel` |
-| `package:gerak_scene/gerak_scene.dart` | `SceneWriter`, `rigSkeleton`, `lensOf`, `pointOnPlane` |
+| `package:gerak_scene/gerak_scene.dart` | `SceneWriter`, `SceneSpriteWriter`, `rigSkeleton`, `lensOf`, `pointOnPlane` |
 
 ## Setup and teardown
 
@@ -699,6 +699,10 @@ block.run(springTo, const SpringToParams(to: {'y': 2, 'rotateY': 90}));
   `y` up as flutter_scene has it, the turns in gerak's order (`eulerOrder3d`, `Rz * Rx * Ry`), and the scales. It reads
   each node's rest transform once and writes the pose on top of it. `custom` takes keys of your own, such as a
   material's colour. `poseOf`, `opacityOf` and `labelOf` read back what it wrote, for tests.
+- `SceneSpriteWriter(columns:, rows:, cell:, size:, from:)` draws many small pictures that face the camera (snow, smoke,
+  sparks) in one call, each hidden by what stands in front of it. Add its `node` to the scene, and set its `texture`, a
+  grid of cells, once flutter_scene is ready and before `Scene.warmUp`. `cell` picks a node's picture, `size` its size in
+  scene units, and `from` where its `x`, `y` and `z` count from, asked once as it first shows.
 - `rigSkeleton(engine, driver, spec, jointOf, turnKey:, rest:)` lays a `RigSpec` chain onto a glTF model's joint
   nodes (`jointNamed(root, name)` finds one), so `rig` and `TwoBoneIk` bend a real skinned model; `rest` gives a bone's
   rest angle in the model when it doesn't point along its parent's x axis. The arm example keeps a fingertip on a ball

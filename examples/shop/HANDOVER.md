@@ -111,15 +111,13 @@ calm version of its move (`calm: true`).
 - `ui/stage_view.dart`: `shelfCamera(size, topInset, bottomInset)`; the stand shows at `_standShown`
   (0.9) of its size. Layers: sky gradient, moon or sun, the sky canvas (sleigh, shooting stars),
   masthead, one `SceneView` that draws the shelf, the veil that dims it and the turntable in one pass,
-  the falling snow, the sparkle canvas, an error note when 3D cannot start. `SkySpace` fits a canvas in
+  the falling snow, the spark canvas, an error note when 3D cannot start. `SkySpace` fits a canvas in
   the sky's own px over the view.
-- `motion/sprites.dart` and `ui/sprite_painter.dart`: the falling snow, sparks and specks are
-  `SpriteWriter`s on one `SpriteSheet`, drawn once as the stage is made, in both looks. `SnowWriter`
-  makes the snow's one node a sprite for each flake; `SparkleWriter` places the specks after the
-  frame's other writes.
-- `motion/toy_cover.dart` (`ToyCover`): the sparkle canvas is over the 3D view, so a speck of the
-  tree's asks here whether a toy stands in front of it. Trying a model's triangles is dear (about
-  0.2 ms each in a browser on a cloud machine), so each speck's answer holds for 50 ms.
+- `motion/sprites.dart` and `ui/sprite_painter.dart`: one `SpriteSheet`, drawn once as the stage is
+  made, in both looks, has every small picture. The falling snow and the sparks are `SpriteWriter`s
+  on canvases over the 3D view; `SnowWriter` makes the snow's one node a sprite for each flake. The
+  specks are a `SceneSpriteWriter` in the 3D scene, so the toys and the tree hide what is behind
+  them. Its texture is set in `load`, before `warmUp`.
 - `ui/topic_index.dart`: the topics and the red line under the chosen one. The line is placed by
   measuring the words in the font they are drawn in (the `DefaultTextStyle` merged with the topic's
   own style); measured without it, the line stood off its word.
@@ -139,7 +137,8 @@ calm version of its move (`calm: true`).
   with provider over a `MaterialApp`.
 - **The shop's engine** is in `motion/shop_stage.dart`, on a `GerakStage`, and its writer is
   `routeWriters<GerakNode, Object>(widgets, routeWriters<MeltSheet, Object>(sheets, routeWriters<Snow, Object>(snow,
-  routeWriters<SkyThing, Object>(sky, routeWriters<Node, Sparkle>(SceneWriter(custom: {'glow': writeGlow}), sparkles)))))`.
+  routeWriters<SkyThing, Object>(sky, routeWriters<Spark, Object>(sparks,
+  routeWriters<Node, Speck>(SceneWriter(custom: {'glow': writeGlow}), specks))))))`.
 - **The sack and the checkout have engines of their own.** Each route claims its stage
   (`ShopStage.claimSack`, `claimCheckout`: `SackSheetStage`, `CheckoutStage`) and disposes it when it
   unmounts. `SackBadge` (`ShopStage.sack`) is what outlives the sheet: the count the buttons show, the
@@ -189,9 +188,10 @@ calm version of its move (`calm: true`).
     `topSpinWith`), each with its own `tool/<file>.json`. Each returns inputs: `play`, `idle(on)`,
     and for the digger `dig(angle, distance)`. `idle.dart` `idleOn` blends a toy's idle loops in
     and out with a smoothed weight on an add lane.
-  - `specks.dart`: snow, smoke and flake specks for the sparkle canvas. `throwSpeck` makes the node
+  - `specks.dart`: snow, smoke and flake specks for the 3D scene. `throwSpeck` makes the node
     when the move starts and runs a `drift` with `removeWith(at:)`, so its timing does not depend on
-    the frame rate. A speck's `origin` is found from its 3D part at its first visible draw.
+    the frame rate. Where a speck starts is read from its 3D part in the first frame it shows.
+    The tree hides what is inside it, so its snow starts at the edge of a tier and is thrown clear.
   - `melt.dart` (`meltWith`, checked as `melting`): the melt sheet's `front`, `wave` and each
     drip's tip `d<i>`, all shares of the screen's height; `removeWith(melt)` so the sheet goes
     when it is done. `ui/melt_painter.dart` draws the old picture below the edge with the drips

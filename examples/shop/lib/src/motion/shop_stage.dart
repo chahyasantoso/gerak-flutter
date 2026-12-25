@@ -40,7 +40,6 @@ import 'sky.dart';
 import 'specks.dart';
 import 'sprites.dart';
 import 'top_spin.dart';
-import 'toy_cover.dart';
 import 'train_run.dart';
 
 /// Something far off in the sky, drawn on the sky's canvas behind the 3D view; each one is its own
@@ -52,6 +51,9 @@ final class Sleigh extends SkyThing {}
 
 /// A shooting star, its tail behind it.
 final class ShootingStar extends SkyThing {}
+
+/// Where the shelf view shows a point of the 3D scene, and how many px a scene unit is there.
+typedef _ScenePlace = ({Offset at, double unitPx});
 
 /// Where the shelf's camera is and the size of the view it draws into, for projecting toys onto
 /// the screen.
@@ -86,9 +88,10 @@ const dayGlow = 0.6;
 
 /// Plays the shop's effects with one gerak engine that moves these kinds of node: [GerakNode]s
 /// (the sign's letters and the list's cards) through a [WidgetWriter]; [MeltSheet]s and
-/// [SkyThing]s through [CanvasWriter]s; the [Snow] and the [Sparkle]s through [SpriteWriter]s; and flutter_scene [Node]s (the shelf and its toys)
-/// through a [SceneWriter]. `routeWriters` sends each node to its writer, so all of them move on
-/// one clock.
+/// [SkyThing]s through [CanvasWriter]s; the [Snow] and the [Spark]s through
+/// [SpriteWriter]s; and flutter_scene [Node]s (the shelf and its toys) through a [SceneWriter], with
+/// the [Speck]s among them through a [SceneSpriteWriter]. `routeWriters` sends each node to its
+/// writer, so all of them move on one clock.
 ///
 /// It also keeps the look, night or snowy day: the canvases draw in it, the 3D shelf is brighter by
 /// day, and a change melts the old look off the screen (see [LookChanged]).
@@ -167,8 +170,17 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// The pictures the snow, the sparks and the specks are drawn with.
   final SpriteSheet _sprites;
 
-  /// The sparks and the specks, for the stage's canvas over the 3D view.
-  late final SpriteWriter<Sparkle> sparkles;
+  /// The sparks, for the stage's canvas over the 3D view.
+  late final SpriteWriter<Spark> sparks;
+
+  /// The specks, in the 3D scene among the toys.
+  late final SceneSpriteWriter<Speck> _specks = SceneSpriteWriter<Speck>(
+    columns: SpriteSheet.columns,
+    rows: SpriteSheet.rows,
+    cell: (speck, _) => SpriteSheet.cellOf(speck.sprite, night: _night),
+    size: (speck) => speck.size,
+    from: (speck) => speck.start(),
+  );
 
   /// The falling snow, for the canvas over the 3D view, in the sky's own space (see `sky.dart`).
   late final SpriteWriter<FlakeWay> snow;
@@ -289,7 +301,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
        _random = seeded(seed),
        _sprites = drawSprites(),
        melt = CanvasWriter<MeltSheet>(draw: drawMelt) {
-    sparkles = _spritesOf((sparkle) => sparkle.sprite);
+    sparks = _spritesOf((spark) => spark.sprite);
     snow = _spritesOf((_) => ShopSprite.skyFlake);
     _snow = SnowWriter(snow, opacity: () => product.snow.opacity);
     sky = CanvasWriter<SkyThing>(
@@ -307,11 +319,14 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
             _snow,
             routeWriters<SkyThing, Object>(
               sky,
-              routeWriters<Node, Sparkle>(
-                // The blueprint of a product page's toy draws the very poses the 3D toy shows.
-                composeWriters<Node>([_models, _blueprint, _joins]),
-                // After the toys: a speck shows where they no longer hide it.
-                SparkleWriter(sparkles),
+              routeWriters<Spark, Object>(
+                sparks,
+                routeWriters<Node, Speck>(
+                  // The blueprint of a product page's toy draws the very poses the 3D toy shows.
+                  composeWriters<Node>([_models, _blueprint, _joins]),
+                  // After the toys, as a speck starts from where one is.
+                  _specks,
+                ),
               ),
             ),
           ),
@@ -414,6 +429,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       final models = await _loadModels(() {
         if (loadedModels.value < shopModelCount) loadedModels.value++;
       });
+      _specks.texture = await Texture2D.fromImage(_sprites.image);
       final model = models.shelf;
       shelf.add(model.root);
       for (final toy in catalogue) {
@@ -446,7 +462,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       product.anchor.visible = product.showing.value;
       _scene = _newScene()
         ..add(product.sink)
-        ..add(product.anchor);
+        ..add(product.anchor)
+        ..add(_specks.node);
       if (_useDefaultInit) {
         final veilMaterial = UnlitMaterial()..alphaMode = AlphaMode.blend;
         final veilNode = Node(
@@ -561,20 +578,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           ? null
           : _toys[from.substring(0, space)]?.parts[from.substring(space + 1)];
       return node?.globalTransform.transformed3(offset);
-    }, from == 'tree' ? _placeBehindToys() : _place);
+    });
   }
-
-  /// As [_place], for one speck of the tree's: out of sight while a toy stands in front of it.
-  SpeckPlace? Function(vm.Vector3 world) _placeBehindToys() {
-    final hidden = _cover.watch();
-    return (world) => hidden(world) ? null : _place(world);
-  }
-
-  late final ToyCover _cover = ToyCover(
-    toys: () => _toys.values,
-    camera: () => _view?.camera,
-    now: _clock.now,
-  );
 
   /// A writer for nodes that are each a picture on the shop's sheet, in the look the shop shows.
   SpriteWriter<N> _spritesOf<N extends Object>(
@@ -842,7 +847,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       ? srgb / 12.92
       : math.pow((srgb + 0.055) / 1.055, 2.4).toDouble();
 
-  SpeckPlace? _place(vm.Vector3 world) {
+  _ScenePlace? _place(vm.Vector3 world) {
     final lens = _cachedLens;
     final stage = _cachedStage3d;
     if (lens == null || stage == null) return null;
@@ -1132,7 +1137,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     _syncDimVeil();
     sky.redraw();
     snow.redraw();
-    sparkles.redraw();
+    sparks.redraw();
+    _specks.redraw();
   }
 
   double get _glowShare => _night ? 1.0 : dayGlow;
@@ -1421,7 +1427,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     gerakStage.dispose();
     _widgets.dispose();
     _sheets.dispose();
-    sparkles.dispose();
+    sparks.dispose();
+    _specks.dispose();
     snow.dispose();
     sky.dispose();
     hat.dispose();

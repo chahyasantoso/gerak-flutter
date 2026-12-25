@@ -274,7 +274,7 @@ class StageView extends StatelessWidget {
               ),
               Positioned.fill(
                 child: RepaintBoundary(
-                  child: GerakCanvas(writer: stage.sparkles),
+                  child: GerakCanvas(writer: stage.sparks),
                 ),
               ),
               if (error != null)

@@ -11,7 +11,6 @@ import 'package:shop/src/motion/specks.dart';
 import 'package:shop/src/motion/sprites.dart';
 import 'package:shop/src/ui/sprite_painter.dart';
 import 'package:shop/src/ui/stage_view.dart';
-import 'package:vector_math/vector_math.dart' as vm;
 
 import '../support/shop_tests.dart' show testClock;
 
@@ -89,43 +88,19 @@ void main() {
     expect(writer.canvas.painted, isEmpty);
   });
 
-  test('a speck shows where the view has it, and not where it is hidden', () {
-    final sheet = drawSpriteSheet();
-    addTearDown(sheet.dispose);
-    final shown = <Sparkle, Pose>{};
-    final writer = SparkleWriter(_writer(sheet, shown));
-    addTearDown(writer.dispose);
-    // Hidden once it has fallen below 0.
-    final speck = Speck(
-      SpeckKind.snow,
-      () => vm.Vector3(1, 1, 0),
-      (world) => world.y < 0
-          ? null
-          : (at: Offset(world.x * 100, world.y * 100), unitPx: 100),
-    );
-
-    writer
-      ..write(speck, const {'wx': 0.5, 'wy': -0.25, 'size': 2, 'opacity': 0.5})
-      ..flush();
-    _paint(writer.canvas);
-    expect(shown[speck]!['x'], closeTo(150, 1e-3));
-    expect(shown[speck]!['y'], closeTo(75, 1e-3));
-    // 0.03 of a scene unit, twice as big, at 100 px a unit.
+  test('a speck shows its picture as big in the scene as its kind is', () {
+    // The snow's lump is 0.03 of a scene unit from its middle to its edge.
+    final lump = Speck(SpeckKind.snow, () => null);
     expect(
-      shown[speck]!['scale']! * ShopSprite.snowLump.radius,
-      closeTo(6, 1e-6),
+      lump.size * lump.sprite.radius / SpriteSheet.cell,
+      closeTo(0.03, 1e-9),
     );
-    expect(shown[speck]!['opacity'], 0.5);
-
-    shown.clear();
-    writer
-      ..write(speck, const {'wx': 0.5, 'wy': -1.5, 'opacity': 1})
-      ..flush();
-    _paint(writer.canvas);
-    expect(shown, isEmpty);
-
-    writer.detach(speck);
-    expect(writer.canvas.painted, isEmpty);
+    for (final sprite in ShopSprite.values) {
+      final night = SpriteSheet.cellOf(sprite, night: true);
+      final day = SpriteSheet.cellOf(sprite, night: false);
+      expect(night, lessThan(SpriteSheet.columns));
+      expect(day, night + SpriteSheet.columns, reason: 'in the row below');
+    }
   });
 
   testWidgets(
@@ -163,15 +138,15 @@ void main() {
       // Without the 3D view, the veil in its place in the stack stands for it.
       final shelf = layers.indexOf(stage.product.dim);
       final snow = layers.indexOf(stage.snow);
-      final sparkles = layers.indexOf(stage.sparkles);
-      expect([sky, sign, shelf, snow, sparkles], everyElement(isNonNegative));
+      final sparks = layers.indexOf(stage.sparks);
+      expect([sky, sign, shelf, snow, sparks], everyElement(isNonNegative));
       expect([
         sky,
         sign,
         shelf,
         snow,
-        sparkles,
-      ], orderedEquals([sky, sign, shelf, snow, sparkles]..sort()));
+        sparks,
+      ], orderedEquals([sky, sign, shelf, snow, sparks]..sort()));
     },
   );
 }

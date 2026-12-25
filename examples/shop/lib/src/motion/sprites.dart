@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -38,9 +37,17 @@ final class SpriteSheet {
   /// How many of the image's pixels make one logical px.
   static const scale = 3.0;
 
+  /// How many cells it has across and down.
+  static final columns = ShopSprite.values.length;
+  static const rows = 2;
+
   final ui.Image image;
 
   const SpriteSheet(this.image);
+
+  /// Which cell shows [sprite], counted along each row.
+  static int cellOf(ShopSprite sprite, {required bool night}) =>
+      sprite.index + (night ? 0 : columns);
 
   /// Where the middle of [sprite]'s cell is on the sheet, in logical px.
   static Offset middleOf(ShopSprite sprite, {required bool night}) =>
@@ -55,21 +62,14 @@ final class SpriteSheet {
   void dispose() => image.dispose();
 }
 
-/// Something small drawn on the stage's canvas, over the 3D view; each one is its own node.
-sealed class Sparkle {
-  /// Its picture on the sheet.
-  ShopSprite get sprite;
-}
-
-/// A star or snowflake thrown out in the canvas's px: from a picked toy, or as an order goes
+/// A star or snowflake thrown out on a canvas, in its px: from a picked toy, or as an order goes
 /// through.
-final class Spark extends Sparkle {
+final class Spark {
   /// Which of the four sparks it is.
   final int tint;
 
   Spark(this.tint);
 
-  @override
   ShopSprite get sprite => switch (tint % 4) {
     0 => ShopSprite.goldStar,
     1 => ShopSprite.whiteSnowflake,
@@ -78,105 +78,29 @@ final class Spark extends Sparkle {
   };
 }
 
-/// Where the shelf view shows a point of the 3D scene, and how many px a scene unit is there.
-typedef SpeckPlace = ({Offset at, double unitPx});
-
-/// A speck a toy or the tree throws into the 3D scene (see `specks.dart`): drawn on the canvas
-/// where the shelf view shows it, from the point it started at plus its pose's `wx`, `wy` and `wz`.
-final class Speck extends Sparkle {
+/// A speck a toy or the tree throws into the 3D scene (see `specks.dart`).
+final class Speck {
   final SpeckKind kind;
 
-  /// Where the shelf view shows a point of the scene, or null when it is out of sight.
-  final SpeckPlace? Function(vm.Vector3 world) place;
-  final vm.Vector3? Function() _find;
-  vm.Vector3? _origin;
+  /// Where in the scene it starts, or null while that is not known: before the models are loaded.
+  final vm.Vector3? Function() start;
 
-  Speck(this.kind, this._find, this.place);
+  Speck(this.kind, this.start);
 
-  /// Where in the scene it started: found the first time it is asked, as it first shows, so it
-  /// starts from where its node is then.
-  vm.Vector3? get origin => _origin ??= _find();
-
-  @override
   ShopSprite get sprite => switch (kind) {
     SpeckKind.snow => ShopSprite.snowLump,
     SpeckKind.smoke => ShopSprite.smoke,
     SpeckKind.flake => ShopSprite.whiteSnowflake,
   };
 
-  /// Its radius in scene units, at size 1.
+  /// How wide and tall its cell of the sheet is in the scene, in scene units.
+  double get size => _radius / sprite.radius * SpriteSheet.cell;
+
   double get _radius => switch (kind) {
     SpeckKind.snow => 0.03,
     SpeckKind.smoke => 0.05,
     SpeckKind.flake => 0.05,
   };
-
-  /// Its pose on the canvas when its pose in the scene is [pose]; unseen while it has no start
-  /// yet, before it is thrown, or is out of sight.
-  Pose _onCanvas(Pose pose) {
-    const unseen = {'opacity': 0.0};
-    final opacity = pose['opacity'] ?? 1.0;
-    if (opacity <= 0) return unseen;
-    final origin = this.origin;
-    if (origin == null) return unseen;
-    final placed = place(
-      origin + vm.Vector3(pose['wx'] ?? 0, pose['wy'] ?? 0, pose['wz'] ?? 0),
-    );
-    if (placed == null) return unseen;
-    return {
-      'x': placed.at.dx,
-      'y': placed.at.dy,
-      'scale': _radius * placed.unitPx * (pose['size'] ?? 1) / sprite.radius,
-      'opacity': math.min(opacity, 1),
-    };
-  }
-}
-
-/// Hands the [Sparkle]s to one [SpriteWriter]: the sparks as they are, and each speck where the
-/// shelf view shows it once the whole frame is written, so the toys stand where it is drawn over
-/// or behind them.
-final class SparkleWriter extends Writer<Sparkle> {
-  final SpriteWriter<Sparkle> canvas;
-  final Map<Speck, Pose> _specks = {};
-
-  SparkleWriter(this.canvas);
-
-  @override
-  bool get disposed => canvas.disposed;
-
-  @override
-  void write(Sparkle node, Pose pose) {
-    switch (node) {
-      case Spark():
-        canvas.write(node, pose);
-      case Speck():
-        _specks[node] = Pose.of(pose);
-    }
-  }
-
-  @override
-  void cut(Sparkle node) => canvas.cut(node);
-
-  @override
-  void detach(Sparkle node, {bool keep = false}) {
-    _specks.remove(node);
-    canvas.detach(node, keep: keep);
-  }
-
-  @override
-  void flush() {
-    if (disposed) return;
-    for (final MapEntry(key: speck, value: pose) in _specks.entries) {
-      canvas.write(speck, speck._onCanvas(pose));
-    }
-    canvas.flush();
-  }
-
-  @override
-  void dispose() {
-    _specks.clear();
-    canvas.dispose();
-  }
 }
 
 /// The falling snow, one node for all of it: each flake is where its way has it at the pose's `t`
