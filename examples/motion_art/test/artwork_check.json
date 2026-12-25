@@ -1,0 +1,10 @@
+{
+  "bursts": [
+    [{"call": "squat"}, {"call": "rep", "args": [1], "after": 1800}, {"call": "rep", "args": [2], "after": 500}, {"call": "rep", "args": [3], "after": 900}],
+    [{"call": "rest", "args": [3], "after": 1500}],
+    [{"call": "row", "after": 3000}, {"call": "rep", "args": [1], "after": 1500}, {"call": "rep", "args": [2], "after": 250}, {"call": "rep", "args": [3], "after": 700}],
+    [{"call": "rest", "args": [3], "after": 300}, {"call": "squat", "after": 400}, {"call": "row", "after": 200}, {"call": "rest", "args": [2], "after": 300}],
+    [{"call": "squat", "after": 2500}, {"call": "rep", "args": [1], "after": 100}]
+  ],
+  "settle": 4000
+}

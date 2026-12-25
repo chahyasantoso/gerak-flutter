@@ -34,8 +34,9 @@ Each package's `example/` folder is its small starter, the one pub.dev shows. Th
 `examples/shop` at the top of the repo: Toy Box, a Christmas toy shop for portrait phones, with
 widgets, canvases and a 3D shelf moved by one engine: screen transitions, a gerak-own hero into the
 product page, a gift sack, a three-step checkout and an order page with a sleigh. Its tests walk a
-whole shopping trip on three phone sizes and render that trip as a reel. Everything else is shown by
-each package's own tests.
+whole shopping trip on three phone sizes and render that trip as a reel. `examples/motion_art`
+is artwork for a workout: a scene per exercise that reacts to each rep, with one ball and one line carried
+from scene to scene. Everything else is shown by each package's own tests.
 
 ## Split text
 
