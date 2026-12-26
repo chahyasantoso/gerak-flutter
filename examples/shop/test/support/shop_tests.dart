@@ -6,10 +6,14 @@ import 'package:flutter_scene/scene.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/gerak_flutter.dart' show FrameClock, Moved;
 import 'package:gerak_flutter/testing.dart';
+import 'package:provider/provider.dart';
 import 'package:shop/app.dart';
 import 'package:shop/src/domain/checkout.dart';
-import 'package:shop/src/motion/order_motion.dart';
 import 'package:shop/src/models/shop_models.dart';
+import 'package:shop/src/motion/order_motion.dart';
+import 'package:shop/src/motion/shop_stage.dart';
+import 'package:shop/src/ui/shop_page.dart';
+import 'package:shop/src/ui/sprite_painter.dart';
 
 import 'toys.dart';
 
@@ -701,15 +705,38 @@ final class TestScene extends Scene {
 /// A scene for the shop in a test: see [TestScene].
 Scene unpacedScene() => TestScene();
 
-/// The shop's models, read from disk. Importing a model waits on real work, which a test's fake
-/// time never finishes, so it runs outside it.
-Future<ShopModels> diskModels(WidgetTester tester) async =>
-    (await tester.runAsync(() => loadShopModels(bundle: DiskBundle())))!;
+/// What the 3D shelf waits for as it loads: its models, and the texture of its small pictures.
+typedef ShelfParts = ({ShopModels models, TextureSource sprites});
 
-/// The shop with its 3D shelf on [models], ready at once. With [eachModel] the loading page shows,
+/// The shelf's parts, its models read from disk. Making them waits on real work, which a test's
+/// fake time never finishes, so it runs outside it.
+Future<ShelfParts> diskShelf(WidgetTester tester) async =>
+    (await tester.runAsync(() async {
+      final models = await loadShopModels(bundle: DiskBundle());
+      final sheet = drawSpriteSheet();
+      try {
+        return (
+          models: models,
+          sprites: await Texture2D.fromImage(sheet.image),
+        );
+      } finally {
+        sheet.dispose();
+      }
+    }))!;
+
+/// Whether the 3D shelf has loaded and shows. Without it the shop still runs, so a 3D test that
+/// doesn't ask could pass with no shelf at all.
+bool shelfShows(WidgetTester tester) {
+  final stage = tester
+      .element(find.byType(ShopPage, skipOffstage: false))
+      .read<ShopStage>();
+  return stage.loaded && stage.loadError == null;
+}
+
+/// The shop with its 3D shelf on [shelf], ready at once. With [eachModel] the loading page shows,
 /// and the models come in one by one that far apart, as from the app's assets.
 ShopApp shopWithShelf(
-  ShopModels models, {
+  ShelfParts shelf, {
   bool? night,
   bool reduced = false,
   FrameClock? clock,
@@ -719,14 +746,15 @@ ShopApp shopWithShelf(
   initialize: () async {},
   newScene: unpacedScene,
   models: eachModel == null
-      ? (_) => SynchronousFuture(models)
+      ? (_) => SynchronousFuture(shelf.models)
       : (loadedOne) async {
           for (var i = 0; i < shopModelCount; i++) {
             await Future<void>.delayed(eachModel);
             loadedOne();
           }
-          return models;
+          return shelf.models;
         },
+  sprites: (_) => SynchronousFuture(shelf.sprites),
   loading: eachModel != null,
   night: night,
   reduced: reduced,
@@ -755,13 +783,14 @@ void testShelfWalk(
     if (noGpu() case final missing?) {
       return markTestSkipped('needs Flutter GPU: $missing');
     }
-    final models = await diskModels(tester);
+    final shelf = await diskShelf(tester);
+    var shows = false;
     drawScenes = false;
     addTearDown(() => drawScenes = true);
     final report = await checkScene(
       tester,
       () => shopWithShelf(
-        models,
+        shelf,
         night: night,
         reduced: reduced,
         form: form,
@@ -779,15 +808,12 @@ void testShelfWalk(
         drawScenes = true;
         await tester.pump();
         drawScenes = false;
+        shows = shelfShows(tester);
       },
     );
     expect(report.errors, isEmpty, reason: '$report');
     expect(report.clean, isTrue, reason: '$report');
-    expect(
-      find.textContaining('could not start'),
-      findsNothing,
-      reason: 'the 3D shelf and its motion load',
-    );
+    expect(shows, isTrue, reason: 'the 3D shelf and its motion load');
   });
 }
 

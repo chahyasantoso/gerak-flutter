@@ -118,6 +118,8 @@ calm version of its move (`calm: true`).
   on canvases over the 3D view; `SnowWriter` makes the snow's one node a sprite for each flake. The
   specks are a `SceneSpriteWriter` in the 3D scene, so the toys and the tree hide what is behind
   them. Its texture is set in `load`, before `warmUp`.
+  Making it waits on real work, which a test's fake time never finishes: `diskShelf` makes it with
+  the models up front, and every walk over the 3D shelf ends by asking that the shelf shows.
 - `ui/topic_index.dart`: the topics and the red line under the chosen one. The line is placed by
   measuring the words in the font they are drawn in (the `DefaultTextStyle` merged with the topic's
   own style); measured without it, the line stood off its word.

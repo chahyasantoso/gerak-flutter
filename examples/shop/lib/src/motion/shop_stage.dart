@@ -106,6 +106,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   final Future<void> Function() _initialize;
   final Scene Function() _newScene;
   final Future<ShopModels> Function(void Function() loadedOne) _loadModels;
+  final Future<TextureSource> Function(ui.Image sheet) _loadSprites;
 
   /// How many of the [shopModelCount] 3D models are in: the loading page lights a bulb for each.
   final ValueNotifier<int> loadedModels = ValueNotifier(0);
@@ -289,12 +290,14 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     Scene Function()? newScene,
     bool? pauseHiddenScenes,
     Future<ShopModels> Function(void Function() loadedOne)? models,
+    Future<TextureSource> Function(ui.Image sheet)? sprites,
     double seed = 2026,
   }) : _clock = clock ?? FrameClock(),
        _useDefaultInit = initialize == null,
        _pauseHiddenScenes = pauseHiddenScenes ?? (newScene == null),
        _loadModels =
            models ?? ((loadedOne) => loadShopModels(loadedOne: loadedOne)),
+       _loadSprites = sprites ?? Texture2D.fromImage,
        _initialize =
            initialize ?? (() => Scene.preload(physicalMaterials: false)),
        _newScene = newScene ?? Scene.new,
@@ -429,7 +432,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       final models = await _loadModels(() {
         if (loadedModels.value < shopModelCount) loadedModels.value++;
       });
-      _specks.texture = await Texture2D.fromImage(_sprites.image);
+      _specks.texture = await _loadSprites(_sprites.image);
       final model = models.shelf;
       shelf.add(model.root);
       for (final toy in catalogue) {
