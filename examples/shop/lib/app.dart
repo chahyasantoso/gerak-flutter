@@ -1,7 +1,9 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_scene/scene.dart' show Scene;
+import 'package:flutter_scene/scene.dart' show Scene, TextureSource;
 import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
 
@@ -26,7 +28,7 @@ import 'src/ui/sack_route.dart';
 import 'src/ui/shop_page.dart';
 import 'src/ui/shop_theme.dart';
 import 'src/ui/sky_painter.dart';
-import 'src/ui/sparkle_painter.dart';
+import 'src/ui/sprite_painter.dart';
 
 /// Wires the shop: the stage with its one engine and its 3D shelf, the controller over it, and
 /// the page. The stage starts building the 3D shelf as soon as it is made; the loading page shows
@@ -53,6 +55,10 @@ class ShopApp extends StatelessWidget {
   /// Tests load them up front.
   final Future<ShopModels> Function(void Function() loadedOne)? models;
 
+  /// Makes the 3D scene's texture of the sheet its small pictures are on; when null, copies it to
+  /// the GPU. That waits on real work, so tests make it up front.
+  final Future<TextureSource> Function(ui.Image sheet)? sprites;
+
   /// Shows the loading page over the shop while the 3D models load; the shop opens as it lifts
   /// away. When null, only when the app readies its own 3D engine and loads its own models (both
   /// [initialize] and [models] null), as the app itself does.
@@ -78,6 +84,7 @@ class ShopApp extends StatelessWidget {
     this.initialize,
     this.newScene,
     this.models,
+    this.sprites,
     this.loading,
     this.form,
     this.showPerfOverlay = const bool.fromEnvironment('GERAK_PERF'),
@@ -104,7 +111,7 @@ class ShopApp extends StatelessWidget {
           ChangeNotifierProvider(
             create: (_) => ShopStage(
               clock: clock,
-              drawSparkle: drawSparkle,
+              drawSprites: drawSpriteSheet,
               drawSky: drawSky,
               drawOrder: drawOrder,
               drawMelt: drawMelt,
@@ -113,6 +120,7 @@ class ShopApp extends StatelessWidget {
               initialize: initialize,
               newScene: newScene,
               models: models,
+              sprites: sprites,
             )..load(),
           ),
           ChangeNotifierProvider(

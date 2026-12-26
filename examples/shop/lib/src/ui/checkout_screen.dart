@@ -380,6 +380,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             child: OrderPanel(
                               stage: _stage.order,
                               things: _stage.orderThings,
+                              sparks: _stage.orderSparks,
                               checkout: checkout,
                               count: cart.count,
                               bottom: media.padding.bottom,

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak/gerak.dart';
 import 'package:gerak/tools.dart' show MotionInputs, MotionScene, motionScene;
@@ -99,5 +101,50 @@ void main() {
     run.runFor(4000);
     expect(run.last('tree')['rotate'], closeTo(0, 0.05));
     expect(run.last(presentNames.last)['y'], closeTo(0, 1e-6));
+  });
+
+  test('snow off the tree clears the branches, which would hide it', () {
+    final clock = ManualClock();
+    final writer = CollectingWriter<Object>(clock);
+    final engine = createEngine<Object>(clock: clock, writer: writer);
+    // A speck's node is where it starts on the tree.
+    final inputs = festiveLightsWith<Object>(
+      motionScene(
+        engine,
+        (name, props) => name == 'speck'
+            ? (
+                x: props!['dx']! as double,
+                y: props['dy']! as double,
+                z: props['dz']! as double,
+              )
+            : name,
+      ),
+    );
+    inputs['shake']!();
+    for (var i = 0; i < 90; i++) {
+      clock.step(1000 / 60);
+    }
+
+    final started = <Object>{};
+    for (final write in writer.writes) {
+      if (write.node case (x: double x, y: double y, z: double z)) {
+        if ((write.pose['opacity'] ?? 0) == 0) continue;
+        started.add(write.node);
+        final tier = treeTiers.lastIndexWhere((tier) => y > tier.$2);
+        final height = y + write.pose['y']!;
+        final out = math.sqrt(
+          math.pow(x + write.pose['x']!, 2) + math.pow(z + write.pose['z']!, 2),
+        );
+        // Beside the tier it falls from, and as it passes the hem of the one below.
+        final (reach, hem) = treeTiers[tier];
+        if (height > hem) expect(out, greaterThan(reach));
+        if (tier == 0) continue;
+        final (reachBelow, hemBelow) = treeTiers[tier - 1];
+        if ((height - hemBelow).abs() < 0.02) {
+          expect(out, greaterThan(reachBelow));
+        }
+      }
+    }
+    expect(started, hasLength(30));
   });
 }
