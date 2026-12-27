@@ -93,6 +93,7 @@ final class ProductStage {
   /// The widgets' nodes, as `productWith` names them.
   final GerakNode panel = GerakNode(name: 'panel');
   final GerakNode topBar = GerakNode(name: 'top bar');
+  final GerakNode frontSack = GerakNode(name: 'front sack');
   final GerakNode masthead = GerakNode(name: 'masthead');
   final GerakNode sheet = GerakNode(name: 'sheet');
   final GerakNode back = GerakNode(name: 'back');
@@ -170,6 +171,7 @@ final class ProductStage {
       for (final node in [
         panel,
         topBar,
+        frontSack,
         masthead,
         sheet,
         back,
@@ -660,6 +662,7 @@ final class ProductStage {
     for (final node in [
       panel,
       topBar,
+      frontSack,
       masthead,
       sheet,
       back,

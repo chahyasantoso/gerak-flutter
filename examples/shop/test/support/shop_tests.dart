@@ -103,8 +103,8 @@ final productWalk = SceneScript.parse('''{"steps": [
 /// What the product page may rest over: its sheet, the header in it and its back button cover the
 /// shop's own text, which has made way under them (faded out, which the overlap check does not see)
 /// or, without the 3D view, the note that says so. The veil that dims the stage and the snow over
-/// it cover the masthead in the same way. The sack button sits in the bar at the bottom, which
-/// covers the sheet's text as it scrolls under it.
+/// it cover the masthead in the same way. So does the sack button, which stands at the top right as
+/// on the shop front.
 const productOverlap = {
   'dim',
   'snow',

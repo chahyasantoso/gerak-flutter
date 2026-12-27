@@ -13,7 +13,8 @@ import 'picture_fade.dart';
 
 /// The bar at the top right of the stage, under the status bar: the sun or moon button and the
 /// gift sack, and no wider than they are. The masthead stands beside it, behind the 3D shelf (see
-/// [Masthead]).
+/// [Masthead]). As a product page opens the look button makes way, and the page's own sack button
+/// takes over in the sack's place.
 class TopBar extends StatelessWidget {
   const TopBar({super.key});
 
@@ -23,21 +24,40 @@ class TopBar extends StatelessWidget {
   /// How far below the status bar the buttons' tops stand.
   static const buttonsTop = 8.0;
 
+  /// How far from the right edge of the screen the sack button stands.
+  static const buttonsRight = 14.0;
+
   /// The bar's width, from the right edge of the screen.
-  static const buttonsWidth = 48.0 + 10 + 48 + 14;
+  static const buttonsWidth = 48.0 + 10 + 48 + buttonsRight;
 
   @override
-  Widget build(BuildContext context) => const SizedBox(
-    width: buttonsWidth,
-    height: height,
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(0, buttonsTop, 14, 0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [LookButton(), SizedBox(width: 10), SackButton()],
+  Widget build(BuildContext context) {
+    final product = context.read<ShopStage>().product;
+    return SizedBox(
+      width: buttonsWidth,
+      height: height,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(0, buttonsTop, buttonsRight, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // They fade by their own colours, not a layer.
+            Moved(
+              node: product.topBar,
+              fadeScope: true,
+              child: const LookButton(),
+            ),
+            const SizedBox(width: 10),
+            Moved(
+              node: product.frontSack,
+              fadeScope: true,
+              child: const SackButton(),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The shop's masthead, drawn on the stage behind the 3D shelf, so the toy at the front stands

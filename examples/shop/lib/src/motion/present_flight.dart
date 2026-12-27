@@ -121,8 +121,9 @@ final _flyer = Move<_Flight>((t, _, f, _) {
   if (t < presentHopMs) return {'opacity': 0};
   final u = _span(t, presentHopMs, presentInSackMs);
   final e = _cubicInOut(u);
-  // It rises first and drops into the sack: a lift that peaks early.
-  final lift = 150 * math.sin(math.pi * math.pow(e, 0.8));
+  // It bows upwards on its way: a lift that peaks early, and low, as the sack stands near the top
+  // of the screen and a higher one would take the present off it.
+  final lift = 36 * math.sin(math.pi * math.pow(e, 0.8));
   final gone = _smooth(_span(t, presentInSackMs - 90, presentInSackMs));
   return {
     'x': f.dx * e,

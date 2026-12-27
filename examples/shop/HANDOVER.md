@@ -776,10 +776,10 @@ Nothing is in progress. Open ends, none asked for:
    `flutter test -t gpu -x preview --enable-impeller --enable-flutter-gpu -j 2`.
 2. Ask the user about the train's pictures in `assets/thumbs/` (it stands small on its track board).
 
-## Toy names in a wave, and one tap to a toy (2026-12-27)
+## Toy names, one tap to a toy, and one place for the sack (2026-12-27)
 
 - The user asked for no "Look closer" button: a tap on the centre toy or its card now plays its move and opens its page at once (`openToy`, `ProductOpened`). On the page a tap on the toy plays it again, as before.
-- The headline no longer rises from behind a mask on a swipe ("right now it looks cut"). Its letters turn from gray to black one by one as the page comes in, and back as it leaves: the same weight, and each letter at once, with no fade, as the user asked after seeing a first version that went from thin to bold. `inkedLetters` (motion/page_turn.dart) says which letters are black for how far the page is from the middle; `_wavePage` in the stage follows the finger a little late, so the wave is seen on a quick flick too.
-- `WaveTitle` has a span for every letter and rebuilds only when a letter changes, not in every frame. The name does not fade with the rest of a card at the side (`beside`): its gray is what shows that.
+- The headline no longer rises from behind a mask on a swipe ("right now it looks cut"). It fades with the rest of its card's text (`fadeBeside`) and drifts against the scroll. Two letter by letter versions were tried on the web and turned down by the user: thin to bold, and gray to black.
+- The sack button was at the bottom left of a toy's page and at the top right of the shop front, which the user found inconsistent. It is at the top right on both. `ProductScreen` has its own `SackButton` where the front's stands, from its first frame, and `front sack` hides the front's while the route is above 0. "Add to sack" has the bar at the foot to itself. The present flies up to the sack, on a flatter arc (36 px, was 150) that keeps it on the screen.
 - A toy the filter hides shrinks into its own plate (`sunk`, motion/shop_front.dart). It used to sink 1.25 down through a shelf 0.34 deep, so it was seen under it on a wide screen, and its spring bounced `visible` back over 0, so it blinked. `_hideSpring` does not bounce, and `visible` ends a little below 0. A hidden toy is not drawn, which is why it is hidden and not faded.
 - `FadesApart` was for the button and is not used now; it stays with its test as part of `PictureFade`.
