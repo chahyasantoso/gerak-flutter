@@ -19,6 +19,11 @@ Where an entry came with another pull request, it says so.
 - **gerak_flutter:** `SpriteWriter` draws many nodes from one image in a single call, and `GerakStage` takes a `history`.
 - **gerak, fixed:** apps built on gerak compile for the web again ([#41](https://github.com/chahyasantoso/gerak-flutter/pull/41)).
 - **Examples:** `motion_art`, workout artwork whose scenes react to each rep and hand one ball and one line on ([#41](https://github.com/chahyasantoso/gerak-flutter/pull/41)).
+- **gerak_scene:** `SceneSpriteWriter` draws many small pictures in a 3D scene in one call, each hidden by what stands in
+  front of it ([#42](https://github.com/chahyasantoso/gerak-flutter/pull/42)).
+- **Shop:** the falling snow and the sparks are drawn with `SpriteWriter`, and the snow off the tree, the train's smoke and
+  the digger's snow with `SceneSpriteWriter`, so the toys hide what is behind them. The sleigh and the shooting stars pass
+  behind the sign and the shelf ([#42](https://github.com/chahyasantoso/gerak-flutter/pull/42)).
 - **Project:** GitHub analyzes and tests every package on each pull request and on main. [Ideas for what could come
   next](docs/next-ideas.md) are written down, and this changelog is new.
 

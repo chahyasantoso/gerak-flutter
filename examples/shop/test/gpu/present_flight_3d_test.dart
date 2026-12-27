@@ -26,13 +26,14 @@ void main() {
     tester.view
       ..physicalSize = const Size(390, 844)
       ..devicePixelRatio = 1;
-    final models = await diskModels(tester);
+    final shelf = await diskShelf(tester);
     // The shop's own fonts, as on a phone: the test font draws every letter as wide as it is tall.
     await loadSdkFonts(tester);
     await tester.pumpWidget(
-      shopWithShelf(models, night: true, clock: testClock(tester)),
+      shopWithShelf(shelf, night: true, clock: testClock(tester)),
     );
     await frames(tester, 1800);
+    expect(shelfShows(tester), isTrue);
     final page = tester.element(find.byType(ShopPage));
     final stage = page.read<ShopStage>();
     final shop = page.read<ShopController>();

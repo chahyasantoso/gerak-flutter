@@ -26,7 +26,8 @@ To see what gerak_flutter gives you over plain Flutter, and what it costs, read
 - `packages/gerak_flutter/example`: the cookie jar demo, with cookies as widgets, crumbs on a canvas
   and a split title.
 - `packages/gerak_scene`: `SceneWriter`, which moves [flutter_scene](https://pub.dev/packages/flutter_scene)
-  nodes from gerak poses, so the same moves drive real 3D models.
+  nodes from gerak poses, so the same moves drive real 3D models, and `SceneSpriteWriter`, which draws
+  many small pictures among them in one call.
 - `packages/gerak_scene/example`: six lit blocks that fall in, spin on a turntable and move between a
   ring, a tower and a wave, with one lifted and spun.
 
@@ -78,6 +79,9 @@ turn and scale, and the pose adds to them: `x`, `y` and `z` move it, `rotate`, `
 `rotateY` turn it in degrees (in that order, as in the three.js writer), and `scale`, `scaleX`,
 `scaleY` and `scaleZ` multiply its size. `opacity` fades the node's own materials and hides it at 0.
 Keys of your own go in `custom`.
+
+`SceneSpriteWriter` draws many small pictures that face the camera, such as snow or sparks, in one
+call; what stands in front of one hides it.
 
 `rigSkeleton` lays a gerak `rig` onto a skinned glTF model's joint nodes, so the rig's chain and
 its two-bone IK bend a real skin; see `packages/gerak_scene/README.md`.

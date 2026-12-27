@@ -5,11 +5,11 @@ import 'package:provider/provider.dart';
 import '../models/shop_models.dart' show shopModelCount;
 import '../motion/loading_motion.dart';
 import '../motion/shop_stage.dart';
-import '../motion/sky.dart' show skyHeight, skyWidth;
 import '../state/shop_controller.dart';
 import 'launch.dart';
 import 'look.dart';
 import 'parts/sack_button.dart' show SackPainter;
+import 'sky_space.dart';
 
 /// The page the shop shows while its 3D models load, taking over from the phone's launch screen:
 /// the same colour, the gift sack in the same place, and snow falling. Under the sack hangs a
@@ -146,21 +146,9 @@ class _LoadingPageState extends State<LoadingPage>
               color: launchColourOf(look),
               child: Stack(
                 children: [
-                  // The shop's own snow, in its sky's space, as the stage fits it in.
-                  Positioned.fill(
-                    child: RepaintBoundary(
-                      child: ClipRect(
-                        child: FittedBox(
-                          fit: BoxFit.cover,
-                          child: SizedBox(
-                            width: skyWidth,
-                            height: skyHeight,
-                            child: GerakCanvas(writer: _stage.sky),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  // The shop's own sky and snow, as the stage shows them.
+                  Positioned.fill(child: SkySpace(writer: _stage.sky)),
+                  Positioned.fill(child: SkySpace(writer: _stage.snow)),
                   // Where the launch screen draws it, as big.
                   Positioned(
                     left: middle.dx - launchSackSize / 2,

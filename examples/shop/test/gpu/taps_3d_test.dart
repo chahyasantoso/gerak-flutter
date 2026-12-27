@@ -27,11 +27,11 @@ void main() {
       tester.view
         ..physicalSize = const Size(390, 844)
         ..devicePixelRatio = 1;
-      final models = await diskModels(tester);
+      final shelf = await diskShelf(tester);
       // The shop's own fonts, as on a phone: the test font draws every letter as wide as it is
       // tall.
       await loadSdkFonts(tester);
-      await tester.pumpWidget(shopWithShelf(models, clock: testClock(tester)));
+      await tester.pumpWidget(shopWithShelf(shelf, clock: testClock(tester)));
       // Long enough for the toys to land on the shelf and settle, a frame at a time: the engine
       // moves a long gap between frames in short steps.
       await frames(tester, 3500);
@@ -39,6 +39,7 @@ void main() {
       final stage = page.read<ShopStage>();
       final controller = page.read<ShopController>();
       expect(stage.loadError, isNull);
+      expect(shelfShows(tester), isTrue);
       expect(stage.centreToy, 'digger');
 
       // The tree's upper branches, above the digger at the front.

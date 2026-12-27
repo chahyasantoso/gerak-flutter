@@ -22,7 +22,7 @@ final presentNames = [
 ];
 
 /// The tree's tiers, from the bottom: how far each reaches out at its hem, and how high the hem is.
-const _tiers = [
+const treeTiers = [
   (1.08, 0.26),
   (0.9, 0.62),
   (0.72, 0.94),
@@ -176,19 +176,22 @@ MotionInputs festiveLightsWith<N>(
         at: hop,
       );
     }
-    // Snow falls off the branches' hems.
-    for (var i = 0; i < 18; i++) {
-      final (reach, height) = _tiers[i % _tiers.length];
+    // Snow falls off the branches' hems, all the way round, as the tree turns with the stand. The
+    // tree hides what is inside or behind it, so each lump starts at a hem's edge and is thrown out
+    // far enough to clear the wider tier below.
+    for (var i = 0; i < 30; i++) {
+      final (reach, height) = treeTiers[i % treeTiers.length];
       final angle = random() * 2 * math.pi;
-      final out = reach * (0.75 + random() * 0.2);
+      final out = reach + 0.02 + random() * 0.05;
+      final speed = 0.4 + random() * 0.2;
       throwSpeck(
         scene,
         'tree',
         SpeckKind.snow,
         DriftParams(
-          vx: math.cos(angle) * 0.25,
+          vx: math.cos(angle) * speed,
           vy: 0.15 + random() * 0.2,
-          vz: math.sin(angle) * 0.25,
+          vz: math.sin(angle) * speed,
           gravity: 2.6,
           ms: 650 + random() * 350,
           fadeFrom: 0.7,

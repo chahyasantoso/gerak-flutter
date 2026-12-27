@@ -6,6 +6,7 @@ import '../domain/checkout.dart';
 import 'checkout_motion.dart';
 import 'order_stage.dart';
 import 'sack_motion.dart' show lineFadeMs, lineShow;
+import 'sprites.dart';
 
 /// Where the checkout puts things on a screen: its sheet's top, and the right end of its total's
 /// line, which the total flies to; the screen's size, and the room for the system's bar at its
@@ -43,6 +44,9 @@ final class CheckoutStage {
   final bool reduced;
   final WidgetWriter _widgets = WidgetWriter();
   late final CanvasWriter<OrderThing> orderThings;
+
+  /// The order page's sparks, for a canvas over [orderThings].
+  late final SpriteWriter<Spark> orderSparks;
   late final GerakStage gerakStage;
 
   /// The route-scoped gerak engine owned by [gerakStage].
@@ -131,6 +135,7 @@ final class CheckoutStage {
   CheckoutStage({
     required FrameClock clock,
     required this.reduced,
+    required SpriteSheet sprites,
     required void Function(
       Canvas canvas,
       OrderThing thing,
@@ -146,9 +151,18 @@ final class CheckoutStage {
       selfFade: true,
       draw: (canvas, thing, pose) => drawOrder(canvas, thing, pose, isNight()),
     );
+    orderSparks = SpriteWriter<Spark>(
+      image: sprites.image,
+      imageScale: SpriteSheet.scale,
+      filterQuality: FilterQuality.medium,
+      sprite: (spark, _) => sprites.rectOf(spark.sprite, night: isNight()),
+    );
     gerakStage = GerakStage(
       clock: clock,
-      writer: routeWriters<GerakNode, Object>(_widgets, orderThings),
+      writer: routeWriters<GerakNode, Object>(
+        _widgets,
+        routeWriters<OrderThing, Spark>(orderThings, orderSparks),
+      ),
       policy: reduced ? MotionPolicy.reduced : MotionPolicy.full,
     );
     order = OrderStage(engine: engine, reduced: reduced);
@@ -366,6 +380,7 @@ final class CheckoutStage {
     order.dispose();
     gerakStage.dispose();
     orderThings.dispose();
+    orderSparks.dispose();
     for (final node in _all) {
       node.dispose();
     }

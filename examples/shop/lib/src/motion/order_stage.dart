@@ -3,15 +3,11 @@ import 'package:gerak_flutter/gerak_flutter.dart';
 
 import 'checkout_stage.dart';
 import 'order_motion.dart';
+import 'sprites.dart' show Spark;
 
-/// What the order page draws on its canvas: sparks, the sack and Santa's sleigh.
+/// What the order page draws on its canvas: the sack and Santa's sleigh. Its sparks are [Spark]s, on
+/// a canvas of their own over it.
 sealed class OrderThing {}
-
-/// A star or snowflake thrown up from where Place order was; [tint] picks its colour.
-final class OrderSpark extends OrderThing {
-  final int tint;
-  OrderSpark(this.tint);
-}
 
 /// The sack of toys, which hops into the sleigh.
 final class OrderSack extends OrderThing {}
@@ -79,7 +75,7 @@ final class OrderStage {
       ('order digit', final i?)
           when number != null && i < number.pieces.length =>
         number.pieces[i].node,
-      ('order spark', final i?) => OrderSpark(i % 4),
+      ('order spark', final i?) => Spark(i),
       _ => throw ArgumentError('order stage: no node named "$name"'),
     };
   }

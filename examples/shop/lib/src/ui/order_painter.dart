@@ -2,12 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 
 import '../motion/order_stage.dart';
-import '../motion/shop_stage.dart' show Spark;
 import 'sky_painter.dart';
-import 'sparkle_painter.dart';
-
-/// The four sparks, one for each sparkle colour.
-final _sparks = [for (var tint = 0; tint < 4; tint++) Spark(tint)];
 
 final _sackRed = Paint()..color = const Color(0xFFC8322F);
 final _sackShade = Paint()..color = const Color(0xFF9E2324);
@@ -55,14 +50,12 @@ Paint _fade(Paint base, Paint scratch, double opacity) {
     ..strokeCap = base.strokeCap;
 }
 
-/// Draws a spark as a star or snowflake, the sleigh as at the top of the shop, or the sack of
+/// Draws the sleigh as at the top of the shop, or the sack of
 /// toys: a round red sack tied with gold, its middle at the origin.
 void drawOrder(Canvas canvas, OrderThing thing, Pose pose, bool night) {
   final opacity = (pose['opacity'] ?? 1.0).clamp(0.0, 1.0);
   if (opacity <= 0) return;
   switch (thing) {
-    case OrderSpark(:final tint):
-      drawSparkle(canvas, _sparks[tint % 4], pose, night);
     case OrderSleigh():
       drawSleigh(canvas, night: night, opacity: opacity);
     case OrderSack():
