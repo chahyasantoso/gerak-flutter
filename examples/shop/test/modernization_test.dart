@@ -80,8 +80,6 @@ void main() {
       final cueWalk = SceneScript.parse('''{"steps": [
         {"wait": 1800},
         {"tap": {"key": "card digger/0"}},
-        {"wait": 200},
-        {"tap": {"key": "look closer digger"}},
         {"wait": 1000},
         {"tap": {"key": "add to sack"}},
         {"wait": 2100},

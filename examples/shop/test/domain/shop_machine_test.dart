@@ -197,6 +197,7 @@ void main() {
     test('opens for a shown toy, once, and closes', () {
       final open = transition(shop, const ProductOpened('train'));
       expect(open.state.open, 'train');
+      expect(open.state.picked, 'train', reason: 'opening a toy picks it');
       final effect = open.effect as ProductOpen;
       expect(effect.id, 'train');
       expect(effect.colourway, 0);
@@ -411,10 +412,7 @@ void main() {
       // Closing the sack leaves it out for good.
       final shut = transition(out, const SackClosed()).state;
       final again = transition(shut, const SackOpened()).state;
-      expect(
-        transition(again, const LineRestored()).effect,
-        isA<Unchanged>(),
-      );
+      expect(transition(again, const LineRestored()).effect, isA<Unchanged>());
     });
   });
 

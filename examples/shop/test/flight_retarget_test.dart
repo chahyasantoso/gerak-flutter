@@ -20,7 +20,7 @@ void main() {
         () => ShopApp(initialize: noGpu, night: true),
         SceneScript.parse('''{"steps": [
   {"wait": 1800},
-  {"tap": {"key": "look closer digger"}},
+  {"tap": {"key": "card digger/0"}},
   {"wait": 60},
   {"frame": "pop mid-flight"},
   {"wait": 1000}
@@ -57,7 +57,7 @@ void main() {
         () => ShopApp(initialize: noGpu, night: true),
         SceneScript.parse('''{"steps": [
   {"wait": 1800},
-  {"tap": {"key": "look closer digger"}},
+  {"tap": {"key": "card digger/0"}},
   {"wait": 400},
   {"frame": "before back tap"},
   {"tap": {"key": "product back"}},

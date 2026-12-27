@@ -221,7 +221,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   // The carousel's page as a value, counted from [carouselBase]: the toy pages' drift and fade
   // run on it.
   late final Value _pageAt;
-  int _centrePage = 0;
+
+  /// [_pageAt] a little late, which the weight of the headlines' letters runs on.
+  late final Signal _wavePage;
 
   /// The app-level gerak stage owning the main engine and cached pausable times.
   late final GerakStage gerakStage;
@@ -367,6 +369,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     product.wrapped = () => present.flying;
     _updateScenePacing();
     _pageAt = engine.value(0);
+    _wavePage = engine.smooth(_pageAt, spring: page_turn.waveSpring);
     final letters = sign.nodes;
     _front = shopFrontWith<Object?>(
       motionScene<Object?>(engine, (name, _) {
@@ -1007,7 +1010,6 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         _front['filter']!(filter, page.toDouble());
         _page = page.toDouble();
         _pageAt.set(_page, jump: true);
-        _centrePage = page;
         centre.value = page;
         // The list rebuilds with the new cards in the next frame, when the controller tells its
         // listeners. Jumping now lays them out on the new page in that same frame, and they
@@ -1022,10 +1024,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         engine.cue('tick');
         _idleCentre();
       case Picked(:final id):
-        _lights?['cheer']!();
-        _moves[id]?['play']!();
-        _burst(id);
-        engine.cue('tap');
+        _playToy(id);
       case TreeShaken():
         _lights?['shake']!();
         engine.cue('tap');
@@ -1035,6 +1034,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       case LookChanged(:final night):
         _changeLook(night);
       case ProductOpen(:final id, :final size):
+        // It goes on with its move as it hops to the turntable.
+        _playToy(id);
         product.openFor(toyById(id), size: size);
       case ProductClose():
         product.close();
@@ -1152,6 +1153,14 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     writeGlow(node, value * _glowShare);
   }
 
+  /// Plays toy [id]'s own move, with sparks and the tree's lights to cheer it on.
+  void _playToy(String id) {
+    _lights?['cheer']!();
+    _moves[id]?['play']!();
+    _burst(id);
+    engine.cue('tap');
+  }
+
   /// Throws a handful of sparks from above toy [id].
   void _burst(String id) {
     if (reduced) return;
@@ -1201,22 +1210,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     if (page == null || !page.isFinite) return;
     _page = page - carouselBase;
     _pageAt.set(_page);
-    if (centrePage != _centrePage) {
-      _centrePage = centrePage;
-      _turnTo(centrePage);
-    }
     centre.value = centrePage;
     _front['page']!(_page);
     _idleCentre();
-  }
-
-  /// The toy page on [page] comes to the middle: its headline rises. Not before the shop opens, nor with reduced motion.
-  void _turnTo(int page) {
-    if (reduced || !_opened) return;
-    final now = _clock.now();
-    for (final card in _cards.values) {
-      if (card.page == page) card.parts?.turnIn(now);
-    }
   }
 
   /// Springs the index's line under the topic that stands [x] px from the index's start and is
@@ -1371,11 +1367,11 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     return node;
   }
 
-  /// The headline of the toy page on [page]: it drifts against the scroll, and rises as the page
-  /// comes to the middle.
+  /// The headline of the toy page on [page]: it drifts against the scroll, and its letters grow
+  /// bolder one after another as the page comes to the middle (see [page_turn.letterBoldness]).
   _Parts _partsFor(String card, int page) {
     final node = GerakNode(name: '$card headline');
-    final headline = engine.element(node, const {'x': 0, 'y': 0, 'opacity': 1});
+    final headline = engine.element(node, const {'x': 0, 'away': 0});
     if (!reduced) {
       headline
         ..lane('drift', mode: LaneMode.add, order: 1)
@@ -1384,6 +1380,13 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           page.toDouble(),
           lane: 'drift',
           time: _pageAt,
+        )
+        ..lane('wave', mode: LaneMode.add, order: 2)
+        ..run(
+          page_turn.awayFrom,
+          page.toDouble(),
+          lane: 'wave',
+          time: _wavePage,
         );
     }
     return _Parts(node, headline);
@@ -1505,8 +1508,6 @@ final class _Parts {
   final GerakElement<Object?> headline;
 
   const _Parts(this.node, this.headline);
-
-  void turnIn(double now) => page_turn.turnIn(headline, now);
 
   void remove() => headline.remove();
 

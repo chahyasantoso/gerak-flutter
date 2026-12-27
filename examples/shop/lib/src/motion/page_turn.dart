@@ -23,25 +23,30 @@ final fadeBeside = Move<double>((t, start, page, world) {
   return {'opacity': 1 - (1 - sidePageOpacity) * away};
 }, name: 'fadeBeside');
 
-/// Where a page's headline starts as its page comes to the middle: below its mask, unseen.
-const Pose headlineBelow = {'y': 40, 'opacity': 0};
+/// How the wave of weight through a headline follows the carousel: a little after the finger, so
+/// it is still seen on a quick swipe, and together with the shelf's turn.
+const waveSpring = SpringOptions(stiffness: 40, damping: 13);
 
-/// The page comes to the middle at [now]: its [headline] jumps below its mask, then rises from
-/// behind it and eases out slowly, with no bounce.
-void turnIn<N>(Element<N> headline, double now) {
-  const delay = 60.0, ms = 640.0;
-  final rest = {for (final key in headlineBelow.keys) key: identity(key)};
-  headline
-    ..cut()
-    ..run(
-      keyframes,
-      KeyframesParams(
-        stops: [
-          const Keyframe(at: 0, to: headlineBelow),
-          const Keyframe(at: delay, to: headlineBelow),
-          Keyframe(at: delay + ms, to: rest, ease: Eases.cubicOut),
-        ],
-      ),
-      at: now,
-    );
+/// How many pages a headline's page is from the middle at the carousel's page `t`, negative to
+/// the right of it, as the pose key `away`. Run on that page as a value; its params are the page
+/// the card is on. [letterBoldness] makes each letter's weight of it.
+final awayFrom = Move<double>(
+  (t, start, page, world) => {'away': t - page},
+  name: 'awayFrom',
+);
+
+/// How bold letter [index] of [count] is in the headline of a page [away] pages from the middle:
+/// 0 light, 1 bold.
+///
+/// The letters turn bold one after another as the page comes in, and light one after another as it
+/// leaves, the letter that goes first being the first to change. All are bold in the middle, and
+/// light one page away.
+double letterBoldness(int index, int count, double away) {
+  // Each letter takes [ramp] of a page to change. The first starts [still] from the middle, the
+  // last [spread] later.
+  const still = 0.02, spread = 0.55, ramp = 0.35;
+  final along = count < 2 ? 0.0 : index / (count - 1);
+  final order = away < 0 ? 1 - along : along;
+  final light = ((away.abs() - still - spread * order) / ramp).clamp(0.0, 1.0);
+  return 1 - light * light * (3 - 2 * light);
 }

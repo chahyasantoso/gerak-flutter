@@ -39,7 +39,7 @@ void main() {
     final shop = page.read<ShopController>();
     Finder key(String name) => find.byKey(ValueKey<String>(name));
 
-    await tester.tap(key('look closer digger'));
+    await tester.tap(key('card digger/0'));
     await frames(tester, 1000);
     await tester.tap(key('add to sack'));
     await frames(tester, 300);

@@ -10,6 +10,7 @@ import '../motion/shelf_layout.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'look.dart';
+import 'open_toy.dart';
 import 'sky_painter.dart';
 import 'sky_space.dart';
 import 'top_bar.dart';
@@ -102,7 +103,7 @@ PerspectiveCamera shelfCamera(
 }
 
 /// The stage: the sky, the masthead, the 3D shelf in front of it and the sparkles' canvas over it. A tap on the toy at the front plays
-/// it, and a tap on one either side turns it to the front. A tap on the snow beside the digger at
+/// it and opens its page, and a tap on one either side turns it to the front. A tap on the snow beside the digger at
 /// the front digs there, and a tap on the tree shakes it. A drag sideways turns the shelf, through
 /// the carousel.
 class StageView extends StatelessWidget {
@@ -141,7 +142,7 @@ class StageView extends StatelessWidget {
         return GestureDetector(
           key: const ValueKey<String>('shelf'),
           behavior: HitTestBehavior.opaque,
-          // Only the toy at the front plays; tapping one either side turns it to the front.
+          // Only the toy at the front opens; tapping one either side turns it to the front.
           onTapUp: (details) {
             final at = details.localPosition;
             final controller = context.read<ShopController>();
@@ -152,7 +153,7 @@ class StageView extends StatelessWidget {
             }
             final id = stage.toyAt(at);
             if (id == stage.centreToy && id != null) {
-              controller.pick(id);
+              openToy(context, id);
             } else if (id != null) {
               stage.bringToCentre(id);
             } else if (stage.treeAt(at)) {

@@ -42,7 +42,7 @@ void main() {
         final stage = page.read<ShopStage>();
         Finder key(String name) => find.byKey(ValueKey<String>(name));
 
-        await tester.tap(key('look closer digger'));
+        await tester.tap(key('card digger/0'));
         await frames(tester, 1000);
         await tester.tap(key('add to sack'));
         await frames(tester, 600);
@@ -75,7 +75,7 @@ void main() {
         expect(stage.activeCheckout, isNull);
 
         // The shop front works again: the same toy's page opens once more.
-        await tester.tap(key('look closer digger'));
+        await tester.tap(key('card digger/0'));
         await frames(tester, 1000);
         expect(shop.state.open, 'digger');
         expect(stage.product.open?.id, 'digger');
@@ -107,7 +107,7 @@ void main() {
         final stage = page.read<ShopStage>();
         Finder key(String name) => find.byKey(ValueKey<String>(name));
 
-        await tester.tap(key('look closer digger'));
+        await tester.tap(key('card digger/0'));
         await frames(tester, 1000);
         await tester.tap(key('add to sack'));
         await frames(tester, 2000);

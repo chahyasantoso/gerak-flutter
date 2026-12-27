@@ -76,7 +76,7 @@ import 'shop_state.dart';
         return (state: state, effect: const Unchanged());
       }
       return (
-        state: state.copyWith(open: id, feature: null),
+        state: state.copyWith(picked: id, open: id, feature: null),
         effect: ProductOpen(
           id,
           colourway: state.colourwayOf(id),

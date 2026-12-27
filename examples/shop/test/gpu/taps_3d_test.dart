@@ -63,7 +63,7 @@ void main() {
         reason: 'ahead of the digger is towards its front',
       );
 
-      // On the digger itself it plays, not digs.
+      // On the digger itself it opens the digger's page, not digs.
       final body = stage.partPoint('digger', 'body', vm.Vector3(0, 0.15, 0))!;
       expect(stage.snowAt(body), isNull);
       expect(stage.toyAt(body), 'digger');
@@ -76,15 +76,13 @@ void main() {
       await frames(tester, 500);
       await frames(tester, 950);
       await frames(tester, 1200);
-      expect(
-        controller.state.picked,
-        isNull,
-        reason: 'neither tap picks a toy',
-      );
+      expect(controller.state.open, isNull, reason: 'neither tap opens a toy');
       await tester.tapAt(body);
       await frames(tester, 100);
-      expect(controller.state.picked, 'digger');
-      await frames(tester, 3700);
+      expect(controller.state.open, 'digger');
+      await frames(tester, 1900);
+      controller.closeProduct();
+      await frames(tester, 1800);
       // The train, which puffs smoke as it goes.
       stage.bringToCentre('train');
       await frames(tester, 900);

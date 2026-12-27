@@ -55,10 +55,10 @@ One 3D stage stays behind every screen, so toys move between screens instead of 
    sideways card carousel, with no panel behind them; swiping the cards turns the shelf
    (`scrollValue` on the `PageController`), dragging the shelf scrolls the cards. The carousel has
    no ends. Only the centre toy plays: a tap on it or its card plays its move (plus stars, flakes and
-   a light cheer); a tap on a side toy or card slides it to the centre. A tap on the tree shakes it
+   a light cheer) and opens its page; a tap on a side toy or card slides it to the centre. A tap on the tree shakes it
    (a `kick`), chases the bulbs, spins the star, hops the presents and drops snow off its hems. The
    centre toy idles with a small loop on an `idle` add lane; a shooting star crosses every 36 s.
-2. **Product (milestone 2, done):** each card has a "Look closer" button. Opening:
+2. **Product (milestone 2, done):** a tap on the centre toy or its card opens its page. Opening:
    the toy hops onto a turntable, the shelf sinks, the panel makes way, the sheet rises; the name and
    price fly from the card to the page's header (`RouteFlight`), the colour dots fly as a Flutter
    `Hero` wrapped in `Moved` so they spin. The sheet is a `CustomScrollView`: a pinned header that
@@ -775,3 +775,11 @@ Nothing is in progress. Open ends, none asked for:
 1. Run the GPU tests that PR 30 left out:
    `flutter test -t gpu -x preview --enable-impeller --enable-flutter-gpu -j 2`.
 2. Ask the user about the train's pictures in `assets/thumbs/` (it stands small on its track board).
+
+## Toy names in a wave, and one tap to a toy (2026-12-27)
+
+- The user asked for no "Look closer" button: a tap on the centre toy or its card now plays its move and opens its page at once (`openToy`, `ProductOpened`). On the page a tap on the toy plays it again, as before.
+- The headline no longer rises from behind a mask on a swipe ("right now it looks cut"). Its letters go from light (100) to bold (600) one after another as the page comes in, and back as it leaves. `letterBoldness` (motion/page_turn.dart) gives each letter's weight for how far its page is from the middle; `_wavePage` in the stage follows the finger a little late, so the wave is seen on a quick flick too.
+- Weights that change would lay the text out in every frame, so `LetterSheet` (ui/letter_sheet.dart) draws each letter once at 12 weights into one picture, and `WaveTitle` takes the letters from it in one `drawAtlas` call. At rest the name is plain text again, which is also what screen readers read. With reduced motion, or the phone's bold text, it stays plain text.
+- assets/fonts/Fraunces-wght-title.ttf is Google Fonts' variable Fraunces cut down with fonttools: opsz 14, SOFT 0, WONK 0 (the same letters as the 600 file), Latin only, the wght axis kept.
+- `FadesApart` was for the button and is not used now; it stays with its test as part of `PictureFade`.
