@@ -158,7 +158,7 @@ calm version of its move (`calm: true`).
   sway, lights and idles hold while a product page is open. `test/motion/scene_pacing_test.dart`.
 - **60 frames a second:** `MainActivity.kt` asks Android for the screen's 60 Hz mode, but a Poco X6
   goes to 120 at each touch whatever an app asks (`preferredRefreshRate`, no touch boost and
-  `Surface.setFrameRate` were tried), so `steady_frames.dart` draws on every second refresh. At 120
+  `Surface.setFrameRate` were tried), so gerak_flutter's `SteadyBinding` draws on every second refresh. At 120
   the graphics side fills up too: a frame took it 10 ms opening a toy, against 4 at 60. The heaviest
   part of a toy page move takes 11 to 12 ms on a Poco X6's fast cores, and 120 Hz leaves only 8.3.
   The user chose the steady 60 (2026-12-23). iOS is left as it is.
@@ -171,7 +171,7 @@ calm version of its move (`calm: true`).
 - **Fewer 3D pieces:** `models/joined.dart` draws the shelf with its presents and tree, and each
   toy's pieces of one material, as one mesh while none of them has moved in its model; a moved piece
   splits its model again (`JoinWriter`, beside the `SceneWriter`). `test/gpu/joined_3d_test.dart`.
-- **Fades as pictures:** `ui/picture_fade.dart` fades the masthead's words, the topic index and the
+- **Fades as pictures:** gerak_flutter's `AsPicture` fades the masthead's words, the topic index and the
   toy cards as one picture each while a toy page opens or closes. By their own colours (`FadeScope`)
   every word was laid out anew in every frame. What must show through what covers it (the title
   under the hat, the button under its words) fades apart: `FadesApart`, or a picture of its own.
@@ -227,7 +227,7 @@ calm version of its move (`calm: true`).
   (`EdgeSwipe` and the `HandSwipe` mixin, now in gerak_flutter, shared with the sack and checkout).
   The route also starts the name's and the price's flights: `RouteFlight.fly` between the
   `FlightSpot`s in `parts/toy_card.dart` and `product_screen.dart`, with arcs of 60 and 90 px. Each
-  flies as a `TextPicture` (`ui/text_picture.dart`), drawn once: live text that changes size draws its
+  flies as an `AsPicture` in a `FittedBox`, drawn once: live text that changes size draws its
   letters anew in every frame. On a Poco X6 that brought the raster thread from about 4 to 5 ms a frame
   to 2.4 while a page opens, and late frames from 28-70% to 11-15% (a few runs each, 2026-12-27). This
   replaced the page's own flyers (`FlightLayer`, `flyFrom`, `aim`), removed on 2026-12-22.
@@ -782,4 +782,8 @@ Nothing is in progress. Open ends, none asked for:
 - The headline no longer rises from behind a mask on a swipe ("right now it looks cut"). It fades with the rest of its card's text (`fadeBeside`) and drifts against the scroll. Two letter by letter versions were tried on the web and turned down by the user: thin to bold, and gray to black.
 - The sack button was at the bottom left of a toy's page and at the top right of the shop front, which the user found inconsistent. It is at the top right on both. `ProductScreen` has its own `SackButton` where the front's stands, from its first frame, and `front sack` hides the front's while the route is above 0. "Add to sack" has the bar at the foot to itself. The present flies up to the sack, on a flatter arc (36 px, was 150) that keeps it on the screen.
 - A toy the filter hides shrinks into its own plate (`sunk`, motion/shop_front.dart). It used to sink 1.25 down through a shelf 0.34 deep, so it was seen under it on a wide screen, and its spring bounced `visible` back over 0, so it blinked. `_hideSpring` does not bounce, and `visible` ends a little below 0. A hidden toy is not drawn, which is why it is hidden and not faded.
-- `FadesApart` was for the button and is not used now; it stays with its test as part of `PictureFade`.
+- `FadesApart` was for the button and the shop does not use it now; it is part of gerak_flutter's `AsPicture`.
+
+## Pictures and the steady 60 come from gerak (2026-12-27)
+
+- The shop's `PictureFade` and `TextPicture` are now one widget in gerak_flutter, `AsPicture`: with a `node` it is a picture while it fades, without one it is a picture all the time, for something around it to scale. `SteadyFrames` moved there too. The numbers above were measured with the shop's own versions.

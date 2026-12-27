@@ -45,10 +45,12 @@ or a *guess*. One with no mark is how the shop does it, with no other way compar
 - **One number moves the page.** `GerakPageRoute.onRoute` sets one gerak value from 0 to 1, and everything on the page runs
   on it. A finger, a back key and a change of mind half way then need no code of their own.
 - **Two full pages don't fade across each other.** Use `PageVeil` or `veil:`; each fading page costs a layer.
-- **Fade words as a picture.** *Measured*, 18 rounds of each build: with the words fading by colour, 351 of 759 frames came
-  late as a toy's page opened; as pictures, 14 of 1000. See `examples/shop/lib/src/ui/picture_fade.dart`.
-- **Fly text as a picture** when it changes size on the way: `examples/shop/lib/src/ui/text_picture.dart`. *Measured*, few
-  runs: about half the raster time.
+- **Fade words as a picture:** `Moved(node: n, selfFade: true, child: AsPicture(node: n, child: ...))`. *Measured*, 18
+  rounds of each build: with the words fading by colour, 351 of 759 frames came late as a toy's page opened; as
+  pictures, 14 of 1000.
+- **Fly text as a picture** when it changes size on the way:
+  `FittedBox(child: AsPicture(oversample: ..., child: Text(...)))`. *Measured*, few runs: about half the raster time.
+  Both numbers are from the shop's own widgets, which `AsPicture` replaced.
 - **What two pages share stays in one place.** *Seen:* the sack's button stood at the top right on one page and at the
   bottom left on the next, and its owner found that inconsistent. Give the new page its own copy in exactly the same spot
   from its first frame, and hide the old one while the page is there.
@@ -102,8 +104,8 @@ Decide it for each button. *Seen:* a double tap on "Next" also pressed the next 
 
 - **Hold an app with 3D to 60 frames a second on a mid-range phone.** *Measured* as a toy's page opened: 127 of 1253 frames
   late at up to 120, 14 of 1000 at 60. The price is that scrolling never runs at 120, so it is the app owner's choice.
-- **Asking Android isn't enough:** the phone went back to 120 at every touch. Draw on every second refresh yourself, as
-  `examples/shop/lib/src/steady_frames.dart` does.
+- **Asking Android isn't enough:** the phone went back to 120 at every touch. Call `SteadyBinding.ensureInitialized()`
+  first in `main` instead: it draws on every second refresh on Android.
 - **An app that is only 2D** may well keep up at 120. Measure before you slow it down.
 
 ## Tests to write
@@ -117,7 +119,7 @@ Decide it for each button. *Seen:* a double tap on "Next" also pressed the next 
 | The covered 3D view stops, and goes on after | 3D drawn for nobody | `test/motion/scene_pacing_test.dart` |
 | A hidden thing is hidden once and stays hidden | Blinking | `test/motion/shop_front_test.dart` |
 | A shared button's place, at every 50 ms of a page's opening | Jumps between pages | `test/sack_place_test.dart` |
-| A picture of text lies on the live text, and is freed | Text that changes as it lands, leaks | `test/ui/text_picture_test.dart` |
+| A line flown as a picture looks like the live one where it lands | Text that changes as it lands | gerak_flutter's `test/as_picture_test.dart` |
 
 Tests that draw 3D need a GPU, so tag them and run them on a computer that has one before a merge. A clean run says nothing
 about speed; only a phone does.

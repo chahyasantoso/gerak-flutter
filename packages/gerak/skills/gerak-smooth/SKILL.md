@@ -85,7 +85,7 @@ listed as slow.
   per frame is what helped.
 - **On a 120 Hz screen** a frame has 8.3 ms, not 16.7. If only some frames make that, motion is uneven. Asking Android
   for 60 Hz may not hold, as one phone went to 120 at every touch. The app can keep the pace itself by drawing on every
-  second refresh: see `examples/shop/lib/src/steady_frames.dart` in the gerak-flutter repo.
+  second refresh: `SteadyBinding.ensureInitialized()` first in `main`.
 
 ## Causes and fixes
 
@@ -93,13 +93,13 @@ listed as slow.
 | --- | --- | --- |
 | UI high while pictured items move (`Snapshot`, covers) | Pictures taken again though nothing in them changed, because the widgets above rebuilt | Keep the same child widget until something it shows changes |
 | The same, when the theme or look changes | The pictured widget follows Material's text style, which fades over many frames | Give it a fixed text style |
-| UI high on every frame of a fade, mostly in layout and paint | Words that fade by colour are laid out again in every frame | Fade a picture of them (`examples/shop/lib/src/ui/picture_fade.dart`); keep colour fades for a few short labels |
+| UI high on every frame of a fade, mostly in layout and paint | Words that fade by colour are laid out again in every frame | Fade a picture of them (`AsPicture` with the fading `node`); keep colour fades for a few short labels |
 | A page jumps as it opens | The time to build it counted as part of its movement | `GerakPageRoute` waits by itself (`waitsForPage`); start your own motion after the page's first frame |
 | GPU high as pages change | Two full pages fade across each other in layers | `PageVeil` or `veil:`, one page after the other |
 | One long pause in the middle of a page move | A page of live text changes size, so each letter is drawn again at every size | Keep the page at its size, or scale a picture of it |
 | GPU high under a page that covers a 3D scene | The scene is still drawn, often because something writes to a scene node on every frame | Pause it while covered, with any tour or idle motion in it, and write to a node only when its value changes: any write draws a paused scene again |
 | A 3D scene is slow by itself | Many still pieces, each its own draw | Join the still pieces of one material into one mesh while none of them moves (`examples/shop/lib/src/models/joined.dart`). Switch the scene off first to see what there is to gain |
-| Raster time high while live text flies and changes size | Its letters are drawn again at every size on the way | Fly a picture of the line, drawn once and then only scaled (`examples/shop/lib/src/ui/text_picture.dart`). *Measured* as a toy's page opened: median raster time 3.8 to 5.3 ms before (3 runs), 2.3 to 2.5 after (2 runs); late frames 28, 37 and 70%, then 11 and 15% |
+| Raster time high while live text flies and changes size | Its letters are drawn again at every size on the way | Fly a picture of the line, drawn once and then only scaled (`AsPicture` in a `FittedBox`). *Measured* with the shop's own widget, which `AsPicture` replaced, as a toy's page opened: median raster time 3.8 to 5.3 ms before (3 runs), 2.3 to 2.5 after (2 runs); late frames 28, 37 and 70%, then 11 and 15% |
 | An effect stutters the first time only | Its pipeline is built at its first draw. A warm-up that finds the effect empty, such as a sprite batch with no sprites yet, builds nothing | Give the warm-up something to draw: `SceneSpriteWriter.warmUpNode()` in the `extraNodes` of `Scene.warmUp`, behind the loading page. *Measured* in fresh starts of the app: worst frame 57 to 65 ms before, 12, 14 and 15 after |
 | `SceneView.maxFrameRate` changes nothing | gerak writes the scene's nodes on every frame, and each write draws the scene again (*seen*) | Write less often; the cap alone can't help. First read below what a slower 3D view gave |
 | UI time high with 3D on Android, though little is built | flutter_scene's work on the UI thread waits for a queue that the last frame holds until the display takes it | `EnableHcpp` in the manifest, as in `examples/shop/android/app/src/main/AndroidManifest.xml`; it needs Android 14. *Measured* in the shop: 3 to 4 ms of each frame |

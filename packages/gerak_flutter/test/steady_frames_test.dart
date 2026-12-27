@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shop/src/steady_frames.dart';
+import 'package:gerak_flutter/gerak_flutter.dart';
 
 class _Binding extends AutomatedTestWidgetsFlutterBinding with SteadyFrames {}
 

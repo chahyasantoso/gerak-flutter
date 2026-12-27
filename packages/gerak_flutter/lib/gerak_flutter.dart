@@ -22,6 +22,7 @@ export 'package:gerak/moves.dart'
         unband,
         valueAsPose;
 
+export 'src/as_picture.dart' show AsPicture, FadesApart;
 export 'src/canvas.dart'
     show CanvasWriter, GerakCanvas, CanvasDraw, SpriteWriter;
 export 'src/clock.dart' show FrameClock;
@@ -114,6 +115,7 @@ export 'src/scrubber.dart' show Scrubber;
 export 'src/stage.dart' show GerakStage, GerakStageScope;
 export 'src/text.dart'
     show SplitText, SplitTextBy, TextPiece, TextSplit, splitText;
+export 'src/steady_frames.dart' show SteadyBinding, SteadyFrames;
 export 'src/swap_text.dart' show SwapText;
 export 'src/switcher.dart' show GerakSwitcher;
 export 'src/swipe_aside.dart' show SwipeAside, swipedAside;

@@ -32,6 +32,9 @@ Where an entry came with another pull request, it says so.
   page opens ([#44](https://github.com/chahyasantoso/gerak-flutter/pull/44)).
 - **Skills:** `gerak-app`, for building a whole app with gerak from the shop's lessons. `gerak-smooth` has what was measured
   on a phone on 27 December, and a tap script that checks the app is in front ([#45](https://github.com/chahyasantoso/gerak-flutter/pull/45)).
+- **gerak_flutter:** `AsPicture` draws anything as a picture while it fades or changes size, and `SteadyBinding` holds
+  an app to an even 60 frames a second. Both come from the shop, which now uses them in place of its own `PictureFade`,
+  `TextPicture` and `SteadyFrames` ([#46](https://github.com/chahyasantoso/gerak-flutter/pull/46)).
 - **Project:** GitHub analyzes and tests every package on each pull request and on main. [Ideas for what could come
   next](docs/next-ideas.md) are written down, and this changelog is new.
 

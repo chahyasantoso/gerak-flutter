@@ -9,7 +9,6 @@ import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'look.dart';
 import 'product_screen.dart';
-import 'text_picture.dart';
 
 /// The product page of [toy] in the screen's list of pages.
 class ProductRoutePage extends Page<void> {
@@ -116,7 +115,7 @@ class ProductRoute extends GerakPageRoute<void> with HandSwipe<void> {
   // The flyers are made as the flight starts, outside a build, so each reads the look in a
   // Builder of its own: ShopLook.of selects, which only a build may do.
   Widget _nameFlyer(BuildContext _) => Builder(
-    builder: (context) => TextPicture(
+    builder: (context) => _flyingLine(
       _page.toy.name,
       style: productNameStyle(ShopLook.of(context)),
       alignment: Alignment.centerLeft,
@@ -125,10 +124,26 @@ class ProductRoute extends GerakPageRoute<void> with HandSwipe<void> {
     ),
   );
 
+  /// A line of text in flight, as a picture that fits the box it flies in.
+  Widget _flyingLine(
+    String text, {
+    required TextStyle style,
+    required Alignment alignment,
+    double oversample = 1,
+  }) => ExcludeSemantics(
+    child: FittedBox(
+      alignment: alignment,
+      child: AsPicture(
+        oversample: oversample,
+        child: Text(text, maxLines: 1, style: style),
+      ),
+    ),
+  );
+
   Widget _priceFlyer(BuildContext _) => Builder(
     builder: (context) {
       final size = context.read<ShopController>().state.sizeOf(_page.toy.id);
-      return TextPicture(
+      return _flyingLine(
         formatPrice(_page.toy.priceFor(size)),
         style: productPriceStyle(ShopLook.of(context)),
         alignment: Alignment.centerRight,

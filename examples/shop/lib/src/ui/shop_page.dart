@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 
 import '../motion/shop_stage.dart';
 import 'look.dart';
-import 'picture_fade.dart';
 import 'stage_view.dart';
 import 'top_bar.dart';
 import 'topic_index.dart';
@@ -85,7 +84,7 @@ class ShopPage extends StatelessWidget {
                     ),
                     child: Column(
                       children: [
-                        PictureFade(
+                        AsPicture(
                           node: product.panel,
                           child: const TopicIndex(),
                         ),
