@@ -50,7 +50,8 @@ or a *guess*. One with no mark is how the shop does it, with no other way compar
   pictures, 14 of 1000.
 - **Fly text as a picture** when it changes size on the way:
   `FittedBox(child: AsPicture(oversample: ..., child: Text(...)))`. *Measured*, few runs: about half the raster time.
-  Both numbers are from the shop's own widgets, which `AsPicture` replaced.
+  Both numbers are from the shop's own widgets, which `AsPicture` replaced with no clear difference (*measured*, 3 runs
+  of each build).
 - **What two pages share stays in one place.** *Seen:* the sack's button stood at the top right on one page and at the
   bottom left on the next, and its owner found that inconsistent. Give the new page its own copy in exactly the same spot
   from its first frame, and hide the old one while the page is there.

@@ -787,3 +787,4 @@ Nothing is in progress. Open ends, none asked for:
 ## Pictures and the steady 60 come from gerak (2026-12-27)
 
 - The shop's `PictureFade` and `TextPicture` are now one widget in gerak_flutter, `AsPicture`: with a `node` it is a picture while it fades, without one it is a picture all the time, for something around it to scale. `SteadyFrames` moved there too. The numbers above were measured with the shop's own versions.
+- Measured on the Poco X6, 3 alternating runs of each build (main at 4b5672a, then 709fcab), in the first 800 ms of a page opening: no clear difference. Late frames for the digger 13, 22 and 29% before, 10, 22 and 28% after; for the train 14, 40 and 55%, then 13, 54 and 57%. Raster time a frame 1.8 to 1.9 ms, then 1.7 to 1.9, and for the train 2.3 to 2.6, then 2.4 to 2.6. The pace stays at 60 after a touch, and the flying name and price look as they did. All 21 3D tests pass.
