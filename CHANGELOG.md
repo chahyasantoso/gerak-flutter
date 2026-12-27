@@ -24,7 +24,8 @@ Where an entry came with another pull request, it says so.
 - **Shop:** the falling snow and the sparks are drawn with `SpriteWriter`, and the snow off the tree, the train's smoke and
   the digger's snow with `SceneSpriteWriter`, so the toys hide what is behind them. The sleigh and the shooting stars pass
   behind the sign and the shelf ([#42](https://github.com/chahyasantoso/gerak-flutter/pull/42)).
-- **Shop:** a toy's page opens with fewer late frames, as the toy's name and price fly there as pictures instead of live text.
+- **Shop:** a toy's page opens with fewer late frames, as the toy's name and price fly there as pictures instead of live
+  text ([#43](https://github.com/chahyasantoso/gerak-flutter/pull/43)).
 - **Project:** GitHub analyzes and tests every package on each pull request and on main. [Ideas for what could come
   next](docs/next-ideas.md) are written down, and this changelog is new.
 
