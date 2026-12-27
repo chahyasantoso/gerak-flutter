@@ -17,8 +17,8 @@ shelf would be.
 
 - The sign's letters drop in and swing like ornaments; a Santa hat lands on the "T".
 - The cards and the shelf turn together: a swipe on either one turns the other (`scrollValue`).
-- A toy's name grows bolder letter by letter as its card comes in, and lighter again as it leaves
-  (`letterBoldness` in `lib/src/motion/page_turn.dart`).
+- A toy's name turns from gray to black letter by letter as its card comes in, and back as it leaves
+  (`inkedLetters` in `lib/src/motion/page_turn.dart`).
 - Each toy has its own move: the digger digs snow with a two-bone IK arm, the train runs its
   figure eight puffing smoke, the top spins and precesses, the rings fly round the post and stack
   back, the wind-up robot marches, jumps and reaches. Only the toy at the front plays: a tap on it

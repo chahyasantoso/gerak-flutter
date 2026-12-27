@@ -222,7 +222,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   // run on it.
   late final Value _pageAt;
 
-  /// [_pageAt] a little late, which the weight of the headlines' letters runs on.
+  /// [_pageAt] a little late, which the wave through the headlines' letters runs on.
   late final Signal _wavePage;
 
   /// The app-level gerak stage owning the main engine and cached pausable times.
@@ -1367,8 +1367,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     return node;
   }
 
-  /// The headline of the toy page on [page]: it drifts against the scroll, and its letters grow
-  /// bolder one after another as the page comes to the middle (see [page_turn.letterBoldness]).
+  /// The headline of the toy page on [page]: it drifts against the scroll, and its letters turn
+  /// black one after another as the page comes to the middle (see [page_turn.inkedLetters]).
   _Parts _partsFor(String card, int page) {
     final node = GerakNode(name: '$card headline');
     final headline = engine.element(node, const {'x': 0, 'away': 0});

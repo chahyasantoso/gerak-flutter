@@ -101,9 +101,8 @@ const _sinkSpan = 0.5;
 
 /// A toy left on the shelf, [share] of the way from standing to sunk into the shelf.
 Pose _sinking(double share) => {
-  'y': standing['y']! + (sunk['y']! - standing['y']!) * share,
-  'scale': standing['scale']! + (sunk['scale']! - standing['scale']!) * share,
-  'visible': 1 - share,
+  for (final MapEntry(:key, value: from) in standing.entries)
+    key: from + (sunk[key]! - from) * share,
 };
 
 /// The product page's motion, on the page route's number: 0 on the shop front, 1 with the page

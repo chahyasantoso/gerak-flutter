@@ -14,11 +14,11 @@ final int signLetters = signText.replaceAll(' ', '').length;
 /// How high a toy starts above the shelf before it drops on.
 const dropHeight = 2.6;
 
-/// Where a toy the filter hides goes: down inside the shelf, and small. Out of sight there, it is
-/// not drawn: its `visible` reaches 0 as it gets there.
-const Pose sunk = {PoseKey.y: -1.25, PoseKey.scale: 0.35, 'visible': 0};
+/// Where a toy the filter hides goes: into the plate it stands on, too small to come out under the
+/// shelf, which is only 0.34 deep. Out of sight there, it is not drawn, and costs a frame nothing:
+/// its `visible` goes a little past 0, so it is gone just before the toy comes to rest.
+const Pose sunk = {PoseKey.y: -0.25, PoseKey.scale: 0.05, 'visible': -0.05};
 
-/// Where a shown toy stands.
 /// The shelf turned by the time's turn forward, in degrees: forward brings the next slot round
 /// to the front, which is a turn the negative way about y.
 final _shelfTurn = Move<void>(
@@ -26,6 +26,7 @@ final _shelfTurn = Move<void>(
   name: 'shelfTurn',
 );
 
+/// Where a shown toy stands.
 const Pose standing = {PoseKey.y: 0, PoseKey.scale: 1, 'visible': 1};
 
 // Each letter waits below the masthead's mask, and rises into place.
@@ -49,6 +50,9 @@ const _shelfTurnSpring = SpringOptions(stiffness: 90, damping: 19);
 const _toyDropSpring = SpringOptions(stiffness: 170, damping: 14);
 const _hatLandSpring = SpringOptions(stiffness: 220, damping: 11);
 const _filterSpring = SpringOptions(stiffness: 190, damping: 21);
+
+/// Damped enough not to swing past its end: a toy that did would show again after it was hidden.
+const _hideSpring = SpringOptions(stiffness: 190, damping: 28);
 const _filterCalmSpring = SpringOptions(stiffness: 2000, damping: 90);
 
 /// The shop front's motion, for `dart run gerak_flutter:check`: see [shopFrontWith].
@@ -162,9 +166,14 @@ MotionInputs shopFrontWith<N>(
       ];
       final now = engine.time().current;
       for (final (i, toy) in toys.indexed) {
+        final stays = shown.contains(i);
         toy.springTo(
-          shown.contains(i) ? standing : sunk,
-          spring: calm ? _filterCalmSpring : _filterSpring,
+          stays ? standing : sunk,
+          spring: calm
+              ? _filterCalmSpring
+              : stays
+              ? _filterSpring
+              : _hideSpring,
           at: now + (calm ? 0 : stagger(i, count, each: 40)),
         );
       }

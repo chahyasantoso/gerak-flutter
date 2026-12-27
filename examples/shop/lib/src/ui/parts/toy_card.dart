@@ -4,7 +4,6 @@ import 'package:gerak_flutter/gerak_flutter.dart';
 import '../../domain/catalogue.dart';
 import '../../motion/product_stage.dart' show cardPriceSize;
 import '../look.dart';
-import '../letter_sheet.dart';
 import '../type.dart';
 import 'colour_dots.dart';
 import 'wave_title.dart';
@@ -30,9 +29,9 @@ class ToyCard extends StatelessWidget {
   /// The node of the page's headline, which drifts as the page is swiped; still when null.
   final GerakNode? headline;
 
-  /// The letters the headline is drawn with while they grow bolder or lighter with the swipe;
-  /// they keep their weight when null.
-  final LetterSheet? letters;
+  /// The card's own node, for a headline whose letters turn black one after another with the swipe
+  /// (see [WaveTitle]); the headline fades with the rest of the card when null.
+  final GerakNode? page;
 
   const ToyCard({
     super.key,
@@ -43,7 +42,7 @@ class ToyCard extends StatelessWidget {
     this.priceNode,
     this.dotsFlight,
     this.headline,
-    this.letters,
+    this.page,
   });
 
   @override
@@ -63,11 +62,11 @@ class ToyCard extends StatelessWidget {
         children: [
           _movedFade(
             headline,
-            fade,
-            (headlineFade) => Align(
+            1,
+            (opacity) => Align(
               alignment: Alignment.centerLeft,
-              child: _movedFade(nameNode, headlineFade, (nameFade) {
-                final text = _name(look, nameFade);
+              child: _movedFade(nameNode, opacity, (opacity) {
+                final text = _name(look, opacity: opacity, fade: fade);
                 return nameNode == null
                     ? text
                     : FlightSpot(tag: 'name ${toy.id}', child: text);
@@ -125,26 +124,23 @@ class ToyCard extends StatelessWidget {
     );
   }
 
-  Widget _name(ShopLook look, double fade) {
-    final (headline, letters) = (this.headline, this.letters);
-    final waves = headline != null && letters != null;
-    final text = Text(
-      toy.name,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      // The wave fades the letters it draws itself.
-      style: cardNameStyle(waves ? look.ink : fadeColour(look.ink, fade)),
-    );
-    return waves
+  /// The name, drawn [opacity] strong while it flies; a name that does not wave is also as faint as
+  /// the card, by [fade].
+  Widget _name(ShopLook look, {required double opacity, required double fade}) {
+    final (headline, page) = (this.headline, this.page);
+    return headline != null && page != null
         ? WaveTitle(
             toy.name,
             headline: headline,
-            sheet: letters,
-            colour: look.ink,
-            opacity: fade,
-            child: text,
+            page: page,
+            colour: fadeColour(look.ink, opacity),
           )
-        : text;
+        : Text(
+            toy.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: cardNameStyle(fadeColour(look.ink, opacity * fade)),
+          );
   }
 
   Widget _movedFade(

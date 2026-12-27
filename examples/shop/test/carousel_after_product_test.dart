@@ -47,10 +47,10 @@ void main() {
     expect(card, findsOneWidget);
     expect(tester.getCenter(card).dx, closeTo(412 / 2, 12));
 
-    // And its name rests bold and in full ink, not light and faint as a card to the side.
-    final title = tester.renderObject<RenderWaveTitle>(
+    // And its name is all black, not gray as a card to the side.
+    final title = tester.state<WaveTitleState>(
       find.descendant(of: card, matching: find.byType(WaveTitle)),
     );
-    expect(title.resting, isTrue);
+    expect(title.inked, (from: 0, to: 'Wind-up Robot'.length));
   });
 }

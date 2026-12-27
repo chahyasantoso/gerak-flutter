@@ -9,6 +9,9 @@ const headlineDrift = 26.0;
 /// edge, as the next page of a magazine does.
 const sidePageOpacity = 0.2;
 
+/// How strong a gray letter of a headline is, as a share of a black one's opacity.
+const grayLetterOpacity = 0.3;
+
 /// The x of a toy page's headline at the carousel's page `t`, run on that page as a value; its
 /// params are the page the card is on.
 final driftAgainst = Move<double>(
@@ -16,37 +19,35 @@ final driftAgainst = Move<double>(
   name: 'driftAgainst',
 );
 
-/// The opacity of a toy page at the carousel's page `t`: whole in the middle, [sidePageOpacity]
-/// one page away. Run on that page as a value; its params are the page the card is on.
+/// How much of a toy page shows at the carousel's page `t`, as the pose key `beside`: all of it in
+/// the middle, [sidePageOpacity] one page away. Run on that page as a value; its params are the page
+/// the card is on. It is apart from the card's `opacity`, as the headline does not fade by it.
 final fadeBeside = Move<double>((t, start, page, world) {
   final away = (t - page).abs().clamp(0.0, 1.0);
-  return {'opacity': 1 - (1 - sidePageOpacity) * away};
+  return {'beside': 1 - (1 - sidePageOpacity) * away};
 }, name: 'fadeBeside');
 
-/// How the wave of weight through a headline follows the carousel: a little after the finger, so
-/// it is still seen on a quick swipe, and together with the shelf's turn.
+/// How the wave through a headline's letters follows the carousel: a little after the finger, so it
+/// is still seen on a quick swipe.
 const waveSpring = SpringOptions(stiffness: 40, damping: 13);
 
 /// How many pages a headline's page is from the middle at the carousel's page `t`, negative to
 /// the right of it, as the pose key `away`. Run on that page as a value; its params are the page
-/// the card is on. [letterBoldness] makes each letter's weight of it.
+/// the card is on. [inkedLetters] makes the headline's black letters of it.
 final awayFrom = Move<double>(
   (t, start, page, world) => {'away': t - page},
   name: 'awayFrom',
 );
 
-/// How bold letter [index] of [count] is in the headline of a page [away] pages from the middle:
-/// 0 light, 1 bold.
+/// The letters of a headline [count] letters long that are black, from `from` up to but not
+/// including `to`, when its page is [away] pages from the middle; the others are gray.
 ///
-/// The letters turn bold one after another as the page comes in, and light one after another as it
-/// leaves, the letter that goes first being the first to change. All are bold in the middle, and
-/// light one page away.
-double letterBoldness(int index, int count, double away) {
-  // Each letter takes [ramp] of a page to change. The first starts [still] from the middle, the
-  // last [spread] later.
-  const still = 0.02, spread = 0.55, ramp = 0.35;
-  final along = count < 2 ? 0.0 : index / (count - 1);
-  final order = away < 0 ? 1 - along : along;
-  final light = ((away.abs() - still - spread * order) / ramp).clamp(0.0, 1.0);
-  return 1 - light * light * (3 - 2 * light);
+/// They change one at a time and at once, with no fade: each a step of the swipe after the last.
+/// They turn black as the page comes in, and gray as it leaves, the letter that goes first being
+/// the first to change. All are black in the middle, and gray one page away.
+({int from, int to}) inkedLetters(int count, double away) {
+  const still = 0.05, spread = 0.8;
+  final gray = ((away.abs() - still) / spread).clamp(0.0, 1.0);
+  final black = (count * (1 - gray)).round();
+  return away < 0 ? (from: 0, to: black) : (from: count - black, to: count);
 }

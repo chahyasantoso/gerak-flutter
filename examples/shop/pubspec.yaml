@@ -49,8 +49,3 @@ flutter:
           weight: 600
         - asset: assets/fonts/Fraunces-700-normal.ttf
           weight: 700
-    # The same letters with every weight in one file (its `wght` axis, at the size axis the files
-    # above were cut at), for the toys' names on the shop front, whose letters change weight.
-    - family: Fraunces Title
-      fonts:
-        - asset: assets/fonts/Fraunces-wght-title.ttf

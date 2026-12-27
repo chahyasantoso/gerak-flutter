@@ -6,11 +6,9 @@ import '../domain/catalogue.dart';
 import '../motion/shelf_layout.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
-import 'letter_sheet.dart';
 import 'open_toy.dart';
 import 'parts/toy_card.dart';
 import 'picture_fade.dart';
-import 'type.dart';
 
 /// The carousel's height, its cards' shadows included.
 const carouselHeight = 160.0;
@@ -32,10 +30,6 @@ class _ToyCarouselState extends State<ToyCarousel> {
   late final ShopStage _stage;
   late final PageController _carousel;
 
-  /// The letters of the toys' names, for their waves of weight; null where the names stay still.
-  LetterSheet? _letters;
-  (TextScaler, double)? _lettersFor;
-
   @override
   void initState() {
     super.initState();
@@ -48,31 +42,9 @@ class _ToyCarouselState extends State<ToyCarousel> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final scaler = MediaQuery.textScalerOf(context);
-    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
-    // Bold text, when the phone asks for it, is bold all the time.
-    final waves = !_stage.reduced && !MediaQuery.boldTextOf(context);
-    final wanted = waves ? (scaler, pixelRatio) : null;
-    if (wanted == _lettersFor) return;
-    _lettersFor = wanted;
-    _letters?.dispose();
-    _letters = waves
-        ? LetterSheet.of(
-            [for (final toy in catalogue) toy.name],
-            style: cardNameStyle(const Color(0xFFFFFFFF)),
-            scaler: scaler,
-            pixelRatio: pixelRatio,
-          )
-        : null;
-  }
-
-  @override
   void dispose() {
     _stage.unfollow(_carousel);
     _carousel.dispose();
-    _letters?.dispose();
     super.dispose();
   }
 
@@ -111,7 +83,6 @@ class _ToyCarouselState extends State<ToyCarousel> {
             toy: toy,
             page: page,
             picked: picked == toy.id,
-            letters: _letters,
           );
         },
       ),
@@ -129,16 +100,12 @@ class ToyTile extends StatefulWidget {
 
   final bool picked;
 
-  /// The letters of its name, as [ToyCard.letters] has them.
-  final LetterSheet? letters;
-
   const ToyTile({
     super.key,
     required this.filter,
     required this.toy,
     required this.page,
     required this.picked,
-    this.letters,
   });
 
   @override
@@ -190,7 +157,10 @@ class _ToyTileState extends State<ToyTile> {
         node: _node,
         selfFade: true,
         builder: (context, _, child) => FadeScope(
-          opacity: FadeScope.of(context) * _node.opacity,
+          opacity:
+              FadeScope.of(context) *
+              _node.opacity *
+              (_node.pose['beside'] ?? 1),
           child: child!,
         ),
         child: Semantics(
@@ -210,7 +180,7 @@ class _ToyTileState extends State<ToyTile> {
                   toy: widget.toy,
                   picked: widget.picked,
                   headline: _headline,
-                  letters: widget.letters,
+                  page: _stage.reduced ? null : _node,
                   size: context.select<ShopController, int>(
                     (shop) => shop.state.sizeOf(widget.toy.id),
                   ),

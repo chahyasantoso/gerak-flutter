@@ -27,7 +27,8 @@ Where an entry came with another pull request, it says so.
 - **Shop:** a toy's page opens with fewer late frames, as the toy's name and price fly there as pictures instead of live
   text ([#43](https://github.com/chahyasantoso/gerak-flutter/pull/43)).
 - **Shop:** a tap on the toy at the front plays it and opens its page, so the "Look closer" button is gone. As the toys are
-  swiped, the letters of each name grow bolder one after another, and lighter as it leaves ([#44](https://github.com/chahyasantoso/gerak-flutter/pull/44)).
+  swiped, the letters of each name turn from gray to black one by one, and back as it leaves. A toy the filter hides
+  shrinks into its plate and stays gone; it used to come out under the shelf and blink ([#44](https://github.com/chahyasantoso/gerak-flutter/pull/44)).
 - **Project:** GitHub analyzes and tests every package on each pull request and on main. [Ideas for what could come
   next](docs/next-ideas.md) are written down, and this changelog is new.
 

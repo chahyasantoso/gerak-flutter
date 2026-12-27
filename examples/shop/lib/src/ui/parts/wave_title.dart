@@ -1,141 +1,111 @@
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
-import 'package:gerak_flutter/gerak_flutter.dart' show GerakNode;
+import 'package:gerak_flutter/gerak_flutter.dart' show GerakNode, fadeColour;
 
 import '../../motion/page_turn.dart';
-import '../letter_sheet.dart';
+import '../type.dart';
 
-/// A toy's name whose letters grow bolder one after another as its page comes to the middle, and
-/// lighter as it leaves, by the `away` of [headline]'s pose (see [letterBoldness]).
+/// A toy's name whose letters turn from gray to black one after another as its page comes to the
+/// middle, and back to gray as it leaves (see [inkedLetters]).
 ///
-/// At rest it is [child], the name as plain text, which also gives it its size and is what screen
-/// readers read. While its letters change or it is faint it is drawn from [sheet] instead, so the
-/// text is never laid out again.
-class WaveTitle extends SingleChildRenderObjectWidget {
+/// The words change only when a letter does, not in every frame of a swipe.
+class WaveTitle extends StatefulWidget {
   final String text;
+
+  /// The node whose pose tells, as `away`, how far the page is from the middle.
   final GerakNode headline;
-  final LetterSheet sheet;
+
+  /// The page's own node. The name fades in with it, but not by its `beside`: the gray letters
+  /// are what shows that a page is at the side.
+  final GerakNode page;
+
+  /// The colour of a black letter.
   final Color colour;
-  final double opacity;
 
   const WaveTitle(
     this.text, {
     super.key,
     required this.headline,
-    required this.sheet,
+    required this.page,
     required this.colour,
-    this.opacity = 1,
-    required Text super.child,
   });
 
   @override
-  RenderWaveTitle createRenderObject(BuildContext context) =>
-      RenderWaveTitle(text, headline, sheet, colour, opacity);
-
-  @override
-  void updateRenderObject(BuildContext context, RenderWaveTitle renderObject) =>
-      renderObject
-        ..text = text
-        ..headline = headline
-        ..sheet = sheet
-        ..colour = colour
-        ..opacity = opacity;
+  State<WaveTitle> createState() => WaveTitleState();
 }
 
-/// Draws a [WaveTitle].
-class RenderWaveTitle extends RenderProxyBox {
-  String _text;
-  GerakNode _headline;
-  LetterSheet _sheet;
-  Color _colour;
-  double _opacity;
-  late double _away = _awayNow;
+class WaveTitleState extends State<WaveTitle> {
+  late List<String> _letters = widget.text.characters.toList();
+  late ({int from, int to}) _inked = _inkedNow;
+  late double _opacity = widget.page.opacity;
 
-  RenderWaveTitle(
-    this._text,
-    this._headline,
-    this._sheet,
-    this._colour,
-    this._opacity,
-  );
+  /// The letters that are black now, from the first up to but not including the last.
+  ({int from, int to}) get inked => _inked;
 
-  set text(String value) {
-    if (value == _text) return;
-    _text = value;
-    markNeedsPaint();
+  ({int from, int to}) get _inkedNow =>
+      inkedLetters(_letters.length, widget.headline.pose['away'] ?? 0);
+
+  @override
+  void initState() {
+    super.initState();
+    _listen(widget);
   }
 
-  set headline(GerakNode value) {
-    if (identical(value, _headline)) return;
-    if (attached) _headline.removeListener(_follow);
-    _headline = value;
-    if (attached) _headline.addListener(_follow);
-    _follow();
+  @override
+  void didUpdateWidget(WaveTitle oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _unlisten(oldWidget);
+    _listen(widget);
+    _letters = widget.text.characters.toList();
+    _inked = _inkedNow;
+    _opacity = widget.page.opacity;
   }
 
-  set sheet(LetterSheet value) {
-    if (identical(value, _sheet)) return;
-    _sheet = value;
-    markNeedsPaint();
+  @override
+  void dispose() {
+    _unlisten(widget);
+    super.dispose();
   }
 
-  set colour(Color value) {
-    if (value == _colour) return;
-    _colour = value;
-    markNeedsPaint();
+  void _listen(WaveTitle title) {
+    title.headline.addListener(_follow);
+    title.page.addListener(_follow);
   }
 
-  set opacity(double value) {
-    if (value == _opacity) return;
-    _opacity = value;
-    markNeedsPaint();
+  void _unlisten(WaveTitle title) {
+    title.headline.removeListener(_follow);
+    title.page.removeListener(_follow);
   }
-
-  double get _awayNow => _headline.pose['away'] ?? 0;
 
   void _follow() {
-    final next = _awayNow;
-    if (next == _away) return;
-    _away = next;
-    markNeedsPaint();
-  }
-
-  /// Whether the name shows as its plain text now.
-  bool get resting {
-    if (_opacity < 1) return false;
-    final count = _text.characters.length;
-    // The first and the last letter are the first and the last to change.
-    return letterBoldness(0, count, _away) == 1 &&
-        letterBoldness(count - 1, count, _away) == 1;
+    final inked = _inkedNow;
+    final opacity = widget.page.opacity;
+    if (inked == _inked && opacity == _opacity) return;
+    setState(() {
+      _inked = inked;
+      _opacity = opacity;
+    });
   }
 
   @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    _headline.addListener(_follow);
-    _follow();
-  }
-
-  @override
-  void detach() {
-    _headline.removeListener(_follow);
-    super.detach();
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    if (_opacity <= 0) return;
-    if (resting) {
-      super.paint(context, offset);
-      return;
-    }
-    _sheet.paint(
-      context.canvas,
-      offset,
-      _text,
-      colour: _colour.withValues(alpha: _colour.a * _opacity),
-      maxWidth: size.width,
-      boldness: (index, count) => letterBoldness(index, count, _away),
+  Widget build(BuildContext context) {
+    final black = fadeColour(widget.colour, _opacity);
+    final gray = fadeColour(black, grayLetterOpacity);
+    return Text.rich(
+      TextSpan(
+        children: [
+          // A span for every letter, always, so a change is one of colours alone.
+          for (final (i, letter) in _letters.indexed)
+            TextSpan(
+              text: letter,
+              style: TextStyle(
+                color: i >= _inked.from && i < _inked.to ? black : gray,
+              ),
+            ),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: cardNameStyle(black),
     );
   }
 }
