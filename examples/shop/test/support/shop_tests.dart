@@ -552,7 +552,7 @@ const checkoutOverlap = {
 /// and the train is opened and closed; the digger is opened, a colour and a size are picked and it
 /// goes in the sack, then a small one too; back to the shop, where the sack opens from the top bar and
 /// one more is added; Checkout, Next twice over a form filled in, Place order, and the order page
-/// plays out; "Back to the shop" closes every page with the sack empty, and the rings play.
+/// plays out; "Back to the shop" closes every page with the sack empty, and the rings are opened.
 final tripWalk = SceneScript.parse('''{"steps": [
   {"wait": 1800},
   {"frame": "the shop"},
@@ -614,8 +614,10 @@ final tripWalk = SceneScript.parse('''{"steps": [
   {"frame": "the rings play"}
 ]}''');
 
-/// What a whole trip may rest over: everything each of its pages may.
-final tripOverlap = {'hat', ...productOverlap, ...orderOverlap};
+/// What a whole trip may rest over: everything each of its pages may, and the top label on the
+/// rings. The trip ends on their page, where that label comes to rest where the masthead was: it
+/// has faded out by then, which the overlap check does not see.
+final tripOverlap = {'hat', 'label 0', ...productOverlap, ...orderOverlap};
 
 /// Contact sheets are written only when asked for, with `--dart-define=SHEETS=true`: on the 3D
 /// view each picture waits on the GPU, which is most of a walk's time.
