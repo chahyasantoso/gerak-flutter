@@ -53,8 +53,9 @@ or a *guess*. One with no mark is how the shop does it, with no other way compar
   bottom left on the next, and its owner found that inconsistent. Give the new page its own copy in exactly the same spot
   from its first frame, and hide the old one while the page is there.
 - **One tap, one step.** *Seen:* a "Look closer" button between a toy and its page was in the way. A tap now plays the toy
-  and opens its page. *Not measured yet:* the toy moves while the page opens, in the frames that were already the hardest
-  to keep on time.
+  and opens its page. The price, *measured* in 3 runs of each build: the toy's move adds 1.5 to 2 ms to a frame just after
+  the page opens, and probably makes more frames late during the opening. Starting the move once the page has landed
+  should avoid that (a *guess*, not tried).
 - **A page's own stage goes with its route.** Make it with the route, and dispose it in `onDispose`.
 - **Back on Android.** Set `android:enableOnBackInvokedCallback="true"`, wrap pages in `BackGesture`, and keep a back that
   comes while a page is still closing. *Seen:* without these, one swipe sometimes closed the page and then the app.

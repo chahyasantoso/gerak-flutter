@@ -114,8 +114,18 @@ cost. Two more, *measured* in few runs, so try them again only with a new reason
 - **Drawing the 3D 30 times a second while it only sways** (1 run): about a third less UI time during the sway, but
   effects and page openings were not clearly smoother. It may save battery (a *guess*).
 
-**Not measured yet:** what it costs when a 3D model plays its own move while its page opens, as in the shop since
-[PR 44](https://github.com/chahyasantoso/gerak-flutter/pull/44). Those frames were already the hardest to keep on time.
+**A 3D model that plays its own move while its page opens costs frames.** *Measured* in the shop, before and with
+[PR 44](https://github.com/chahyasantoso/gerak-flutter/pull/44), 3 alternating runs of each:
+
+| | Move not playing | Move playing |
+| --- | --- | --- |
+| Work per frame just after the page opened | 5.2, 5.2, 5.2 ms | 6.7, 6.7, 7.2 ms |
+| Late frames as the digger's page opened | 10, 13, 26% | 15, 24, 39% |
+| Late frames as the train's page opened | 10, 47, 49% | 17, 51, 63% |
+| Late frames in an effect whose code was the same | 1, 1, 3% | 2, 2, 2% |
+
+The extra 1.5 to 2 ms a frame is sure, as every run is apart. More late frames during the opening are likely but not
+proven, as those runs overlap. Starting the move once the page has landed should avoid it (a *guess*, not tried).
 
 ## Guarding it with a test
 
