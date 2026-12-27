@@ -1,13 +1,17 @@
 ---
 name: gerak-smooth
-description: How to hunt down stutter in a Flutter app that uses gerak, in the order that works - measure on a real phone, find the slow frame in a FrameLog, fix its cause, guard it with a test. Use it whenever motion stutters, lags, jumps, janks, drops or skips frames, or feels heavy or "not smooth" on a phone, also when it happens only now and then, and before changing any code to make motion faster. Also for reading FRAMES lines or GerakPerfOverlay numbers.
+description: How to hunt down stutter in a Flutter app that uses gerak, in the order that works - measure on a real phone, find the slow frame in a FrameLog, fix its cause, guard it with a test. Use it whenever motion stutters, lags, jumps, janks, drops or skips frames, or feels heavy or "not smooth" on a phone, also when it happens only now and then, and before changing any code to make motion faster. Also for reading FRAMES lines or GerakPerfOverlay numbers, for comparing two builds on a phone, and before letting a script tap a phone.
 ---
 
 # Hunting stutter in a gerak app
 
 Find the slow frame before you fix anything. What costs the most time is a fix for a cause that was guessed. The
 guide's "Keeping it smooth" section (`doc/guide.md` in `package:gerak`) explains the tools and what costs frames; this
-is the order to use them in. Motion that goes to the wrong place is another matter: see the `gerak-check` skill.
+is the order to use them in. Motion that goes to the wrong place is another matter: see the `gerak-check` skill. To
+build a new app so that it starts out smooth, see `gerak-app`.
+
+The findings come from two apps on one Android phone (a Poco X6), so check them on yours. The newer ones say whether they
+were *measured*, only *seen*, or are a *guess*.
 
 ## The order
 
@@ -25,8 +29,10 @@ is the order to use them in. Motion that goes to the wrong place is another matt
 5. **Make the cause happen in a test that counts it:** pictures taken, layouts, pages drawn. A count is the same on
    every computer; a time is not. See it fail before the fix.
 6. **Change one thing per build,** and repeat the same gesture on the same phone. Two fixes in one build leave you not
-   knowing which one helped. Compare in turn, A B A B: a warm phone holds its processor back, and if it does so more
-   in one of the runs, the comparison misleads.
+   knowing which one helped. Compare in turn, A B A B A B: a warm phone holds its processor back, and if it does so
+   more in one of the runs, the comparison misleads. Identical code varies a lot too, so do at least three runs of each,
+   and believe a change only if every run with it beats every run without it.
+   [references/phone-runs.md](references/phone-runs.md) has a safe tap script and what to read from a run.
 7. **Keep the counting test,** so it doesn't come back.
 8. **End with a try by hand,** all over the app. In the shop the numbers for one page already looked good when the
    owner's hands found another that still stuttered.
@@ -55,7 +61,9 @@ motion; without `progress`, every frame says `at 0.00`. If the app already makes
 `FrameLogBinding` out: the log still works, without the parts of the UI time.
 
 **Use real taps, or `adb shell input tap <x> <y>`.** Motion that the app plays by itself can look fine while the same
-motion stutters by hand: on one phone, a touch moved the app to the slow cores and doubled its frame times.
+motion stutters by hand: on one phone, a touch moved the app to the slow cores and doubled its frame times. A script that
+taps must check before each tap that the app is in front, or it taps whatever is there instead: use the one in
+[references/phone-runs.md](references/phone-runs.md).
 
 ## Reading the log
 
@@ -91,11 +99,23 @@ listed as slow.
 | One long pause in the middle of a page move | A page of live text changes size, so each letter is drawn again at every size | Keep the page at its size, or scale a picture of it |
 | GPU high under a page that covers a 3D scene | The scene is still drawn, often because something writes to a scene node on every frame | Pause it while covered, with any tour or idle motion in it, and write to a node only when its value changes: any write draws a paused scene again |
 | A 3D scene is slow by itself | Many still pieces, each its own draw | Join the still pieces of one material into one mesh while none of them moves (`examples/shop/lib/src/models/joined.dart`). Switch the scene off first to see what there is to gain |
+| Raster time high while live text flies and changes size | Its letters are drawn again at every size on the way | Fly a picture of the line, drawn once and then only scaled (`examples/shop/lib/src/ui/text_picture.dart`). *Measured* as a toy's page opened: median raster time 3.8 to 5.3 ms before (3 runs), 2.3 to 2.5 after (2 runs); late frames 28, 37 and 70%, then 11 and 15% |
+| An effect stutters the first time only | Its pipeline is built at its first draw. A warm-up that finds the effect empty, such as a sprite batch with no sprites yet, builds nothing | Give the warm-up something to draw: `SceneSpriteWriter.warmUpNode()` in the `extraNodes` of `Scene.warmUp`, behind the loading page. *Measured* in fresh starts of the app: worst frame 57 to 65 ms before, 12, 14 and 15 after |
+| `SceneView.maxFrameRate` changes nothing | gerak writes the scene's nodes on every frame, and each write draws the scene again (*seen*) | Write less often; the cap alone can't help. First read below what a slower 3D view gave |
+| UI time high with 3D on Android, though little is built | flutter_scene's work on the UI thread waits for a queue that the last frame holds until the display takes it | `EnableHcpp` in the manifest, as in `examples/shop/android/app/src/main/AndroidManifest.xml`; it needs Android 14. *Measured* in the shop: 3 to 4 ms of each frame |
 | Work on every frame, also at rest | Something keeps asking for frames or for the phone's side, such as an audio player polling its position | Turn the polling off; pause ambient motion with `PauseWhenHidden` |
 
 **What did not help:** drawing the new page fully transparent in its first frame, because Flutter then only lays it
 out. Joining the shop's 3D pieces, from 26 draws to 10, was a gain its owner barely felt, because the 3D wasn't the main
-cost.
+cost. Two more, *measured* in few runs, so try them again only with a new reason:
+
+- **Rehearsing the effects behind the loading page** (2 runs): no clear gain, and loading took 5 seconds longer. Warm up
+  what is known to be slow the first time instead, as in the table.
+- **Drawing the 3D 30 times a second while it only sways** (1 run): about a third less UI time during the sway, but
+  effects and page openings were not clearly smoother. It may save battery (a *guess*).
+
+**Not measured yet:** what it costs when a 3D model plays its own move while its page opens, as in the shop since
+[PR 44](https://github.com/chahyasantoso/gerak-flutter/pull/44). Those frames were already the hardest to keep on time.
 
 ## Guarding it with a test
 

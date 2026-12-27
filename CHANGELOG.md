@@ -30,6 +30,8 @@ Where an entry came with another pull request, it says so.
   swiped, a toy's name fades with the rest of its text. A toy the filter hides shrinks into its plate and stays gone; it
   used to come out under the shelf and blink. The sack stands at the top right on a toy's page too, and stays there as the
   page opens ([#44](https://github.com/chahyasantoso/gerak-flutter/pull/44)).
+- **Skills:** `gerak-app`, for building a whole app with gerak from the shop's lessons. `gerak-smooth` has what was measured
+  on a phone on 27 December, and a tap script that checks the app is in front ([#45](https://github.com/chahyasantoso/gerak-flutter/pull/45)).
 - **Project:** GitHub analyzes and tests every package on each pull request and on main. [Ideas for what could come
   next](docs/next-ideas.md) are written down, and this changelog is new.
 

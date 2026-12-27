@@ -1,0 +1,135 @@
+---
+name: gerak-app
+description: How to build a whole Flutter app with gerak so that it moves well from the start - layers, page transitions, buttons during animations, things that hide, 3D under other pages, a steady 60 frames a second, which tests to write, and test builds a person can try. Use it when starting an app or a new screen with gerak, adding a page, a sheet, a cart, a checkout or a 3D view to one, planning its structure, or getting a build ready for someone to try on a phone.
+---
+
+# Building an app with gerak
+
+These are the lessons of the shop example (`examples/shop` in the gerak-flutter repo): pages, a cart, a checkout and a live
+3D shelf on one phone screen. The `gerak` skill says how to make one thing move, `gerak-check` how to check it, and
+`gerak-smooth` what to do when it stutters. This one is about the choices that are dear to change later.
+
+Each lesson says what it rests on: *measured* on a phone (one Android phone, a Poco X6), *seen* by a person or in a test,
+or a *guess*. One with no mark is how the shop does it, with no other way compared.
+
+## The order to build in
+
+1. **Settle the look on a web page,** before any phone build (see "Test builds"). *Seen:* two versions of a title were
+   tried and turned down there.
+2. **Write the app's states and events** as sealed classes, with no Flutter and no gerak in them.
+3. **Write each motion in a file of its own** and check it with `gerak:check`.
+4. **Wire the pages,** then walk the whole app in a `checkScene`.
+5. **Add the counting tests** below while each page is new.
+6. **Measure on a real phone early,** in a release build with real taps. *Measured:* a page move that the app played by
+   itself took 9.8 ms a frame on the UI thread, and 20.6 when a finger started it.
+
+## Layers
+
+| Layer | Holds | Knows about |
+| --- | --- | --- |
+| `domain/` | State, events, effects and the pure `transition(state, event)` that gives the next state and an effect | Dart only |
+| `state/` | A `ChangeNotifier` that steps the machine and hands the effect to an interface, such as `ShopMotion.play(effect)` | `domain/` and that interface |
+| `motion/` | The stage that owns the engine and plays each effect, and one pure file per motion | gerak |
+| `ui/` | Widgets and routes: `Moved` round what moves, taps that call the controller | all of the above |
+
+- Make events and effects `sealed`, and `switch` over them with no `default`: a new effect then doesn't compile until
+  the stage plays it.
+- The state is the truth and motion follows it, so an animation cut short can't leave the app in a wrong state.
+- Which pages are open is state too. Build the `Navigator`'s `pages` from it, and tell the controller in
+  `onDidRemovePage` when a swipe closed one.
+- An app whose 3D can't start should still run: catch the error and show the rest. It also lets plain `flutter test` walk the
+  app on a machine without a GPU.
+
+## Pages
+
+- **One number moves the page.** `GerakPageRoute.onRoute` sets one gerak value from 0 to 1, and everything on the page runs
+  on it. A finger, a back key and a change of mind half way then need no code of their own.
+- **Two full pages don't fade across each other.** Use `PageVeil` or `veil:`; each fading page costs a layer.
+- **Fade words as a picture.** *Measured*, 18 rounds of each build: with the words fading by colour, 351 of 759 frames came
+  late as a toy's page opened; as pictures, 14 of 1000. See `examples/shop/lib/src/ui/picture_fade.dart`.
+- **Fly text as a picture** when it changes size on the way: `examples/shop/lib/src/ui/text_picture.dart`. *Measured*, few
+  runs: about half the raster time.
+- **What two pages share stays in one place.** *Seen:* the sack's button stood at the top right on one page and at the
+  bottom left on the next, and its owner found that inconsistent. Give the new page its own copy in exactly the same spot
+  from its first frame, and hide the old one while the page is there.
+- **One tap, one step.** *Seen:* a "Look closer" button between a toy and its page was in the way. A tap now plays the toy
+  and opens its page. *Not measured yet:* the toy moves while the page opens, in the frames that were already the hardest
+  to keep on time.
+- **A page's own stage goes with its route.** Make it with the route, and dispose it in `onDispose`.
+- **Back on Android.** Set `android:enableOnBackInvokedCallback="true"`, wrap pages in `BackGesture`, and keep a back that
+  comes while a page is still closing. *Seen:* without these, one swipe sometimes closed the page and then the app.
+
+## Buttons while something moves
+
+Decide it for each button. *Seen:* a double tap on "Next" also pressed the next step's button, and once skipped the payment.
+
+| The button | While its animation runs |
+| --- | --- |
+| Starts something that must happen once at a time (add to the cart, place the order) | Off, and dimmed if the wait is long enough to notice |
+| Opens a page that something is still flying towards | Off, not dimmed |
+| Moves to a step that has a button in the same spot | Off until the step has arrived |
+| Takes a picture of the screen, such as a change of theme | Off until the change is done |
+| Back, steppers, colours, filters | On: they take quick taps, and the motion carries on from where it is |
+
+- Turn it on again from the motion itself (`engine.cue` on its `run.lands`, `engine.after`, or the stage's own state), not
+  from a `Timer` of the same length. With reduced motion nothing flies, so it stays on.
+- Make buttons at least 48 px, also where the picture on them is smaller.
+
+## Things that hide
+
+- **A spring that hides something must not bounce.** *Seen:* toys that a filter hid blinked, because the spring swung
+  `visible` back over 0. Damp it (damping of at least `2 * sqrt(stiffness)`) and let `visible` end a little below 0.
+- **Hide it inside what covers it.** *Seen:* toys sank 1.25 down through a shelf 0.34 deep and showed under it. Shrink
+  the thing into its place rather than moving it further away.
+- **Hide 3D with `visible: 0`, not `opacity: 0`,** and it is not drawn either.
+
+## 3D under other pages
+
+- **One 3D view for the whole app,** behind see-through pages, rather than one for each page. A second small one is fine
+  for something that flies over every page.
+- **Stop it while a page covers it:** `autoTick: false`, `PauseWhenHidden` on its idle motion, and any turntable or tour on
+  hold. Then write to its nodes only what changed, because any write draws a paused scene again. *Measured* as a page
+  slid in over it, played by the app itself: 17 of 175 late frames before, 4 of 188 after.
+- **Warm it up behind the loading page** with `Scene.warmUp`. Show what is hidden at first, and pass `warmUpNode()` for
+  sprites. *Measured* in fresh starts: the worst frame of an effect's first use took 57 to 65 ms before, 12 to 15 after.
+- **Rehearsing whole effects there didn't help:** no clear gain, and 5 seconds more loading (*measured*, 2 runs).
+- **`SceneView.maxFrameRate` doesn't slow down a scene that gerak moves.** Slower writes would, but drawing the swaying
+  shelf 30 times a second made nothing clearly smoother (*measured*, 1 run).
+- **Join the still pieces of one material** and cap the view's pixel ratio (the shop: 1.75). Joining was a small gain.
+
+## A steady 60
+
+- **Hold an app with 3D to 60 frames a second on a mid-range phone.** *Measured* as a toy's page opened: 127 of 1253 frames
+  late at up to 120, 14 of 1000 at 60. The price is that scrolling never runs at 120, so it is the app owner's choice.
+- **Asking Android isn't enough:** the phone went back to 120 at every touch. Draw on every second refresh yourself, as
+  `examples/shop/lib/src/steady_frames.dart` does.
+- **An app that is only 2D** may well keep up at 120. Measure before you slow it down.
+
+## Tests to write
+
+| Test | What it catches | In the shop |
+| --- | --- | --- |
+| `gerak:check` on each motion file | Jumps, and ends that depend on timing | `tool/*.json` |
+| `checkScene` over a whole trip, on a small, a normal and a large phone, with the notch's `padding`, and once with reduced motion | Wiring, a second owner, text covered at rest | `test/widget_test.dart` |
+| The same with `checkCost: true` | Layers, needless pictures, resized text | the `gerak-smooth` skill |
+| The state machine, event by event | Double taps, going back, wrong order | `test/domain/` |
+| The covered 3D view stops, and goes on after | 3D drawn for nobody | `test/motion/scene_pacing_test.dart` |
+| A hidden thing is hidden once and stays hidden | Blinking | `test/motion/shop_front_test.dart` |
+| A shared button's place, at every 50 ms of a page's opening | Jumps between pages | `test/sack_place_test.dart` |
+| A picture of text lies on the live text, and is freed | Text that changes as it lands, leaks | `test/ui/text_picture_test.dart` |
+
+Tests that draw 3D need a GPU, so tag them and run them on a computer that has one before a merge. A clean run says nothing
+about speed; only a phone does.
+
+## Test builds
+
+- **A web page first,** for a look or a small change: it builds faster than a phone app and opens from a link, 3D
+  included. It says nothing about speed on a phone. `examples/motion_art/tool/build_site.sh` builds one that needs no
+  other host.
+- **A phone build of its own.** Give it another app id (`applicationIdSuffix`) and name, so that it sits beside the real app
+  and leaves its data alone. Build it with `--release`.
+- **Show which build it is.** Put a small tab at the screen's edge, away from the app's own buttons, with the pull
+  request's number; a tap on it shows the commit and the build time. Pass them in with `--dart-define`, and leave the tab out
+  when they are missing. *Seen:* without it, nobody could tell which build was on the phone.
+- **Say what to try,** in two or three steps. The hand that tries it decides, and the numbers say why.
+- **Before a script taps the phone,** read the `gerak-smooth` skill's `references/phone-runs.md`.
