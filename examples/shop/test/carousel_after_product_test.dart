@@ -4,7 +4,6 @@ import 'package:gerak_flutter/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shop/app.dart';
 import 'package:shop/src/motion/shop_stage.dart';
-import 'package:shop/src/ui/parts/wave_title.dart';
 import 'package:shop/src/ui/shop_page.dart';
 
 import 'support/shop_tests.dart';
@@ -47,10 +46,10 @@ void main() {
     expect(card, findsOneWidget);
     expect(tester.getCenter(card).dx, closeTo(412 / 2, 12));
 
-    // And its name is all black, not gray as a card to the side.
-    final title = tester.state<WaveTitleState>(
-      find.descendant(of: card, matching: find.byType(WaveTitle)),
+    // And its name is whole, not faint as a card to the side.
+    final title = tester.widget<Text>(
+      find.descendant(of: card, matching: find.text('Wind-up Robot')),
     );
-    expect(title.inked, (from: 0, to: 'Wind-up Robot'.length));
+    expect(title.style!.color!.a, closeTo(1, 0.01));
   });
 }

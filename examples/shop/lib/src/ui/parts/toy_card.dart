@@ -6,7 +6,6 @@ import '../../motion/product_stage.dart' show cardPriceSize;
 import '../look.dart';
 import '../type.dart';
 import 'colour_dots.dart';
-import 'wave_title.dart';
 
 /// One toy as a magazine page in the carousel: the name as a serif headline, two lines of
 /// standfirst, then the price and the colourways. No card: the page stands over the stage, as print
@@ -29,10 +28,6 @@ class ToyCard extends StatelessWidget {
   /// The node of the page's headline, which drifts as the page is swiped; still when null.
   final GerakNode? headline;
 
-  /// The card's own node, for a headline whose letters turn black one after another with the swipe
-  /// (see [WaveTitle]); the headline fades with the rest of the card when null.
-  final GerakNode? page;
-
   const ToyCard({
     super.key,
     required this.toy,
@@ -42,7 +37,6 @@ class ToyCard extends StatelessWidget {
     this.priceNode,
     this.dotsFlight,
     this.headline,
-    this.page,
   });
 
   @override
@@ -62,11 +56,16 @@ class ToyCard extends StatelessWidget {
         children: [
           _movedFade(
             headline,
-            1,
+            fade,
             (opacity) => Align(
               alignment: Alignment.centerLeft,
               child: _movedFade(nameNode, opacity, (opacity) {
-                final text = _name(look, opacity: opacity, fade: fade);
+                final text = Text(
+                  toy.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: cardNameStyle(fadeColour(look.ink, opacity)),
+                );
                 return nameNode == null
                     ? text
                     : FlightSpot(tag: 'name ${toy.id}', child: text);
@@ -122,25 +121,6 @@ class ToyCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  /// The name, drawn [opacity] strong while it flies; a name that does not wave is also as faint as
-  /// the card, by [fade].
-  Widget _name(ShopLook look, {required double opacity, required double fade}) {
-    final (headline, page) = (this.headline, this.page);
-    return headline != null && page != null
-        ? WaveTitle(
-            toy.name,
-            headline: headline,
-            page: page,
-            colour: fadeColour(look.ink, opacity),
-          )
-        : Text(
-            toy.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: cardNameStyle(fadeColour(look.ink, opacity * fade)),
-          );
   }
 
   Widget _movedFade(

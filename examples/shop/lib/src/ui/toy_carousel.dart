@@ -157,10 +157,7 @@ class _ToyTileState extends State<ToyTile> {
         node: _node,
         selfFade: true,
         builder: (context, _, child) => FadeScope(
-          opacity:
-              FadeScope.of(context) *
-              _node.opacity *
-              (_node.pose['beside'] ?? 1),
+          opacity: FadeScope.of(context) * _node.opacity,
           child: child!,
         ),
         child: Semantics(
@@ -180,7 +177,6 @@ class _ToyTileState extends State<ToyTile> {
                   toy: widget.toy,
                   picked: widget.picked,
                   headline: _headline,
-                  page: _stage.reduced ? null : _node,
                   size: context.select<ShopController, int>(
                     (shop) => shop.state.sizeOf(widget.toy.id),
                   ),

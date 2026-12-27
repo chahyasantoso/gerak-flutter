@@ -222,9 +222,6 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   // run on it.
   late final Value _pageAt;
 
-  /// [_pageAt] a little late, which the wave through the headlines' letters runs on.
-  late final Signal _wavePage;
-
   /// The app-level gerak stage owning the main engine and cached pausable times.
   late final GerakStage gerakStage;
 
@@ -369,7 +366,6 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     product.wrapped = () => present.flying;
     _updateScenePacing();
     _pageAt = engine.value(0);
-    _wavePage = engine.smooth(_pageAt, spring: page_turn.waveSpring);
     final letters = sign.nodes;
     _front = shopFrontWith<Object?>(
       motionScene<Object?>(engine, (name, _) {
@@ -1367,11 +1363,11 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     return node;
   }
 
-  /// The headline of the toy page on [page]: it drifts against the scroll, and its letters turn
-  /// black one after another as the page comes to the middle (see [page_turn.inkedLetters]).
+  /// The headline of the toy page on [page]: it drifts against the scroll, and fades with its
+  /// page.
   _Parts _partsFor(String card, int page) {
     final node = GerakNode(name: '$card headline');
-    final headline = engine.element(node, const {'x': 0, 'away': 0});
+    final headline = engine.element(node, const {'x': 0});
     if (!reduced) {
       headline
         ..lane('drift', mode: LaneMode.add, order: 1)
@@ -1380,13 +1376,6 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           page.toDouble(),
           lane: 'drift',
           time: _pageAt,
-        )
-        ..lane('wave', mode: LaneMode.add, order: 2)
-        ..run(
-          page_turn.awayFrom,
-          page.toDouble(),
-          lane: 'wave',
-          time: _wavePage,
         );
     }
     return _Parts(node, headline);
