@@ -101,9 +101,8 @@ const _sinkSpan = 0.5;
 
 /// A toy left on the shelf, [share] of the way from standing to sunk into the shelf.
 Pose _sinking(double share) => {
-  'y': standing['y']! + (sunk['y']! - standing['y']!) * share,
-  'scale': standing['scale']! + (sunk['scale']! - standing['scale']!) * share,
-  'visible': 1 - share,
+  for (final MapEntry(:key, value: from) in standing.entries)
+    key: from + (sunk[key]! - from) * share,
 };
 
 /// The product page's motion, on the page route's number: 0 on the shop front, 1 with the page
@@ -116,8 +115,10 @@ Pose _sinking(double share) => {
 /// - `turntable`, `carrier`, `turn`, `grow`: the turntable in front of the shelf, the
 ///   carrier that brings the toy to it (its pose at 0 is the toy's place on the shelf), the
 ///   turn the finger gives it, and its size. `turn` holds the turntable and the carrier.
-/// - `panel`, `top bar`, `masthead`: the shop's panel, its top bar and the masthead behind the
-///   shelf, which make way.
+/// - `panel`, `top bar`, `masthead`: the shop's panel, the look button in its top bar and the
+///   masthead behind the shelf, which make way.
+/// - `front sack`: the top bar's sack button. The page has one in the same place, so this one is
+///   gone while the page is there, and the sack seems to stay where it is.
 /// - `sheet`, `back`: the product sheet, which rises, and the back button.
 /// - `header name`, `header price`, `header subtitle`: the sheet's header, which shrinks as
 ///   the sheet scrolls up under it.
@@ -165,6 +166,7 @@ MotionInputs productWith<N>(
   final grow = on('grow');
   final panel = on('panel');
   final topBar = on('top bar');
+  final frontSack = on('front sack');
   final masthead = on('masthead');
   final sheet = on('sheet');
   final back = on('back');
@@ -182,6 +184,7 @@ MotionInputs productWith<N>(
   void run(Element<N> element, Pose Function(double t) at, {String? lane}) =>
       element.run(onValue, at, lane: lane, time: route);
 
+  run(frontSack, (double t) => {'opacity': t > 0 ? 0 : 1});
   if (calm) {
     run(turntable, (double t) => {'opacity': _span(t, 0.4, 1)});
     run(panel, (double t) => {'opacity': 1 - t});

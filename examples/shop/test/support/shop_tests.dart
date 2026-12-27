@@ -18,8 +18,8 @@ import 'package:shop/src/ui/sprite_painter.dart';
 import 'toys.dart';
 
 /// A walk round the shop front: it opens, the carousel is swiped back past its first card (it has
-/// no ends), the shelf is dragged, the middle card plays its toy, a chip filters, another toy plays
-/// and the filter is cleared. A card's key is its toy and its page, counted from the first.
+/// no ends), the shelf is dragged, a chip filters, the carousel is swiped again and the filter is
+/// cleared. A card's key is its toy and its page, counted from the first.
 final browseWalk = SceneScript.parse('''{"steps": [
   {"wait": 1800},
   {"frame": "opened"},
@@ -31,30 +31,24 @@ final browseWalk = SceneScript.parse('''{"steps": [
   {"frame": "shelf dragged"},
   {"drag": {"key": "toy carousel"}, "by": [-260, 0], "ms": 400},
   {"wait": 700},
-  {"tap": {"key": "card train/1"}},
-  {"wait": 1200},
-  {"frame": "train plays"},
   {"tap": {"key": "chip classics"}},
   {"wait": 1100},
   {"frame": "classics"},
   {"drag": {"key": "toy carousel"}, "by": [-260, 0], "ms": 400},
   {"wait": 700},
-  {"tap": {"key": "card rings/3"}},
-  {"wait": 1200},
-  {"frame": "rings plays"},
   {"tap": {"key": "chip all"}},
   {"wait": 1200},
   {"frame": "all again"}
 ]}''');
 
-/// The product page: "Look closer" on the digger opens it, its name and price flying to the
+/// The product page: a tap on the digger's card opens it, its name and price flying to the
 /// header; a colour, a size and a feature are chosen, the sheet scrolls down to the inside and on
 /// to the turn round, which plays, and back up; a drag turns the toy, it goes in the sack, and back
 /// closes the page. Then it opens again, as it was at first, scrolls to the inside, and an edge
 /// swipe that lets go half way stays; a second one closes it from there.
 final productWalk = SceneScript.parse('''{"steps": [
   {"wait": 1800},
-  {"tap": {"key": "look closer digger"}},
+  {"tap": {"key": "card digger/0"}},
   {"wait": 350},
   {"frame": "opening"},
   {"wait": 650},
@@ -89,7 +83,7 @@ final productWalk = SceneScript.parse('''{"steps": [
   {"frame": "closing"},
   {"wait": 700},
   {"frame": "closed"},
-  {"tap": {"key": "look closer digger"}},
+  {"tap": {"key": "card digger/0"}},
   {"wait": 1000},
   {"frame": "open again"},
   {"drag": {"key": "product sheet"}, "by": [0, -580], "ms": 500},
@@ -109,8 +103,8 @@ final productWalk = SceneScript.parse('''{"steps": [
 /// What the product page may rest over: its sheet, the header in it and its back button cover the
 /// shop's own text, which has made way under them (faded out, which the overlap check does not see)
 /// or, without the 3D view, the note that says so. The veil that dims the stage and the snow over
-/// it cover the masthead in the same way. The sack button sits in the bar at the bottom, which
-/// covers the sheet's text as it scrolls under it.
+/// it cover the masthead in the same way. So does the sack button, which stands at the top right as
+/// on the shop front.
 const productOverlap = {
   'dim',
   'snow',
@@ -132,7 +126,7 @@ const productOverlap = {
 /// it. Then it opens over the product page, and a swipe from the edge closes it.
 final sackWalk = SceneScript.parse('''{"steps": [
   {"wait": 1800},
-  {"tap": {"key": "look closer digger"}},
+  {"tap": {"key": "card digger/0"}},
   {"wait": 1000},
   {"tap": {"key": "add to sack"}},
   {"wait": 2000},
@@ -164,7 +158,7 @@ final sackWalk = SceneScript.parse('''{"steps": [
   {"frame": "closing"},
   {"wait": 700},
   {"frame": "closed"},
-  {"tap": {"key": "look closer digger"}},
+  {"tap": {"key": "card digger/0"}},
   {"wait": 1000},
   {"tap": {"key": "product sack"}},
   {"wait": 900},
@@ -192,7 +186,7 @@ const sackOverlap = {
 /// into the sack, and the toy grows back.
 final presentWalk = SceneScript.parse('''{"steps": [
   {"wait": 1800},
-  {"tap": {"key": "look closer digger"}},
+  {"tap": {"key": "card digger/0"}},
   {"wait": 1000},
   {"tap": {"key": "colour 2"}},
   {"wait": 600},
@@ -239,7 +233,7 @@ final lookWalk = SceneScript.parse('''{"steps": [
 /// to them; back closes it.
 final checkoutWalk = SceneScript.parse('''{"steps": [
   {"wait": 1800},
-  {"tap": {"key": "look closer digger"}},
+  {"tap": {"key": "card digger/0"}},
   {"wait": 1000},
   {"tap": {"key": "add to sack"}},
   {"wait": 2000},
@@ -293,7 +287,7 @@ const filledForm = CheckoutForm(
 /// and Next turns it back; the step bar goes to the review, and the order is placed.
 final checkoutPayWalk = SceneScript.parse('''{"steps": [
   {"wait": 1800},
-  {"tap": {"key": "look closer digger"}},
+  {"tap": {"key": "card digger/0"}},
   {"wait": 1000},
   {"tap": {"key": "add to sack"}},
   {"wait": 2000},
@@ -392,7 +386,7 @@ const qrisForm = CheckoutForm(
 /// placed again; the pretend bank pays it, the tick pops in, and the order page comes.
 final qrisWalk = SceneScript.parse('''{"steps": [
   {"wait": 1800},
-  {"tap": {"key": "look closer digger"}},
+  {"tap": {"key": "card digger/0"}},
   {"wait": 1000},
   {"tap": {"key": "add to sack"}},
   {"wait": 2000},
@@ -453,7 +447,7 @@ const orderForm = CheckoutForm(
 /// "Back to the shop" closes every page with the sack empty.
 final orderWalk = SceneScript.parse('''{"steps": [
   {"wait": 1800},
-  {"tap": {"key": "look closer digger"}},
+  {"tap": {"key": "card digger/0"}},
   {"wait": 1000},
   {"tap": {"key": "add to sack"}},
   {"wait": 2000},
@@ -555,10 +549,10 @@ const checkoutOverlap = {
 };
 
 /// A whole shopping trip, as one person would make it: the shop opens, the carousel is swiped on
-/// and the train plays; "Look closer" opens the digger, a colour and a size are picked and it goes
-/// in the sack, then a small one too; back to the shop, where the sack opens from the top bar and
+/// and the train is opened and closed; the digger is opened, a colour and a size are picked and it
+/// goes in the sack, then a small one too; back to the shop, where the sack opens from the top bar and
 /// one more is added; Checkout, Next twice over a form filled in, Place order, and the order page
-/// plays out; "Back to the shop" closes every page with the sack empty, and the rings play.
+/// plays out; "Back to the shop" closes every page with the sack empty, and the rings are opened.
 final tripWalk = SceneScript.parse('''{"steps": [
   {"wait": 1800},
   {"frame": "the shop"},
@@ -567,9 +561,11 @@ final tripWalk = SceneScript.parse('''{"steps": [
   {"tap": {"key": "card train/1"}},
   {"wait": 1600},
   {"frame": "the train plays"},
+  {"tap": {"key": "product back"}},
+  {"wait": 1000},
   {"drag": {"key": "toy carousel"}, "by": [260, 0], "ms": 400},
   {"wait": 900},
-  {"tap": {"key": "look closer digger"}},
+  {"tap": {"key": "card digger/0"}},
   {"wait": 1000},
   {"frame": "a closer look"},
   {"tap": {"key": "colour 1"}},
@@ -618,8 +614,10 @@ final tripWalk = SceneScript.parse('''{"steps": [
   {"frame": "the rings play"}
 ]}''');
 
-/// What a whole trip may rest over: everything each of its pages may.
-final tripOverlap = {'hat', ...productOverlap, ...orderOverlap};
+/// What a whole trip may rest over: everything each of its pages may, and the top label on the
+/// rings. The trip ends on their page, where that label comes to rest where the masthead was: it
+/// has faded out by then, which the overlap check does not see.
+final tripOverlap = {'hat', 'label 0', ...productOverlap, ...orderOverlap};
 
 /// Contact sheets are written only when asked for, with `--dart-define=SHEETS=true`: on the 3D
 /// view each picture waits on the GPU, which is most of a walk's time.

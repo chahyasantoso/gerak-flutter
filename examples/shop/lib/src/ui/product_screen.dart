@@ -18,6 +18,7 @@ import 'parts/rolling_price.dart';
 import 'parts/sack_button.dart';
 import 'parts/tour_bar.dart';
 import 'product_route.dart';
+import 'top_bar.dart';
 import 'type.dart';
 
 /// The product page's name and price, in its header and as they fly there from the card.
@@ -41,7 +42,7 @@ TextStyle productPriceStyle(ShopLook look) => TextStyle(
 /// A toy's product page, over the shop's 3D stage: the toy stands on its turntable in the window
 /// at the top, where a drag turns it, and labels point at its features. The sheet below scrolls
 /// through its colours, sizes, features, its inside and a turn round; the bar at its foot adds it
-/// to the bag.
+/// to the sack, which stands at the top right as on the shop front.
 class ProductScreen extends StatefulWidget {
   final Toy toy;
   final ProductRoute route;
@@ -199,6 +200,15 @@ class _ProductScreenState extends State<ProductScreen> {
               buttonKey: const ValueKey<String>('product back'),
               onTap: shop.closeProduct,
             ),
+          ),
+        ),
+        // Where the shop front's stands, from the page's first frame: the sack stays where it is.
+        Positioned(
+          right: TopBar.buttonsRight,
+          top: media.padding.top + TopBar.buttonsTop,
+          child: const SackButton(
+            landing: true,
+            buttonKey: ValueKey<String>('product sack'),
           ),
         ),
       ],
@@ -390,7 +400,7 @@ class _ProductScreenState extends State<ProductScreen> {
               ),
             ),
           ),
-          _BagBar(
+          _AddBar(
             price: price,
             look: look,
             bottom: math.max(media.padding.bottom, 12),
@@ -788,15 +798,15 @@ class _FeatureCard extends StatelessWidget {
   );
 }
 
-/// The bar at the sheet's foot: the bag, with how many toys are in it, and the button that adds
-/// this one in the colour and size chosen.
-class _BagBar extends StatelessWidget {
+/// The bar at the sheet's foot: the button that adds the toy to the sack, in the colour and size
+/// chosen.
+class _AddBar extends StatelessWidget {
   final String price;
   final ShopLook look;
   final double bottom;
   final VoidCallback onAdd;
 
-  const _BagBar({
+  const _AddBar({
     required this.price,
     required this.look,
     required this.bottom,
@@ -811,21 +821,10 @@ class _BagBar extends StatelessWidget {
     ),
     child: Padding(
       padding: EdgeInsets.fromLTRB(20, 10, 20, bottom),
-      child: Row(
-        children: [
-          const SackButton(
-            landing: true,
-            buttonKey: ValueKey<String>('product sack'),
-          ),
-          const SizedBox(width: 14),
-          // Off while a present flies into the sack: one toy goes in at a time.
-          Expanded(
-            child: ValueListenableBuilder<Offset?>(
-              valueListenable: context.read<ShopStage>().present.flight,
-              builder: (context, flight, _) => _addButton(on: flight == null),
-            ),
-          ),
-        ],
+      // Off while a present flies into the sack: one toy goes in at a time.
+      child: ValueListenableBuilder<Offset?>(
+        valueListenable: context.read<ShopStage>().present.flight,
+        builder: (context, flight, _) => _addButton(on: flight == null),
       ),
     ),
   );

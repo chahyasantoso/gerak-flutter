@@ -55,10 +55,10 @@ One 3D stage stays behind every screen, so toys move between screens instead of 
    sideways card carousel, with no panel behind them; swiping the cards turns the shelf
    (`scrollValue` on the `PageController`), dragging the shelf scrolls the cards. The carousel has
    no ends. Only the centre toy plays: a tap on it or its card plays its move (plus stars, flakes and
-   a light cheer); a tap on a side toy or card slides it to the centre. A tap on the tree shakes it
+   a light cheer) and opens its page; a tap on a side toy or card slides it to the centre. A tap on the tree shakes it
    (a `kick`), chases the bulbs, spins the star, hops the presents and drops snow off its hems. The
    centre toy idles with a small loop on an `idle` add lane; a shooting star crosses every 36 s.
-2. **Product (milestone 2, done):** each card has a "Look closer" button. Opening:
+2. **Product (milestone 2, done):** a tap on the centre toy or its card opens its page. Opening:
    the toy hops onto a turntable, the shelf sinks, the panel makes way, the sheet rises; the name and
    price fly from the card to the page's header (`RouteFlight`), the colour dots fly as a Flutter
    `Hero` wrapped in `Moved` so they spin. The sheet is a `CustomScrollView`: a pinned header that
@@ -775,3 +775,11 @@ Nothing is in progress. Open ends, none asked for:
 1. Run the GPU tests that PR 30 left out:
    `flutter test -t gpu -x preview --enable-impeller --enable-flutter-gpu -j 2`.
 2. Ask the user about the train's pictures in `assets/thumbs/` (it stands small on its track board).
+
+## Toy names, one tap to a toy, and one place for the sack (2026-12-27)
+
+- The user asked for no "Look closer" button: a tap on the centre toy or its card now plays its move and opens its page at once (`openToy`, `ProductOpened`). On the page a tap on the toy plays it again, as before.
+- The headline no longer rises from behind a mask on a swipe ("right now it looks cut"). It fades with the rest of its card's text (`fadeBeside`) and drifts against the scroll. Two letter by letter versions were tried on the web and turned down by the user: thin to bold, and gray to black.
+- The sack button was at the bottom left of a toy's page and at the top right of the shop front, which the user found inconsistent. It is at the top right on both. `ProductScreen` has its own `SackButton` where the front's stands, from its first frame, and `front sack` hides the front's while the route is above 0. "Add to sack" has the bar at the foot to itself. The present flies up to the sack, on a flatter arc (36 px, was 150) that keeps it on the screen.
+- A toy the filter hides shrinks into its own plate (`sunk`, motion/shop_front.dart). It used to sink 1.25 down through a shelf 0.34 deep, so it was seen under it on a wide screen, and its spring bounced `visible` back over 0, so it blinked. `_hideSpring` does not bounce, and `visible` ends a little below 0. A hidden toy is not drawn, which is why it is hidden and not faded.
+- `FadesApart` was for the button and is not used now; it stays with its test as part of `PictureFade`.

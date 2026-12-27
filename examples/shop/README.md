@@ -17,10 +17,13 @@ shelf would be.
 
 - The sign's letters drop in and swing like ornaments; a Santa hat lands on the "T".
 - The cards and the shelf turn together: a swipe on either one turns the other (`scrollValue`).
+- A toy's name fades in with the rest of its card's text as the card comes in, and out as it leaves
+  (`fadeBeside` in `lib/src/motion/page_turn.dart`).
 - Each toy has its own move: the digger digs snow with a two-bone IK arm, the train runs its
   figure eight puffing smoke, the top spins and precesses, the rings fly round the post and stack
-  back, the wind-up robot marches, jumps and reaches. Only the toy at the front plays; a tap on one
-  either side brings it to the front.
+  back, the wind-up robot marches, jumps and reaches. Only the toy at the front plays: a tap on it
+  also opens its page, where it goes on with its move, and a tap on one either side brings it to the
+  front.
 - A tap on the tree shakes it, chases its lights and drops snow from its branches; a tap on the snow
   beside the digger digs there.
 
@@ -44,7 +47,7 @@ With reduced motion the old look only fades out.
 
 ## Screen transitions and scroll
 
-Each card has a "Look closer" button that opens the toy's product page. The page is a route
+A tap on the toy at the front, or on its card, opens its product page. The page is a route
 (`lib/src/ui/product_route.dart`) that draws no transition of its own: its animation sets one gerak
 value, `route`, from 0 to 1, and everything on the screen moves by it
 (`lib/src/motion/product_motion.dart`):
@@ -94,6 +97,9 @@ the product page.
   lane). The moves are in `lib/src/motion/present_flight.dart`.
 - "Add to sack" and the sack button are off while a present flies: one toy goes in at a time, and
   the sack's page does not open under it.
+- The sack button stands at the top right on the shop front and on a toy's page, and stays there as
+  the page opens and closes: the page has its own in the same place, and the shop front's is hidden
+  while the page is there (`front sack` in `lib/src/motion/product_motion.dart`).
 - The sack button opens the sack's page (`lib/src/ui/sack_route.dart`), which slides in from the
   right over the dimmed page below, as big as the checkout that opens over it. Like the product
   page, its route sets one gerak value: the sack flies from the button to the page's header on an

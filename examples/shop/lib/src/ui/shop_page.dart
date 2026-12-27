@@ -16,7 +16,7 @@ import 'toy_carousel.dart';
 /// The shop screen, made for a portrait phone and laid out as a magazine cover: the stage fills
 /// the screen, with the masthead at its top under the status bar and the 3D shelf in its middle,
 /// and the topic index and the toy pages stand over its foot, with nothing behind them but the
-/// sky, where a thumb reaches. When a product page opens, the top bar and the toy pages make way.
+/// sky, where a thumb reaches. When a product page opens, all but the sack make way.
 class ShopPage extends StatelessWidget {
   const ShopPage({super.key});
 
@@ -62,12 +62,7 @@ class ShopPage extends StatelessWidget {
             Positioned(
               right: 0,
               top: insets.top,
-              child: Moved(
-                node: product.topBar,
-                // It fades as a product page opens: by its own colours, not a layer.
-                fadeScope: true,
-                child: const RepaintBoundary(child: TopBar()),
-              ),
+              child: const RepaintBoundary(child: TopBar()),
             ),
             Positioned(
               left: 0,

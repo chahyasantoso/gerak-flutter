@@ -6,6 +6,7 @@ import '../domain/catalogue.dart';
 import '../motion/shelf_layout.dart';
 import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
+import 'open_toy.dart';
 import 'parts/toy_card.dart';
 import 'picture_fade.dart';
 
@@ -16,8 +17,8 @@ const carouselHeight = 160.0;
 const cardShare = 0.84;
 
 /// The toys the filter shows, as cards to swipe through without end in either direction. Its page
-/// turns the shelf: the card in the middle is the toy at the front of the shelf. Only that card
-/// plays its toy; tapping a card either side slides it to the middle.
+/// turns the shelf: the card in the middle is the toy at the front of the shelf. Tapping that card
+/// opens its toy; tapping a card either side slides it to the middle.
 class ToyCarousel extends StatefulWidget {
   const ToyCarousel({super.key});
 
@@ -134,25 +135,14 @@ class _ToyTileState extends State<ToyTile> {
     super.dispose();
   }
 
+  /// Opens the toy from the card in the middle, its name and price flying from here; a card either
+  /// side slides to the middle first.
   void _tap() {
     if (_stage.isCentre(widget.page)) {
-      context.read<ShopController>().pick(widget.toy.id);
+      openToy(context, widget.toy.id);
     } else {
       _stage.scrollToPage(widget.page);
     }
-  }
-
-  /// Opens the toy's product page from the card in the middle, its name and price flying from
-  /// here; a card either side slides to the middle first.
-  void _lookCloser() {
-    if (!_stage.isCentre(widget.page)) {
-      _stage.scrollToPage(widget.page);
-      return;
-    }
-    final product = _stage.product;
-    final shop = context.read<ShopController>();
-    if (product.busy || shop.state.open != null) return;
-    shop.openProduct(widget.toy.id);
   }
 
   @override
@@ -193,7 +183,6 @@ class _ToyTileState extends State<ToyTile> {
                   nameNode: centre ? _text.name : null,
                   priceNode: centre ? _text.price : null,
                   dotsFlight: centre ? _stage.product.dotsFlight : null,
-                  onLookCloser: _lookCloser,
                 );
               },
             ),

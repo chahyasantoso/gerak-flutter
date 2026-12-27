@@ -421,7 +421,7 @@ void main() {
           final shop = tester
               .element(find.byType(ShopPage))
               .read<ShopController>();
-          await tester.tap(key('look closer digger'));
+          await tester.tap(key('card digger/0'));
           await frames(tester, 1000);
           await tester.tap(key('add to sack'));
           await frames(tester, 600);
@@ -519,7 +519,7 @@ void main() {
         final stage = page.read<ShopStage>();
         Finder key(String name) => find.byKey(ValueKey<String>(name));
 
-        await tester.tap(key('look closer digger'));
+        await tester.tap(key('card digger/0'));
         await frames(tester, 1000);
         await tester.tap(key('add to sack'));
         await frames(tester, 600);
@@ -587,7 +587,7 @@ void main() {
         final shop = page.read<ShopController>();
         final stage = page.read<ShopStage>();
         Finder key(String name) => find.byKey(ValueKey<String>(name));
-        await tester.tap(key('look closer digger'));
+        await tester.tap(key('card digger/0'));
         await frames(tester, 1000);
         await tester.tap(key('add to sack'));
         await frames(tester, 600);
@@ -674,7 +674,7 @@ void main() {
           await frames(tester, 100);
         }
 
-        await tester.tap(key('look closer digger'));
+        await tester.tap(key('card digger/0'));
         await frames(tester, 1000);
         await tester.tap(key('add to sack'));
         await frames(tester, 600);
@@ -789,7 +789,7 @@ void main() {
 
         // Nothing in it: no badge. Two diggers go in, a small and a large.
         expect(key('sack count'), findsNothing);
-        await tester.tap(key('look closer digger'));
+        await tester.tap(key('card digger/0'));
         await frames(tester, 1000);
         await tester.tap(key('add to sack'));
         await tester.tap(key('size 1'));
@@ -887,9 +887,7 @@ void main() {
         final shop = tester
             .element(find.byType(ShopPage))
             .read<ShopController>();
-        await tester.tap(
-          find.byKey(const ValueKey<String>('look closer digger')),
-        );
+        await tester.tap(find.byKey(const ValueKey<String>('card digger/0')));
         await frames(tester, 900);
         expect(shop.state.open, 'digger');
         expect(find.text('Add to sack · Rp349.000'), findsOneWidget);
@@ -927,9 +925,7 @@ void main() {
 
         // A back that comes while a page is still closing, as the phone's back gesture may right
         // after a swipe on the page's edge closed it, is the page's, not the system's.
-        await tester.tap(
-          find.byKey(const ValueKey<String>('look closer digger')),
-        );
+        await tester.tap(find.byKey(const ValueKey<String>('card digger/0')));
         await frames(tester, 900);
         await tester.tap(find.byKey(const ValueKey<String>('product back')));
         await frames(tester, 100);
@@ -996,9 +992,7 @@ void main() {
         final shop = page.read<ShopController>();
         final product = page.read<ShopStage>().product;
         expect(appHasBack, isNot(contains(true)));
-        await tester.tap(
-          find.byKey(const ValueKey<String>('look closer digger')),
-        );
+        await tester.tap(find.byKey(const ValueKey<String>('card digger/0')));
         await frames(tester, 900);
         expect(shop.state.open, 'digger');
         expect(appHasBack.last, isTrue);
@@ -1150,7 +1144,7 @@ void main() {
     });
 
     testWidgets(
-      'a card either side slides to the middle; only the middle one plays',
+      'a card either side slides to the middle; only the middle one opens its toy',
       (tester) async {
         insets(tester, 47, 34);
         tester.view
@@ -1168,9 +1162,9 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 900));
         expect(
-          controller().state.picked,
+          controller().state.open,
           isNull,
-          reason: 'a side card does not play',
+          reason: 'a side card does not open',
         );
         final middle = tester.getRect(
           find.byKey(const ValueKey('card train/1')),
@@ -1184,9 +1178,9 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('card train/1')));
         await tester.pump(const Duration(milliseconds: 600));
         expect(
-          controller().state.picked,
+          controller().state.open,
           'train',
-          reason: 'the middle card plays',
+          reason: 'the middle card opens',
         );
       },
     );

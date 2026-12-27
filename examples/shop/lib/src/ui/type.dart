@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../motion/product_stage.dart' show cardNameSize;
 import 'look.dart';
 
 // The shop's type, as its home page sets it: Fraunces (the serif) for page titles, toy names and
@@ -32,6 +33,16 @@ TextStyle nameStyle(Color colour, {double size = 16}) => TextStyle(
   fontWeight: FontWeight.w600,
   letterSpacing: -0.2,
   height: 1.2,
+  color: colour,
+);
+
+/// A toy's name on its page of the shop front.
+TextStyle cardNameStyle(Color colour) => TextStyle(
+  fontFamily: serif,
+  fontSize: cardNameSize,
+  fontWeight: FontWeight.w600,
+  letterSpacing: -0.4,
+  height: 1.15,
   color: colour,
 );
 

@@ -18,7 +18,7 @@ final class FilterChosen extends ShopEvent {
   const FilterChosen(this.filter);
 }
 
-/// A toy was tapped, on the shelf or in the list.
+/// The open toy was tapped on its product page, to play it again.
 final class ToyPicked extends ShopEvent {
   final String id;
   const ToyPicked(this.id);
@@ -48,7 +48,8 @@ final class PhoneLookChanged extends ShopEvent {
   const PhoneLookChanged(this.night);
 }
 
-/// "Look closer" on the card of toy [id] was tapped: its product page opens.
+/// The toy [id] at the front of the shelf was tapped, or its card: it plays, and its product page
+/// opens.
 final class ProductOpened extends ShopEvent {
   final String id;
   const ProductOpened(this.id);
