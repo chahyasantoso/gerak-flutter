@@ -24,6 +24,8 @@ Matcher _floatsNear(List<double> values) =>
     pairwiseCompare<double, double>(values, (a, b) => (a - b).abs() < 1e-5, '');
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('lays a pose out: place, size, turn, opacity and cell', () {
     final writer =
         SceneSpriteWriter<String>(
@@ -137,5 +139,38 @@ void main() {
     expect(root.children, isEmpty);
     expect(writer.disposed, isTrue);
     expect(() => writer.write('a', const {}), throwsStateError);
+  });
+
+  test('has nothing to warm up with before its texture is set', () {
+    final writer = SceneSpriteWriter<String>();
+    addTearDown(writer.dispose);
+    expect(writer.warmUpNode, throwsStateError);
+  });
+
+  // Needs Flutter GPU: run with `--enable-impeller --enable-flutter-gpu`. Without it, it skips.
+  test('has a sprite to warm up with while none shows', () async {
+    try {
+      await Scene.initializeStaticResources();
+    } catch (missing) {
+      return markTestSkipped('needs Flutter GPU: $missing');
+    }
+    final writer = SceneSpriteWriter<String>()
+      ..texture = Texture2D.fromPixels(
+        Uint8List.fromList([255, 255, 255, 255]),
+        1,
+        1,
+      );
+    addTearDown(writer.dispose);
+    (int, Material) drawn(Node node) {
+      final MeshPrimitive(:geometry, :material) = node.mesh!.primitives.single;
+      return ((geometry as BillboardGeometry).instanceCount, material);
+    }
+
+    // The engine builds a pipeline at its first draw, and a batch of none draws nothing.
+    final (none, material) = drawn(writer.node);
+    expect(none, 0);
+    final (one, warmed) = drawn(writer.warmUpNode());
+    expect(one, 1);
+    expect(warmed, same(material), reason: 'it warms what the sprites use');
   });
 }

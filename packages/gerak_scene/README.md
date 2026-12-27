@@ -35,10 +35,11 @@ final flakes = SceneSpriteWriter<Flake>(
 );
 scene.add(flakes.node);
 flakes.texture = await Texture2D.fromImage(sheet); // once flutter_scene is ready
+await scene.warmUp(views, extraNodes: [flakes.warmUpNode()]);
 ```
 
-It takes `x`, `y`, `z`, `rotate`, `scale`, `scaleX`, `scaleY` and `opacity`. Set the texture before
-`Scene.warmUp`, so the first burst doesn't wait for its shader. `routeWriters` puts it on one engine
+It takes `x`, `y`, `z`, `rotate`, `scale`, `scaleX`, `scaleY` and `opacity`. `Scene.warmUp`
+finds nothing to draw while no sprite shows, so give it `warmUpNode()`, or the first burst stutters. `routeWriters` puts it on one engine
 with a `SceneWriter`. The sprites take no light, and ones that overlap are drawn in the order they
 were first written. For pictures on a flat canvas, use `SpriteWriter` of gerak_flutter.
 

@@ -32,6 +32,7 @@ final class _Sprite {
 /// );
 /// scene.add(snow.node);
 /// snow.texture = await Texture2D.fromImage(sheet);
+/// await scene.warmUp(views, extraNodes: [snow.warmUpNode()]);
 /// ```
 ///
 /// Of a pose it takes
@@ -97,6 +98,20 @@ final class SceneSpriteWriter<N extends Object> extends Writer<N>
       (_material ??= SpriteMaterial()).colorTexture = texture;
     }
     redraw();
+  }
+
+  /// A node with one sprite, for the `extraNodes` of `Scene.warmUp`, which never shows them. A warm-up
+  /// finds nothing to draw in [node] while no sprite shows, so without this the first sprite's frame
+  /// waits for the sprites' pipeline to be built. The [texture] must be set.
+  Node warmUpNode() {
+    final material = _material;
+    if (material == null) {
+      throw StateError('gerak: warmUpNode before the texture is set');
+    }
+    final one = BillboardGeometry(capacity: 1)
+      ..setInstance(0, center: vm.Vector3.zero(), width: 0.1, height: 0.1)
+      ..commit(1);
+    return Node(name: 'sprite to warm up', mesh: Mesh(one, material));
   }
 
   /// The nodes it holds, in the order they are drawn.

@@ -492,6 +492,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
           [RenderView(camera: warmCamera)],
           includeOffscreen: true,
           sliceBudget: budget,
+          extraNodes: [_specks.warmUpNode()],
         );
         product.anchor.visible = wasShowing;
         _syncDimVeil();
