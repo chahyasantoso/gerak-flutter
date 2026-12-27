@@ -84,6 +84,7 @@ relayout), which also exports the core with its `Element` as `GerakElement`, and
 | Anything that follows the scroll: progress, a pinned scene, parallax, sections that reveal | [references/scroll.md](references/scroll.md) |
 | A page that opens, closes or is swiped back; motion that follows a route's animation | [references/routes.md](references/routes.md) |
 | Motion that stutters or drops frames on a phone | the `gerak-smooth` skill, before changing any code |
+| A whole app or a new screen: its layers, pages, buttons, 3D under pages, tests and test builds | the `gerak-app` skill |
 | Many moving things, or motion that must stay cheap from the start | the guide's "Keeping it smooth" section |
 | Many small things on one canvas: particles, crumbs, confetti | [references/particles.md](references/particles.md) |
 | A scene to play, loop, pause, seek or scrub, or a video reel | [references/timeline-reel.md](references/timeline-reel.md) |
