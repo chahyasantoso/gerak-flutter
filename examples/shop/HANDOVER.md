@@ -226,7 +226,10 @@ calm version of its move (`calm: true`).
   (`ProductStage.routeTo`). A swipe on a 20 px strip at the left edge drags it back by hand
   (`EdgeSwipe` and the `HandSwipe` mixin, now in gerak_flutter, shared with the sack and checkout).
   The route also starts the name's and the price's flights: `RouteFlight.fly` between the
-  `FlightSpot`s in `parts/toy_card.dart` and `product_screen.dart`, with arcs of 60 and 90 px. This
+  `FlightSpot`s in `parts/toy_card.dart` and `product_screen.dart`, with arcs of 60 and 90 px. Each
+  flies as a `TextPicture` (`ui/text_picture.dart`), drawn once: live text that changes size draws its
+  letters anew in every frame. On a Poco X6 that brought the raster thread from about 4 to 5 ms a frame
+  to 2.4 while a page opens, and late frames from 28-70% to 11-15% (a few runs each, 2026-12-27). This
   replaced the page's own flyers (`FlightLayer`, `flyFrom`, `aim`), removed on 2026-12-22.
 - `motion/product_stage.dart` (`ProductStage`): the product part of the one engine. `routeTo(t)`,
   `inside(t)` (the explode follows `inside * route`, so the toy comes back together as the page
