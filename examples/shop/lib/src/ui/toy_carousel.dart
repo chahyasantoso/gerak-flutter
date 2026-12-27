@@ -8,7 +8,6 @@ import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'open_toy.dart';
 import 'parts/toy_card.dart';
-import 'picture_fade.dart';
 
 /// The carousel's height, its cards' shadows included.
 const carouselHeight = 160.0;
@@ -149,7 +148,7 @@ class _ToyTileState extends State<ToyTile> {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(6, 4, 6, 16),
     // It fades with the panel as a product page opens, inside its page's own layer.
-    child: PictureFade(
+    child: AsPicture(
       node: _stage.product.panel,
       // Room for a headline that has drifted sideways out of its page.
       bleed: 60,

@@ -1,5 +1,10 @@
 ## Unreleased
 
+- `AsPicture` draws its child as a picture: while a node fades it, or all the time, for something around it to scale.
+  `FadesApart` sets a part of a fading one apart. `checkCost` reports an `AsPicture` without a node that is taken again
+  with nothing changed.
+- `SteadyBinding`, and the mixin `SteadyFrames` for a binding of your own, hold an app to an even 60 frames a second on
+  an Android screen that runs at 120.
 - `SpriteWriter`, a canvas writer that draws many nodes from one image in a single call.
 - `GerakStage(history:)` for an engine that can be rewound: `Engine.rewindTo` shows any moment of its last seconds, and
   `resume` goes on from there. On such an engine a node taken out hides at once, but `GerakNode.onRemoved` waits until no

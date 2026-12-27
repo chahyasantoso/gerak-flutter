@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:gerak_flutter/gerak_flutter.dart' show SteadyBinding;
 
 import 'app.dart';
-import 'src/steady_frames.dart';
 
 void main() {
   SteadyBinding.ensureInitialized();

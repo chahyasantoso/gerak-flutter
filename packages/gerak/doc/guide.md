@@ -736,14 +736,25 @@ are what made the difference in the shop example. To hunt down a stutter, follow
   - `Moved(fadeScope: true, child: ...)` for a whole piece of chrome, a header or a button: it passes the opacity down
     in a `FadeScope`, and the widgets inside read `FadeScope.of(context)` and fade their colours with `fadeColour` and
     `fadeTextStyle`. Where the parts overlap, they show through each other while they fade, which a layer would hide.
+    Words that fade this way are laid out again in every frame, so keep it for a few short labels.
+  - `Moved(node: n, selfFade: true, child: AsPicture(node: n, child: ...))` for a group of words or a card: it fades one
+    picture of the child, taken as the fade starts. `FadesApart` sets a part of it apart, for what is under it to show
+    through.
 
   `CanvasWriter(selfFade: true)` does the same for a canvas: `draw` fades its paints by `pose['opacity']` instead of a
   layer per node. For a whole page on a flat colour, draw that colour over it instead: `PageVeil`, or `veil:` on a
   `RouteMotion`.
 - **Text that changes size is drawn again at every size.** Flutter's graphics engine draws each letter again for every
-  size it is seen at, in small steps, and keeps them all in one store, which holds a frame up when it has to grow. Keep a
-  page, or any large piece of text, at its size while it moves, or scale a picture of it (`Snapshot`, or a `RouteMotion`
-  with `picture`).
+  size it is seen at, in small steps, and keeps them all in one store, which holds a frame up when it has to grow. Keep
+  a page, or any large piece of text, at its size while it moves, or scale a picture of it:
+  `FittedBox(child: AsPicture(child: ...))` in a box that changes size, or a `RouteMotion` with `picture`. Give
+  `oversample` the largest scale it is shown at, or it blurs there.
+- **A picture is the wrong choice** for a child that changes while it moves, such as a rolling price, since each change
+  takes a new one; for a 3D view or a video; and for a very large box, since a picture takes four bytes for each pixel
+  and `oversample: 2` takes four times as many.
+- **A steady 60 can look better than an uneven 120.** On a 120 Hz screen a frame has 8.3 ms, and motion that makes only
+  some of them is uneven. `SteadyBinding.ensureInitialized()`, first in `main`, draws on every second refresh on
+  Android. Scrolling then never runs at 120 either, so measure first.
 - **Many alike things are one element.** Each element costs its lanes and runs every frame it is awake. Things that all
   follow one rule, such as snow, are best as one element whose move gives the time (`{'t': t}`), with the painter
   placing every flake from it: 48 flake elements became one. Keep an element each for things that react on their own,
@@ -929,9 +940,9 @@ testWidgets('jar scene is clean', (tester) async {
 - "Dropped keys" is a move that stopped returning a key it returned before, as one that leaves a key out when it is calm
   (`allowDroppedKeys`).
 - `checkCost: true` reports large fades that draw offscreen for many frames, elements still awake at rest, and a
-  `Snapshot` whose picture was taken again more than twice with nothing changed (`maxSamePictures`,
-  `allowSamePictures`): keep the widget it pictures so it does not rebuild. It also reports 20 letters or more that one
-  move drew at more than 6 sizes (`resizedTextLetters`, `maxTextSizes`, `allowResizedText`).
+  `Snapshot`, or an `AsPicture` without a node, whose picture was taken again more than twice with nothing changed
+  (`maxSamePictures`, `allowSamePictures`): keep the widget it pictures so it does not rebuild. It also reports 20
+  letters or more that one move drew at more than 6 sizes (`resizedTextLetters`, `maxTextSizes`, `allowResizedText`).
 - `structuredFindings` has each finding as a typed `SceneFinding`, and `cues` the cues that fired. A `fling` step lets a
   drag go at speed.
 

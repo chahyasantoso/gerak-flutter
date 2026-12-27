@@ -38,8 +38,9 @@ final class SnapshotImage extends ChangeNotifier {
   }
 }
 
-/// Called with each picture a [Snapshot] takes and the box it is of, in debug builds only. The
-/// scene check listens, to find pictures taken again with nothing changed.
+/// Called with each picture a [Snapshot] takes, or an `AsPicture` without a node, and the box it is
+/// of, in debug builds only. The scene check listens, to find pictures taken again with nothing
+/// changed.
 @internal
 void Function(RenderBox box, ui.Image picture)? debugOnSnapshotTaken;
 

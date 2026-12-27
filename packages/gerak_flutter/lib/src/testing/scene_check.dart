@@ -17,6 +17,7 @@ import 'package:gerak/gerak.dart'
         RunStatus;
 import 'package:gerak/tools.dart' show JumpStep, formatNumber, jumpsIn;
 
+import '../as_picture.dart';
 import '../clock.dart';
 import '../curved/snapshot.dart' show Snapshot, debugOnSnapshotTaken;
 import '../morph_box.dart';
@@ -738,7 +739,8 @@ int _cutsWithAncestors(Element element, GerakNode node) {
 ///
 /// [checkCost] also reports what costs frames: a fade of over [costlyOpacityArea] px² held for more
 /// than [costlyOpacityFrames] frames, more than [maxAwakeAtRest] elements awake at rest, and a
-/// `Snapshot` whose picture was taken again more than [maxSamePictures] times with nothing changed.
+/// `Snapshot`, or an `AsPicture` without a node, whose picture was taken again more than
+/// [maxSamePictures] times with nothing changed.
 /// It reports text of [resizedTextLetters] letters or more in all that one move drew at more than
 /// [maxTextSizes] sizes, too: each letter is drawn again for every size.
 /// [allowCostlyOpacity], [allowSamePictures] and [allowResizedText] name nodes to leave out, as
@@ -1095,7 +1097,9 @@ Future<SceneReport> checkScene(
           final widget = element.widget;
           // Drawn from a picture, whatever size it is shown at.
           if (widget is Snapshot ||
-              widget is SnapshotWidget && widget.controller.allowSnapshotting) {
+              widget is SnapshotWidget && widget.controller.allowSnapshotting ||
+              widget is AsPicture &&
+                  (element.renderObject! as RenderAsPicture).showsPicture) {
             return;
           }
           var inside = nodes;
@@ -1676,7 +1680,7 @@ Future<SceneReport> checkScene(
             height: tracker.height,
             message:
                 'same picture: ${tracker.label} had its ${tracker.width} x ${tracker.height} px '
-                'Snapshot taken again ${tracker.same} times with nothing changed (limit '
+                'picture taken again ${tracker.same} times with nothing changed (limit '
                 '$maxSamePictures); keep the widget it pictures so it does not rebuild, or pass '
                 '"${tracker.label}" in allowSamePictures',
           ),

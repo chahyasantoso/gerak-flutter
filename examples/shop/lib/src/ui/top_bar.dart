@@ -9,7 +9,6 @@ import '../motion/shop_stage.dart';
 import '../state/shop_controller.dart';
 import 'look.dart';
 import 'parts/sack_button.dart';
-import 'picture_fade.dart';
 
 /// The bar at the top right of the stage, under the status bar: the sun or moon button and the
 /// gift sack, and no wider than they are. The masthead stands beside it, behind the 3D shelf (see
@@ -136,7 +135,7 @@ class Masthead extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 // The mask: a letter below the masthead's line is out of sight.
-                PictureFade(
+                AsPicture(
                   node: node,
                   child: ClipRect(
                     child: SplitText(
@@ -165,7 +164,7 @@ class Masthead extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 2),
-            PictureFade(
+            AsPicture(
               node: node,
               // Room for the words' shadows.
               bleed: 16,

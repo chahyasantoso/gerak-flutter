@@ -17,7 +17,7 @@ class MainActivity : FlutterActivity() {
      * 60 Hz is the pace the shop can keep. A screen with no such mode at the size it shows now is
      * left as it is.
      *
-     * A phone may still go to 120 as it is touched: lib/src/steady_frames.dart keeps the pace then.
+     * A phone may still go to 120 as it is touched: gerak_flutter's SteadyBinding keeps the pace then.
      */
     private fun holdSixty() {
         @Suppress("DEPRECATION")

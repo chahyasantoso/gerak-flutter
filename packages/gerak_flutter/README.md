@@ -17,7 +17,8 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
   to the widgets below.
 - **Fades without a layer:** `Moved(selfFade: true)` leaves the fade to the child, and
   `Moved(fadeScope: true)` passes it down in a `FadeScope` for the child's own colours to read,
-  with `fadeColour` and `fadeTextStyle`. Either keeps a fade from drawing offscreen first. See
+  with `fadeColour` and `fadeTextStyle`. Either keeps a fade from drawing offscreen first.
+  `AsPicture` fades, or scales, one picture of its child instead of drawing it anew. See
   [Keeping it smooth](../gerak/doc/guide.md#keeping-it-smooth).
 - **Canvas:** `CanvasWriter` and `GerakCanvas` draw many things, such as particles, in one painter.
   `SpriteWriter` draws hundreds of sprites from one image in one call.
