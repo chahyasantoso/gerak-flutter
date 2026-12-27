@@ -81,17 +81,18 @@ void main() {
       Size(200, 34),
       Size(260, 34),
     ]) {
+      const line = FittedBox(
+        alignment: Alignment.centerLeft,
+        child: Text(text, maxLines: 1, style: style),
+      );
+      await show(tester, line, box: box);
+      final live = await pixels(tester);
       await show(
         tester,
-        const FittedBox(
-          alignment: Alignment.centerLeft,
-          child: Text(text, maxLines: 1, style: style),
-        ),
+        Transform.translate(offset: const Offset(1, 0), child: line),
         box: box,
       );
-      final live = await pixels(tester);
-      await show(tester, const SizedBox(), box: box);
-      final blank = await pixels(tester);
+      final moved = await pixels(tester);
       await show(
         tester,
         const TextPicture(
@@ -103,11 +104,13 @@ void main() {
         box: box,
       );
       final picture = await pixels(tester);
-      final ink = difference(live, blank);
-      expect(ink, greaterThan(5), reason: 'the text shows in $box');
+      // The letters' edges come out a little different on each system, so the measure is the same
+      // text one pixel off its place.
+      final onePixel = difference(live, moved);
+      expect(onePixel, greaterThan(5), reason: 'the text shows in $box');
       expect(
         difference(live, picture),
-        lessThan(ink * 0.15),
+        lessThan(onePixel / 2),
         reason: 'the picture lies on the text in $box',
       );
     }
