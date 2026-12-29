@@ -210,16 +210,14 @@ class StageView extends StatelessWidget {
                   child: Moved(
                     node: stage.product.masthead,
                     selfFade: true,
+                    repaintBoundary: true,
                     // It fades itself as a product page opens.
-                    child: RepaintBoundary(
-                      child: Align(
-                        alignment: Alignment.topLeft,
-                        // Beside the top bar's buttons, with room to breathe before them.
-                        child: Masthead(
-                          node: stage.product.masthead,
-                          titleWidth:
-                              size.width - 16 - TopBar.buttonsWidth - 24,
-                        ),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      // Beside the top bar's buttons, with room to breathe before them.
+                      child: Masthead(
+                        node: stage.product.masthead,
+                        titleWidth: size.width - 16 - TopBar.buttonsWidth - 24,
                       ),
                     ),
                   ),
@@ -249,21 +247,7 @@ class StageView extends StatelessWidget {
               // Non-GPU fallback: when no 3D dimming veil is attached, dim the sky in 2D.
               if (!stage.has3dDimVeil)
                 Positioned.fill(
-                  child: IgnorePointer(
-                    child: Moved(
-                      node: stage.product.dim,
-                      selfFade: true,
-                      builder: (context, _, _) {
-                        final a = stage.product.dim.opacity;
-                        if (a <= 0) return const SizedBox.shrink();
-                        return ColoredBox(
-                          color: look.backdrop.withValues(
-                            alpha: look.backdrop.a * a,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
+                  child: Scrim(node: stage.product.dim, color: look.backdrop),
                 ),
               // The falling snow, in the air between the shelf and the screen.
               Positioned.fill(

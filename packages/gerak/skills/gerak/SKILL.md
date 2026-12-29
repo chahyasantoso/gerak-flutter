@@ -13,9 +13,9 @@ the export is tested and is what the checks understand.
 Packages: `package:gerak/gerak.dart` (engine, values, timeline), `package:gerak/moves.dart` (springTo, easeTo, kick,
 keyframes, stagger, `along` a `path` and the rest), `package:gerak/rig.dart`, `package:gerak/tools.dart` (motion check),
 and `package:gerak_flutter/gerak_flutter.dart` (FrameClock, WidgetWriter, GerakNode, Moved, FadeScope, AsPicture,
-CanvasWriter, DepthStack, Perspective, SplitText, Scrubber, scrollValue, routeValue, GerakPageRoute, HandSwipe,
-EdgeSwipe, BackGesture, place, relayout), which also exports the core with its `Element` as `GerakElement`, and
-`package:gerak_scene/gerak_scene.dart` (SceneWriter, rigSkeleton, lensOf, pointOnPlane) for flutter_scene models.
+Scrim, PageVeil, CanvasWriter, DepthStack, Perspective, SplitText, Scrubber, scrollValue, routeValue, GerakPageRoute,
+HandSwipe, EdgeSwipe, BackGesture, place, relayout), which also exports the core with its `Element` as `GerakElement`,
+and `package:gerak_scene/gerak_scene.dart` (SceneWriter, rigSkeleton, lensOf, pointOnPlane) for flutter_scene models.
 
 ## Workflow
 
@@ -55,10 +55,15 @@ EdgeSwipe, BackGesture, place, relayout), which also exports the core with its `
 - **A side effect that is not a pose** (repainting a canvas, playing a sound, telling the state machine an animation
   ended) goes in `engine.watch` or `engine.cross`, never in an invisible element or an `addPostFrameCallback`.
   `engine.time()` is the clock as a signal.
-- **A fade that plays often fades colours, not a layer.** `Moved` fades through an `Opacity`, which draws the child
-  offscreen first on every frame it is between 0 and 1. For chrome, labels and anything faded on a phone, use
-  `Moved(fadeScope: true)` and read `FadeScope.of(context)` with `fadeColour` and `fadeTextStyle` in the child, or
-  `Moved(selfFade: true, builder: ...)` for one widget, and `CanvasWriter(selfFade: true)` on a canvas.
+- **A fade that plays often avoids `OpacityLayer`.** `Moved` fades through an `Opacity`, which draws the child
+  offscreen first on every frame it is between 0 and 1. Use `Scrim(node:, color:, onTap:)` for a dimming backdrop (zero
+  rebuilds, isolated boundary), `PageVeil` for a page on a flat colour, `Moved(node: n, selfFade: true, child:
+  AsPicture(node: n, child: ...))` (or `selfFade: true` on `GerakPresence`/`SliverGerakPresence` + `AsPicture`) for
+  text, cards, or scaling graphics, `Moved(fadeScope: true)` with `fadeColour` and `fadeTextStyle` for a few short
+  labels, and `CanvasWriter(selfFade: true)` on a canvas.
+- **Isolate moving nodes inside sheets, viewports, and stacked routes.** Pass `repaintBoundary: true` on `Moved` so
+  transform updates dirty neither the enclosing shadow/route/viewport boundary nor the child, while keeping outside-bounds
+  hit-testing intact.
 - **Many alike things are one element.** Snow, stars or a field of dots that follow one rule are one element whose move
   gives the time, with the painter placing each from it. Keep an element each only for things that react on their own.
 - **Motion nobody sees pauses on a pausable time.** Run ambient loops with `time: engine.pausableTime()` and

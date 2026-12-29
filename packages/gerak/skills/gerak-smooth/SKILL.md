@@ -103,16 +103,27 @@ listed as slow.
 | An effect stutters the first time only | Its pipeline is built at its first draw. A warm-up that finds the effect empty, such as a sprite batch with no sprites yet, builds nothing | Give the warm-up something to draw: `SceneSpriteWriter.warmUpNode()` in the `extraNodes` of `Scene.warmUp`, behind the loading page. *Measured* in fresh starts of the app: worst frame 57 to 65 ms before, 12, 14 and 15 after |
 | `SceneView.maxFrameRate` changes nothing | gerak writes the scene's nodes on every frame, and each write draws the scene again (*seen*) | Write less often; the cap alone can't help. First read below what a slower 3D view gave |
 | UI time high with 3D on Android, though little is built | flutter_scene's work on the UI thread waits for a queue that the last frame holds until the display takes it | `EnableHcpp` in the manifest, as in `examples/shop/android/app/src/main/AndroidManifest.xml`; it needs Android 14. *Measured* in the shop: 3 to 4 ms of each frame |
-| Work on every frame, also at rest | Something keeps asking for frames or for the phone's side, such as an audio player polling its position | Turn the polling off; pause ambient motion with `PauseWhenHidden` |
+| Work on every frame, also at rest | Something keeps asking for frames or for the phone's side, such as an audio player polling its position or an unpaused `oscillate` / `follow` | Turn the polling off; run every ambient loop on `time: ambient` (`PausableTime`) and pause it with `PauseWhenHidden` |
+| Sheet shadow, stacked route, or `Viewport` repaints every frame while a child moves inside it | `Moved` changes a `RenderTransform`, which marks its enclosing `RepaintBoundary` dirty even when `child` has its own `RepaintBoundary` inside `Moved` | Pass `repaintBoundary: true` on `Moved` (isolates both parent and child without clipping outside-bounds hit-testing). *Measured in tests*: cut sheet, route, and `Viewport` repaints from 20–36 frames to 0 |
+| Dimming scrim rebuilds widgets or repaints its parent route every frame | `Moved(selfFade: true, builder: ...)` with `ColoredBox` rebuilds on every tick and dirties the enclosing boundary | Use `Scrim(node: ..., color: ..., onTap: ...)` — paints in its own `RepaintBoundary` with 8-bit alpha quantisation, zero rebuilds, and zero `OpacityLayer` (*measured in tests*: 21–32 rebuilds and 29–36 route repaints → 0) |
+| Flying/shrinking text or custom icon re-rasterises glyphs or repaints every frame as its `GerakNode` scales | Text or a complex `CustomPainter` stays live while `scaleX`/`scaleY` changes | Wrap it in `AsPicture(node: n, oversample: maxScale)` — snapshots while fading *or* scaling and returns live at scale 1 (*measured in tests*: flying total live-text sizes 28 → 1; shrinking header 24-letter × 32-size `ResizedTextFinding` → 0). Put `AsPicture` *inside* `FlightSpot` (never outside, where `FlightSpot`'s `Visibility.maintain` wastes snapshots). For one-axis overflow, pass `bleedInsets` instead of uniform `bleed` (*measured in tests*: −59% bitmap area on 3 carousel tiles) |
+| Covered sheet behind an opening route repaints on every frame of the transition | Tapping a Material `FilledButton` / `InkWell` plays a 300–500 ms ink ripple inside the sheet's own `RepaintBoundary` | Wrap the button (or footer) in a `RepaintBoundary` (*measured in tests*: 35/35 → 0/35 hidden sheet repaints) |
+| Covered routes underneath rebuild on every keyboard frame | `MediaQuery.of(context)` subscribes to `viewInsets` even on hidden routes | Use granular `MediaQuery.sizeOf`, `paddingOf`, `devicePixelRatioOf`, and `viewInsetsOf` (*measured in tests*: 10/10 → 0/10 hidden route rebuilds) |
+| `Hero` shuttle child repaints on every interpolated frame | `FittedBox` resizes the shuttle each frame, forcing uncached custom painters to repaint | Wrap the child inside `FittedBox` in a `RepaintBoundary` (*measured in tests*: 38/48 open and 30/42 close repaints → 0) |
+| Custom painter listening to a `GerakNode` repaints during unrelated wobble or spring tails | `super(repaint: node)` fires on rotation/position changes and sub-1/255 opacity tails | Listen only to the quantised value the painter actually uses (e.g. `(opacity * 255).round()`), or use `Scrim` for flat dims (*measured in tests*: 20/20 idle wobble repaints → 0) |
+| Mid-transition frame spike on F2–F3 when deferred page sections mount | Full-screen `setState` rebuilds the whole route (including the scroll view) on the same frame `AsPicture` takes snapshots | Gate deferred sections with a `ValueNotifier<bool>` inside `ValueListenableBuilder` and stagger them past the snapshot frames (*measured in tests*: warm F2 rebuilds −51%, F3 −81%) |
 
 **What did not help:** drawing the new page fully transparent in its first frame, because Flutter then only lays it
 out. Joining the shop's 3D pieces, from 26 draws to 10, was a gain its owner barely felt, because the 3D wasn't the main
-cost. Two more, *measured* in few runs, so try them again only with a new reason:
+cost. Three more, so try them again only with a new reason:
 
-- **Rehearsing the effects behind the loading page** (2 runs): no clear gain, and loading took 5 seconds longer. Warm up
-  what is known to be slow the first time instead, as in the table.
-- **Drawing the 3D 30 times a second while it only sways** (1 run): about a third less UI time during the sway, but
-  effects and page openings were not clearly smoother. It may save battery (a *guess*).
+- **Rehearsing the effects behind the loading page** (*measured*, 2 runs): no clear gain, and loading took 5 seconds
+  longer. Warm up what is known to be slow the first time instead, as in the table.
+- **Drawing the 3D 30 times a second while it only sways** (*measured*, 1 run): about a third less UI time during the
+  sway, but effects and page openings were not clearly smoother. It may save battery (a *guess*).
+- **Deferring a small form section on a shallow sheet onto F2** (*measured in tests* on the shop's checkout
+  `DeliveryStep`): trimmed ~20 ms off F1 (before visible movement) but made F2 4× slower (12.5 → 42–76 ms) mid-slide.
+  Always measure both F1 and F2–F3 before deferring.
 
 **A 3D model that plays its own move while its page opens costs frames.** *Measured* in the shop, before and with
 [PR 44](https://github.com/chahyasantoso/gerak-flutter/pull/44), 3 alternating runs of each:
@@ -130,9 +141,23 @@ proven, as those runs overlap. Starting the move once the page has landed should
 ## Guarding it with a test
 
 - `checkScene(..., checkCost: true)` finds large fades, elements awake at rest, pictures taken again for nothing and
-  resized text. Turn it on in the scene checks the app already has.
-- For anything else, count it. Wrap what should stay still in this, play the motion, and expect no more layouts or
-  paints than it needs:
+  resized text. Turn it on in the scene checks the app already has, and lower `costlyOpacityArea` (e.g. `2000`) when
+  hunting smaller `saveLayer`s on buttons and headers.
+- For boundary repaints and offscreen opacity layers, use `RepaintTracker` and `fractionalOpacityLayerCount` from
+  `package:gerak_flutter/testing.dart`:
+
+```dart
+final route = RepaintTracker.of(tester.renderObject(find.byType(HomePage)));
+await tester.tap(find.byKey(const ValueKey('open')));
+for (var f = 0; f < 30; f++) {
+  await tester.pump(const Duration(microseconds: 16667));
+  route.sample();
+  expect(fractionalOpacityLayerCount(tester), 0);
+}
+expect(route.repaints, 0);
+```
+
+- When you also need to count `performLayout()` calls (not just boundary repaints), wrap the widget in a small probe:
 
 ```dart
 class DrawCount extends SingleChildRenderObjectWidget {

@@ -6,6 +6,27 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
 
 ## Unreleased
 
+- **gerak_flutter:** `Scrim` paints a dimming backdrop from a `GerakNode`'s opacity inside its own `RepaintBoundary`,
+  with 8-bit alpha quantisation, zero rebuilds, zero `OpacityLayer`, and `onTap` / `absorbPointers` gated on
+  `hiddenBelow`.
+- **gerak_flutter:** `Moved(repaintBoundary: true)` now isolates both the enclosing parent boundary and its child while
+  preserving outside-bounds hit-testing. `AsPicture(node:)` now also draws a cached picture while `scaleX`/`scaleY`
+  differs from 1 (returning live at scale 1) and adds per-side `bleedInsets`; `checkScene` tracks
+  `RenderAsPicture.opacity`.
+- **gerak_flutter:** `selfFade` on `GerakPresence` and `SliverGerakPresence`; lazy initial element allocation in
+  `RollingCount` and `SwapText(enter: false)`; `RepaintTracker`, `repaintBoundaryOf`, and
+  `fractionalOpacityLayerCount` in `package:gerak_flutter/testing.dart`.
+- **gerak_flutter, fixed:** `EdgeSwipe` now uses `MediaQuery.systemGestureInsetsOf` and `MediaQuery.sizeOf` instead of
+  `MediaQuery.of`, so keyboard `viewInsets` animations no longer rebuild covered routes.
+- **Shop:** smoother Sack open, Checkout open, and Product open/close transitions — `Scrim` veils, `AsPicture` for
+  scaling totals/icons/headers and directional `bleedInsets` on carousel cards, `Moved(repaintBoundary: true)` and
+  Material button / `Hero` shuttle boundary isolation, granular `MediaQuery.*Of`, scoped `ValueNotifier` section
+  staging, lazy `OrderStage`, precached resized thumbnails, sleeping background engines, and regression tests
+  (`test/sack_checkout_perf_test.dart`, `test/product_perf_test.dart`).
+- **Skills and docs:** `gerak`, `gerak-app`, `gerak-smooth`, `routes.md`, `lists.md`, and `doc/guide.md` updated with
+  the measured smoothness patterns, `Scrim`, `Moved(repaintBoundary: true)`, `AsPicture` scaling/`bleedInsets`, and
+  `RepaintTracker` / `fractionalOpacityLayerCount`.
+
 Rewind, slow motion and sprites ([#40](https://github.com/chahyasantoso/gerak-flutter/pull/40)).
 Where an entry came with another pull request, it says so.
 

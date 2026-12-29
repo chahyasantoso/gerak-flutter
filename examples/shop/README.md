@@ -85,8 +85,7 @@ dart run gerak_flutter:check lib/src/motion/product_parts.dart tool/product_calm
 
 ## The gift sack
 
-The cart is a gift sack: its button sits at the top right of the shop and beside "Add to sack" on
-the product page.
+The cart is a gift sack: its button sits at the top right of the shop and of the product page.
 
 - "Add to sack" wraps the toy as a present in the toy's colour (`assets/models/present.glb`,
   painted when it is added). The box drops round the toy on the turntable as the toy shrinks into
@@ -167,7 +166,10 @@ flutter test -t preview --enable-impeller --enable-flutter-gpu
 ```
 
 The tags are in `dart_test.yaml`. The first command runs everything without the 3D view, in about
-a minute and a half. The second draws the 3D shelf (`gpu`): the shop, the taps, the melt, the product
+a minute and a half, including the smoothness regression suites (`test/sack_checkout_perf_test.dart`
+and `test/product_perf_test.dart`) that verify zero offscreen opacity layers, boundary repaint
+isolation, scoped staging, and `checkScene(checkCost: true)` across Sack, Checkout, and Product
+transitions. The second draws the 3D shelf (`gpu`): the shop, the taps, the melt, the product
 page, the present's flight, the sack and the order page, by night and by day and with reduced motion. Two files at a time (`-j 2`), as more at once
 can time out. Add `--dart-define=SHEETS=true` to write contact sheets to `build/sheets/`. The
 third writes pictures of each model and each toy's move to `build/previews/` (`preview`).

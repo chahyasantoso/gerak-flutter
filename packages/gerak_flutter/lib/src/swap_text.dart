@@ -74,6 +74,7 @@ typedef _Shown = ({
 
 class _SwapTextState extends State<SwapText> {
   late final Engine<Object?> _engine;
+  bool _ready = false;
   _Shown? _shown;
   final List<_Shown> _leaving = [];
   final List<GerakElement<Object?>> _stands = [];
@@ -84,14 +85,17 @@ class _SwapTextState extends State<SwapText> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_shown != null) return;
+    if (_ready) return;
+    _ready = true;
     _engine = widget.engine ?? GerakStageScope.of(context).engine;
-    _shown = _come(widget.text, at: widget.enter ? 0 : null);
+    if (widget.enter) {
+      _shown = _come(widget.text, at: 0, style: widget.style);
+    }
   }
 
   /// Lays out [text] and starts its letters coming in [at] ms from now, or shows them at once
   /// when [at] is null.
-  _Shown _come(String text, {required double? at}) {
+  _Shown _come(String text, {required double? at, required TextStyle? style}) {
     // Each letter's node goes once the engine takes its element out, after its exit.
     final split = splitText(text, name: widget.name, onRemoved: _dispose);
     final calm = _reduced;
@@ -104,15 +108,15 @@ class _SwapTextState extends State<SwapText> {
           _engine.element(piece.node, moves.from(calm: calm))
             ..run(moves.letterIn, (place: i, calm: calm, delay: at)),
     ];
-    return (split: split, style: widget.style, elements: elements);
+    return (split: split, style: style, elements: elements);
   }
 
   @override
   void didUpdateWidget(SwapText old) {
     super.didUpdateWidget(old);
-    final leaving = _shown;
-    if (leaving == null) return;
+    if (!_ready) return;
     if (old.text == widget.text && old.style == widget.style) return;
+    final leaving = _shown ?? _come(old.text, at: null, style: old.style);
     final calm = _reduced;
     final moves = widget.moves;
     for (final (i, element) in leaving.elements.indexed) {
@@ -141,6 +145,7 @@ class _SwapTextState extends State<SwapText> {
     _shown = _come(
       widget.text,
       at: moves.outMs(leaving.elements.length, calm: calm),
+      style: widget.style,
     );
   }
 
@@ -159,21 +164,39 @@ class _SwapTextState extends State<SwapText> {
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    alignment: _alignment(widget.textAlign),
-    children: [
-      for (final shown in [..._leaving, ?_shown])
-        _fitted(
-          key: ObjectKey(shown.split),
-          SplitText(
-            shown.split,
-            style: shown.style,
-            textAlign: widget.textAlign,
-            maxLines: widget.fit ? 1 : null,
+  Widget build(BuildContext context) {
+    if (_shown == null && _leaving.isEmpty) {
+      return Stack(
+        alignment: _alignment(widget.textAlign),
+        children: [
+          _fitted(
+            Text(
+              widget.text,
+              style: widget.style,
+              textAlign: widget.textAlign,
+              maxLines: widget.fit ? 1 : null,
+              softWrap: !widget.fit,
+            ),
           ),
-        ),
-    ],
-  );
+        ],
+      );
+    }
+    return Stack(
+      alignment: _alignment(widget.textAlign),
+      children: [
+        for (final shown in [..._leaving, ?_shown])
+          _fitted(
+            key: ObjectKey(shown.split),
+            SplitText(
+              shown.split,
+              style: shown.style,
+              textAlign: widget.textAlign,
+              maxLines: widget.fit ? 1 : null,
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget _fitted(Widget text, {Key? key}) => widget.fit
       ? FittedBox(

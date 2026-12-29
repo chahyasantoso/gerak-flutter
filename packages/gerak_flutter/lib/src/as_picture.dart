@@ -44,21 +44,29 @@ class AsPicture extends SingleChildRenderObjectWidget {
   /// How far past the child's box the picture reaches on every side, for shadows drawn there.
   final double bleed;
 
+  /// Optional per-side bleed past the child's box, overriding [bleed] when set so a child that
+  /// only overflows sideways does not pay for vertical picture area.
+  final EdgeInsets? bleedInsets;
+
   /// Draws [child] as a picture.
   const AsPicture({
     super.key,
     this.node,
     this.oversample = 1,
     this.bleed = 0,
+    this.bleedInsets,
     required Widget super.child,
   }) : assert(oversample > 0),
        assert(bleed >= 0);
+
+  EdgeInsets get _resolvedBleed => bleedInsets ?? EdgeInsets.all(bleed);
 
   @override
   RenderAsPicture createRenderObject(BuildContext context) => RenderAsPicture(
     node: node,
     pixelRatio: MediaQuery.devicePixelRatioOf(context) * oversample,
     bleed: bleed,
+    bleedInsets: _resolvedBleed,
   );
 
   @override
@@ -66,7 +74,7 @@ class AsPicture extends SingleChildRenderObjectWidget {
       renderObject
         ..node = node
         ..pixelRatio = MediaQuery.devicePixelRatioOf(context) * oversample
-        ..bleed = bleed;
+        ..bleedInsets = _resolvedBleed;
 }
 
 /// Fades [child] apart from the rest of the [AsPicture] it is in, as a second picture over the
@@ -103,8 +111,14 @@ sealed class _Look {
     if (node == null) return const _Always();
     final opacity = node.opacity;
     if (opacity <= 0) return const _Unseen();
-    if (opacity >= 1) return const _Live();
-    return _Fading(opacity);
+    final pose = node.pose;
+    final scale = pose['scale'] ?? 1;
+    final scaleX = pose['scaleX'] ?? scale;
+    final scaleY = pose['scaleY'] ?? scale;
+    final scaled = (scaleX - 1).abs() > 1e-4 || (scaleY - 1).abs() > 1e-4;
+    if (opacity < 1) return _Fading(opacity, scaled: scaled);
+    if (scaled) return const _Scaled();
+    return const _Live();
   }
 }
 
@@ -121,15 +135,21 @@ final class _Live extends _Look {
 /// As a picture of this strength, between 0 and 1.
 final class _Fading extends _Look {
   final double opacity;
+  final bool scaled;
 
-  const _Fading(this.opacity);
+  const _Fading(this.opacity, {this.scaled = false});
 
   @override
   bool operator ==(Object other) =>
-      other is _Fading && other.opacity == opacity;
+      other is _Fading && other.opacity == opacity && other.scaled == scaled;
 
   @override
-  int get hashCode => opacity.hashCode;
+  int get hashCode => Object.hash(opacity, scaled);
+}
+
+/// As a picture at full strength while its node scales, returning live at scale 1.
+final class _Scaled extends _Look {
+  const _Scaled();
 }
 
 /// As a picture at full strength, for something around it to scale.
@@ -141,7 +161,7 @@ final class _Always extends _Look {
 class RenderAsPicture extends RenderProxyBox {
   GerakNode? _node;
   double _pixelRatio;
-  double _bleed;
+  EdgeInsets _bleedInsets;
   _Look _look;
 
   /// The child's picture and one of each part set apart from it, all of the same [_box]; empty
@@ -161,8 +181,10 @@ class RenderAsPicture extends RenderProxyBox {
   RenderAsPicture({
     GerakNode? node,
     required this._pixelRatio,
-    required this._bleed,
+    double bleed = 0,
+    EdgeInsets? bleedInsets,
   }) : _node = node,
+       _bleedInsets = bleedInsets ?? EdgeInsets.all(bleed),
        _look = _Look.of(node);
 
   set node(GerakNode? value) {
@@ -179,14 +201,19 @@ class RenderAsPicture extends RenderProxyBox {
     markNeedsPaint();
   }
 
-  set bleed(double value) {
-    if (value == _bleed) return;
-    _bleed = value;
+  set bleed(double value) => bleedInsets = EdgeInsets.all(value);
+
+  set bleedInsets(EdgeInsets value) {
+    if (value == _bleedInsets) return;
+    _bleedInsets = value;
     markNeedsPaint();
   }
 
   /// Whether the child shows as a picture now, for the scene check and tests.
   bool get showsPicture => _pictures.isNotEmpty;
+
+  /// The opacity this picture draws its child at (`1` when [node] is null), for the scene check.
+  double get opacity => _node?.opacity ?? 1;
 
   void _update() {
     final next = _Look.of(_node);
@@ -248,7 +275,7 @@ class RenderAsPicture extends RenderProxyBox {
         // The next fade starts with a picture of the child as it is then.
         _drop();
         super.paint(context, offset);
-      case _Fading(:final opacity):
+      case _Fading(:final opacity, :final scaled):
         // A child that changes in every frame would have its picture taken for one frame each.
         if (changed || !_ready()) {
           _paintParts(
@@ -256,9 +283,15 @@ class RenderAsPicture extends RenderProxyBox {
                 context.pushOpacity(offset, (opacity * 255).round(), paint),
           );
         } else {
-          // It stays about its size, so it needs no smaller copies of itself to be scaled from.
-          _show(context, offset, opacity, FilterQuality.low);
+          // It stays about its size unless scaled, so it needs smaller copies only when scaled.
+          _show(
+            context,
+            offset,
+            opacity,
+            scaled ? FilterQuality.medium : FilterQuality.low,
+          );
         }
+      case _Scaled():
       case _Always():
         // Nothing may ask for another frame here, as the box around it moves without it.
         if (_ready()) {
@@ -316,14 +349,18 @@ class RenderAsPicture extends RenderProxyBox {
   void _take() {
     final at = localToGlobal(Offset.zero) * _pixelRatio;
     final corner = Offset(
-      ((at.dx - _bleed * _pixelRatio).floorToDouble() - at.dx) / _pixelRatio,
-      ((at.dy - _bleed * _pixelRatio).floorToDouble() - at.dy) / _pixelRatio,
+      ((at.dx - _bleedInsets.left * _pixelRatio).floorToDouble() - at.dx) /
+          _pixelRatio,
+      ((at.dy - _bleedInsets.top * _pixelRatio).floorToDouble() - at.dy) /
+          _pixelRatio,
     );
     _box = Rect.fromLTWH(
       corner.dx,
       corner.dy,
-      ((size.width + _bleed - corner.dx) * _pixelRatio).ceil() / _pixelRatio,
-      ((size.height + _bleed - corner.dy) * _pixelRatio).ceil() / _pixelRatio,
+      ((size.width + _bleedInsets.right - corner.dx) * _pixelRatio).ceil() /
+          _pixelRatio,
+      ((size.height + _bleedInsets.bottom - corner.dy) * _pixelRatio).ceil() /
+          _pixelRatio,
     );
     final pictures = <ui.Image>[];
     var whole = true;

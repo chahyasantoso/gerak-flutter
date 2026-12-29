@@ -218,11 +218,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final placed = checkout.order != null;
     _follow(checkout.step);
     final look = ShopLook.of(context);
-    final media = MediaQuery.of(context);
-    final layout = checkoutLayout(media.size, media.padding);
-    final keyboard = media.viewInsets.bottom > 0;
+    final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    final viewInsets = MediaQuery.viewInsetsOf(context);
+    final layout = checkoutLayout(size, padding);
+    final keyboard = viewInsets.bottom > 0;
     final total = totalOf(cart, checkout.form);
     final first = checkout.step == CheckoutStep.delivery;
+    final scrimBase = look.night
+        ? const Color(0x99050818)
+        : const Color(0x662B2A33);
     return GerakStageScope(
       stage: _stage.gerakStage,
       child: GerakHapticCueSink(
@@ -230,21 +235,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           children: [
             // The sack's page below dims.
             Positioned.fill(
-              child: Moved(
+              child: Scrim(
                 node: _stage.scrim,
-                selfFade: true,
-                builder: (context, _, _) {
-                  final alpha = _stage.scrim.opacity;
-                  if (alpha <= 0) return const SizedBox.shrink();
-                  final base = look.night
-                      ? const Color(0x99050818)
-                      : const Color(0x662B2A33);
-                  return AbsorbPointer(
-                    child: ColoredBox(
-                      color: base.withValues(alpha: base.a * alpha),
-                    ),
-                  );
-                },
+                color: scrimBase,
+                absorbPointers: true,
               ),
             ),
             Positioned(
@@ -268,9 +262,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       clipBehavior: Clip.none,
                       children: [
                         Padding(
-                          padding: EdgeInsets.only(
-                            bottom: media.viewInsets.bottom,
-                          ),
+                          padding: EdgeInsets.only(bottom: viewInsets.bottom),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -284,18 +276,24 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 ),
                                 child: Moved(
                                   node: _stage.bar,
-                                  child: StepBar(
-                                    stage: _stage,
-                                    step: checkout.step,
-                                    look: look,
-                                    calm: _stage.reduced,
-                                    onTap: shop.chooseStep,
+                                  selfFade: true,
+                                  repaintBoundary: true,
+                                  child: AsPicture(
+                                    node: _stage.bar,
+                                    child: StepBar(
+                                      stage: _stage,
+                                      step: checkout.step,
+                                      look: look,
+                                      calm: _stage.reduced,
+                                      onTap: shop.chooseStep,
+                                    ),
                                   ),
                                 ),
                               ),
                               Expanded(
                                 child: Moved(
                                   node: _stage.pagesNode,
+                                  repaintBoundary: true,
                                   child: ScrollValueRefresh(
                                     scroll: [_stage.steps],
                                     child:
@@ -341,12 +339,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               ),
                               // Out of the way while the keyboard is up: its own buttons move on.
                               if (!keyboard)
-                                _footer(
-                                  look,
-                                  shop,
-                                  checkout,
-                                  total,
-                                  media.padding.bottom,
+                                RepaintBoundary(
+                                  child: _footer(
+                                    look,
+                                    shop,
+                                    checkout,
+                                    total,
+                                    padding.bottom,
+                                  ),
                                 ),
                             ],
                           ),
@@ -365,7 +365,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     shop,
                                     checkout,
                                     cart,
-                                    media,
+                                    padding.bottom,
                                   ),
                                 )
                               : const SizedBox.shrink(),
@@ -383,7 +383,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               sparks: _stage.orderSparks,
                               checkout: checkout,
                               count: cart.count,
-                              bottom: media.padding.bottom,
+                              bottom: padding.bottom,
                               look: look,
                               onHome: shop.finishOrder,
                             ),
@@ -402,13 +402,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               child: IgnorePointer(
                 child: Moved(
                   node: _stage.total,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: RollingPrice(
-                      key: const ValueKey<String>('checkout total'),
-                      formatPrice(total),
-                      style: totalStyle(look.ink),
-                      name: 'checkout total',
+                  selfFade: true,
+                  child: AsPicture(
+                    node: _stage.total,
+                    oversample: 1.2,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: RollingPrice(
+                        key: const ValueKey<String>('checkout total'),
+                        formatPrice(total),
+                        style: totalStyle(look.ink),
+                        name: 'checkout total',
+                      ),
                     ),
                   ),
                 ),
@@ -416,15 +421,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
             Positioned(
               left: 14,
-              top: media.padding.top + 6,
+              top: padding.top + 6,
               child: Moved(
                 node: _stage.back,
-                child: PageBackButton(
-                  label: placed
-                      ? 'Back to the shop'
-                      : (first ? 'Back to the sack' : 'Back a step'),
-                  buttonKey: const ValueKey<String>('checkout back'),
-                  onTap: placed ? shop.finishOrder : shop.checkoutBack,
+                selfFade: true,
+                child: AsPicture(
+                  node: _stage.back,
+                  bleed: 12,
+                  child: PageBackButton(
+                    label: placed
+                        ? 'Back to the shop'
+                        : (first ? 'Back to the sack' : 'Back a step'),
+                    buttonKey: const ValueKey<String>('checkout back'),
+                    onTap: placed ? shop.finishOrder : shop.checkoutBack,
+                  ),
                 ),
               ),
             ),
@@ -445,92 +455,93 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     ShopController shop,
     Checkout checkout,
     Cart cart,
-    MediaQueryData media,
-  ) => Stack(
-    children: [
-      Positioned.fill(
-        child: Moved(
-          node: _stage.qrisVeil,
-          selfFade: true,
-          builder: (context, _, _) {
-            final alpha = _stage.qrisVeil.opacity;
-            if (alpha <= 0) return const SizedBox.shrink();
-            final base = look.night
-                ? const Color(0xD9050818)
-                : const Color(0xB32B2A33);
-            return AbsorbPointer(
-              child: ColoredBox(color: base.withValues(alpha: base.a * alpha)),
-            );
-          },
-        ),
-      ),
-      Positioned.fill(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            14,
-            20,
-            math.max(media.padding.bottom, 16),
+    double bottomPadding,
+  ) {
+    final veilBase = look.night
+        ? const Color(0xD9050818)
+        : const Color(0xB32B2A33);
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Scrim(
+            node: _stage.qrisVeil,
+            color: veilBase,
+            absorbPointers: true,
           ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 340),
-              child: Moved(
-                node: _stage.ticket,
-                child: QrisTicket(
-                  stage: _stage,
-                  payload: qrisPayload(
+        ),
+        Positioned.fill(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              14,
+              20,
+              math.max(bottomPadding, 16),
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 340),
+                child: Moved(
+                  node: _stage.ticket,
+                  child: QrisTicket(
+                    stage: _stage,
+                    payload: qrisPayload(
+                      total: totalOf(cart, checkout.form),
+                      bill: orderNumberOf(cart, checkout.form),
+                    ),
                     total: totalOf(cart, checkout.form),
-                    bill: orderNumberOf(cart, checkout.form),
+                    paid: !checkout.scanning,
+                    look: look,
+                    onCancel: shop.cancelQris,
                   ),
-                  total: totalOf(cart, checkout.form),
-                  paid: !checkout.scanning,
-                  look: look,
-                  onCancel: shop.cancelQris,
                 ),
               ),
             ),
           ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 
   Widget _header(ShopLook look, Cart cart, Checkout checkout) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
     child: Moved(
       node: _stage.title,
-      child: SizedBox(
-        height: 52,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      selfFade: true,
+      repaintBoundary: true,
+      child: AsPicture(
+        node: _stage.title,
+        child: SizedBox(
+          height: 52,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Checkout', style: titleStyle(look.ink)),
+                    Text(
+                      '${cart.count} ${cart.count == 1 ? 'toy' : 'toys'} for Christmas',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: lineStyle(look.subtitle),
+                    ),
+                  ],
+                ),
+              ),
+              // Room for the total, which is drawn on its own over the sheet.
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text('Checkout', style: titleStyle(look.ink)),
-                  Text(
-                    '${cart.count} ${cart.count == 1 ? 'toy' : 'toys'} for Christmas',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: lineStyle(look.subtitle),
+                  SizedBox(
+                    height: 16,
+                    child: Label('Total', colour: look.dim, size: 11),
                   ),
+                  const SizedBox(height: 30, width: 0),
                 ],
               ),
-            ),
-            // Room for the total, which is drawn on its own over the sheet.
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                SizedBox(
-                  height: 16,
-                  child: Label('Total', colour: look.dim, size: 11),
-                ),
-                const SizedBox(height: 30, width: 0),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),

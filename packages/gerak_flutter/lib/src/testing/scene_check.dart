@@ -496,11 +496,13 @@ RenderBox? _drawnBox(Element moved) {
   var render = moved.renderObject;
   while (render != null &&
       (isLayoutProbe(render) ||
+          isMovedBoundary(render) ||
           isMovedInteraction(render) ||
           isMorphBox(render) ||
           render is RenderTransform ||
           render is RenderOpacity ||
-          render is RenderOffstage)) {
+          render is RenderOffstage ||
+          render is RenderRepaintBoundary)) {
     final child = (render as RenderObjectWithChildMixin<RenderObject>).child;
     if (child == null) break;
     render = child;
@@ -515,10 +517,12 @@ RenderBox? _morphBoxOf(Element moved, GerakNode node) {
   var render = moved.renderObject;
   while (render != null &&
       (isLayoutProbe(render) ||
+          isMovedBoundary(render) ||
           isMovedInteraction(render) ||
           render is RenderTransform ||
           render is RenderOpacity ||
-          render is RenderOffstage)) {
+          render is RenderOffstage ||
+          render is RenderRepaintBoundary)) {
     final child = (render as RenderObjectWithChildMixin<RenderObject>).child;
     if (child == null) break;
     render = child;
@@ -541,6 +545,7 @@ RenderBox? _morphBoxOf(Element moved, GerakNode node) {
 /// as drawn, but upright. A round plate that spins keeps the room it has at rest, rather than the
 /// box round its turned square, which grows to about 1.4 times as wide at 45 degrees.
 Rect? _visibleRect(RenderBox object, {bool unturned = false}) {
+  if (object is RenderAsPicture && object.opacity == 0) return null;
   final toScreen = object.getTransformTo(null);
   final morph = morphBoxBoundsOf(object);
   final localRect = morph?.rect ?? (Offset.zero & object.size);
@@ -556,6 +561,7 @@ Rect? _visibleRect(RenderBox object, {bool unturned = false}) {
       return null;
     }
     if (parent is RenderSliverOpacity && parent.opacity == 0) return null;
+    if (parent is RenderAsPicture && parent.opacity == 0) return null;
     final clip = parent.describeApproximatePaintClip(child);
     if (clip != null) {
       rect = rect.intersect(
@@ -671,16 +677,19 @@ bool _isInside(RenderObject inner, RenderObject outer) {
   return false;
 }
 
-/// Opacity inherited by [box] from every `RenderOpacity`, `RenderAnimatedOpacity` and
-/// `RenderSliverOpacity` wrapping it, including its `Moved`'s own opacity.
+/// Opacity inherited by [box] from every `RenderOpacity`, `RenderAnimatedOpacity`,
+/// `RenderSliverOpacity` and `RenderAsPicture` wrapping it, including [box] itself when it is an
+/// `AsPicture` fading its child.
 double _effectiveOpacity(RenderObject box) {
-  var opacity = 1.0;
+  var opacity = box is RenderAsPicture ? box.opacity : 1.0;
   for (RenderObject? at = box.parent; at != null; at = at.parent) {
     if (at is RenderOpacity) {
       opacity *= at.opacity;
     } else if (at is RenderAnimatedOpacity) {
       opacity *= at.opacity.value;
     } else if (at is RenderSliverOpacity) {
+      opacity *= at.opacity;
+    } else if (at is RenderAsPicture) {
       opacity *= at.opacity;
     }
   }
@@ -1109,7 +1118,8 @@ Future<SceneReport> checkScene(
           if (element is RenderObjectElement) {
             final render = element.renderObject;
             if (render is RenderOpacity && render.opacity == 0 ||
-                render is RenderAnimatedOpacity && render.opacity.value == 0) {
+                render is RenderAnimatedOpacity && render.opacity.value == 0 ||
+                render is RenderAsPicture && render.opacity == 0) {
               return;
             }
             if (render is RenderParagraph &&

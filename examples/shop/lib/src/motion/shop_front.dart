@@ -142,15 +142,15 @@ MotionInputs shopFrontWith<N>(
           at: now + 250 + stagger(i, signLetters, each: 80),
         );
       }
-      final landed =
-          now + 250 + stagger(signLetters - 1, signLetters, each: 80) + 600;
+      final delay = 250 + stagger(signLetters - 1, signLetters, each: 80) + 600;
       hat
-        ..springTo(_hatOn, spring: _hatLandSpring, at: landed)
+        ..springTo(_hatOn, spring: _hatLandSpring, at: now + delay)
         ..run(
           oscillate,
           const OscillateParams(by: {PoseKey.rotate: 5}, ms: 3000),
           lane: 'wobble',
-          at: landed + 500,
+          time: time,
+          at: (time?.current ?? now) + delay + 500,
         );
     },
     'page': (double at) {

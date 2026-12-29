@@ -98,6 +98,7 @@ HeroFlightShuttleBuilder spinningDots(GerakNode node) =>
       final hero = (direction == HeroFlightDirection.push ? to : from).widget;
       return Moved(
         node: node,
-        child: FittedBox(child: (hero as Hero).child),
+        selfFade: true,
+        child: FittedBox(child: RepaintBoundary(child: (hero as Hero).child)),
       );
     };

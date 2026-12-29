@@ -637,7 +637,12 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     _syncDimVeil();
   }
 
+  double _lastSnowOpacity = 1;
+
   void _onSnowFade() {
+    final op = product.snow.opacity;
+    if (op == _lastSnowOpacity) return;
+    _lastSnowOpacity = op;
     _syncSkyTime();
     sky.redraw();
     _snow.fade();
@@ -754,7 +759,6 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       sprites: _sprites,
       drawOrder: _drawOrder,
       isNight: () => _night,
-      onRoute: (_) => _updateScenePacing(),
       onGone: _updateScenePacing,
     )..open(layout: _checkoutLayout, from: from);
     _activeCheckout = stage;
@@ -780,6 +784,10 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// cover the full camera frustum, with the active look's backdrop colour and `product.dim`'s
   /// opacity. It runs on every frame of a sheet's slide, so it writes only what changed: any write
   /// makes the 3D view draw again, also while it is paused under the sheet.
+  Camera? _dimVeilCamera;
+  Size? _dimVeilSize;
+  vm.Vector3? _dimVeilAnchor;
+
   void _syncDimVeil() {
     final veil = _dimVeil;
     final material = _dimMaterial;
@@ -808,41 +816,48 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       veil.visible = false;
       return;
     }
-    final forward = (cam.target - cam.position)..normalize();
-    final right = forward.cross(cam.up)..normalize();
-    final up = right.cross(forward)..normalize();
     final anchorPos = product.anchor.localTransform.getTranslation();
-    final anchorDepth = anchorPos.length2 > 1e-6
-        ? (anchorPos - cam.position).dot(forward)
-        : 7.4;
-    // Sit behind the turntable and toy (~0.65 radius) yet in front of the sinking Christmas tree.
-    final veilDepth = anchorDepth + 0.85;
-    final halfTan = math.tan(cam.fovRadiansY / 2);
-    final aspect = view.size.width / math.max(view.size.height, 1.0);
-    final fullH = 2.3 * veilDepth * halfTan;
-    final fullW = fullH * aspect;
-    final center = cam.position + forward * veilDepth;
-    // PlaneGeometry lies in XZ facing +Y: map X->right, Y->-forward (at camera), Z->-up (det=+1).
-    // The veil is one plain colour, so which way up it lies shows nothing.
-    final place = vm.Matrix4(
-      right.x * fullW,
-      right.y * fullW,
-      right.z * fullW,
-      0,
-      -forward.x,
-      -forward.y,
-      -forward.z,
-      0,
-      -up.x * fullH,
-      -up.y * fullH,
-      -up.z * fullH,
-      0,
-      center.x,
-      center.y,
-      center.z,
-      1,
-    );
-    if (veil.localTransform != place) veil.localTransform = place;
+    if (_dimVeilCamera != cam ||
+        _dimVeilSize != view.size ||
+        _dimVeilAnchor != anchorPos) {
+      _dimVeilCamera = cam;
+      _dimVeilSize = view.size;
+      _dimVeilAnchor = anchorPos.clone();
+      final forward = (cam.target - cam.position)..normalize();
+      final right = forward.cross(cam.up)..normalize();
+      final up = right.cross(forward)..normalize();
+      final anchorDepth = anchorPos.length2 > 1e-6
+          ? (anchorPos - cam.position).dot(forward)
+          : 7.4;
+      // Sit behind the turntable and toy (~0.65 radius) yet in front of the sinking Christmas tree.
+      final veilDepth = anchorDepth + 0.85;
+      final halfTan = math.tan(cam.fovRadiansY / 2);
+      final aspect = view.size.width / math.max(view.size.height, 1.0);
+      final fullH = 2.3 * veilDepth * halfTan;
+      final fullW = fullH * aspect;
+      final center = cam.position + forward * veilDepth;
+      // PlaneGeometry lies in XZ facing +Y: map X->right, Y->-forward (at camera), Z->-up (det=+1).
+      // The veil is one plain colour, so which way up it lies shows nothing.
+      final place = vm.Matrix4(
+        right.x * fullW,
+        right.y * fullW,
+        right.z * fullW,
+        0,
+        -forward.x,
+        -forward.y,
+        -forward.z,
+        0,
+        -up.x * fullH,
+        -up.y * fullH,
+        -up.z * fullH,
+        0,
+        center.x,
+        center.y,
+        center.z,
+        1,
+      );
+      if (veil.localTransform != place) veil.localTransform = place;
+    }
     veil.visible = true;
   }
 

@@ -169,6 +169,27 @@ void main() {
       seen = await middle(tester);
       expect(seen.r, closeTo(0.6, 0.02));
     });
+
+    testWidgets(
+      'paints its child once while its node scales and returns live at 1',
+      (tester) async {
+        await show(tester, square(_red));
+        expect(painted[0], 1);
+        expect(render(tester).showsPicture, isFalse);
+
+        for (final scale in [1.05, 1.15, 1.08, 0.8]) {
+          writer.write(node, {'scale': scale, 'opacity': 1.0});
+          await tester.pump();
+          expect(render(tester).showsPicture, isTrue, reason: 'scale $scale');
+        }
+        expect(painted[0], 2);
+
+        writer.write(node, {'scale': 1.0, 'opacity': 1.0});
+        await tester.pump();
+        expect(render(tester).showsPicture, isFalse);
+        expect(await middle(tester), _red);
+      },
+    );
   });
 
   group('without a node', () {
@@ -350,6 +371,132 @@ void main() {
     expect(render(tester).showsPicture, isFalse);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('checkScene tracks fade opacity through AsPicture', (
+    tester,
+  ) async {
+    final report = await checkScene(
+      tester,
+      _FadingPictureOverText.new,
+      SceneScript.parse('{"steps": [{"wait": 400}]}'),
+      size: const Size(240, 120),
+    );
+    expect(report.errors, isEmpty, reason: '$report');
+    expect(report.clean, isTrue, reason: '$report');
+  });
+
+  testWidgets('bleedInsets captures directional overflow without vertical pad', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(800, 600)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final node = GerakNode(name: 'shifted');
+    final writer = WidgetWriter();
+    await tester.pumpWidget(
+      onWhite(
+        AsPicture(
+          node: node,
+          bleedInsets: const EdgeInsets.only(right: 24),
+          child: SizedBox.square(
+            dimension: 60,
+            child: OverflowBox(
+              alignment: Alignment.centerLeft,
+              maxWidth: 80,
+              child: const ColoredBox(
+                color: _red,
+                child: SizedBox(width: 80, height: 60),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    writer.write(node, const {'opacity': 0.5});
+    await tester.pump();
+    expect(render(tester).showsPicture, isTrue);
+    // The right overflow (+10 px past the 60 px box) is captured by right: 24.
+    expect(await seenAt(tester, 400 + 30 + 10, 300), isNot(_white));
+    writer.dispose();
+    node.dispose();
+  });
+}
+
+class _FadingPictureOverText extends StatefulWidget {
+  const _FadingPictureOverText();
+
+  @override
+  State<_FadingPictureOverText> createState() => _FadingPictureOverTextState();
+}
+
+class _FadingPictureOverTextState extends State<_FadingPictureOverText> {
+  final GerakStage _stage = GerakStage();
+  final GerakNode _cover = GerakNode(name: 'cover');
+  final GerakNode _inner = GerakNode(name: 'inner');
+  late final GerakElement<Object?> _coverElement = _stage.engine.element(
+    _cover,
+    const {'opacity': 0},
+  );
+  late final GerakElement<Object?> _innerElement = _stage.engine.element(
+    _inner,
+    const {'x': 2},
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _innerElement.run(
+      Move<void>((t, _, _, _) {
+        if (t >= 50.0) return null;
+        return {'x': 2.0 * (t / 50.0).clamp(0.0, 1.0)};
+      }, name: 'nudge'),
+      null,
+    );
+    _coverElement.run(
+      Move<void>((t, _, _, _) {
+        if (t >= 240.0) return null;
+        return {'opacity': 1.0 - (t / 240.0).clamp(0.0, 1.0)};
+      }, name: 'fade'),
+      null,
+    );
+  }
+
+  @override
+  void dispose() {
+    _stage.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: Center(
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          const Text(
+            'Underneath',
+            style: TextStyle(fontSize: 20, color: _blue),
+          ),
+          Moved(
+            node: _cover,
+            selfFade: true,
+            child: AsPicture(
+              node: _cover,
+              child: Moved(
+                node: _inner,
+                child: const ColoredBox(
+                  color: _red,
+                  child: SizedBox(width: 140, height: 40),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 Widget _live(Widget text) => text;

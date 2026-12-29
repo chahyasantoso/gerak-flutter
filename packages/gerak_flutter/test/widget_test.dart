@@ -278,6 +278,91 @@ void main() {
     await tester.pump();
     expect(mounts, 1);
   });
+
+  testWidgets(
+    'Moved(repaintBoundary: true) isolates both parent and child, keeps hit-testing and place(drawn: true)',
+    (tester) async {
+      final clock = ManualClock(0);
+      final engine = createEngine(clock: clock, writer: WidgetWriter());
+      final node = GerakNode(name: 'box');
+      final parentKey = GlobalKey();
+      var childPaints = 0;
+      var parentPaints = 0;
+      var taps = 0;
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: RepaintBoundary(
+            key: parentKey,
+            child: SizedBox.expand(
+              child: CustomPaint(
+                painter: _PaintCounter(() => parentPaints += 1),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: Moved(
+                    node: node,
+                    repaintBoundary: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => taps += 1,
+                      child: SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CustomPaint(
+                          painter: _PaintCounter(() => childPaints += 1),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(parentPaints, 1);
+      expect(childPaints, 1);
+
+      final el = engine.element(node, const {'x': 0, 'y': 0});
+      el.run(easeTo, const EaseToParams(to: {'x': 160, 'y': 40}, ms: 160));
+      for (var t = 16.0; t <= 160.0; t += 16.0) {
+        clock.to(t);
+        await tester.pump();
+      }
+
+      expect(
+        parentPaints,
+        1,
+        reason: 'moving Moved(repaintBoundary: true) must not repaint parent',
+      );
+      expect(
+        childPaints,
+        1,
+        reason: 'moving Moved(repaintBoundary: true) must not repaint child',
+      );
+      expect(place(node), const Offset(12, 12));
+      expect(place(node, drawn: true)!.dx, closeTo(172, 1e-3));
+      expect(place(node, drawn: true)!.dy, closeTo(52, 1e-3));
+
+      // Tap lands where the node is drawn, outside its laid-out 24x24 box.
+      await tester.tapAt(const Offset(12, 12));
+      expect(taps, 0);
+      await tester.tapAt(const Offset(172, 52));
+      expect(taps, 1);
+    },
+  );
+}
+
+class _PaintCounter extends CustomPainter {
+  final VoidCallback onPaint;
+  _PaintCounter(this.onPaint);
+
+  @override
+  void paint(Canvas canvas, Size size) => onPaint();
+
+  @override
+  bool shouldRepaint(_PaintCounter old) => false;
 }
 
 class _MountCounter extends StatefulWidget {

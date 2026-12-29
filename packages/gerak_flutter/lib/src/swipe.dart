@@ -79,9 +79,10 @@ class EdgeSwipe extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    if (media.systemGestureInsets.left != 0) return const SizedBox.shrink();
-    final width = media.size.width;
+    if (MediaQuery.systemGestureInsetsOf(context).left != 0) {
+      return const SizedBox.shrink();
+    }
+    final width = MediaQuery.sizeOf(context).width;
     return Positioned(
       left: 0,
       top: 0,

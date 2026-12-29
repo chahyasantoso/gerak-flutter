@@ -1,8 +1,21 @@
 ## Unreleased
 
-- `AsPicture` draws its child as a picture: while a node fades it, or all the time, for something around it to scale.
-  `FadesApart` sets a part of a fading one apart. `checkCost` reports an `AsPicture` without a node that is taken again
-  with nothing changed.
+- `Scrim` draws a dimming backdrop from a `GerakNode`'s opacity inside its own `RepaintBoundary`, with 8-bit alpha
+  quantisation, zero widget rebuilds, zero `OpacityLayer`, and `onTap` / `absorbPointers` gated on `hiddenBelow`.
+- `Moved(repaintBoundary: true)` now isolates both the enclosing parent boundary and its child while preserving
+  hit-testing outside layout bounds.
+- `AsPicture` draws its child as a picture while a node fades or scales (`scaleX`/`scaleY` != 1, returning live at
+  scale 1), or all the time for something around it to scale. Added per-side `bleedInsets`, `FadesApart` for splitting
+  parts of a fade, and `RenderAsPicture.opacity` tracking in `checkScene`. `checkCost` reports an `AsPicture` without a
+  node that is taken again with nothing changed.
+- `selfFade` on `GerakPresence` and `SliverGerakPresence`, for fading list items via `AsPicture` without an
+  `OpacityLayer` per item.
+- `RollingCount` and `SwapText(enter: false)` now allocate roll-out and split-letter elements lazily on first change,
+  cutting initial engine elements when screens mount.
+- Fixed: `EdgeSwipe` now uses `MediaQuery.systemGestureInsetsOf` and `MediaQuery.sizeOf` instead of `MediaQuery.of`,
+  so keyboard `viewInsets` animations no longer rebuild covered routes.
+- `RepaintTracker`, `repaintBoundaryOf`, and `fractionalOpacityLayerCount` in `package:gerak_flutter/testing.dart` for
+  smoothness regression tests.
 - `SteadyBinding`, and the mixin `SteadyFrames` for a binding of your own, hold an app to an even 60 frames a second on
   an Android screen that runs at 120.
 - `SpriteWriter`, a canvas writer that draws many nodes from one image in a single call.

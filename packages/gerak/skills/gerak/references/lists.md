@@ -7,7 +7,8 @@ all three.
 ## Ready-made lists
 
 - `GerakPresence` (or `SliverGerakPresence` in a `CustomScrollView`) keeps items until their exit ends and glides the
-  rest. Reach for it before writing the steps below by hand.
+  rest. Reach for it before writing the steps below by hand. Pass `selfFade: true` and wrap each item in
+  `AsPicture(node: node, child: ...)` to fade entering and leaving rows without an `OpacityLayer` per item.
 - `GerakReorder` is drag to reorder on a long press. Return the `Future` from `onReorder` when the app saves before it
   changes its list. A row that shows its number reads `shownIndex`, not `index`. The builder runs for every row on each
   move of the drag: hand back the same widget while nothing a row shows has changed (the guide has the code).
