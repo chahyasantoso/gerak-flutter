@@ -333,7 +333,14 @@ class DeliveryStep extends StatelessWidget {
           if (form.giftWrap)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: Moved(node: stage.note, child: _field(Field.giftNote)),
+              child: Moved(
+                node: stage.note,
+                selfFade: true,
+                child: AsPicture(
+                  node: stage.note,
+                  child: _field(Field.giftNote),
+                ),
+              ),
             ),
           const SizedBox(height: 20),
           _Heading('How it travels', look: look),
@@ -381,9 +388,11 @@ class _DeliveryChoiceState extends State<DeliveryChoice> {
   void initState() {
     super.initState();
     // The outline starts round the choice made before, once the choices are laid out.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.stage.pickDelivery(widget.chosen.index, jump: true);
-    });
+    if (widget.chosen.index != 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.stage.pickDelivery(widget.chosen.index, jump: true);
+      });
+    }
   }
 
   @override
@@ -918,6 +927,10 @@ class ReviewStep extends StatelessWidget {
                       thumbAsset(line.toyId, line.colourway),
                       width: 40,
                       height: 40,
+                      cacheWidth: (40 * MediaQuery.devicePixelRatioOf(context))
+                          .round(),
+                      cacheHeight: (40 * MediaQuery.devicePixelRatioOf(context))
+                          .round(),
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => ColoredBox(
                         color: look.chip,

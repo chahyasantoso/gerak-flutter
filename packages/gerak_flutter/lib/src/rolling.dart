@@ -202,22 +202,20 @@ class _RollingChar extends StatefulWidget {
 
 class _RollingCharState extends State<_RollingChar>
     with GerakOwner<_RollingChar> {
-  late final GerakElement<Object?> _outElement;
+  GerakElement<Object?>? _outElement;
   late final GerakElement<Object?> _inElement;
   String? _old;
+
+  String get _prefix => widget.name.isEmpty ? '' : '${widget.name} ';
 
   @override
   void initState() {
     super.initState();
-    final prefix = widget.name.isEmpty ? '' : '${widget.name} ';
-    _outElement = own(widget.engine, const {
-      'opacity': 0,
-    }, name: '${prefix}roll out');
     final enter = widget.enter && !widget.reduced;
     _inElement = own(
       widget.engine,
       enter ? const {'opacity': 0} : const {},
-      name: '${prefix}roll in',
+      name: '${_prefix}roll in',
     );
     // Started while the frame builds, so drawn at once: the new digit never shows at rest.
     if (enter) _inElement.run(_rollIn, widget.roll);
@@ -230,7 +228,10 @@ class _RollingCharState extends State<_RollingChar>
     _old = old.char;
     // Both rolls start while the frame builds, so they are drawn in this frame: the new
     // character never shows at rest before the old one goes.
-    _outElement
+    final out = _outElement ??= own(widget.engine, const {
+      'opacity': 0,
+    }, name: '${_prefix}roll out');
+    out
       ..cut()
       ..run(_rollOut, widget.roll);
     _inElement
@@ -258,10 +259,10 @@ class _RollingCharState extends State<_RollingChar>
             node: _inElement.gerakNode,
             child: Text(widget.char, style: widget.style),
           ),
-          if (old != null)
+          if (old != null && _outElement != null)
             Positioned.fill(
               child: Moved(
-                node: _outElement.gerakNode,
+                node: _outElement!.gerakNode,
                 child: Center(child: Text(old, style: widget.style)),
               ),
             ),

@@ -174,8 +174,9 @@ MotionInputs checkoutWith<N>(
   final pages = on('checkout pages');
   final front = on('card front');
   final rear = on('card back');
-  final pick = on('delivery pick')..lane('show', mode: LaneMode.add);
-  final payPick = on('pay pick');
+  final pick = on('delivery pick', const {PoseKey.y: 0})
+    ..lane('show', mode: LaneMode.add);
+  final payPick = on('pay pick', const {PoseKey.x: 0});
   var payBody = on('pay body');
   // Its rest is off the code, which shows whole without a run.
   final shutter = on('qris shutter', const {PoseKey.y: qrisShutterTravel});

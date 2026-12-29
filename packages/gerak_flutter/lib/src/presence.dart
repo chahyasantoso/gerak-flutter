@@ -193,6 +193,10 @@ class GerakPresence<T> extends StatefulWidget {
   /// Prefix used when naming each item's [GerakNode] for diagnostics and scene checks.
   final String name;
 
+  /// Forwarded to each item's [Moved.selfFade] so callers can fade items themselves (for example
+  /// with [AsPicture]) without an offscreen opacity layer.
+  final bool selfFade;
+
   /// Builds the widget for each live item.
   final PresenceItemBuilder<T> builder;
 
@@ -217,6 +221,7 @@ class GerakPresence<T> extends StatefulWidget {
     this.animateInitial = false,
     this.reduced,
     this.name = 'presence',
+    this.selfFade = false,
     required this.builder,
     this.leavingBuilder,
     required this.layout,
@@ -556,6 +561,7 @@ class _GerakPresenceState<T> extends State<GerakPresence<T>> {
           child: Moved(
             key: leaving.measureKey,
             node: leaving.node,
+            selfFade: widget.selfFade,
             child: leavingBuilder(context, leaving.item, leaving.node),
           ),
         ),
@@ -570,6 +576,7 @@ class _GerakPresenceState<T> extends State<GerakPresence<T>> {
         Moved(
           key: entry.measureKey,
           node: entry.node,
+          selfFade: widget.selfFade,
           child: widget.builder(context, entry.item, entry.node),
         ),
     ];

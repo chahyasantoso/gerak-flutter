@@ -26,6 +26,7 @@ RenderBox _drawnInside(_RenderLayoutProbe probe) {
   RenderBox box = probe;
   while (box is RenderProxyBox &&
       (identical(box, probe) ||
+          box is _RenderPoseBoundary ||
           box is RenderTransform ||
           box is RenderOpacity ||
           box is _RenderPoseInteraction ||

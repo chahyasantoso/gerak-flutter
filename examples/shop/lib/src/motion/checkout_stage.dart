@@ -51,7 +51,11 @@ final class CheckoutStage {
 
   /// The route-scoped gerak engine owned by [gerakStage].
   Engine<Object?> get engine => gerakStage.engine;
-  late final OrderStage order;
+  OrderStage? _order;
+
+  /// The order confirmation stage, built only once an order is placed (or requested).
+  OrderStage get order =>
+      _order ??= OrderStage(engine: engine, reduced: reduced);
 
   /// The steps' pages. Their scroll drives the step bar (`scrollValue`).
   final PageController pages = PageController(keepPage: false);
@@ -165,7 +169,6 @@ final class CheckoutStage {
       ),
       policy: reduced ? MotionPolicy.reduced : MotionPolicy.full,
     );
-    order = OrderStage(engine: engine, reduced: reduced);
     final nodes = {for (final node in _all) node.name: node};
     _steps = scrollValue(engine, pages);
     _motion = checkoutWith<Object?>(
@@ -254,7 +257,7 @@ final class CheckoutStage {
     _open = false;
     _route = 0;
     if (!_disposed) {
-      order.gone();
+      _order?.gone();
       _steps.reset();
       _motion['flip']!(0.0);
     }
@@ -377,7 +380,7 @@ final class CheckoutStage {
     ticketUp.dispose();
     _steps.stop();
     pages.dispose();
-    order.dispose();
+    _order?.dispose();
     gerakStage.dispose();
     orderThings.dispose();
     orderSparks.dispose();

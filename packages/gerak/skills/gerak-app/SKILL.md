@@ -43,15 +43,37 @@ or a *guess*. One with no mark is how the shop does it, with no other way compar
 ## Pages
 
 - **One number moves the page.** `GerakPageRoute.onRoute` sets one gerak value from 0 to 1, and everything on the page runs
-  on it. A finger, a back key and a change of mind half way then need no code of their own.
-- **Two full pages don't fade across each other.** Use `PageVeil` or `veil:`; each fading page costs a layer.
-- **Fade words as a picture:** `Moved(node: n, selfFade: true, child: AsPicture(node: n, child: ...))`. *Measured*, 18
-  rounds of each build: with the words fading by colour, 351 of 759 frames came late as a toy's page opened; as
-  pictures, 14 of 1000.
-- **Fly text as a picture** when it changes size on the way:
+  on it. A finger, a back key and a change of mind half way then need no code of their own. Keep `onRoute(t)` cheap:
+  run scene-pacing or visibility side effects on open, close, and direct value listeners instead of every route tick.
+- **Two full pages don't fade across each other.** Use `PageVeil` or `veil:`; each fading page costs a layer. For a
+  dimming backdrop over a covered page or sheet, use `Scrim(node: ..., color: ..., onTap: ...)` — zero widget rebuilds,
+  zero `OpacityLayer`, and its own `RepaintBoundary` (*measured in tests*).
+- **Fade and scale words as a picture:** `Moved(node: n, selfFade: true, child: AsPicture(node: n, child: ...))`.
+  *Measured*, 18 rounds of each build: with the words fading by colour, 351 of 759 frames came late as a toy's page
+  opened; as pictures, 14 of 1000. `AsPicture(node: n, oversample: maxScale)` now also snapshots while `scaleX`/`scaleY`
+  differs from 1 and returns live at scale 1 (*measured in tests*: flying total live-text sizes 28 → 1; shrinking header
+  title `ResizedTextFinding` → 0). Put `AsPicture` *inside* `FlightSpot` (never outside, where `FlightSpot` hides it with
+  `Opacity(0)` and wastes snapshots), and use `bleedInsets` when overflow is on one axis only (*measured in tests*: −59%
+  bitmap area on 3 carousel tiles).
+- **Fly text as a picture** when a `FittedBox` scales it without a node:
   `FittedBox(child: AsPicture(oversample: ..., child: Text(...)))`. *Measured*, few runs: about half the raster time.
   Both numbers are from the shop's own widgets, which `AsPicture` replaced with no clear difference (*measured*, 3 runs
   of each build).
+- **Isolate moving parts, ink ripples, and `Hero` shuttles.**
+  - Pass `repaintBoundary: true` on `Moved` nodes inside a sheet, `Viewport`, or stacked route so their transform does
+    not dirty the enclosing shadow or route boundary (it preserves outside-bounds hit-testing).
+  - Wrap Material `FilledButton`/`InkWell` triggers that push a new route in a `RepaintBoundary` so their 300–500 ms ink
+    ripple does not repaint the covered sheet behind the opening route (*measured in tests*: 35/35 → 0/35).
+  - Wrap the child inside a `Hero` `flightShuttleBuilder`'s `FittedBox` in a `RepaintBoundary` so it stays cached across
+    interpolated shuttle sizes (*measured in tests*: 38/48 open and 30/42 close repaints → 0).
+  - Use granular `MediaQuery.sizeOf`, `paddingOf`, and `viewInsetsOf` (never `MediaQuery.of`) on stacked routes so
+    keyboard frames don't rebuild covered pages underneath (*measured in tests*: 10/10 → 0/10).
+- **Stage heavy below-the-fold sections cleanly, and allocate later sub-stages lazily.** Gate deferred sections with a
+  `ValueNotifier<bool>` inside `ValueListenableBuilder` (never full-screen `setState`) and stagger them past F2–F3
+  snapshot frames (*measured in tests*: warm F2 rebuilds −51%, F3 −81%). Only defer genuinely heavy sections — deferring
+  a small form on a shallow sheet hurt F2 4× for ~20 ms off F1. Instantiate sub-stages for later steps lazily (e.g. an
+  order-placed stage only when entered), and `precacheImage(ResizeImage(...))` thumbnails with matching `cacheWidth` /
+  `cacheHeight` when adding items before a cart or summary sheet opens.
 - **What two pages share stays in one place.** *Seen:* the sack's button stood at the top right on one page and at the
   bottom left on the next, and its owner found that inconsistent. Give the new page its own copy in exactly the same spot
   from its first frame, and hide the old one while the page is there.
@@ -59,7 +81,8 @@ or a *guess*. One with no mark is how the shop does it, with no other way compar
   and opens its page. The price, *measured* in 3 runs of each build: the toy's move adds 1.5 to 2 ms to a frame just after
   the page opens, and probably makes more frames late during the opening. Starting the move once the page has landed
   should avoid that (a *guess*, not tried).
-- **A page's own stage goes with its route.** Make it with the route, and dispose it in `onDispose`.
+- **A page's own stage goes with its route.** Make it with the route, and dispose it in `onDispose`. Attach `time:
+  ambient` (`PausableTime`) to every endless `oscillate`/idle loop so covered stages truly sleep.
 - **Back on Android.** Set `android:enableOnBackInvokedCallback="true"`, wrap pages in `BackGesture`, and keep a back that
   comes while a page is still closing. *Seen:* without these, one swipe sometimes closed the page and then the app.
 
@@ -116,6 +139,7 @@ Decide it for each button. *Seen:* a double tap on "Next" also pressed the next 
 | `gerak:check` on each motion file | Jumps, and ends that depend on timing | `tool/*.json` |
 | `checkScene` over a whole trip, on a small, a normal and a large phone, with the notch's `padding`, and once with reduced motion | Wiring, a second owner, text covered at rest | `test/widget_test.dart` |
 | The same with `checkCost: true` | Layers, needless pictures, resized text | the `gerak-smooth` skill |
+| `RepaintTracker` + `fractionalOpacityLayerCount` across page open/close | Sheet/route/viewport/Hero repaints, `OpacityLayer` regressions, hidden route rebuilds, awake background engines | `test/sack_checkout_perf_test.dart`, `test/product_perf_test.dart` |
 | The state machine, event by event | Double taps, going back, wrong order | `test/domain/` |
 | The covered 3D view stops, and goes on after | 3D drawn for nobody | `test/motion/scene_pacing_test.dart` |
 | A hidden thing is hidden once and stays hidden | Blinking | `test/motion/shop_front_test.dart` |

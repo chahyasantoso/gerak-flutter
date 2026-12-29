@@ -147,32 +147,37 @@ class _ToyTileState extends State<ToyTile> {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(6, 4, 6, 16),
-    // It fades with the panel as a product page opens, inside its page's own layer.
-    child: AsPicture(
-      node: _stage.product.panel,
-      // Room for a headline that has drifted sideways out of its page.
-      bleed: 60,
-      child: Moved(
-        node: _node,
-        selfFade: true,
-        builder: (context, _, child) => FadeScope(
-          opacity: FadeScope.of(context) * _node.opacity,
-          child: child!,
-        ),
-        child: Semantics(
-          button: true,
-          label: widget.toy.name,
-          child: GestureDetector(
-            key: ValueKey<String>('card $_slot'),
-            behavior: HitTestBehavior.opaque,
-            onTap: _tap,
-            // Only the card in the middle has its name, price and dots ready to fly, so no two cards
-            // share a hero.
-            child: ValueListenableBuilder<int>(
-              valueListenable: _stage.centre,
-              builder: (context, _, _) {
-                final centre = _stage.isCentre(widget.page);
-                return ToyCard(
+    // It fades with the panel as a product page opens, inside its page's own layer. Headlines
+    // only drift sideways (`headlineDrift` = 26 px) on side pages, so vertical bleed is zero.
+    child: ValueListenableBuilder<int>(
+      valueListenable: _stage.centre,
+      builder: (context, centrePage, _) {
+        final centre = widget.page == centrePage;
+        final bleedInsets = centre
+            ? EdgeInsets.zero
+            : (widget.page < centrePage
+                  ? const EdgeInsets.only(right: 28)
+                  : const EdgeInsets.only(left: 28));
+        return AsPicture(
+          node: _stage.product.panel,
+          bleedInsets: bleedInsets,
+          child: Moved(
+            node: _node,
+            selfFade: true,
+            builder: (context, _, child) => FadeScope(
+              opacity: FadeScope.of(context) * _node.opacity,
+              child: child!,
+            ),
+            child: Semantics(
+              button: true,
+              label: widget.toy.name,
+              child: GestureDetector(
+                key: ValueKey<String>('card $_slot'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _tap,
+                // Only the card in the middle has its name, price and dots ready to fly, so no two
+                // cards share a hero.
+                child: ToyCard(
                   toy: widget.toy,
                   picked: widget.picked,
                   headline: _headline,
@@ -182,12 +187,12 @@ class _ToyTileState extends State<ToyTile> {
                   nameNode: centre ? _text.name : null,
                   priceNode: centre ? _text.price : null,
                   dotsFlight: centre ? _stage.product.dotsFlight : null,
-                );
-              },
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     ),
   );
 }

@@ -50,7 +50,7 @@ class _SackScreenState extends State<SackScreen> {
   final GlobalKey _subtotal = GlobalKey();
 
   /// Whether all the lines fit without scrolling.
-  bool _fits = false;
+  final ValueNotifier<bool> _fits = ValueNotifier(true);
 
   /// The speed the line being taken out was swiped aside at; null when its cross was tapped.
   double? _aside;
@@ -67,6 +67,12 @@ class _SackScreenState extends State<SackScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _opening = false);
   }
 
+  @override
+  void dispose() {
+    _fits.dispose();
+    super.dispose();
+  }
+
   /// Opens the checkout, its total flying from the right end of the subtotal's line.
   void _checkout(ShopController shop) {
     final box = _subtotal.currentContext?.findRenderObject();
@@ -81,7 +87,7 @@ class _SackScreenState extends State<SackScreen> {
   /// The list was laid out anew: whether its lines still fit.
   bool _measured(ScrollMetricsNotification list) {
     final fits = list.metrics.maxScrollExtent <= 0;
-    if (mounted && fits != _fits) setState(() => _fits = fits);
+    if (_fits.value != fits) _fits.value = fits;
     return false;
   }
 
@@ -122,33 +128,23 @@ class _SackScreenState extends State<SackScreen> {
     final takenOut = context.select<ShopController, CartLine?>(
       (c) => c.state.takenOut?.line,
     );
-    final media = MediaQuery.of(context);
-    final layout = sackLayout(media.size, media.padding);
+    final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    final layout = sackLayout(size, padding);
+    final scrimBase = look.night
+        ? const Color(0x99050818)
+        : const Color(0x662B2A33);
     return GerakStageScope(
       stage: _sack.gerakStage,
       child: Stack(
         children: [
           // The page below dims; a tap on it closes the sack.
           Positioned.fill(
-            child: Moved(
+            child: Scrim(
+              key: const ValueKey<String>('sack scrim'),
               node: _sack.scrim,
-              selfFade: true,
-              builder: (context, _, _) {
-                final alpha = _sack.scrim.opacity;
-                final base = look.night
-                    ? const Color(0x99050818)
-                    : const Color(0x662B2A33);
-                return GestureDetector(
-                  key: const ValueKey<String>('sack scrim'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: shop.closeSack,
-                  child: alpha <= 0
-                      ? const SizedBox.expand()
-                      : ColoredBox(
-                          color: base.withValues(alpha: base.a * alpha),
-                        ),
-                );
-              },
+              color: scrimBase,
+              onTap: shop.closeSack,
             ),
           ),
           Positioned(
@@ -158,7 +154,7 @@ class _SackScreenState extends State<SackScreen> {
             bottom: 0,
             child: Moved(
               node: _sack.sheet,
-              child: _sheet(look, shop, cart, takenOut, media),
+              child: _sheet(look, shop, cart, takenOut, padding),
             ),
           ),
           // The big sack in the header, which grows out of the button that was tapped.
@@ -168,19 +164,29 @@ class _SackScreenState extends State<SackScreen> {
             child: IgnorePointer(
               child: Moved(
                 node: _sack.header,
-                child: Sack(full: cart.count > 0, size: sackHeaderSize),
+                selfFade: true,
+                child: AsPicture(
+                  node: _sack.header,
+                  oversample: 1.25,
+                  child: Sack(full: cart.count > 0, size: sackHeaderSize),
+                ),
               ),
             ),
           ),
           Positioned(
             left: 14,
-            top: media.padding.top + 6,
+            top: padding.top + 6,
             child: Moved(
               node: _sack.back,
-              child: PageBackButton(
-                label: 'Close the sack',
-                buttonKey: const ValueKey<String>('sack back'),
-                onTap: shop.closeSack,
+              selfFade: true,
+              child: AsPicture(
+                node: _sack.back,
+                bleed: 12,
+                child: PageBackButton(
+                  label: 'Close the sack',
+                  buttonKey: const ValueKey<String>('sack back'),
+                  onTap: shop.closeSack,
+                ),
               ),
             ),
           ),
@@ -198,9 +204,9 @@ class _SackScreenState extends State<SackScreen> {
     ShopController shop,
     Cart cart,
     CartLine? takenOut,
-    MediaQueryData media,
+    EdgeInsets padding,
   ) {
-    final bottom = math.max(media.padding.bottom, 12.0);
+    final bottom = math.max(padding.bottom, 12.0);
     // A tap on the sheet is its own, not the page's below.
     return Listener(
       key: const ValueKey<String>('sack sheet'),
@@ -232,12 +238,14 @@ class _SackScreenState extends State<SackScreen> {
               if (cart.isEmpty)
                 SizedBox(height: bottom)
               else
-                _Footer(
-                  look: look,
-                  subtotal: cart.subtotal,
-                  bottom: bottom,
-                  subtotalKey: _subtotal,
-                  onCheckout: () => _checkout(shop),
+                RepaintBoundary(
+                  child: _Footer(
+                    look: look,
+                    subtotal: cart.subtotal,
+                    bottom: bottom,
+                    subtotalKey: _subtotal,
+                    onCheckout: () => _checkout(shop),
+                  ),
                 ),
             ],
           ),
@@ -256,24 +264,29 @@ class _SackScreenState extends State<SackScreen> {
           top: 30,
           child: Moved(
             node: _sack.title,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Your sack', style: titleStyle(look.ink)),
-                const SizedBox(height: 4),
-                // The count swaps letter by letter as toys go in and out; the header's own motion
-                // brings the first one in.
-                SwapText(
-                  count == 0
-                      ? 'Nothing in it yet'
-                      : '$count ${count == 1 ? 'toy' : 'toys'} for Christmas',
-                  key: const ValueKey<String>('sack toys'),
-                  enter: false,
-                  textAlign: TextAlign.start,
-                  name: 'sack count',
-                  style: lineStyle(look.subtitle),
-                ),
-              ],
+            selfFade: true,
+            repaintBoundary: true,
+            child: AsPicture(
+              node: _sack.title,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Your sack', style: titleStyle(look.ink)),
+                  const SizedBox(height: 4),
+                  // The count swaps letter by letter as toys go in and out; the header's own motion
+                  // brings the first one in.
+                  SwapText(
+                    count == 0
+                        ? 'Nothing in it yet'
+                        : '$count ${count == 1 ? 'toy' : 'toys'} for Christmas',
+                    key: const ValueKey<String>('sack toys'),
+                    enter: false,
+                    textAlign: TextAlign.start,
+                    name: 'sack count',
+                    style: lineStyle(look.subtitle),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -282,32 +295,39 @@ class _SackScreenState extends State<SackScreen> {
   );
 
   Widget _list(ShopLook look, ShopController shop, Cart cart) =>
-      NotificationListener<ScrollMetricsNotification>(
-        onNotification: _measured,
-        child: SingleChildScrollView(
-          key: const ValueKey<String>('sack list'),
-          // While all of it fits, a line thrown out flies over the header.
-          clipBehavior: _fits ? Clip.none : Clip.hardEdge,
-          physics: const ClampingScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-          child: GerakPresence<Object>(
-            name: 'line',
-            items: cart.isEmpty ? const [_nothing] : cart.lines,
-            itemKey: (item) => item is CartLine ? item.key : _nothing,
-            animateInitial: true,
-            staggerMs: lineStaggerMs,
-            enterRest: (_) => const {},
-            enter: _enter,
-            exit: _exit,
-            relayoutSpring: lineSlideSpring,
-            layout: (children) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
+      RepaintBoundary(
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: _measured,
+          child: ValueListenableBuilder<bool>(
+            valueListenable: _fits,
+            child: GerakPresence<Object>(
+              name: 'line',
+              selfFade: true,
+              items: cart.isEmpty ? const [_nothing] : cart.lines,
+              itemKey: (item) => item is CartLine ? item.key : _nothing,
+              animateInitial: true,
+              staggerMs: lineStaggerMs,
+              enterRest: (_) => const {},
+              enter: _enter,
+              exit: _exit,
+              relayoutSpring: lineSlideSpring,
+              layout: (children) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
+              builder: (context, item, node) =>
+                  _item(look, shop, item, node, leaving: false),
+              leavingBuilder: (context, item, node) =>
+                  _item(look, shop, item, node, leaving: true),
             ),
-            builder: (context, item, _) =>
-                _item(look, shop, item, leaving: false),
-            leavingBuilder: (context, item, _) =>
-                _item(look, shop, item, leaving: true),
+            builder: (context, fits, child) => SingleChildScrollView(
+              key: const ValueKey<String>('sack list'),
+              // While all of it fits, a line thrown out flies over the header.
+              clipBehavior: fits ? Clip.none : Clip.hardEdge,
+              physics: const ClampingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: child,
+            ),
           ),
         ),
       );
@@ -315,23 +335,34 @@ class _SackScreenState extends State<SackScreen> {
   Widget _item(
     ShopLook look,
     ShopController shop,
-    Object item, {
+    Object item,
+    GerakNode node, {
     required bool leaving,
   }) {
-    if (item is! CartLine) return _Empty(look: look, onFind: shop.closeSack);
-    return Padding(
-      key: ValueKey<String>('line ${item.key}'),
-      padding: const EdgeInsets.only(bottom: 12),
-      child: _SwipeLine(
-        lineKey: item.key,
-        engine: _sack.engine,
-        look: look,
-        onOut: leaving ? null : (speed) => _swipedOut(shop, item.key, speed),
-        child: _LineTile(
-          line: item,
+    if (item is! CartLine) {
+      return AsPicture(
+        node: node,
+        child: _Empty(look: look, onFind: shop.closeSack),
+      );
+    }
+    return AsPicture(
+      node: node,
+      child: Padding(
+        key: ValueKey<String>('line ${item.key}'),
+        padding: const EdgeInsets.only(bottom: 12),
+        child: _SwipeLine(
+          lineKey: item.key,
+          engine: _sack.engine,
           look: look,
-          onQuantity: leaving ? null : (q) => shop.chooseQuantity(item.key, q),
-          onRemove: leaving ? null : () => shop.removeLine(item.key),
+          onOut: leaving ? null : (speed) => _swipedOut(shop, item.key, speed),
+          child: _LineTile(
+            line: item,
+            look: look,
+            onQuantity: leaving
+                ? null
+                : (q) => shop.chooseQuantity(item.key, q),
+            onRemove: leaving ? null : () => shop.removeLine(item.key),
+          ),
         ),
       ),
     );
@@ -918,14 +949,16 @@ class _Footer extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          FilledButton(
-            key: const ValueKey<String>('checkout'),
-            onPressed: onCheckout,
-            style: FilledButton.styleFrom(
-              backgroundColor: look.accent,
-              foregroundColor: look.onAccent,
+          RepaintBoundary(
+            child: FilledButton(
+              key: const ValueKey<String>('checkout'),
+              onPressed: onCheckout,
+              style: FilledButton.styleFrom(
+                backgroundColor: look.accent,
+                foregroundColor: look.onAccent,
+              ),
+              child: const Text('Checkout'),
             ),
-            child: const Text('Checkout'),
           ),
         ],
       ),

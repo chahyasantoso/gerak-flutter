@@ -177,7 +177,6 @@ final class SackSheetStage {
     _route = t;
     // As on the product page: the frame the route's ticker runs in shows it.
     _sack['route']!(t);
-    onSceneState?.call();
   }
 
   void dispose() {

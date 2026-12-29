@@ -112,9 +112,6 @@ final class ProductStage {
   final List<GerakNode> labels = [
     for (var i = 0; i < labelCount; i++) GerakNode(name: 'label $i'),
   ];
-  final List<GerakNode> _spots = [
-    for (var i = 0; i < labelCount; i++) GerakNode(name: 'spot $i'),
-  ];
 
   /// Tells the blueprint to draw again when the open toy's parts move.
   final BlueprintWriter blueprint;
@@ -182,7 +179,6 @@ final class ProductStage {
         dim,
         snow,
         ...labels,
-        ..._spots,
       ])
         node.name: node,
       for (final toy in catalogue) 'shelved ${toy.id}': _slotOf(toy.id),
@@ -380,7 +376,6 @@ final class ProductStage {
     _route = t;
     _product['route']!(t);
     _explode();
-    onSceneState?.call();
     // The route's ticker may run after the engine's tick in a frame; the engine draws a change
     // made part way through a frame at once, so this frame shows it.
   }
@@ -419,12 +414,19 @@ final class ProductStage {
   /// A tour the user had paused stays paused.
   void holdTour(bool held) {
     if (held) {
+      _stopSpots?.call();
+      _stopSpots = null;
       if (!tour.playing) return;
       _tourHeld = true;
       tour.pause();
-    } else if (_tourHeld) {
-      _tourHeld = false;
-      tour.play();
+    } else {
+      if (_open != null) {
+        _stopSpots ??= engine.watch(engine.time(), (_) => _placeSpots());
+      }
+      if (_tourHeld) {
+        _tourHeld = false;
+        tour.play();
+      }
     }
   }
 
@@ -673,7 +675,6 @@ final class ProductStage {
       dim,
       snow,
       ...labels,
-      ..._spots,
     ]) {
       node.dispose();
     }

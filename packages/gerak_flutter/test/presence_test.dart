@@ -1035,5 +1035,65 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'selfFade: true on GerakPresence and SliverGerakPresence avoids OpacityLayer with AsPicture',
+      (tester) async {
+        final clock = ManualClock();
+        final engine = createEngine(clock: clock, writer: WidgetWriter());
+        addTearDown(engine.dispose);
+        final listKey = GlobalKey<_PresenceHarnessState>();
+
+        await tester.pumpWidget(
+          _host(
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GerakPresence<String>(
+                  key: listKey,
+                  engine: engine,
+                  items: const ['a'],
+                  itemKey: (id) => id,
+                  animateInitial: true,
+                  selfFade: true,
+                  builder: (_, id, node) => AsPicture(
+                    node: node,
+                    child: _itemTile(id: id, height: 40),
+                  ),
+                  layout: (children) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: children,
+                  ),
+                ),
+                SizedBox(
+                  width: 200,
+                  height: 120,
+                  child: CustomScrollView(
+                    slivers: [
+                      SliverGerakPresence<String>(
+                        engine: engine,
+                        items: const ['s1'],
+                        itemKey: (id) => id,
+                        animateInitial: true,
+                        selfFade: true,
+                        builder: (_, id, node) => AsPicture(
+                          node: node,
+                          child: _itemTile(id: id, height: 40),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        // Mid-enter: both items are fading in via AsPicture with zero OpacityLayers.
+        clock.step(100);
+        await tester.pump();
+        expect(fractionalOpacityLayerCount(tester), 0);
+      },
+    );
   });
 }

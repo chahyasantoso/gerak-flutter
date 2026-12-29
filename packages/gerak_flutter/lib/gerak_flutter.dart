@@ -122,7 +122,7 @@ export 'src/swipe_aside.dart' show SwipeAside, swipedAside;
 export 'src/ticker_scope.dart' show GerakTickerScope;
 export 'src/transform.dart' show poseTransform;
 export 'src/typed_text.dart' show TypedText;
-export 'src/veil.dart' show PageVeil;
+export 'src/veil.dart' show PageVeil, Scrim;
 export 'src/widget.dart'
     show
         GerakNode,

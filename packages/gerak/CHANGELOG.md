@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Updated the `gerak`, `gerak-app`, and `gerak-smooth` agent skills, `routes.md` and `lists.md` references, and
+  `doc/guide.md` with the shop smoothness lessons (`Scrim`, `Moved(repaintBoundary: true)` parent/child isolation,
+  `AsPicture` node scaling and `bleedInsets`, Material ripple and `Hero` shuttle isolation, granular `MediaQuery.*Of`,
+  scoped `ValueNotifier` staging, and `RepaintTracker` / `fractionalOpacityLayerCount`).
 - Rewind: an engine made with a `history` shows any moment of it with `Engine.rewindTo`, and `resume` goes on from there
   at the speed everything had.
 - `PausableTime.setRate` for slow motion, and `Engine.pausableTime(rate:)`.

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 import 'package:provider/provider.dart';
@@ -40,18 +41,17 @@ class TopBar extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // They fade by their own colours, not a layer.
             Moved(
               node: product.topBar,
-              fadeScope: true,
-              child: const LookButton(),
+              selfFade: true,
+              child: AsPicture(
+                node: product.topBar,
+                bleed: 12,
+                child: const LookButton(),
+              ),
             ),
             const SizedBox(width: 10),
-            Moved(
-              node: product.frontSack,
-              fadeScope: true,
-              child: const SackButton(),
-            ),
+            Moved(node: product.frontSack, child: const SackButton()),
           ],
         ),
       ),
@@ -150,13 +150,12 @@ class Masthead extends StatelessWidget {
                   child: Moved(
                     node: stage.hat,
                     alignment: Alignment.bottomLeft,
+                    selfFade: true,
                     child: RepaintBoundary(
-                      child: ListenableBuilder(
-                        listenable: node,
-                        builder: (context, _) => CustomPaint(
-                          size: Size(41 * scale, 34 * scale),
-                          painter: SantaHatPainter(opacity: node.opacity),
-                        ),
+                      child: _MastheadHat(
+                        size: Size(41 * scale, 34 * scale),
+                        mastheadNode: node,
+                        hatNode: stage.hat,
                       ),
                     ),
                   ),
@@ -166,8 +165,8 @@ class Masthead extends StatelessWidget {
             const SizedBox(height: 2),
             AsPicture(
               node: node,
-              // Room for the words' shadows.
-              bleed: 16,
+              // Room for the words' shadows (blurRadius: 4).
+              bleed: 10,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -197,38 +196,117 @@ class Masthead extends StatelessWidget {
   }
 }
 
+/// Paints the masthead's Santa hat, notifying [SantaHatPainter] only when its effective opacity
+/// (`masthead * hat`) changes — never on the hat's idle rotation wobble.
+class _MastheadHat extends StatefulWidget {
+  final Size size;
+  final GerakNode mastheadNode;
+  final GerakNode hatNode;
+
+  const _MastheadHat({
+    required this.size,
+    required this.mastheadNode,
+    required this.hatNode,
+  });
+
+  @override
+  State<_MastheadHat> createState() => _MastheadHatState();
+}
+
+class _MastheadHatState extends State<_MastheadHat> {
+  late final ValueNotifier<double> _opacity = ValueNotifier(_current());
+
+  double _current() => widget.mastheadNode.opacity * widget.hatNode.opacity;
+
+  void _sync() {
+    final next = _current();
+    if ((next * 255).round() != (_opacity.value * 255).round()) {
+      _opacity.value = next;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.mastheadNode.addListener(_sync);
+    widget.hatNode.addListener(_sync);
+  }
+
+  @override
+  void didUpdateWidget(_MastheadHat old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.mastheadNode, widget.mastheadNode)) {
+      old.mastheadNode.removeListener(_sync);
+      widget.mastheadNode.addListener(_sync);
+    }
+    if (!identical(old.hatNode, widget.hatNode)) {
+      old.hatNode.removeListener(_sync);
+      widget.hatNode.addListener(_sync);
+    }
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    widget.mastheadNode.removeListener(_sync);
+    widget.hatNode.removeListener(_sync);
+    _opacity.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: widget.size,
+    painter: SantaHatPainter(opacityListenable: _opacity),
+  );
+}
+
 /// A Santa hat, its fur band at the bottom left and its pompom drooping to the right.
 class SantaHatPainter extends CustomPainter {
-  /// How faded it is drawn, for a [FadeScope].
+  /// How faded it is drawn, when driven directly rather than from [opacityListenable].
   final double opacity;
 
-  const SantaHatPainter({this.opacity = 1});
+  /// Optional opacity notifier so fades repaint without widget rebuilds or offscreen layers.
+  final ValueListenable<double>? opacityListenable;
+
+  static final Path _cap = Path()
+    ..moveTo(5, 22)
+    ..cubicTo(6, 10, 16, 2, 28, 7)
+    ..lineTo(24, 12)
+    ..cubicTo(22, 16, 24, 19, 27, 22)
+    ..close();
+
+  static final RRect _band = RRect.fromLTRBR(
+    2,
+    18,
+    30,
+    27,
+    const Radius.circular(4.5),
+  );
+
+  SantaHatPainter({this.opacity = 1, this.opacityListenable})
+    : super(repaint: opacityListenable);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final white = Paint()..color = fadeColour(const Color(0xFFFFFFFF), opacity);
+    final alpha = opacity * (opacityListenable?.value ?? 1.0);
+    if (alpha <= 0) return;
+    final white = Paint()..color = fadeColour(const Color(0xFFFFFFFF), alpha);
     // Drawn on a 34 by 28 grid, scaled to the size it is given.
     canvas.scale(size.width / 34, size.height / 28);
     canvas
       ..drawPath(
-        Path()
-          ..moveTo(5, 22)
-          ..cubicTo(6, 10, 16, 2, 28, 7)
-          ..lineTo(24, 12)
-          ..cubicTo(22, 16, 24, 19, 27, 22)
-          ..close(),
-        Paint()..color = fadeColour(const Color(0xFFD62839), opacity),
+        _cap,
+        Paint()..color = fadeColour(const Color(0xFFD62839), alpha),
       )
-      ..drawRRect(
-        RRect.fromLTRBR(2, 18, 30, 27, const Radius.circular(4.5)),
-        white,
-      )
+      ..drawRRect(_band, white)
       ..drawCircle(const Offset(29, 8), 4.5, white);
   }
 
   @override
   bool shouldRepaint(SantaHatPainter oldDelegate) =>
-      oldDelegate.opacity != opacity;
+      oldDelegate.opacity != opacity ||
+      !identical(oldDelegate.opacityListenable, opacityListenable);
 }
 
 /// A round button in the top bar, drawn by [painter] in the look's ink.

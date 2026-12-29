@@ -62,6 +62,10 @@ class SliverGerakPresence<T> extends StatefulWidget {
   /// Prefix used when naming each item's [GerakNode] for diagnostics and scene checks.
   final String name;
 
+  /// Forwarded to each item's [Moved.selfFade] so callers can fade items themselves (for example
+  /// with [AsPicture]) without an offscreen opacity layer.
+  final bool selfFade;
+
   /// Builds the widget for each live item.
   final PresenceItemBuilder<T> builder;
 
@@ -83,6 +87,7 @@ class SliverGerakPresence<T> extends StatefulWidget {
     this.animateInitial = false,
     this.reduced,
     this.name = 'sliver presence',
+    this.selfFade = false,
     required this.builder,
     this.leavingBuilder,
   }) : assert(staggerMs >= 0);
@@ -457,7 +462,7 @@ class _SliverGerakPresenceState<T> extends State<SliverGerakPresence<T>> {
         excluding: isLeaving,
         child: IgnorePointer(
           ignoring: isLeaving,
-          child: Moved(node: node, child: built),
+          child: Moved(node: node, selfFade: widget.selfFade, child: built),
         ),
       ),
     );

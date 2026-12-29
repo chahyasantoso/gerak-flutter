@@ -16,13 +16,16 @@ To see what gerak_flutter gives you over plain Flutter, and what it costs, read
   moves (springTo, kick, shift, easeTo, arc, throwOut, keyframes, follow, oscillate, loop, scrub,
   stepped, carrySpeed, stagger, and `along` on a `path`), the joint chain in `package:gerak/rig.dart`, and record, replay and the motion
   check in `package:gerak/tools.dart`. No Flutter import.
-- `packages/gerak_flutter`: a frame clock, a widget writer (`GerakNode` and `Moved`), a canvas
-  writer (`CanvasWriter` and `GerakCanvas`, with `SpriteWriter` for sprites from one image), `composeWriters` / `routeWriters`, `splitText` with
-  its `SplitText` widget, the `Scrubber` widget for timelines, `scrollValue` for scroll-driven
-  motion, `place` and `relayout` for layout moves, and `DepthStack` with `Perspective`
-  for 3D scenes, and the scene check and reel render in `package:gerak_flutter/testing.dart`.
-  It exports the
-  core too, with `Element` as `GerakElement` so Flutter's own `Element` keeps its name.
+- `packages/gerak_flutter`: a frame clock, `GerakStage`, a widget writer (`GerakNode` and `Moved`),
+  layer-free fades and picture caching (`Scrim`, `PageVeil`, `FadeScope`, `AsPicture`), a canvas
+  writer (`CanvasWriter` and `GerakCanvas`, with `SpriteWriter` for sprites from one image),
+  `composeWriters` / `routeWriters`, `splitText` with `SplitText` / `SwapText` / `TypedText`,
+  `RollingCount`, `GerakPageRoute` / `RouteMotion` / `HandSwipe` / `RouteFlight`, `GerakPresence` /
+  `SliverGerakPresence` / `GerakReorder`, the `Scrubber` widget for timelines, `scrollValue` and
+  `CollapsingHeader`, `place` and `relayout` for layout moves, `DepthStack` with `Perspective` for
+  3D scenes, `SteadyBinding` and `FrameLog`, and `checkScene`, `renderReel`, `RepaintTracker`, and
+  `fractionalOpacityLayerCount` in `package:gerak_flutter/testing.dart`. It exports the core too,
+  with `Element` as `GerakElement` so Flutter's own `Element` keeps its name.
 - `packages/gerak_flutter/example`: the cookie jar demo, with cookies as widgets, crumbs on a canvas
   and a split title.
 - `packages/gerak_scene`: `SceneWriter`, which moves [flutter_scene](https://pub.dev/packages/flutter_scene)
@@ -261,6 +264,9 @@ moves it in one frame ("drawn unmoved"), with a contact sheet of the `frame` ste
 frame as a PNG, joins them into an MP4 with ffmpeg, and with `verify` renders again from a fresh
 app and lists the frames that differ. Both make every `FrameClock` read the test's fake clock, so
 the app needs no clock of its own, and time keeps step with the script even while every engine rests.
+For smoothness regression tests, `package:gerak_flutter/testing.dart` also exports `RepaintTracker`
+(tracks direct picture repaints on a repaint boundary) and `fractionalOpacityLayerCount` (counts
+active `0 < alpha < 255` `OpacityLayer`s).
 
 `check` exits 0 when clean, 1 with findings and 2 when it could not run. The motion file must import
 only pure Dart packages (`package:gerak/...`), never Flutter, which is what lets it run on numbers in

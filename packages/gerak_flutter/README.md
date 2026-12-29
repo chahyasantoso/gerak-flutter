@@ -15,10 +15,13 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
   the engine once a frame.
 - **Stage:** `GerakStage` owns the clock, writer, engine and nodes, and `GerakStageScope` hands them
   to the widgets below.
-- **Fades without a layer:** `Moved(selfFade: true)` leaves the fade to the child, and
-  `Moved(fadeScope: true)` passes it down in a `FadeScope` for the child's own colours to read,
-  with `fadeColour` and `fadeTextStyle`. Either keeps a fade from drawing offscreen first.
-  `AsPicture` fades, or scales, one picture of its child instead of drawing it anew. See
+- **Fades without a layer:** `Scrim` paints a dimming backdrop from a node's opacity with zero
+  rebuilds, alpha quantisation, and its own `RepaintBoundary`. `Moved(selfFade: true)` leaves the
+  fade to the child, `Moved(repaintBoundary: true)` isolates both parent and child boundaries while
+  keeping outside-bounds hit-testing, and `Moved(fadeScope: true)` passes opacity down in a
+  `FadeScope` for the child's own colours (`fadeColour`, `fadeTextStyle`). `AsPicture` draws one
+  cached picture of its child while its node fades *or* scales (with optional directional
+  `bleedInsets`), or continuously inside a `FittedBox`. See
   [Keeping it smooth](../gerak/doc/guide.md#keeping-it-smooth).
 - **Canvas:** `CanvasWriter` and `GerakCanvas` draw many things, such as particles, in one painter.
   `SpriteWriter` draws hundreds of sprites from one image in one call.
@@ -33,8 +36,8 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
   any route's animation on the engine. `HandSwipe` with `EdgeSwipe` and `BackGesture` lets a finger
   drag a page back, by the screen's edge or Android's predictive back gesture. `RouteMotion` has
   standard transitions, and `PageVeil` fades a page by drawing its flat colour over it.
-- **Lists:** `GerakPresence` and `SliverGerakPresence` keep items until their exit ends, and
-  `GerakReorder` is drag to reorder.
+- **Lists:** `GerakPresence` and `SliverGerakPresence` keep items until their exit ends (with
+  optional `selfFade: true` for `AsPicture` rows), and `GerakReorder` is drag to reorder.
 - **Layout moves:** `place` and `relayout` let widgets glide from their old layout spot to the new
   one, such as on a reorder.
 - **Depth:** `Perspective` gives a 3D camera, and `DepthStack` paints children back to front.
@@ -48,8 +51,9 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
   frame times. `FrameLog` writes each page transition's slow frames to the phone's log.
 - **Testing:** `package:gerak_flutter/testing.dart` has `checkScene`, which drives an app in a
   widget test (tap, drag, type, hold and wait steps) and reports jumps, drawing that differs from
-  the pose and motion held over text, and `renderReel`, which saves PNG frames, a contact sheet and
-  an MP4.
+  the pose and motion held over text; `renderReel`, which saves PNG frames, a contact sheet and an
+  MP4; and `RepaintTracker` with `fractionalOpacityLayerCount` for guarding repaint isolation and
+  zero offscreen opacity layers in smoothness regression tests.
 
 ## Getting started
 

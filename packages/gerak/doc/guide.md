@@ -32,7 +32,7 @@ Libraries:
 | `package:gerak/rig.dart` | `rig` and its spec types |
 | `package:gerak/tools.dart` | `checkMotion`, `record`, `replay`, `jumpsIn`, the docs reader |
 | `package:gerak_flutter/gerak_flutter.dart` | everything above but tools and rig, plus the Flutter clock, writers and widgets |
-| `package:gerak_flutter/testing.dart` | `checkScene`, `SceneScript`, `renderReel` |
+| `package:gerak_flutter/testing.dart` | `checkScene`, `SceneScript`, `renderReel`, `RepaintTracker`, `fractionalOpacityLayerCount` |
 | `package:gerak_scene/gerak_scene.dart` | `SceneWriter`, `SceneSpriteWriter`, `rigSkeleton`, `lensOf`, `pointOnPlane` |
 
 ## Setup and teardown
@@ -113,9 +113,9 @@ Moved(node: box, builder: (context, pose, child) => Text('${pose['x']?.round()}'
   rotation and scale turn around. With `builder: (context, pose, child)` it rebuilds on every pose, for a widget that
   reads a custom key, and passes `child` through unbuilt; prefer `child:` alone when nothing reads the pose. Without
   a `builder` (or `fadeScope`), a `Moved` builds nothing as its node moves: its transform, opacity and offstage are
-  render objects that read the node themselves, so a pose costs a repaint of the node's layer only. A visible node's
-  opacity already gives its child a layer of its own, so the child is not painted again as it moves; with `selfFade`,
-  `fadeScope` or a `builder`, `repaintBoundary: true` gives a costly child that layer back.
+  render objects that read the node themselves, so a pose costs a repaint only. Pass `repaintBoundary: true` to isolate
+  both the enclosing parent boundary (such as a sheet, shadow, viewport, or route) and the child itself while keeping
+  outside-bounds hit-testing intact.
 - `Moved.mirror(node:, child:)` draws a node that another `Moved` shows, at the same pose, without owning it: a
   reflection, a thumbnail, or a small plate that spins as the big one does, all from one element. `place(node)` still
   reads the other `Moved`, and the scene check follows the node there and skips the copy, where two plain `Moved`s of
@@ -192,8 +192,9 @@ onTap: () {
 
 - `GerakPresence(items:, itemKey:, builder:, layout:)` keeps an item on screen until its exit ends. `enterRest`,
   `enter` and `exit` set the moves, `staggerMs` spreads a batch out, and the other items glide to their new places. A
-  leaving item takes no taps and is hidden from screen readers. `SliverGerakPresence` does the same in a
-  `CustomScrollView` and builds only the items in view.
+  leaving item takes no taps and is hidden from screen readers. Pass `selfFade: true` to pair items with
+  `AsPicture(node: node, child: ...)` and fade them without an `OpacityLayer` per item. `SliverGerakPresence` does the
+  same in a `CustomScrollView` and builds only the items in view.
 - `GerakReorder(items:, itemKey:, onReorder:, builder:)` lifts an item on a long press and moves the others aside as it
   is dragged. `onReorder(oldIndex, newIndex)` changes the app's list. It is called at the drop, while the item still
   glides into its slot. When the app saves first, return the `Future`:
@@ -640,7 +641,9 @@ For a page that gerak moves, `PageVeil(node:, color:, child:)` is the same veil:
 the colour over it as strongly as the pose's `veil` says. Give a page wholly under its veil `opacity: 0`, so that only
 one page is drawn at a time. `firstLook(t, opacity)` gives that 0 as an opacity too faint to see while the motion sets
 off, so the page's slow first drawing comes then and not half-way:
-`{'opacity': firstLook(t, t < 0.5 ? 0 : 1), 'veil': ...}`.
+`{'opacity': firstLook(t, t < 0.5 ? 0 : 1), 'veil': ...}`. For a dimming backdrop over a covered route or sheet, use
+`Scrim(node:, color:, onTap:)` (or `absorbPointers: true`): it paints inside its own `RepaintBoundary` with 8-bit alpha
+quantisation, zero widget rebuilds, and zero `OpacityLayer`.
 
 `RouteFlightState.fly` also takes `morph: true`, which changes the widget's size and corners without stretching it, and
 `retarget` sends a flight that is under way to another place with no jump.
@@ -729,17 +732,21 @@ are what made the difference in the shop example. To hunt down a stutter, follow
 (`skills/gerak-smooth/SKILL.md`). To plan a whole app, start with the `gerak-app` skill.
 
 - **A fade costs a layer.** `Moved` fades its child through an `Opacity`, and anything between 0 and 1 draws the child
-  into an offscreen layer first (`saveLayer`), which on a phone's tiled GPU breaks the frame into extra passes. Two ways
+  into an offscreen layer first (`saveLayer`), which on a phone's tiled GPU breaks the frame into extra passes. Ways
   round it:
-  - `Moved(selfFade: true, builder: ...)` for a widget that fades its own colour from `node.opacity`, such as a filled
-    box or a veil.
+  - `Scrim(node: ..., color: ..., onTap: ...)` for a dimming backdrop or veil: it paints a flat rectangle inside its own
+    `RepaintBoundary` with 8-bit alpha quantisation, zero widget rebuilds, zero `OpacityLayer`, and automatic tap-gating
+    through `Moved.hiddenBelow`. Pass `absorbPointers: true` when a visible scrim should block touches without a tap
+    callback.
   - `Moved(fadeScope: true, child: ...)` for a whole piece of chrome, a header or a button: it passes the opacity down
     in a `FadeScope`, and the widgets inside read `FadeScope.of(context)` and fade their colours with `fadeColour` and
     `fadeTextStyle`. Where the parts overlap, they show through each other while they fade, which a layer would hide.
     Words that fade this way are laid out again in every frame, so keep it for a few short labels.
-  - `Moved(node: n, selfFade: true, child: AsPicture(node: n, child: ...))` for a group of words or a card: it fades one
+  - `Moved(node: n, selfFade: true, child: AsPicture(node: n, child: ...))` (or `selfFade: true` on `GerakPresence` /
+    `SliverGerakPresence` with `AsPicture`) for a group of words, a card, or a complex painted icon: it fades one
     picture of the child, taken as the fade starts. `FadesApart` sets a part of it apart, for what is under it to show
-    through.
+    through. When a child only overflows sideways, pass `bleedInsets` instead of uniform `bleed` so you do not inflate
+    vertical bitmap area.
 
   `CanvasWriter(selfFade: true)` does the same for a canvas: `draw` fades its paints by `pose['opacity']` instead of a
   layer per node. For a whole page on a flat colour, draw that colour over it instead: `PageVeil`, or `veil:` on a
@@ -747,8 +754,22 @@ are what made the difference in the shop example. To hunt down a stutter, follow
 - **Text that changes size is drawn again at every size.** Flutter's graphics engine draws each letter again for every
   size it is seen at, in small steps, and keeps them all in one store, which holds a frame up when it has to grow. Keep
   a page, or any large piece of text, at its size while it moves, or scale a picture of it:
-  `FittedBox(child: AsPicture(child: ...))` in a box that changes size, or a `RouteMotion` with `picture`. Give
-  `oversample` the largest scale it is shown at, or it blurs there.
+  - `AsPicture(node: n, oversample: maxScale, child: ...)` when a `GerakNode` scales (`scaleX`/`scaleY` ≠ 1): it draws a
+    cached picture while scaling or fading and returns live automatically at scale 1. Always place `AsPicture` *inside*
+    `FlightSpot` (never outside, where `FlightSpot`'s `Visibility.maintain` hides it via `Opacity(0)` and wastes
+    snapshots).
+  - `FittedBox(child: AsPicture(oversample: maxScale, child: ...))` when a box scales it without a node, or a
+    `RouteMotion` with `picture`. Give `oversample` the largest scale it is shown at, or it blurs there.
+- **Isolate moving parts, ink ripples, and `Hero` shuttles.**
+  - Pass `repaintBoundary: true` on `Moved` when a moving header, step bar, or panel sits inside a sheet shadow,
+    `Viewport`, or stacked route: it places repaint boundaries on both sides of the transform so movement dirties
+    neither the enclosing parent nor the child, while preserving outside-bounds hit-testing.
+  - Wrap Material `FilledButton`/`InkWell` triggers that open a route in a `RepaintBoundary` so their 300–500 ms ink
+    ripple does not repaint the covered sheet behind the new route.
+  - Wrap custom-painted children inside a `Hero` `flightShuttleBuilder`'s `FittedBox` in a `RepaintBoundary` so they do
+    not repaint at every interpolated rect size.
+  - Use granular `MediaQuery.sizeOf`, `paddingOf`, `devicePixelRatioOf`, and `viewInsetsOf` (never `MediaQuery.of`) on
+    stacked routes so keyboard frames don't rebuild covered pages underneath.
 - **A picture is the wrong choice** for a child that changes while it moves, such as a rolling price, since each change
   takes a new one; for a 3D view or a video; and for a very large box, since a picture takes four bytes for each pixel
   and `oversample: 2` takes four times as many.
@@ -759,12 +780,16 @@ are what made the difference in the shop example. To hunt down a stutter, follow
   follow one rule, such as snow, are best as one element whose move gives the time (`{'t': t}`), with the painter
   placing every flake from it: 48 flake elements became one. Keep an element each for things that react on their own,
   such as sparks thrown from a tap.
-- **Stop what nobody sees.** Run ambient motion (a sway, twinkling lights, an idle) on `engine.pausableTime()` and pause
-  it while it is covered or off screen. A paused run costs nothing and carries on from where it stopped.
+- **Stop what nobody sees.** Run ambient motion (a sway, twinkling lights, an idle `oscillate`) on
+  `engine.pausableTime()` and pause it while it is covered or off screen. A paused run costs nothing and carries on from
+  where it stopped.
 - **Don't draw 3D that is out of sight.** Give a model sunk into another or behind a wall `visible: 0` (see
   [3D with flutter_scene](#3d-with-flutter_scene)): every mesh in it stops drawing.
-- **A page's first frame builds only what that frame shows.** On a page that slides in, build the places flights and
-  heroes land on in the first frame, and add the rest over the next frames while the page is still below the screen.
+- **A page's first frame builds only what that frame shows.** On a tall page that slides in, build the places flights
+  and heroes land on in the first frame, and gate heavy below-the-fold sections behind a `ValueNotifier<bool>` inside
+  `ValueListenableBuilder` (never full-screen `setState`), staggered past the F2–F3 snapshot frames. Measure both F1 and
+  F2: deferring a small form on a shallow sheet can make F2 worse mid-slide. Instantiate later-step sub-stages lazily,
+  and `precacheImage(ResizeImage(...))` thumbnails with matching cache sizes before a summary sheet opens.
 - **Measure on the phone.** Run a profile build on the slowest device you target, and judge by the frames the screen
   shows. Compare two builds by running them in turn, A B A B, since a phone that warms up slows down by more than most
   changes save.
@@ -939,10 +964,14 @@ testWidgets('jar scene is clean', (tester) async {
   the phone's setting does.
 - "Dropped keys" is a move that stopped returning a key it returned before, as one that leaves a key out when it is calm
   (`allowDroppedKeys`).
-- `checkCost: true` reports large fades that draw offscreen for many frames, elements still awake at rest, and a
+- `checkCost: true` reports large fades that draw offscreen for many frames (lower `costlyOpacityArea` from its
+  40 000 px² default to catch smaller `saveLayer`s on buttons and headers), elements still awake at rest, and a
   `Snapshot`, or an `AsPicture` without a node, whose picture was taken again more than twice with nothing changed
   (`maxSamePictures`, `allowSamePictures`): keep the widget it pictures so it does not rebuild. It also reports 20
   letters or more that one move drew at more than 6 sizes (`resizedTextLetters`, `maxTextSizes`, `allowResizedText`).
+- For per-frame repaint and layer regression tests, `package:gerak_flutter/testing.dart` also exports `RepaintTracker`
+  (counts direct picture repaints on an enclosing repaint boundary, ignoring nested boundaries) and
+  `fractionalOpacityLayerCount` (counts active `0 < alpha < 255` `OpacityLayer`s).
 - `structuredFindings` has each finding as a typed `SceneFinding`, and `cues` the cues that fired. A `fling` step lets a
   drag go at speed.
 

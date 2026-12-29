@@ -201,10 +201,11 @@ class Moved extends StatelessWidget {
   /// [node.opacity] directly, avoiding an offscreen `saveLayer` on full-screen surfaces.
   final bool selfFade;
 
-  /// When true, the child paints into a layer of its own ([RepaintBoundary]), so a frame that
-  /// only moves the node re-uses the child's last picture instead of painting it again. A visible
-  /// node's opacity layer already does that, so this matters with [selfFade], [fadeScope] or a
-  /// [builder], for a child that is costly to paint.
+  /// When true, isolates both this node and its child in repaint boundaries: an outer boundary
+  /// keeps changes to this node's pose (transform, opacity, or [builder]) from dirtying the
+  /// enclosing parent boundary (such as a sheet, shadow, viewport, or route), and an inner
+  /// [RepaintBoundary] caches [child] so frames that only move this node reuse its last picture
+  /// instead of painting it again.
   final bool repaintBoundary;
 
   /// When true, fades through a [FadeScope] instead of a layer: the child reads
@@ -260,10 +261,16 @@ class Moved extends StatelessWidget {
   static final Matrix4 _identity = Matrix4.identity();
 
   Widget _build() {
-    final shown = repaintBoundary && child != null
+    final shown = repaintBoundary && child != null && child is! RepaintBoundary
         ? RepaintBoundary(child: child)
         : child;
-    if (builder != null || fadeScope) return _rebuilt(shown);
+    final content = builder != null || fadeScope
+        ? _rebuilt(shown)
+        : _direct(shown);
+    return repaintBoundary ? _PoseBoundary(child: content) : content;
+  }
+
+  Widget _direct(Widget? shown) {
     // The node's pose goes straight to the render objects, which listen to it: a pose repaints
     // the node and builds nothing. Same shape as the rebuilt path below.
     final offstage = _PoseOffstage(
@@ -331,6 +338,32 @@ bool isMovedOffstage(Widget widget) =>
 /// when faded or leaving. For the scene check. Not exported.
 bool isMovedInteraction(RenderObject render) =>
     render is _RenderPoseInteraction;
+
+/// Whether [render] is the outer repaint boundary a [Moved] uses when `repaintBoundary` is true.
+/// For the scene check. Not exported.
+bool isMovedBoundary(RenderObject render) => render is _RenderPoseBoundary;
+
+/// An outer repaint boundary for [Moved] that skips its own layout bounds during hit-testing,
+/// so a node translated outside its laid-out box remains interactive.
+final class _PoseBoundary extends SingleChildRenderObjectWidget {
+  const _PoseBoundary({super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderPoseBoundary();
+}
+
+final class _RenderPoseBoundary extends RenderProxyBox {
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!hitTestChildren(result, position: position)) return false;
+    result.add(BoxHitTestEntry(this, position));
+    return true;
+  }
+}
 
 /// A [Transform] that reads its node's pose itself, so a pose costs a repaint, not a build.
 final class _PoseTransform extends SingleChildRenderObjectWidget {

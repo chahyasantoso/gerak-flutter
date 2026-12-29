@@ -71,27 +71,23 @@ class ShopPage extends StatelessWidget {
               child: Moved(
                 node: product.panel,
                 selfFade: true,
+                repaintBoundary: true,
                 // The pose is built, so a name flying to its card aims where the card last showed.
                 builder: (context, _, child) => child!,
                 // No panel behind them: the toy pages stand on the sky, as print on a cover. The
                 // index fades as one picture and each toy page as its own (see [ToyTile]), so the
                 // name and price that fly from a page leave its picture at once.
-                child: RepaintBoundary(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      top: 18,
-                      bottom: math.max(insets.bottom, 8),
-                    ),
-                    child: Column(
-                      children: [
-                        AsPicture(
-                          node: product.panel,
-                          child: const TopicIndex(),
-                        ),
-                        const SizedBox(height: 10),
-                        const ToyCarousel(),
-                      ],
-                    ),
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: 18,
+                    bottom: math.max(insets.bottom, 8),
+                  ),
+                  child: Column(
+                    children: [
+                      AsPicture(node: product.panel, child: const TopicIndex()),
+                      const SizedBox(height: 10),
+                      const ToyCarousel(),
+                    ],
                   ),
                 ),
               ),

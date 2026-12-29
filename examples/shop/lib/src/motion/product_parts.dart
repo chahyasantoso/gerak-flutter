@@ -42,10 +42,10 @@ MotionInputs explodeWith<N>(
 /// How many labels a product page pins to its toy.
 const labelCount = 3;
 
-/// The labels pinned to a toy's spots: each `label <i>` follows its `spot <i>`, a node that
-/// is never drawn, whose pose is where the spot shows on screen and how much it faces the camera.
-/// The input `spot(x, y, shown, i, lift)` moves spot `i` (each frame, as the toy turns and comes
-/// apart), `lift` px of stem raising its chip clear of the others; `pick(i)` makes label `i` stand out, -1 none.
+/// The labels pinned to a toy's spots: each `label <i>` springs to where its spot shows on screen
+/// and how much it faces the camera. The input `spot(x, y, shown, i, lift)` moves label `i` (each
+/// frame, as the toy turns and comes apart), `lift` px of stem raising its chip clear of the
+/// others; `pick(i)` makes label `i` stand out, -1 none.
 MotionInputs labelsWith<N>(MotionScene<N> scene) {
   final engine = scene.engine;
   final spots = <({Value x, Value y, Value shown, Value lift})>[];
@@ -67,8 +67,7 @@ MotionInputs labelsWith<N>(MotionScene<N> scene) {
     final placedX = engine.smooth(values.x, stiffness: 700, damping: 53);
     final placedY = engine.smooth(values.y, stiffness: 700, damping: 53);
     spots.add(values);
-    final spot = engine.element(scene.node('spot $i'), const {});
-    spot
+    final label = engine.element(scene.node('label $i'), const {'opacity': 0})
       ..run(onValue, (double t) => {'x': t}, lane: 'x', time: placedX)
       ..run(onValue, (double t) => {'y': t}, lane: 'y', time: placedY)
       ..run(onValue, (double t) => {'lift': t}, lane: 'lift', time: lifted)
@@ -78,16 +77,7 @@ MotionInputs labelsWith<N>(MotionScene<N> scene) {
         lane: 'shown',
         time: shown,
       );
-    labels.add(
-      engine.element(scene.node('label $i'), const {'opacity': 0})..run(
-        follow,
-        FollowParams(
-          target: spot,
-          ms: 140,
-          props: const ['x', 'y', 'opacity', 'lift'],
-        ),
-      ),
-    );
+    labels.add(label);
   }
   return {
     'spot': (double x, double y, double shown, double i, double lift) {
