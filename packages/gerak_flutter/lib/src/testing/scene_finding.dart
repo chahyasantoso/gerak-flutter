@@ -408,6 +408,108 @@ final class ResizedTextFinding extends SceneFinding {
   };
 }
 
+/// A widget was built again in frame after frame while what it shows stayed the same.
+final class SameBuildFinding extends SceneFinding {
+  /// The type of the widget, such as `ListenableBuilder`.
+  final String widget;
+
+  /// The file and line of the app's code it comes from, such as `toy_tile.dart:120`, or null in a
+  /// test that keeps no track of that.
+  final String? place;
+
+  /// In how many frames in a row it was built again.
+  final int frames;
+
+  /// When the first of them was, in ms from the start of the scene.
+  final double since;
+
+  @override
+  final String message;
+
+  /// Creates a [SameBuildFinding].
+  const SameBuildFinding({
+    required this.widget,
+    required this.place,
+    required this.frames,
+    required this.since,
+    required this.message,
+  });
+
+  @override
+  String get kind => 'sameBuild';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'widget': widget,
+    'place': ?place,
+    'frames': frames,
+    'since': since,
+    'message': message,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SameBuildFinding &&
+          other.widget == widget &&
+          other.place == place &&
+          other.frames == frames &&
+          other.since == since &&
+          other.message == message;
+
+  @override
+  int get hashCode => Object.hash(widget, place, frames, since, message);
+}
+
+/// A large repaint boundary was painted again in frame after frame while nothing of it could be
+/// seen: something lies over it, or there is nothing on it.
+final class HiddenPaintFinding extends SceneFinding {
+  /// The name of the `Moved` it is in, or its type and the place in the app's code it comes from.
+  final String label;
+
+  /// In how many frames in a row it was painted again, unseen.
+  final int frames;
+
+  /// The largest share of the page it took meanwhile, from 0 to 1.
+  final double screenShare;
+
+  @override
+  final String message;
+
+  /// Creates a [HiddenPaintFinding].
+  const HiddenPaintFinding({
+    required this.label,
+    required this.frames,
+    required this.screenShare,
+    required this.message,
+  });
+
+  @override
+  String get kind => 'hiddenPaint';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'label': label,
+    'frames': frames,
+    'screenShare': screenShare,
+    'message': message,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HiddenPaintFinding &&
+          other.label == label &&
+          other.frames == frames &&
+          other.screenShare == screenShare &&
+          other.message == message;
+
+  @override
+  int get hashCode => Object.hash(label, frames, screenShare, message);
+}
+
 /// Live engines still had awake elements after the scene's settle window finished.
 final class AwakeAtRestFinding extends SceneFinding {
   /// Number of awake elements remaining at rest.

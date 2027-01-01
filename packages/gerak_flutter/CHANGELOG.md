@@ -11,6 +11,9 @@
   covers; `allowNumberJumps` names those that may. It waits for them too before it ends.
 - `checkScene(checkRepaints: true)` holds the page against the same page built and painted anew after every step, and
   reports what still showed something old (`OldPictureFinding`).
+- `checkScene(checkCost: true)` finds two kinds of work that nobody sees: a widget built again frame after frame while what
+  it shows stays the same (`SameBuildFinding`), and something large that is painted again and again while something lies
+  over it, or nothing is on it (`HiddenPaintFinding`). Both name the place in the app's code.
 - `dart run gerak_flutter:phone phone.json` taps through an installed Android app and makes one table of what
   `FrameLog.printJson` wrote: late frames, and the time between frames, on the UI thread and on the GPU. Several builds, or
   settings of one build, run in turns (A B A B) and are compared: a way is better only when every start of it is. It checks
@@ -29,7 +32,7 @@
 - Fixed: a `Snapshot` kept an old picture when something behind a `RepaintBoundary` inside its child was painted again, as
   every row of a list is, and when it was given another `image`, `oversample` or `bleed`.
 - Fixed: an `EasedValue` under reduced motion ran a blend of 1 ms. It now goes there at once.
-- Changed: a `switch` over every `SceneFinding` needs `OldPictureFinding`.
+- Changed: a `switch` over every `SceneFinding` needs `OldPictureFinding`, `SameBuildFinding` and `HiddenPaintFinding`.
 - Fixed: a `RollingCount` that was rolling when reduced motion was switched on rolled to its end. It now rests at once.
 - From gerak: `Element.stay()`, `Element.stop(waiting: true)`, `Engine.watchAny`, `jumpTo`, `EaseToParams(distance:)`, timers
   that keep time, and a fix for runs started right after a `set`.

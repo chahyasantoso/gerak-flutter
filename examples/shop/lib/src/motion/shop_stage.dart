@@ -114,7 +114,9 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
   /// Scene ticking/pacing gates so hidden 3D views sleep or throttle cleanly.
   final ValueNotifier<bool> shelfTicking = ValueNotifier(true);
   final ValueNotifier<double?> shelfMaxFps = ValueNotifier(null);
-  bool _loadingCovered = false;
+
+  /// Whether the loading page, which is opaque and has the same sky on it, covers the shop front.
+  final ValueNotifier<bool> loadingCovered = ValueNotifier(false);
   bool _refreshShelfOnce = false;
   final double Function() _random;
 
@@ -385,8 +387,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
         engine,
         (name, props) => switch (name) {
           'sleigh' => Sleigh(),
-          'shooting star' => ShootingStar(),
           'snow' => Snow(props!['flakes']! as List<FlakeWay>),
+          _ when name.startsWith('shooting star') => ShootingStar(),
           _ => throw ArgumentError('shop stage: no sky node named "$name"'),
         },
       ),
@@ -603,8 +605,8 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
 
   /// Marks whether the opaque loading curtain hides the 3D views below it.
   void setLoadingCovered(bool covered) {
-    if (_loadingCovered == covered) return;
-    _loadingCovered = covered;
+    if (loadingCovered.value == covered) return;
+    loadingCovered.value = covered;
     _updateScenePacing();
   }
 
@@ -652,7 +654,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     // The sky shows on the loading curtain and on the shop front, and fades out as a product page
     // opens; while a sheet covers the screen or the snow is fully faded, pause its loops.
     final runSky =
-        _loadingCovered || (!sheetOver && product.snow.opacity > 0.001);
+        loadingCovered.value || (!sheetOver && product.snow.opacity > 0.001);
     if (runSky != skyTime.running) {
       runSky ? skyTime.resume() : skyTime.pause();
     }
@@ -695,7 +697,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
       shelfMaxFps.value = null;
       return;
     }
-    if (_loadingCovered || (sheetOver && !_refreshShelfOnce)) {
+    if (loadingCovered.value || (sheetOver && !_refreshShelfOnce)) {
       shelfTicking.value = false;
       return;
     }
@@ -1456,6 +1458,7 @@ final class ShopStage extends ChangeNotifier implements ShopMotion {
     present.dispose();
     _cancelMelted?.call();
     lookMelting.dispose();
+    loadingCovered.dispose();
     shelfTicking.dispose();
     shelfMaxFps.dispose();
     centre.dispose();

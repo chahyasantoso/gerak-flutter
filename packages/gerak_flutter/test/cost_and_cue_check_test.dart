@@ -892,6 +892,19 @@ void main() {
           at: 100,
           message: 'old picture: bar',
         ),
+        SameBuildFinding(
+          widget: 'ListenableBuilder',
+          place: 'counter_page.dart:12',
+          frames: 12,
+          since: 16.67,
+          message: 'same build: ListenableBuilder',
+        ),
+        HiddenPaintFinding(
+          label: 'under',
+          frames: 24,
+          screenShare: 0.42,
+          message: 'hidden paint: under',
+        ),
       ];
 
       final kinds = <String>[];
@@ -912,6 +925,8 @@ void main() {
           AwakeAtRestFinding(:final kind, :final awakeCount) =>
             '$kind:$awakeCount',
           DroppedKeysFinding(:final kind, :final keys) => '$kind:$keys',
+          SameBuildFinding(:final kind, :final frames) => '$kind:$frames',
+          HiddenPaintFinding(:final kind, :final frames) => '$kind:$frames',
         };
         kinds.add(finding.kind);
         expect(summary, startsWith('${finding.kind}:'));
@@ -932,6 +947,8 @@ void main() {
         'awakeAtRest',
         'droppedKeys',
         'oldPicture',
+        'sameBuild',
+        'hiddenPaint',
       ]);
     });
   });

@@ -164,29 +164,33 @@ class _ToyTileState extends State<ToyTile> {
           child: Moved(
             node: _node,
             selfFade: true,
-            builder: (context, _, child) => FadeScope(
-              opacity: FadeScope.of(context) * _node.opacity,
-              child: child!,
-            ),
-            child: Semantics(
-              button: true,
-              label: widget.toy.name,
-              child: GestureDetector(
-                key: ValueKey<String>('card $_slot'),
-                behavior: HitTestBehavior.opaque,
-                onTap: _tap,
-                // Only the card in the middle has its name, price and dots ready to fly, so no two
-                // cards share a hero.
-                child: ToyCard(
-                  toy: widget.toy,
-                  picked: widget.picked,
-                  headline: _headline,
-                  size: context.select<ShopController, int>(
-                    (shop) => shop.state.sizeOf(widget.toy.id),
+            child: Posed<double>(
+              node: _node,
+              pick: (_) => _node.opacity,
+              builder: (context, opacity, child) => FadeScope(
+                opacity: FadeScope.of(context) * opacity,
+                child: child!,
+              ),
+              child: Semantics(
+                button: true,
+                label: widget.toy.name,
+                child: GestureDetector(
+                  key: ValueKey<String>('card $_slot'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _tap,
+                  // Only the card in the middle has its name, price and dots ready to fly, so no two
+                  // cards share a hero.
+                  child: ToyCard(
+                    toy: widget.toy,
+                    picked: widget.picked,
+                    headline: _headline,
+                    size: context.select<ShopController, int>(
+                      (shop) => shop.state.sizeOf(widget.toy.id),
+                    ),
+                    nameNode: centre ? _text.name : null,
+                    priceNode: centre ? _text.price : null,
+                    dotsFlight: centre ? _stage.product.dotsFlight : null,
                   ),
-                  nameNode: centre ? _text.name : null,
-                  priceNode: centre ? _text.price : null,
-                  dotsFlight: centre ? _stage.product.dotsFlight : null,
                 ),
               ),
             ),

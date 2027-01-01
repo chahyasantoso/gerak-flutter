@@ -1106,7 +1106,11 @@ testWidgets('jar scene is clean', (tester) async {
   40 000 px² default to catch smaller `saveLayer`s on buttons and headers), elements still awake at rest, and a
   `Snapshot`, or an `AsPicture` without a node, whose picture was taken again more than twice with nothing changed
   (`maxSamePictures`, `allowSamePictures`): keep the widget it pictures so it does not rebuild. It also reports 20
-  letters or more that one move drew at more than 6 sizes (`resizedTextLetters`, `maxTextSizes`, `allowResizedText`).
+  letters or more that one move drew at more than 6 sizes (`resizedTextLetters`, `maxTextSizes`, `allowResizedText`),
+  and two kinds of work that nobody sees: "same build" is a widget built again in 10 frames in a row or more while what
+  it shows stays the same, so give it `Posed` or less to listen to; "hidden paint" is a repaint boundary of over a
+  quarter of the page that is painted again in 20 frames or more while something lies over it, or nothing is on it, so
+  leave it out with `Offstage`, or stop what moves in it.
 - `checkRepaints: true` finds what still shows something old, as a painter that nobody told to paint again does. After every
   step it holds the page against the same page with everything on it built and painted anew, as a hot reload does, and
   reports an "old picture" where the two differ by more than a pixel's shift. Turn it on when you make something paint or

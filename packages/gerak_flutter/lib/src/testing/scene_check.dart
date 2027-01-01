@@ -24,8 +24,10 @@ import '../morph_box.dart';
 import '../widget.dart';
 import 'calm_switch.dart';
 import 'capture.dart';
+import 'hidden_paint_tracker.dart';
 import 'leaps.dart';
 import 'number_tracks.dart';
+import 'same_build_tracker.dart';
 import 'scene_finding.dart';
 import 'scene_script.dart';
 import 'script_input.dart';
@@ -807,6 +809,8 @@ Future<SceneReport> checkScene(
       >.identity();
   final tracks = LinkedHashMap<GerakNode, _Track>.identity();
   final numbers = NumberTracks();
+  final sameBuilds = checkCost ? SameBuildTracker() : null;
+  final hiddenPaints = checkCost ? HiddenPaintTracker() : null;
   final opacityTrackers =
       LinkedHashMap<RenderOpacity, _OpacityTracker>.identity();
   final textSizes = LinkedHashMap<RenderParagraph, _TextSizes>.identity();
@@ -1233,7 +1237,31 @@ Future<SceneReport> checkScene(
     });
   }
 
-  Future<void> pumpFrame() async {
+  Future<Uint8List> look() async {
+    final image = await captureBoundaryImage(tester, boundaryKey);
+    final pixels = await pixelBytes(tester, image);
+    image.dispose();
+    return pixels;
+  }
+
+  /// Looks for work that can't be seen. Both checks look at one picture of the page, taken if needed.
+  Future<void> watchCost({required bool touched}) async {
+    final page = boundaryKey.currentContext! as Element;
+    Uint8List? pixels;
+    Future<Uint8List> lookOnce() async => pixels ??= await look();
+    await sameBuilds?.sample(
+      page.renderObject!,
+      size,
+      timeMs: timeMs(),
+      touched: touched,
+      look: lookOnce,
+    );
+    await hiddenPaints?.sample(tester, page, size, look: lookOnce);
+  }
+
+  /// Shows the next frame and takes note of it. It is [touched] when a step of the script just did
+  /// something to the page.
+  Future<void> pumpFrame({bool touched = false}) async {
     frame += 1;
     final target = startMicros + (frame * frameMicros).round();
     final now = fakeNowMicros(tester);
@@ -1241,6 +1269,7 @@ Future<SceneReport> checkScene(
     takeErrors();
     record();
     await comparePictures();
+    await watchCost(touched: touched);
   }
 
   Future<void> frames(double ms) async {
@@ -1379,13 +1408,6 @@ Future<SceneReport> checkScene(
     }
   }
 
-  Future<Uint8List> look() async {
-    final image = await captureBoundaryImage(tester, boundaryKey);
-    final pixels = await pixelBytes(tester, image);
-    image.dispose();
-    return pixels;
-  }
-
   /// The label of the smallest tracked node that is drawn at [point].
   String? drawnAt(Offset point) {
     String? label;
@@ -1426,6 +1448,7 @@ Future<SceneReport> checkScene(
       picture.dispose();
     }
     picturesTaken.clear();
+    sameBuilds?.forget();
     final where = differenceBetween(
       shown,
       await look(),
@@ -1486,6 +1509,7 @@ Future<SceneReport> checkScene(
   if (checkCost) {
     debugOnSnapshotTaken = (box, picture) =>
         picturesTaken.add((box, picture.clone()));
+    sameBuilds!.attach();
   }
   try {
     if (loadFonts) await loadSdkFonts(tester);
@@ -1494,6 +1518,7 @@ Future<SceneReport> checkScene(
         ? calmSwitch.wrap(tester, child)
         : child;
     await tester.pumpWidget(captureBoundary(boundaryKey, rootApp));
+    sameBuilds?.forget();
     startMicros = fakeNowMicros(tester);
     takeErrors();
     record();
@@ -1507,7 +1532,7 @@ Future<SceneReport> checkScene(
             continue;
           }
           await tester.tapAt(tester.getCenter(found.first));
-          await pumpFrame();
+          await pumpFrame(touched: true);
         case DragStep(:final target, :final by, :final ms):
           final found = target.finder.hitTestable();
           if (found.evaluate().isEmpty) {
@@ -1520,10 +1545,10 @@ Future<SceneReport> checkScene(
           final count = math.max(1, (ms / (1000 / fps)).round());
           for (var i = 0; i < count; i += 1) {
             await gesture.moveBy(by / count.toDouble());
-            await pumpFrame();
+            await pumpFrame(touched: true);
           }
           await gesture.up();
-          await pumpFrame();
+          await pumpFrame(touched: true);
         case FlingStep(:final target, :final by, :final speed):
           final found = target.finder.hitTestable();
           if (found.evaluate().isEmpty) {
@@ -1548,13 +1573,13 @@ Future<SceneReport> checkScene(
             tester.getCenter(found.first),
             timeStamp: pointerTime(),
           );
-          await pumpFrame();
+          await pumpFrame(touched: true);
           for (var i = 0; i < count; i += 1) {
             await gesture.moveBy(stepOffset, timeStamp: pointerTime());
-            if (i < count - 1) await pumpFrame();
+            if (i < count - 1) await pumpFrame(touched: true);
           }
           await gesture.up(timeStamp: pointerTime());
-          await pumpFrame();
+          await pumpFrame(touched: true);
         case TypeStep(:final target, :final text, :final ms):
           final field = typingField(target);
           if (field == null) {
@@ -1564,7 +1589,7 @@ Future<SceneReport> checkScene(
             continue;
           }
           final base = await startTyping(tester, field);
-          await pumpFrame();
+          await pumpFrame(touched: true);
           final count = math.max(1, (ms / (1000 / fps)).round());
           var shown = '';
           for (final typed in typedByFrame(text, count)) {
@@ -1572,7 +1597,7 @@ Future<SceneReport> checkScene(
               tester.testTextInput.enterText(base + typed);
               shown = typed;
             }
-            await pumpFrame();
+            await pumpFrame(touched: true);
           }
         case HoldStep(:final target, :final ms, :final by, :final moveMs):
           final found = target.finder.hitTestable();
@@ -1588,11 +1613,11 @@ Future<SceneReport> checkScene(
             final count = math.max(1, (moveMs / (1000 / fps)).round());
             for (var i = 0; i < count; i += 1) {
               await gesture.moveBy(by / count.toDouble());
-              await pumpFrame();
+              await pumpFrame(touched: true);
             }
           }
           await gesture.up();
-          await pumpFrame();
+          await pumpFrame(touched: true);
         case WaitStep(:final ms):
           await frames(ms);
           checkOverText();
@@ -1606,7 +1631,7 @@ Future<SceneReport> checkScene(
             }
             calmSwitch.on = on;
           }
-          await pumpFrame();
+          await pumpFrame(touched: true);
         case FrameStep(:final label):
           await capture(label);
       }
@@ -1806,6 +1831,9 @@ Future<SceneReport> checkScene(
           ),
         );
       }
+      structuredFindings
+        ..addAll(sameBuilds!.findings())
+        ..addAll(hiddenPaints!.findings());
       if (awakeAtRest > maxAwakeAtRest) {
         structuredFindings.add(
           AwakeAtRestFinding(
@@ -1873,6 +1901,7 @@ Future<SceneReport> checkScene(
       sheet: sheet,
     );
   } finally {
+    sameBuilds?.detach();
     debugOnSnapshotTaken = null;
     for (final (_, picture) in picturesTaken) {
       picture.dispose();

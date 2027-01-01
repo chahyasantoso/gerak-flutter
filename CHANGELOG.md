@@ -28,7 +28,8 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
 - **gerak_flutter:** `Painted` and `Posed` show the numbers of a node and do nothing while it only moves.
 - **gerak_flutter:** `FrameLog.change` follows each change of state, and `printJson` and `counters:` make a table of it.
 - **Checks:** `checkScene` follows numbers that only a painter shows, and `checkRepaints: true` finds what still shows
-  something old. The shop's whole trip runs with it.
+  something old. The shop's whole trip runs with it. `checkCost: true` finds what is built or painted again and again
+  while nobody can see it; the shop had one of each.
 - **gerak_flutter, fixed:** a `Snapshot` kept an old picture of what was painted again behind a `RepaintBoundary` inside it.
 - **gerak_flutter, fixed:** a digit that was rolling when reduced motion was switched on rolled to its end.
 - **Skills:** `gerak`, `gerak-check` and `gerak-app` name the traps that are left: calling a leaving element back, runs that
