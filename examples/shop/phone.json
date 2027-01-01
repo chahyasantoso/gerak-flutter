@@ -1,14 +1,19 @@
 {
   "app": "dev.gerak.shop",
   "activity": ".MainActivity",
-  "settle": 6000,
+  "settle": 11000,
+  "fps": 60,
   "ways": {
     "as it is": {}
   },
   "steps": [
-    {"tap": [0.5, 0.86], "wait": 3000},
-    {"back": true, "wait": 3000},
-    {"tap": [0.9, 0.08], "wait": 3000},
-    {"back": true, "wait": 3000}
+    {"name": "at rest", "wait": 2000},
+    {"name": "next toy", "swipe": [0.74, 0.81, 0.25, 0.81], "ms": 160, "wait": 2000},
+    {"name": "toy before", "swipe": [0.25, 0.81, 0.74, 0.81], "ms": 160, "wait": 2000},
+    {"name": "open a toy", "tap": [0.5, 0.86], "wait": 2800},
+    {"name": "scroll its page", "swipe": [0.5, 0.74, 0.5, 0.3], "ms": 250, "wait": 2000},
+    {"name": "leave the toy", "back": true, "wait": 2500},
+    {"name": "open the sack", "tap": [0.9, 0.08], "wait": 2500},
+    {"name": "leave the sack", "back": true, "wait": 2500}
   ]
 }

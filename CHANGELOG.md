@@ -22,8 +22,8 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
   `checkStates` tries every state after every other, also interrupted.
 - **gerak, fixed:** an app that used the theater could not be compiled for the web.
 - **gerak_flutter:** `dart run gerak_flutter:phone phone.json` measures an app on a real Android phone: it starts it, taps through
-  it, and makes one table of what its `FrameLog` reports. Several ways to run it are compared in turns. The shop has a
-  `phone.json`.
+  it, and makes one table of what its `FrameLog` reports and one of what the screen really showed. Several ways to run it are
+  compared in turns. The shop has a `phone.json`.
 - **gerak_flutter:** `renderReel(against:)` finds a change of one pixel against approved pictures, and shows where on a sheet.
   `HeldClock` lets a program outside step a running app through its motion.
 - **gerak_flutter:** `GerakTheater` shows such a screen as a list of props, in `package:gerak_flutter/theater.dart`. The example

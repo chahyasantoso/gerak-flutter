@@ -1,6 +1,7 @@
 import '../tools/frame_lines.dart';
 import 'phone_runner.dart';
 import 'phone_summary.dart';
+import 'screen_summary.dart';
 
 /// Formats a [SessionSummary] into aligned text tables.
 String formatSummary(SessionSummary summary, {required bool showSlow}) {
@@ -37,7 +38,8 @@ String formatSummary(SessionSummary summary, {required bool showSlow}) {
       'To log frame reports, add FrameLog(onReport: FrameLog.printJson) '
       'and run a profile or release build.',
     );
-    return out.toString().trimRight();
+    if (!summary.measuresScreen) return out.toString().trimRight();
+    out.writeln();
   }
 
   for (var i = 0; i < summary.ways.length; i += 1) {
@@ -49,7 +51,11 @@ String formatSummary(SessionSummary summary, {required bool showSlow}) {
           : '';
       out.writeln('${way.name} (${way.validStarts} starts$incomplete):');
     }
-    out.writeln(_formatWayTable(way));
+    if (summary.hasReports) out.writeln(_formatWayTable(way));
+    if (summary.measuresScreen) {
+      if (summary.hasReports) out.writeln();
+      out.writeln(_formatShownTable(way, summary.fps));
+    }
   }
 
   if (summary.comparisons.isNotEmpty) {
@@ -63,8 +69,8 @@ String formatSummary(SessionSummary summary, {required bool showSlow}) {
           c.way,
           c.what,
           c.metric,
-          '${c.baseValue.toStringAsFixed(1)} ms',
-          '${c.wayValue.toStringAsFixed(1)} ms',
+          _valueText(c.baseValue, c.unit),
+          _valueText(c.wayValue, c.unit),
           switch (c.verdict) {
             ComparisonVerdict.better => 'better',
             ComparisonVerdict.worse => 'worse',
@@ -149,6 +155,42 @@ String _formatWayTable(WaySummary way) {
   final rightAlign = {for (var i = 1; i < headers.length; i += 1) i};
   return _alignTable(rows, rightAlign: rightAlign);
 }
+
+String _formatShownTable(WaySummary way, double? fps) {
+  final aim = fps == null
+      ? 'a picture in each refresh'
+      : '${fps.toStringAsFixed(fps == fps.roundToDouble() ? 0 : 1)} a second';
+  return [
+    'What the screen showed (aim: $aim):',
+    if (way.shown.isNotEmpty) _alignShown(way.shown),
+    if (way.startsWithoutLayer > 0)
+      '  Android knew of no pictures of the app in ${way.startsWithoutLayer} '
+          '${way.startsWithoutLayer == 1 ? 'start' : 'starts'}: they are not in the table.',
+  ].join('\n');
+}
+
+String _alignShown(List<ShownStepSummary> steps) => _alignTable(
+  [
+    ['step', 'starts', 'pictures', 'shown/s', 'uneven', 'held', 'longest'],
+    for (final step in steps)
+      [
+        step.name,
+        '${step.starts}',
+        '${step.pictures}',
+        _valueText(step.shownPerSecond, ComparisonUnit.perSecond),
+        _valueText(step.uneven, ComparisonUnit.share),
+        _valueText(step.held, ComparisonUnit.share),
+        _valueText(step.longestMs, ComparisonUnit.ms),
+      ],
+  ],
+  rightAlign: {1, 2, 3, 4, 5, 6},
+);
+
+String _valueText(double value, ComparisonUnit unit) => switch (unit) {
+  ComparisonUnit.ms => '${value.toStringAsFixed(1)} ms',
+  ComparisonUnit.perSecond => value.toStringAsFixed(1),
+  ComparisonUnit.share => '${(value * 100).toStringAsFixed(0)}%',
+};
 
 String _spreadText(FrameSpread s) =>
     '${s.median.toStringAsFixed(1)}/${s.p90.toStringAsFixed(1)}/${s.max.toStringAsFixed(1)}';

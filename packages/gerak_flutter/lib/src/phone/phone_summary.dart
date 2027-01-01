@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import '../tools/frame_lines.dart';
+import 'median.dart';
 import 'phone_runner.dart';
+import 'screen_summary.dart';
 
 /// Aggregated numbers for one stretch across all valid starts of a way.
 final class StretchSummary {
@@ -71,6 +73,12 @@ final class WaySummary {
   /// All counter names seen in this way, in order.
   final List<String> counterNames;
 
+  /// What the screen showed in each named step, in first-seen order.
+  final List<ShownStepSummary> shown;
+
+  /// Number of complete starts whose named steps could not be measured on the screen.
+  final int startsWithoutLayer;
+
   /// Creates a way summary.
   const WaySummary({
     required this.name,
@@ -78,6 +86,8 @@ final class WaySummary {
     required this.incompleteStarts,
     required this.stretches,
     required this.counterNames,
+    this.shown = const [],
+    this.startsWithoutLayer = 0,
   });
 }
 
@@ -96,21 +106,37 @@ enum ComparisonVerdict {
   tooFewStarts,
 }
 
-/// Comparison of one metric of one stretch between the first way and another way.
+/// What the values of a comparison are counted in.
+enum ComparisonUnit {
+  /// Milliseconds: less is better.
+  ms,
+
+  /// Pictures a second: more is better.
+  perSecond,
+
+  /// A share from 0 to 1: less is better.
+  share,
+}
+
+/// Comparison of one metric of one stretch or step between the first way and another way.
 final class StretchComparison {
   /// Name of the way being compared against the first way.
   final String way;
 
-  /// Stretch name.
+  /// Name of the stretch or the step.
   final String what;
 
-  /// Metric being compared (`avg frame`, `median ui`, or `median gpu`).
+  /// Metric being compared (`avg frame`, `median ui` or `median gpu` of a stretch, `shown/s` or
+  /// `uneven` of a step).
   final String metric;
 
-  /// Summary value of the first way, in ms.
+  /// What [baseValue] and [wayValue] are counted in.
+  final ComparisonUnit unit;
+
+  /// Summary value of the first way.
   final double baseValue;
 
-  /// Summary value of [way], in ms.
+  /// Summary value of [way].
   final double wayValue;
 
   /// Verdict from comparing all starts of both ways.
@@ -121,6 +147,7 @@ final class StretchComparison {
     required this.way,
     required this.what,
     required this.metric,
+    this.unit = ComparisonUnit.ms,
     required this.baseValue,
     required this.wayValue,
     required this.verdict,
@@ -141,6 +168,13 @@ final class SessionSummary {
   /// Why the session stopped early, or null if all starts ran.
   final RunOutcome? stopReason;
 
+  /// How many pictures a second the app aims for, or null for one in each refresh of the screen.
+  final double? fps;
+
+  /// Whether the script has steps to measure on the screen.
+  bool get measuresScreen =>
+      ways.any((w) => w.shown.isNotEmpty || w.startsWithoutLayer > 0);
+
   /// Whether any `FRAMES {...}` report was found across all runs.
   bool get hasReports => ways.any((w) => w.stretches.isNotEmpty);
 
@@ -150,6 +184,7 @@ final class SessionSummary {
     required this.comparisons,
     required this.errors,
     this.stopReason,
+    this.fps,
   });
 }
 
@@ -196,8 +231,8 @@ SessionSummary summarizeSession(PhoneSession session) {
       for (final entry in runByWhat.entries) {
         (runMetrics[entry.key] ??= []).add((
           avg: _weightedAvg(entry.value),
-          ui: _median([for (final r in entry.value) r.ui.median]),
-          gpu: _median([for (final r in entry.value) r.gpu.median]),
+          ui: median([for (final r in entry.value) r.ui.median]),
+          gpu: median([for (final r in entry.value) r.gpu.median]),
         ));
       }
     }
@@ -214,6 +249,10 @@ SessionSummary summarizeSession(PhoneSession session) {
         incompleteStarts: incompleteCount,
         stretches: stretches,
         counterNames: counterNames,
+        shown: summarizeShownSteps([
+          for (final finished in finishedRuns) finished.shown,
+        ], fps: session.fps),
+        startsWithoutLayer: finishedRuns.where((run) => run.noLayer).length,
       ),
     );
   }
@@ -266,6 +305,7 @@ SessionSummary summarizeSession(PhoneSession session) {
           ),
         ]);
       }
+      comparisons.addAll(_compareShown(base, other));
     }
   }
 
@@ -274,7 +314,45 @@ SessionSummary summarizeSession(PhoneSession session) {
     comparisons: comparisons,
     errors: errors,
     stopReason: session.stopReason,
+    fps: session.fps,
   );
+}
+
+/// Compares what the screen showed in the steps that both ways have.
+Iterable<StretchComparison> _compareShown(
+  WaySummary base,
+  WaySummary other,
+) sync* {
+  final otherByName = {for (final step in other.shown) step.name: step};
+  for (final step in base.shown) {
+    final otherStep = otherByName[step.name];
+    if (otherStep == null) continue;
+    yield StretchComparison(
+      way: other.name,
+      what: step.name,
+      metric: 'shown/s',
+      unit: ComparisonUnit.perSecond,
+      baseValue: step.shownPerSecond,
+      wayValue: otherStep.shownPerSecond,
+      // The other way round, as more is better.
+      verdict: _compareRuns(
+        [for (final start in step.byStart) -start.shownPerSecond],
+        [for (final start in otherStep.byStart) -start.shownPerSecond],
+      ),
+    );
+    yield StretchComparison(
+      way: other.name,
+      what: step.name,
+      metric: 'uneven',
+      unit: ComparisonUnit.share,
+      baseValue: step.uneven,
+      wayValue: otherStep.uneven,
+      verdict: _compareRuns(
+        [for (final start in step.byStart) start.uneven],
+        [for (final start in otherStep.byStart) start.uneven],
+      ),
+    );
+  }
 }
 
 StretchSummary _summarizeStretch(String what, List<FrameReportData> reports) {
@@ -296,7 +374,7 @@ StretchSummary _summarizeStretch(String what, List<FrameReportData> reports) {
     what: what,
     count: reports.length,
     frames: totalFrames,
-    period: _median([for (final r in reports) r.period]),
+    period: median([for (final r in reports) r.period]),
     averageFrame: _weightedAvg(reports),
     lateShare: totalFrames == 0 ? 0 : totalLate / totalFrames,
     gap: _combineSpread([for (final r in reports) r.gap]),
@@ -326,16 +404,10 @@ FrameSpread _combineSpread(List<FrameSpread> spreads) {
     return const FrameSpread(median: 0, p90: 0, max: 0);
   }
   return FrameSpread(
-    median: _median([for (final s in spreads) s.median]),
-    p90: _median([for (final s in spreads) s.p90]),
+    median: median([for (final s in spreads) s.median]),
+    p90: median([for (final s in spreads) s.p90]),
     max: spreads.map((s) => s.max).reduce(math.max),
   );
-}
-
-double _median(List<double> values) {
-  if (values.isEmpty) return 0;
-  final sorted = [...values]..sort();
-  return sorted[sorted.length ~/ 2];
 }
 
 ComparisonVerdict _compareRuns(List<double> baseRuns, List<double> otherRuns) {

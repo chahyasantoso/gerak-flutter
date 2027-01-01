@@ -1,4 +1,7 @@
 import 'phone_script.dart';
+import 'screen_times.dart';
+
+export 'screen_times.dart' show ShownPictures;
 
 /// Physical screen size of a phone, in pixels.
 final class ScreenSize {
@@ -25,8 +28,11 @@ sealed class StepResult {
 
 /// The target app was in front, Do Not Disturb was on, and the step ran.
 final class StepOk extends StepResult {
+  /// Last picture shown on the screen before the step's touch, if measured.
+  final Duration? shownBefore;
+
   /// Creates a successful step result.
-  const StepOk();
+  const StepOk({this.shownBefore});
 }
 
 /// Another app was in front, so the step was not sent.
@@ -99,7 +105,20 @@ abstract interface class Phone {
   Future<void> startApp(String app, String activity);
 
   /// Checks Do Not Disturb and that [app] is in front, then performs [step] atomically.
-  Future<StepResult> step(String app, PhoneStep step, ScreenSize size);
+  ///
+  /// When [layer] is given, also reads the last picture shown on that layer right before the touch.
+  Future<StepResult> step(
+    String app,
+    PhoneStep step,
+    ScreenSize size, {
+    String? layer,
+  });
+
+  /// Returns the SurfaceFlinger layer that gets [app]'s pictures, or null when none shows any.
+  Future<String?> pictureLayer(String app);
+
+  /// Reads the pictures recently shown on SurfaceFlinger [layer].
+  Future<ShownPictures> shownPictures(String layer);
 
   /// Reads what [app] logged from Dart, and its crashes. Another app on the phone logs there too.
   Future<List<String>> readLog(String app);

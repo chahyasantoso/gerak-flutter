@@ -929,15 +929,16 @@ are what made the difference in the shop example. To hunt down a stutter, follow
   between frames and worst GPU time: judge by that one. A gap in which no frame was asked for, as after a landing, is
   not counted as slow.
 - `dart run gerak_flutter:phone phone.json` measures an app on a real Android phone. It starts the app, plays the steps
-  in the file, and makes one table of the lines that `FrameLog.printJson` wrote. Several ways to run the app are played
-  in turns (A B A B) and compared. The phone must be unlocked, with Do Not Disturb on, and is left alone as soon as
+  in the file, and makes one table of the lines that `FrameLog.printJson` wrote. A second one says what the screen really
+  showed in each step with a `name`: believe that one first. Several ways to run the app are played in turns (A B A B)
+  and compared. The phone must be unlocked, with Do Not Disturb on, and is left alone as soon as
   another app is in front:
 
   ```json
   {
     "app": "com.example.shop",
     "ways": {"with shadows": {}, "without": {"properties": {"debug.shop.shadows": "off"}}},
-    "steps": [{"tap": [0.5, 0.8], "wait": 1500}, {"back": true, "wait": 1200}]
+    "steps": [{"name": "open", "tap": [0.5, 0.8], "wait": 1500}, {"back": true, "wait": 1200}]
   }
   ```
 

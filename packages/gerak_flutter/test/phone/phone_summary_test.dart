@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/src/phone/phone_format.dart';
 import 'package:gerak_flutter/src/phone/phone_runner.dart';
 import 'package:gerak_flutter/src/phone/phone_summary.dart';
+import 'package:gerak_flutter/src/phone/screen_summary.dart';
 import 'package:gerak_flutter/src/tools/frame_lines.dart';
 
 FrameReportData _report(
@@ -34,6 +35,34 @@ PhoneRunResult _finished(String way, int index, FrameReportData report) =>
       startIndex: index,
       outcome: RunFinished(reports: [report]),
     );
+
+/// A start in which the step "swipe" showed pictures with [gaps] ms between them on a 120 Hz screen.
+PhoneRunResult _showed(
+  String way,
+  int index,
+  List<double> gaps, {
+  List<FrameReportData> reports = const [],
+}) {
+  var at = 0.0;
+  return PhoneRunResult(
+    way: way,
+    startIndex: index,
+    outcome: RunFinished(
+      reports: reports,
+      shown: [
+        ShownStep(
+          name: 'swipe',
+          refresh: const Duration(microseconds: 8333),
+          times: [
+            Duration.zero,
+            for (final gap in gaps)
+              Duration(microseconds: ((at += gap) * 1000).round()),
+          ],
+        ),
+      ],
+    ),
+  );
+}
 
 void main() {
   group('summarizeSession & format', () {
@@ -215,6 +244,131 @@ void main() {
       expect(text, contains('Slow frames'));
       expect(text, contains('build 12.0'));
       expect(text, contains('garbage collected'));
+    });
+
+    group('what the screen showed', () {
+      const even = [16.7, 16.7, 16.6, 16.7];
+      const uneven = [16.7, 8.3, 25.0, 33.3];
+
+      PhoneSession session(List<double> base, List<double> other) =>
+          PhoneSession(
+            app: 'dev.gerak.shop',
+            ways: const ['old', 'new'],
+            fps: 60,
+            runs: [
+              for (var i = 0; i < 3; i += 1) ...[
+                _showed('old', i, base),
+                _showed('new', i, other),
+              ],
+            ],
+          );
+
+      test(
+        'has a table of its own, and the hint when the app logs nothing',
+        () {
+          final text = formatSummary(
+            summarizeSession(session(uneven, even)),
+            showSlow: false,
+          );
+          expect(text, contains('What the screen showed (aim: 60 a second):'));
+          expect(
+            text,
+            matches(RegExp(r'swipe +3 +15 +48\.0 +75% +50% +33\.3 ms')),
+          );
+          expect(
+            text,
+            matches(RegExp(r'swipe +3 +15 +60\.0 +0% +0% +16\.7 ms')),
+          );
+          expect(text, contains('No FRAMES lines'));
+          expect(text, isNot(contains('no stretches')));
+        },
+      );
+
+      test('is better with more pictures a second and fewer uneven ones', () {
+        Map<String, ComparisonVerdict> verdicts(
+          List<double> base,
+          List<double> other,
+        ) => {
+          for (final c in summarizeSession(session(base, other)).comparisons)
+            c.metric: c.verdict,
+        };
+        expect(verdicts(uneven, even), {
+          'shown/s': ComparisonVerdict.better,
+          'uneven': ComparisonVerdict.better,
+        });
+        expect(verdicts(even, uneven), {
+          'shown/s': ComparisonVerdict.worse,
+          'uneven': ComparisonVerdict.worse,
+        });
+        expect(
+          formatSummary(
+            summarizeSession(session(uneven, even)),
+            showSlow: false,
+          ),
+          matches(RegExp(r'uneven +75% +0% +better')),
+        );
+      });
+
+      test('stands beside what the app logged', () {
+        final text = formatSummary(
+          summarizeSession(
+            PhoneSession(
+              app: 'dev.gerak.shop',
+              ways: const ['default'],
+              runs: [
+                _showed(
+                  'default',
+                  0,
+                  even,
+                  reports: [_report('open toy', avg: 16.7)],
+                ),
+              ],
+            ),
+          ),
+          showSlow: false,
+        );
+        expect(text, contains('open toy'));
+        expect(text, contains('(aim: a picture in each refresh)'));
+      });
+
+      test('says so when Android knew of no pictures', () {
+        final text = formatSummary(
+          summarizeSession(
+            const PhoneSession(
+              app: 'dev.gerak.shop',
+              ways: ['default'],
+              runs: [
+                PhoneRunResult(
+                  way: 'default',
+                  startIndex: 0,
+                  outcome: RunFinished(reports: [], noLayer: true),
+                ),
+              ],
+            ),
+          ),
+          showSlow: false,
+        );
+        expect(
+          text,
+          contains('Android knew of no pictures of the app in 1 start'),
+        );
+      });
+
+      test('goes into the JSON with its gaps', () {
+        final runs = session(uneven, even).toJson()['runs']! as List<Object?>;
+        final shown =
+            ((runs.first! as Map<String, Object?>)['shown']! as List<Object?>)
+                .single;
+        expect(shown, {
+          'step': 'swipe',
+          'pictures': 5,
+          'shown_per_second': 48.019,
+          'uneven': 0.75,
+          'held': 0.5,
+          'longest': 33.3,
+          'gaps': uneven,
+        });
+      });
     });
   });
 }

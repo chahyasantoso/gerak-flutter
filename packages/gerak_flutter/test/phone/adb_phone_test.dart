@@ -23,16 +23,23 @@ final class _FakeProcessRunner implements ProcessRunner {
 final class _PhoneShell implements ProcessRunner {
   final String zen;
   final String windows;
+  final String latency;
   bool touched = false;
 
-  _PhoneShell({required this.zen, required this.windows});
+  _PhoneShell({required this.zen, required this.windows, this.latency = ''});
 
   @override
   Future<ProcessOutput> run(String executable, List<String> arguments) async {
     final result = Process.runSync('sh', [
       '-c',
       "settings() { echo '$zen'; }\n"
-          "dumpsys() { printf '%s' '$windows'; }\n"
+          'dumpsys() {\n'
+          '  if [ "\$1" = "SurfaceFlinger" ]; then\n'
+          "    printf '%s' '$latency'\n"
+          '  else\n'
+          "    printf '%s' '$windows'\n"
+          '  fi\n'
+          '}\n'
           'input() { echo TOUCHED; }\n'
           '${arguments.last}',
     ]);
@@ -180,12 +187,14 @@ void main() {
       Future<(StepResult, bool touched)> touch({
         String zen = '1',
         required String windows,
+        String? layer,
+        String latency = '',
       }) async {
-        final shell = _PhoneShell(zen: zen, windows: windows);
+        final shell = _PhoneShell(zen: zen, windows: windows, latency: latency);
         final result = await AdbPhone(
           shell,
           serial: 'dev1',
-        ).step(app, step, const ScreenSize(1000, 2000));
+        ).step(app, step, const ScreenSize(1000, 2000), layer: layer);
         return (result, shell.touched);
       }
 
@@ -241,7 +250,95 @@ void main() {
         expect(result, isA<StepDndOff>());
         expect(touched, isFalse);
       });
+
+      test(
+        'reads the last shown picture before the touch when layer is given',
+        () async {
+          final (result, touched) = await touch(
+            windows: screen(0, window(inFront)),
+            layer: 'SurfaceView[$app/$app.MainActivity](BLAST)#123',
+            latency:
+                '8333333\n'
+                '1000000000\t1000010000\t1000005000\n'
+                '1000016667\t1000026667\t1000020000\n',
+          );
+          expect(
+            result,
+            isA<StepOk>().having(
+              (ok) => ok.shownBefore,
+              'shownBefore',
+              const Duration(microseconds: 1000027),
+            ),
+          );
+          expect(touched, isTrue);
+        },
+      );
     }, skip: _hasShell ? false : 'needs sh');
+
+    test(
+      'pictureLayer picks the app layer with the most shown pictures',
+      () async {
+        final runner = _FakeProcessRunner((_, args) {
+          final cmd = args.last;
+          if (cmd.contains('SurfaceFlinger --list')) {
+            return const ProcessOutput(
+              exitCode: 0,
+              stdout:
+                  'dev.gerak.shop/dev.gerak.shop.MainActivity#10\r\n'
+                  'RequestedLayerState{SurfaceView[dev.gerak.shop/dev.gerak.shop.MainActivity](BLAST)#11 parentId=10 z=0}\r\n',
+              stderr: '',
+            );
+          }
+          if (cmd.contains('#10')) {
+            return const ProcessOutput(
+              exitCode: 0,
+              stdout: '8333333\r\n0\t0\t0\r\n',
+              stderr: '',
+            );
+          }
+          if (cmd.contains('#11')) {
+            return const ProcessOutput(
+              exitCode: 0,
+              stdout:
+                  '8333333\r\n'
+                  '1000000000\t1000016667\t1000010000\r\n'
+                  '1000016667\t1000033333\t1000025000\r\n',
+              stderr: '',
+            );
+          }
+          return const ProcessOutput(exitCode: 0, stdout: '', stderr: '');
+        });
+
+        final phone = AdbPhone(runner, serial: 'dev1');
+        expect(
+          await phone.pictureLayer('dev.gerak.shop'),
+          'SurfaceView[dev.gerak.shop/dev.gerak.shop.MainActivity](BLAST)#11',
+        );
+      },
+    );
+
+    test(
+      'pictureLayer returns null when no layer has shown pictures',
+      () async {
+        final runner = _FakeProcessRunner((_, args) {
+          if (args.last.contains('SurfaceFlinger --list')) {
+            return const ProcessOutput(
+              exitCode: 0,
+              stdout: 'dev.gerak.shop/dev.gerak.shop.MainActivity#10\r\n',
+              stderr: '',
+            );
+          }
+          return const ProcessOutput(
+            exitCode: 0,
+            stdout: '8333333\r\n0\t0\t0\r\n',
+            stderr: '',
+          );
+        });
+
+        final phone = AdbPhone(runner, serial: 'dev1');
+        expect(await phone.pictureLayer('dev.gerak.shop'), isNull);
+      },
+    );
 
     test('reads the log of the app, and of no other', () async {
       final runner = _FakeProcessRunner((_, args) {
