@@ -672,6 +672,69 @@ void main() {
     expect(nodeB.read('x'), 44);
   });
 
+  testWidgets('a prop swapped for another has both in its place for a while', (
+    tester,
+  ) async {
+    final stage = makeStage();
+    addTearDown(stage.dispose);
+
+    Widget build(List<String> names) => wrap(
+      GerakTheater<_Order, Never>(
+        engine: stage.engine,
+        state: const _Delivered(),
+        props: [
+          for (final name in names)
+            Prop.always(
+              name,
+              leaves: (_, _) => const Back(Glide(300)),
+              child: const SizedBox.square(dimension: 20),
+            ),
+        ],
+      ),
+    );
+    List<String> shown() => [
+      for (final moved in tester.widgetList<Moved>(find.byType(Moved)))
+        moved.node.name,
+    ];
+
+    await tester.pumpWidget(build(['floor', 'red', 'lamp']));
+    await tester.pumpWidget(build(['floor', 'blue', 'lamp']));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(shown().first, 'floor');
+    expect(shown().last, 'lamp');
+    expect(shown(), unorderedEquals(['floor', 'red', 'blue', 'lamp']));
+
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(shown(), ['floor', 'blue', 'lamp']);
+  });
+
+  testWidgets('a theater may be empty, and be filled and emptied', (
+    tester,
+  ) async {
+    final stage = makeStage();
+    addTearDown(stage.dispose);
+
+    Widget build(List<Prop<_Order, Never>> props) => wrap(
+      GerakTheater<_Order, Never>(
+        engine: stage.engine,
+        state: const _Delivered(),
+        props: props,
+      ),
+    );
+    await tester.pumpWidget(build(const []));
+    expect(find.byType(Moved), findsNothing);
+    await tester.pumpWidget(
+      build([Prop.always('box', child: const SizedBox.square(dimension: 20))]),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(Moved), findsOneWidget);
+    await tester.pumpWidget(build(const []));
+    await tester.pumpAndSettle();
+    expect(find.byType(Moved), findsNothing);
+    expect(stage.engine.inspectAll(), isEmpty);
+  });
+
   testWidgets('disposal while a prop is leaving leaves no errors or timers', (
     tester,
   ) async {
