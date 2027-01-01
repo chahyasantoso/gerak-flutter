@@ -20,6 +20,8 @@ a phone: for stutter, use the `gerak-smooth` skill.
 | A layout that must work on a phone too | the same scene check with `size: const Size(390, 844)` as well |
 | A reel or video | `renderReel(tester, () => const MyReel(), ms: ..., out: 'build/reel', verify: true, sheet: ..., mp4: 'build/reel.mp4')` |
 | A video of an app being used | the same with `script:` (a `SceneScript`) in place of `ms:`, so its taps and drags play at their frames |
+| Whether a change of the code changed anything that is seen | `renderReel(..., against: 'test/goldens/reel')`, and look at its `diffSheet`; approve with `flutter test --update-goldens`, on the same machine |
+| Pictures of an app that runs, step by step | give its stage a `HeldClock`, and call `forward(ms)` before each picture |
 
 `dart run gerak_flutter:check` is the same command for an app that depends only on gerak_flutter. The motion file
 must not import Flutter; the command says so if it does. `checkScene` and `renderReel` come from

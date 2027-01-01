@@ -237,3 +237,5 @@ Not worth a change now: the engine looks at every resting element on each frame.
   `counters:`, and knows nothing of 3D.
 - **Step 5b:** under reduced motion, what leaves fades where it is and is never seen where it would have gone. `Prop.of` shows a role from a
   file with no widgets in it, so `checkStates` runs in plain Dart. `GerakTheater(frames:)` tells a `FrameLog` each change.
+- **Step 6c:** pictures are approved with Flutter's own `--update-goldens`, so there is no new flag to learn. Comparing is exact, with no
+  margin: text is drawn a little differently on another system, so approving and comparing belong on the same machine.

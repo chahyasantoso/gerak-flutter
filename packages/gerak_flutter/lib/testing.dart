@@ -7,6 +7,13 @@
 /// measures text, as both of them do. Import it from tests only: it depends on flutter_test.
 library;
 
+export 'src/testing/approved_pictures.dart'
+    show
+        ChangedPicture,
+        MissingPicture,
+        NewPicture,
+        PictureDifference,
+        ResizedPicture;
 export 'src/testing/capture.dart' show loadSdkFonts;
 export 'src/testing/paint_probe.dart'
     show RepaintTracker, fractionalOpacityLayerCount, repaintBoundaryOf;

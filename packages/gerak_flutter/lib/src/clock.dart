@@ -1,4 +1,4 @@
-import 'dart:async' show scheduleMicrotask;
+import 'dart:async' show Completer, scheduleMicrotask;
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart' show RenderObject;
@@ -219,5 +219,66 @@ T holdMidFrameDraws<T>(T Function() fn) {
     return fn();
   } finally {
     FrameClock._held -= 1;
+  }
+}
+
+/// A Flutter clock that stands still until [forward] moves it on.
+///
+/// For a running app that an outside program steps through its motion, with a picture after each
+/// step. A frame Flutter draws for another reason doesn't move its time.
+final class HeldClock implements HoldingFrameClock {
+  double _now;
+  late final FrameClock _inner;
+  final Set<Completer<void>> _undrawn = {};
+
+  /// Creates a held clock starting at [start] ms (default 0), using [binding] or the app's own.
+  HeldClock({double start = 0, SchedulerBinding? binding}) : _now = start {
+    _inner = FrameClock(now: () => _now, binding: binding);
+  }
+
+  /// The binding that runs frames; the app's own when null.
+  SchedulerBinding? get binding => _inner.binding;
+
+  @override
+  double now() => _inner.now();
+
+  @override
+  bool get midFrame => _inner.midFrame;
+
+  @override
+  bool holdDraw(void Function() draw) => _inner.holdDraw(draw);
+
+  @override
+  void schedule(void Function() tick) => _inner.schedule(tick);
+
+  /// Whether [stop] was called.
+  bool get stopped => _inner.stopped;
+
+  /// Moves the time on by [ms], and asks Flutter for a frame. The future completes once that frame,
+  /// the first to show the new time, is drawn. After [stop] it does nothing.
+  Future<void> forward(double ms) {
+    if (!(ms >= 0 && ms.isFinite)) {
+      throw ArgumentError.value(ms, 'ms', 'is not a time to go forward by');
+    }
+    if (stopped) return Future<void>.value();
+    _now += ms;
+    final drawn = Completer<void>();
+    _undrawn.add(drawn);
+    _inner.schedule(() {
+      (binding ?? SchedulerBinding.instance).addPostFrameCallback((_) {
+        if (_undrawn.remove(drawn)) drawn.complete();
+      });
+    });
+    return drawn.future;
+  }
+
+  /// Cancels the frames this clock asked for, as [FrameClock.stop] does. Whoever waits for a
+  /// [forward] waits no longer.
+  void stop() {
+    _inner.stop();
+    for (final drawn in _undrawn) {
+      drawn.complete();
+    }
+    _undrawn.clear();
   }
 }
