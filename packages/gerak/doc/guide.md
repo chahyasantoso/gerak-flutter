@@ -874,6 +874,10 @@ are what made the difference in the shop example. To hunt down a stutter, follow
     snapshots).
   - `FittedBox(child: AsPicture(oversample: maxScale, child: ...))` when a box scales it without a node, or a
     `RouteMotion` with `picture`. Give `oversample` the largest scale it is shown at, or it blurs there.
+- **Draw a rim and a shadow once.** A sticker's rim is often drawn as twelve copies of the picture in a circle and its
+  shadow as some more, all again in every frame. `Rimmed(image: cutOut, rim: 4, color: white, shadow: Shadow(...))` draws
+  them once and keeps them as one picture. Measured on a phone with four large stickers that move: 32% late frames with the
+  copies and none with `Rimmed`. It isn't for a picture that changes in every frame, such as a live 3D figure.
 - **Isolate moving parts, ink ripples, and `Hero` shuttles.**
   - Pass `repaintBoundary: true` on `Moved` when a moving header, step bar, or panel sits inside a sheet shadow,
     `Viewport`, or stacked route: it places repaint boundaries on both sides of the transform so movement dirties

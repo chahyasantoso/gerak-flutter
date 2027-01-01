@@ -6,6 +6,8 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
 
 ## Unreleased
 
+- **gerak_flutter:** `Rimmed` shows a cut-out picture with a rim and a soft shadow, like a sticker. Both are drawn once and
+  kept, so it costs no more in a frame than the picture alone.
 - **gerak_scene:** `cameraOnPart` and `partInWholeDots` draw only the part of a page that a 3D model fills, with the same
   picture, so the graphics chip has less to do.
 - **gerak:** `Element.stay()` calls an exit off and `Element.stop(waiting: true)` drops the runs that have not begun, for
