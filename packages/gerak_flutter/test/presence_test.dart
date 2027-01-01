@@ -502,7 +502,7 @@ void main() {
     );
 
     testWidgets(
-      're-adding a key mid-exit cleanly cancels leaving entry and re-enters from last pose',
+      're-adding a key mid-exit calls the exit off and re-enters from the last pose',
       (tester) async {
         final clock = ManualClock();
         final engine = createEngine<Object?>(
@@ -551,17 +551,14 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.byKey(const ValueKey<String>('tile-b')), findsOneWidget);
 
-        final reenteredNodeB = nodes['b']!.last;
-        expect(identical(reenteredNodeB, firstNodeB), isFalse);
-        expect(reenteredNodeB.opacity, closeTo(midOpacity, 0.05));
+        expect(nodes['b']!.last, same(firstNodeB));
+        expect(firstNodeB.opacity, closeTo(midOpacity, 0.05));
 
-        // Advance clock: old node is cleanly disposed, new node reaches opacity 1.
         clock.step(300);
         await tester.pump();
 
         expect(tester.takeException(), isNull);
-        expect(() => firstNodeB.addListener(() {}), throwsFlutterError);
-        expect(reenteredNodeB.opacity, closeTo(1, 1e-6));
+        expect(firstNodeB.opacity, closeTo(1, 1e-6));
         expect(find.byKey(const ValueKey<String>('tile-b')), findsOneWidget);
       },
     );
@@ -952,8 +949,8 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(cues.last.calm, isTrue);
-        expect(() => firstB.addListener(() {}), throwsFlutterError);
-        expect(nodes['b']!.last.opacity, closeTo(1, 1e-6));
+        expect(nodes['b']!.last, same(firstB));
+        expect(firstB.opacity, closeTo(1, 1e-6));
       },
     );
 

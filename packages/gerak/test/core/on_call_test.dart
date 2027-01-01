@@ -13,6 +13,7 @@ String kindOf<N>(Call<N> call) => switch (call) {
   StopCall() => 'stop',
   CutCall() => 'cut',
   RemoveCall() => 'remove',
+  StayCall() => 'stay',
   ValueCall() => 'value',
   SmoothCall() => 'smooth',
   SetCall() => 'set',

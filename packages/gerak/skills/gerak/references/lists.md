@@ -22,7 +22,8 @@ all three.
   the run ends, with `element.removeWith(...)` or an `engine.cross` on the run's end time. The items below slide up
   from where they were: start their offset run while the list rebuilds (gerak draws a run started mid-frame in that
   frame), never from a post-frame callback, or the next item shows in the gap for one frame (a flicker the scene
-  check reports as a jump). `remove(now: true)` cuts short an exit still playing.
+  check reports as a jump). `remove(now: true)` cuts short an exit still playing, and `stay()` calls it off when the
+  item comes back: `if (element.stay()) element.springTo(shown)`.
 - Key every item by its id (`ValueKey(item.id)`) so Flutter keeps each `State`, and its node, with its item.
 
 ## Layout moves (reorder, shuffle, reflow)

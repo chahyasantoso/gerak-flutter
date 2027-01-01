@@ -589,12 +589,11 @@ void _setSmooth(
   double keepFrom,
   bool jump,
 ) {
-  _dropSegmentAt(value, at);
+  final current = _takeOver(value, at);
   if (jump) {
     _addSmoothSegment(value, SmoothSegment(at, 0, 0, to, at), keepFrom);
     return;
   }
-  final current = _smoothStateAt(value, at);
   final offset = current.n - to;
   final speed = current.speed;
   final lands = at + springLanding(offset, speed, value.options);
@@ -605,11 +604,14 @@ void _setSmooth(
   );
 }
 
-/// Drops the segment made at [at], if any, so another one at that time takes its place.
-void _dropSegmentAt(SmoothValueState value, double at) {
-  if (value.segments.isNotEmpty && value.segments.last.at == at) {
-    value.segments.removeLast();
-  }
+/// Drops the segment made at [at], if any, so another one at that time takes its place, and returns
+/// where that one sets off from: where the dropped one jumped to, else where the value was.
+({double n, double speed}) _takeOver(SmoothValueState value, double at) {
+  final last = value.segments.lastOrNull;
+  if (last == null || last.at != at) return _smoothStateAt(value, at);
+  value.segments.removeLast();
+  final jumped = last.lands == at;
+  return jumped ? (n: last.to, speed: 0) : _smoothStateAt(value, at);
 }
 
 /// Adds [segment] and forgets those before [keepFrom].
@@ -639,9 +641,8 @@ void _followFling(
   double at,
   double keepFrom,
 ) {
-  _dropSegmentAt(value, at);
   final options = value.options;
-  var (:n, :speed) = _smoothStateAt(value, at);
+  var (:n, :speed) = _takeOver(value, at);
   final steps = <FollowStep>[];
   final count = math.max(1, ((fling.lands - at) / _followStepMs).ceil());
   var from = at;

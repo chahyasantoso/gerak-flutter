@@ -2,6 +2,7 @@ import 'dart:developer' as developer;
 import 'dart:math' as math;
 
 import '../moves/math/decay.dart' show decayRateNormal, decayRestSpeed;
+import '../moves/math/numbers.dart' show mix;
 import '../moves/math/spring.dart';
 import 'compose.dart' show identity;
 import 'element.dart';
@@ -480,6 +481,20 @@ final class _Engine<N> implements Engine<N> {
     }
   }
 
+  /// The leaving elements it has been told of that a run on them does nothing.
+  final Set<int> _debugToldLeaving = {};
+
+  void _debugRunOnLeaving(ElementState<N> element, String move) {
+    if (!_elements.contains(element) || !_debugToldLeaving.add(element.id)) {
+      return;
+    }
+    // ignore: avoid_print
+    print(
+      'gerak: the move "$move" on ${element.node} does nothing, because the element is leaving; '
+      'call stay() first to call its exit off',
+    );
+  }
+
   Step _guard(RunState<N> run, Step step) => (t, start) {
     try {
       return step(t, start);
@@ -809,9 +824,7 @@ final class _Engine<N> implements Engine<N> {
 
   /// The nodes with an element, or with one that a rewind can bring back: one made again on the
   /// node of an element let go keeps it.
-  Set<N> _nodesInUse(
-    EngineHistory<N, _AfterTimer, _PendingCue<N>> history,
-  ) => {
+  Set<N> _nodesInUse(EngineHistory<N, _AfterTimer, _PendingCue<N>> history) => {
     for (final element in _elements) element.node,
     for (final gone in history.gone) gone.element.node,
   };
@@ -2374,6 +2387,11 @@ final class _ElementHandle<N> implements Element<N> {
       }
       engine._schedule();
       runState = made;
+    } else {
+      assert(() {
+        engine._debugRunOnLeaving(_state, move.name);
+        return true;
+      }());
     }
     final handle = _RunHandle<N, P>(this, move, runId, runState);
     engine._runHandles[handle] = (
@@ -2439,12 +2457,15 @@ final class _ElementHandle<N> implements Element<N> {
   });
 
   @override
-  void stop({String? lane}) {
+  void stop({String? lane, bool waiting = false}) {
     _engine.resume();
+    final now = _engine._clock.now();
     for (final state in lanesInOrder(_state)) {
       if (lane != null && state.name != lane) continue;
+      // An exit that waits is called off by stay, which keeps the element too.
+      if (waiting && identical(state, _state.exit)) continue;
       for (final run in [...state.runs]) {
-        if (run.dropped) continue;
+        if (run.dropped || (waiting && run.startAt <= now)) continue;
         _RunHandle<N, Object?>(this, _noMove, run.id, run).stop();
       }
     }
@@ -2524,6 +2545,75 @@ final class _ElementHandle<N> implements Element<N> {
     // Often called as a widget is disposed, when Flutter takes no rebuilds: nothing it shows needs
     // this frame, so the exit starts on the next tick.
     engine._schedule(drawNow: false);
+  }
+
+  @override
+  bool stay() {
+    final engine = _engine;
+    engine
+      ..resume()
+      .._failed = null;
+    engine._emit(StayCall(engine._calledAt, id));
+    if (!engine._elements.contains(_state)) return false;
+    if (_state.removeAt == null) return true;
+    final now = engine._settleBefore();
+    final after = _afterExit(now);
+    engine
+      .._remember(_state, now)
+      .._wake(_state);
+    for (final run in [..._state.exit.runs]) {
+      _drop(run);
+    }
+    _state.removeAt = null;
+    if (after != null) {
+      engine._begin(
+        _state,
+        engine._laneNamed(_state, _main)!,
+        engine._ids++,
+        after,
+        now,
+        null,
+        'stay',
+        holds: (_) => false,
+      );
+    }
+    engine._relearn(now, engine._around(_state));
+    if (_state.notifiedLeaving) {
+      _state.notifiedLeaving = false;
+      // Taken out and put back, a node that was leaving is in place again.
+      if (!engine.disposed) {
+        engine._writer.detach(_state.node, keep: true);
+        engine._writer.write(_state.node, _state.written ?? _state.rest);
+      }
+      engine._dirty = true;
+    }
+    engine._schedule();
+    return true;
+  }
+
+  /// What the main lane shows once the exit is gone: where the exit has what it moves, and for one
+  /// ms on from there at its speed, so that a run started at [now] learns it. Null if the exit moves
+  /// nothing yet.
+  Step? _afterExit(double now) {
+    final moved = {
+      for (final run in _state.exit.runs)
+        if (run.startAt <= now) ...claims(_state, run, now),
+    };
+    if (moved.isEmpty) return null;
+    final main = _engine._laneNamed(_state, _main)!;
+    final speed = elementSpeeds(_state, now);
+    final pose = compose(_state, now)
+      ..removeWhere((key, _) => !moved.contains(key));
+    final next = pose.map(
+      (key, value) => MapEntry(key, value + (speed[key] ?? 0) / 1000),
+    );
+    final from = shareOf(_state, main, pose, now);
+    final to = shareOf(_state, main, next, now + 1);
+    return (t, _) => t > 1
+        ? null
+        : from.map(
+            (key, value) => MapEntry(key, mix(value, to[key] ?? value, t)),
+          );
   }
 }
 

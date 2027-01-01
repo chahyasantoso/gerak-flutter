@@ -6,6 +6,11 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
 
 ## Unreleased
 
+- **gerak:** `Element.stay()` calls an exit off and `Element.stop(waiting: true)` drops the runs that have not begun, for
+  taps that come faster than the motion. `GerakPresence` and `SliverGerakPresence` use it: an item that comes back while it
+  leaves turns round where it is, in the same widget.
+- **gerak, fixed:** a run started right after a `set` took the jump for speed, and a smoothed value set twice at one moment
+  lost a jump.
 - **gerak_flutter:** `Scrim` paints a dimming backdrop from a `GerakNode`'s opacity inside its own `RepaintBoundary`,
   with 8-bit alpha quantisation, zero rebuilds, zero `OpacityLayer`, and `onTap` / `absorbPointers` gated on
   `hiddenBelow`.

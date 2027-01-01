@@ -631,14 +631,27 @@ abstract interface class Element<N> implements Identified {
 
   /// Stops the runs in [lane], or in every lane when it is null, where they are: each lane keeps
   /// the pose it reached, as [Run.stop] does for one run.
-  void stop({String? lane});
+  ///
+  /// With [waiting], only those whose `at` is still to come, and what moves goes on. A run that
+  /// waits starts at its time whatever was asked for since, so call those off before asking for
+  /// something else: `card..stop(waiting: true)..springTo({'x': 40})`.
+  void stop({String? lane, bool waiting = false});
 
   /// Takes the element out at [at] or now, with no exit. An element already leaving ignores it,
   /// unless [now] is true: then its exit is cut short and it goes at once.
   void remove({double? at, bool now = false});
 
-  /// Plays [exit] from [at] or now, then takes the element out.
+  /// Plays [exit] from [at] or now, then takes the element out. Until then it takes no runs,
+  /// unless [stay] calls the exit off.
   void removeWith<P>(Move<P> exit, P params, {double? at});
+
+  /// Calls a [remove] or [removeWith] off, whether it has begun or still waits, and returns whether
+  /// the element is still there: false once it was taken out.
+  ///
+  /// What the exit moved rests where it is, and a run started now sets off from there at the speed
+  /// it had: `if (card.stay()) card.springTo({'x': 0, 'opacity': 1})`. What the exit left alone
+  /// goes on as it was.
+  bool stay();
 
   /// The runs the element holds at the clock's now, oldest first; reading it changes no pose.
   List<RunInfo> runs();
@@ -935,6 +948,13 @@ final class RemoveCall<N> extends Call<N> {
     this.at, {
     this.now = false,
   });
+}
+
+/// [Element.stay] called an exit off.
+final class StayCall<N> extends Call<N> {
+  /// The element's id.
+  final int element;
+  const StayCall(super.time, this.element);
 }
 
 /// [Engine.value] made a value.

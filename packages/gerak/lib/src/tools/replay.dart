@@ -118,6 +118,8 @@ void replay<N>(
                 el.removeWith<P>(move, params, at: at),
           );
         }
+      case StayCall<N>(:final element):
+        _known(elements, element, 'element').stay();
       case ValueCall<N>(
         :final value,
         :final initial,

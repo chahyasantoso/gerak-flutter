@@ -721,6 +721,7 @@ _PassResult _runPass(
       case StopCall<MotionToken>():
       case CutCall<MotionToken>():
       case RemoveCall<MotionToken>():
+      case StayCall<MotionToken>():
       case ValueCall<MotionToken>():
       case SmoothCall<MotionToken>():
       case SetCall<MotionToken>():

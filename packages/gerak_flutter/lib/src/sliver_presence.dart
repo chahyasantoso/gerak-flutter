@@ -102,7 +102,6 @@ final class _SliverEntry<T> {
   final ValueKey<int> subtreeKey;
   PresenceItemState state;
   PresenceCue? pendingEnterCue;
-  Pose? initialRestPose;
   GerakNode? node;
   GerakElement<Object?>? element;
 
@@ -112,7 +111,6 @@ final class _SliverEntry<T> {
     required this.subtreeKey,
     required this.state,
     this.pendingEnterCue,
-    this.initialRestPose,
   });
 }
 
@@ -214,14 +212,7 @@ class _SliverGerakPresenceState<T> extends State<SliverGerakPresence<T>> {
     return holdMidFrameDraws(() {
       final cue = entry.pendingEnterCue;
       entry.pendingEnterCue = null;
-      final overrideRest = entry.initialRestPose;
-      entry.initialRestPose = null;
-
-      final rest = overrideRest != null && overrideRest.isNotEmpty
-          ? overrideRest
-          : cue != null
-          ? _enterRest(cue)
-          : _atRest;
+      final rest = cue == null ? _atRest : _enterRest(cue);
 
       final node = GerakNode(
         name: presenceNodeName(widget.name, entry.itemKey),
@@ -311,10 +302,10 @@ class _SliverGerakPresenceState<T> extends State<SliverGerakPresence<T>> {
         }
       }
 
-      // 1. Walk prior entries to classify surviving, leaving, and cancelled
-      //    re-entering entries while preserving relative display positions.
+      // 1. Walk prior entries to classify surviving, leaving, and returning
+      //    entries while preserving relative display positions. One that comes
+      //    back while it leaves survives as it is, its exit called off.
       final survivingByKey = <Object, _SliverEntry<T>>{};
-      final reenterPoseByKey = <Object, Pose>{};
       final leavingAtHead = <_SliverEntry<T>>[];
       final leavingAfterKey = <Object, List<_SliverEntry<T>>>{};
       Object? lastSurvivingKey;
@@ -326,11 +317,10 @@ class _SliverGerakPresenceState<T> extends State<SliverGerakPresence<T>> {
         switch (entry.state) {
           case LeavingPresence():
             if (incomingKeys.contains(key)) {
-              final node = entry.node;
-              if (node != null && node.pose.isNotEmpty) {
-                reenterPoseByKey[key] = Pose.of(node.pose);
+              if (entry.element?.stay() ?? false) {
+                survivingByKey[key] = entry;
+                lastSurvivingKey = key;
               }
-              entry.element?.remove(now: true);
             } else if (lastSurvivingKey == null) {
               leavingAtHead.add(entry);
             } else {
@@ -392,7 +382,7 @@ class _SliverGerakPresenceState<T> extends State<SliverGerakPresence<T>> {
         final item = widget.items[i];
         final key = widget.itemKey(item);
         final surviving = survivingByKey[key];
-        if (surviving != null) {
+        if (surviving != null && surviving.state.isActive) {
           surviving
             ..item = item
             ..state = const PresentPresence();
@@ -404,16 +394,20 @@ class _SliverGerakPresenceState<T> extends State<SliverGerakPresence<T>> {
             calm: reduced,
           );
           enterBatchIndex += 1;
-          nextEntries.add(
-            _SliverEntry<T>(
-              itemKey: key,
-              item: item,
-              subtreeKey: ValueKey<int>(_nextId++),
-              state: const EnteringPresence(),
-              pendingEnterCue: cue,
-              initialRestPose: reenterPoseByKey[key],
-            ),
-          );
+          final entry =
+              surviving ??
+              _SliverEntry<T>(
+                itemKey: key,
+                item: item,
+                subtreeKey: ValueKey<int>(_nextId++),
+                state: const EnteringPresence(),
+                pendingEnterCue: cue,
+              );
+          entry
+            ..item = item
+            ..state = const EnteringPresence();
+          if (entry.element case final element?) _runEnter(element, cue);
+          nextEntries.add(entry);
         }
         final anchoredLeaving = leavingAfterKey.remove(key);
         if (anchoredLeaving != null) {
