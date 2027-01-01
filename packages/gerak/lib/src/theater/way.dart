@@ -1,3 +1,4 @@
+import '../core/bound_move.dart';
 import '../core/types.dart';
 import '../moves/math/ease.dart';
 import '../moves/math/spring.dart';
@@ -95,14 +96,13 @@ final class Swing extends Way {
       Swing(this.ms, bounce: bounce, late: late + ms, cue: cue);
 
   @override
-  Bound to(Pose place) =>
-      <R>(use) => use(
-        springTo,
-        SpringToParams(
-          to: place,
-          spring: SpringOptions.feel(ms: ms, bounce: bounce),
-        ),
-      );
+  Bound to(Pose place) => BoundMove(
+    springTo,
+    SpringToParams(
+      to: place,
+      spring: SpringOptions.feel(ms: ms, bounce: bounce),
+    ),
+  ).use;
 
   @override
   Record get _settings => (Swing, ms, bounce, late, cue);
@@ -128,11 +128,10 @@ final class Glide extends Way {
       Glide(this.ms, ease: ease, distance: distance, late: late + ms, cue: cue);
 
   @override
-  Bound to(Pose place) =>
-      <R>(use) => use(
-        _glide,
-        EaseToParams(to: place, ms: ms, ease: ease, distance: distance),
-      );
+  Bound to(Pose place) => BoundMove(
+    _glide,
+    EaseToParams(to: place, ms: ms, ease: ease, distance: distance),
+  ).use;
 
   @override
   Record get _settings => (Glide, ms, ease, distance, late, cue);
@@ -147,8 +146,7 @@ final class Jump extends Way {
   Jump after(double ms) => Jump(late: late + ms, cue: cue);
 
   @override
-  Bound to(Pose place) =>
-      <R>(use) => use(jumpTo, place);
+  Bound to(Pose place) => BoundMove(jumpTo, place).use;
 
   @override
   Record get _settings => (Jump, late, cue);

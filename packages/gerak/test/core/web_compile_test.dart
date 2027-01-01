@@ -5,9 +5,10 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-/// dart2js once crashed on the engine's generic methods, which no test on the VM can show.
+/// dart2js crashed on generic functions of the engine, and later of the theater. No test on the VM
+/// can show that.
 void main() {
-  test('an app that runs and removes elements compiles for the web', () async {
+  test('an app with elements and a theater compiles for the web', () async {
     final folder = await Directory.systemTemp.createTemp('gerak_web');
     addTearDown(() => folder.delete(recursive: true));
     final result = await Process.run(Platform.resolvedExecutable, [

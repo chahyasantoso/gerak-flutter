@@ -11,6 +11,7 @@
 - `package:gerak/theater.dart`, a library of its own for screens with several states. A `Role` says where a thing is in each
   state, a `Choreography` brings everything there from wherever it is, and `checkStates` goes from every state to every
   other, interrupted by every third, and gives what isn't in its place.
+- Fixed: an app that used the theater crashed dart2js, so it could not be compiled for the web.
 - A new skill, `gerak-states`: how to make the table of a screen with several states, and what goes wrong.
 - What `Engine.after` starts begins when it was due, in place of up to a frame late, and timers that start timers no longer
   add up those waits. Timers that come due in one frame run in the order of their times.

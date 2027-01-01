@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import '../moves/math/decay.dart' show decayRateNormal, decayRestSpeed;
 import '../moves/math/numbers.dart' show mix;
 import '../moves/math/spring.dart';
+import 'bound_move.dart';
 import 'compose.dart' show identity;
 import 'element.dart';
 import 'envelope.dart';
@@ -2386,7 +2387,7 @@ final class _ElementHandle<N> implements Element<N> {
     final timeState = time == null ? null : engine._stateOf(time);
     final runId = engine._ids++;
     final laneName = lane ?? _main;
-    final bound = _BoundMove<P>(move, params).use;
+    final bound = BoundMove<P>(move, params).use;
     engine._emit(
       RunCall(engine._calledAt, id, runId, laneName, at, timeState?.id, bound),
     );
@@ -2542,7 +2543,7 @@ final class _ElementHandle<N> implements Element<N> {
 
   @override
   void removeWith<P>(Move<P> exit, P params, {double? at}) {
-    final bound = _BoundMove<P>(exit, params).use;
+    final bound = BoundMove<P>(exit, params).use;
     _remove(bound, (t, start) => exit(t, start, params, _own), exit, at);
   }
 
@@ -2656,19 +2657,6 @@ final class _ElementHandle<N> implements Element<N> {
             (key, value) => MapEntry(key, mix(value, to[key] ?? value, t)),
           );
   }
-}
-
-/// A move with its params, for a [Bound] that hands both to a generic callback. A class rather than
-/// a closure inside `run` and `removeWith`, because dart2js crashes on that closure, so nothing
-/// built on gerak could be compiled for the web.
-final class _BoundMove<P> {
-  final Move<P> _move;
-  final P _params;
-
-  const _BoundMove(this._move, this._params);
-
-  R use<R>(R Function<Q>(Move<Q> move, Q params) callback) =>
-      callback<P>(_move, _params);
 }
 
 // Stands for the move of a run that is only being stopped.
