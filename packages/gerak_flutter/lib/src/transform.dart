@@ -19,6 +19,13 @@ const transformKeys = {
   'scaleY',
 };
 
+/// The keys of [pose] that neither its transform nor the opacity takes: what is left for a painter
+/// or a builder. Not exported.
+Pose numbersOf(Pose pose) => {
+  for (final MapEntry(:key, :value) in pose.entries)
+    if (key != 'opacity' && !transformKeys.contains(key)) key: value,
+};
+
 double? _finite(Pose pose, String name) {
   final value = pose[name];
   return value != null && value.isFinite ? value : null;

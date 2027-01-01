@@ -21,6 +21,7 @@ export 'src/testing/scene_finding.dart'
         DrawnDiffersFinding,
         DrawnUnmovedFinding,
         HeldOverTextFinding,
+        OldPictureFinding,
         ReducedTravelFinding,
         ResizedTextFinding,
         SamePictureFinding,

@@ -492,7 +492,7 @@ void main() {
       fps: 30,
     );
     // Nothing here is moved by gerak, so that is the one error.
-    expect(report.errors, everyElement(startsWith('followed no Moved node')));
+    expect(report.errors, everyElement(startsWith('followed no node')));
     expect(controller.text, 'Leg day');
     expect(seen, ['Leg d', 'Leg da', 'Leg day']);
   });
@@ -519,7 +519,7 @@ void main() {
       ),
     );
     // Nothing here is moved by gerak, so that is the one error.
-    expect(report.errors, everyElement(startsWith('followed no Moved node')));
+    expect(report.errors, everyElement(startsWith('followed no node')));
     expect(held, 1);
     expect(moved.dy, closeTo(90, 1));
   });

@@ -4,6 +4,17 @@
   it had, on the same node and in the same widget, so what the widget remembers lives on. Before, it was made anew at
   rest. A returning row of `SliverGerakPresence` also keeps its place among the rows that still leave.
 - `SignalListenable`, several signals of an engine as one `Listenable`, for a painter's `repaint:` or a `ListenableBuilder`.
+- `Painted` paints with the numbers of a `GerakNode` and `Posed` builds from what it picks of a pose, both only when
+  something they show has changed. `GerakNode.numbers` tells of the same, `GerakNode.read(key)` has an answer for a number
+  that was never written, and `transformKeys` is exported.
+- `checkScene` also follows the numbers that only a painter or a builder shows and reports their jumps, by the range each
+  covers; `allowNumberJumps` names those that may. It waits for them too before it ends.
+- `checkScene(checkRepaints: true)` holds the page against the same page built and painted anew after every step, and
+  reports what still showed something old (`OldPictureFinding`).
+- Fixed: a `Snapshot` kept an old picture when something behind a `RepaintBoundary` inside its child was painted again, as
+  every row of a list is, and when it was given another `image`, `oversample` or `bleed`.
+- Fixed: an `EasedValue` under reduced motion ran a blend of 1 ms. It now goes there at once.
+- Changed: a `switch` over every `SceneFinding` needs `OldPictureFinding`.
 - Fixed: a `RollingCount` that was rolling when reduced motion was switched on rolled to its end. It now rests at once.
 - From gerak: `Element.stay()`, `Element.stop(waiting: true)`, `Engine.watchAny`, `jumpTo`, `EaseToParams(distance:)`, timers
   that keep time, and a fix for runs started right after a `set`.

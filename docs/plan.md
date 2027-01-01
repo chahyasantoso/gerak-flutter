@@ -226,3 +226,7 @@ Not worth a change now: the engine looks at every resting element on each frame.
   same in a recording.
 - **Step 3:** timers run first in a frame, one after another by when they were due, and nothing a timer starts begins before the last
   frame or call. A move can say that it jumps on purpose, `Move(cuts:)`, because `checkMotion` took a `jumpTo` for a fault.
+- **Step 4:** `Painted` has no layer of its own. `Moved(repaintBoundary: true)` gives it one, and the table reads 0 that way. The
+  page built anew is not compared pixel by pixel: a picture that is drawn again lies a fraction of a pixel further, which in the
+  shop was taken for a fault over a hundred times. Nothing is left there now. The check found a fault of our own too: a `Snapshot`
+  kept an old picture when something behind a `RepaintBoundary` inside it was painted again.

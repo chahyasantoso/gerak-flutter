@@ -886,6 +886,12 @@ void main() {
           at: 100,
           message: 'dropped keys: page',
         ),
+        OldPictureFinding(
+          label: 'bar',
+          where: Rect.fromLTWH(1, 2, 3, 4),
+          at: 100,
+          message: 'old picture: bar',
+        ),
       ];
 
       final kinds = <String>[];
@@ -899,6 +905,7 @@ void main() {
             '$kind:$translationPx',
           AutoMotionFinding(:final kind, :final durationMs) =>
             '$kind:$durationMs',
+          OldPictureFinding(:final kind, :final at) => '$kind:$at',
           CostlyOpacityFinding(:final kind, :final frames) => '$kind:$frames',
           SamePictureFinding(:final kind, :final times) => '$kind:$times',
           ResizedTextFinding(:final kind, :final sizes) => '$kind:$sizes',
@@ -924,6 +931,7 @@ void main() {
         'resizedText',
         'awakeAtRest',
         'droppedKeys',
+        'oldPicture',
       ]);
     });
   });

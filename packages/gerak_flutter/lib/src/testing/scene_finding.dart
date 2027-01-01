@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'package:gerak/gerak.dart' show CueEvent, RunCue, TimedCue;
 
 /// A structured finding reported by `checkScene`.
@@ -250,6 +252,42 @@ final class AutoMotionFinding extends SceneFinding {
     'kind': kind,
     'label': label,
     'durationMs': durationMs,
+    'message': message,
+  };
+}
+
+/// Something on the page still showed what was there before: the same page looked different with
+/// everything on it built and painted anew.
+final class OldPictureFinding extends SceneFinding {
+  /// The smallest tracked node that showed it, or null when none is there.
+  final String? label;
+
+  /// The box round all that was different, in logical pixels of the page.
+  final Rect where;
+
+  /// Scene clock time in ms when it was looked at.
+  final double at;
+
+  @override
+  final String message;
+
+  /// Creates an [OldPictureFinding].
+  const OldPictureFinding({
+    required this.label,
+    required this.where,
+    required this.at,
+    required this.message,
+  });
+
+  @override
+  String get kind => 'oldPicture';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'label': ?label,
+    'where': [where.left, where.top, where.width, where.height],
+    'at': at,
     'message': message,
   };
 }

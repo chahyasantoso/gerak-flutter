@@ -16,6 +16,7 @@ a phone: for stutter, use the `gerak-smooth` skill.
 | --- | --- |
 | After every change to the motion file | `dart run gerak:check motion.dart script.json --name <function>` (pure Dart, about a second) |
 | Once the motion is clean, to see the app's looks and wiring | `checkScene(tester, () => const MyApp(), script, sheet: 'build/sheet.png')` in a `flutter test`, with `frame` steps |
+| After making something paint or build less | the same scene check with `checkRepaints: true`, which finds what still shows something old |
 | A layout that must work on a phone too | the same scene check with `size: const Size(390, 844)` as well |
 | A reel or video | `renderReel(tester, () => const MyReel(), ms: ..., out: 'build/reel', verify: true, sheet: ..., mp4: 'build/reel.mp4')` |
 | A video of an app being used | the same with `script:` (a `SceneScript`) in place of `ms:`, so its taps and drags play at their frames |
@@ -57,7 +58,9 @@ Read in this order, and stop as soon as one says the check did not run as meant.
    moment in the motion. A jump is usually a run that starts from a place the node is not at. A one-frame blink is
    usually a layout change (an item removed, a slot moved) drawn a frame before the offset that hides it: start the
    offset's run while that frame builds (in `build` or `didUpdateWidget`), which gerak draws in the same frame, not
-   from a post-frame callback.
+   from a post-frame callback. `bar number fill jumps` (scene check) is a number that a painter or a builder shows, as
+   `fill` of the node `bar`. One that may jump, such as a count that goes up by one, goes in `allowNumberJumps`
+   (`'bar.digit'`, or `'bar'` for all its numbers); a `set` or a `jumpTo` needs no entry.
 4. **`settledOff`** (motion check). Hurried input ends somewhere else than patient input. The final pose must follow
    from the inputs alone, never from the order or timing of the calls.
 5. **`frameRate`** (motion check). A pose differs between 60 and 30 fps: `DateTime.now()`, `Random()` or frame counting
@@ -71,7 +74,9 @@ Read in this order, and stop as soon as one says the check did not run as meant.
    `allowOverlap` when the overlap is meant (`'name *'` covers a node and every node named after it, such as a split text's letters). "Drawn unmoved" is a `Moved` drawn as it is until the engine first wrote its
    node, whose first pose then faded or moved it in one frame: make its element at once, or give the node a starting
    pose with `GerakNode(rest: ...)`. "Dropped keys" is a move that stopped returning a key it returned before, usually when
-   it became calm: return the same keys every time.
+   it became calm: return the same keys every time. "Old picture" (with `checkRepaints`) is a part of the page that looks
+   different once all of it is built and painted anew: what is drawn there was never told of a change. Give its painter a
+   `repaint:`, or use `Painted`, which hears of its own numbers.
    A finding names the named node it is drawn inside, as `roll in#19 (in track 3)`; name a `RollingCount` with `name:`.
 8. **`stillMoving`** (scene check). Nodes still moving when `settle` ran out. A node that loops on purpose for as long
    as the screen shows, such as a creature breathing, goes in `idle`: the wait stops waiting for it and the report
@@ -99,9 +104,9 @@ For motion that starts late or not at all, a `probe` at that moment shows each e
 
 - **`clean` is not a reason to ship: look at the sheet.** The rules find broken motion, not wrong motion. Open the
   sheet PNG and compare it with what was asked for.
-- **`clean` says nothing of what only a painter reads.** The scene check follows where nodes are, how large and how faint. A
-  number such as the height of a painted bar can jump and the report stays clean: check that motion with `gerak:check`,
-  which reads every key, and look at the sheet.
+- **`clean` says nothing of numbers that aren't on a node.** The scene check follows where nodes are, how large and how faint,
+  and every number on them. What a painter takes from elsewhere, such as an `engine.smooth` it reads itself, can jump and
+  the report stays clean: put it on a node, or look at the sheet.
 - **`stillMoving` never decides `clean`.** Read it when the sheet looks wrong; do not chase it otherwise.
 - **Once the motion check is clean and the sheet looks right, the motion is done.** Each further run costs time and
   finds nothing new; run again only after a change.
