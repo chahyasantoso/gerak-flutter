@@ -224,3 +224,5 @@ Not worth a change now: the engine looks at every resting element on each frame.
 - **Step 1:** no run has to know the speed it leaves with. The engine sees by itself which properties a run has just made jump, and
   takes their speed from the ms after in place of the ms before. That covers every move that jumps, not only `set`, and works the
   same in a recording.
+- **Step 3:** timers run first in a frame, one after another by when they were due, and nothing a timer starts begins before the last
+  frame or call. A move can say that it jumps on purpose, `Move(cuts:)`, because `checkMotion` took a `jumpTo` for a fault.

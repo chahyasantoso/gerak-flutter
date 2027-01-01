@@ -99,6 +99,9 @@ For motion that starts late or not at all, a `probe` at that moment shows each e
 
 - **`clean` is not a reason to ship: look at the sheet.** The rules find broken motion, not wrong motion. Open the
   sheet PNG and compare it with what was asked for.
+- **`clean` says nothing of what only a painter reads.** The scene check follows where nodes are, how large and how faint. A
+  number such as the height of a painted bar can jump and the report stays clean: check that motion with `gerak:check`,
+  which reads every key, and look at the sheet.
 - **`stillMoving` never decides `clean`.** Read it when the sheet looks wrong; do not chase it otherwise.
 - **Once the motion check is clean and the sheet looks right, the motion is done.** Each further run costs time and
   finds nothing new; run again only after a change.

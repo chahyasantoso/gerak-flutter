@@ -108,6 +108,7 @@ export 'src/scroll.dart'
         scrollShare,
         scrollSpeed,
         scrollValue;
+export 'src/signal_listenable.dart' show SignalListenable;
 export 'src/sliver_presence.dart' show SliverGerakPresence;
 export 'src/owner.dart' show GerakElementNode, GerakOwner;
 export 'src/rolling.dart' show RollingCount;

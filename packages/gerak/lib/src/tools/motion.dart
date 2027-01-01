@@ -553,6 +553,12 @@ final class _KeepingEngine<N> implements Engine<N> {
       _engine.watch(signal, fn);
 
   @override
+  void Function() watchAny(
+    Iterable<Signal> signals,
+    void Function(List<double> values) fn,
+  ) => _engine.watchAny(signals, fn);
+
+  @override
   void Function() cross(
     Signal signal,
     double at,

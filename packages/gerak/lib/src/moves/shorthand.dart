@@ -39,6 +39,10 @@ extension ElementMotionShortcuts<N> on Element<N> {
     time: time,
   );
 
+  /// Places each property of [to] there at once, at [at] or now, delegating to `run(jumpTo, to)`.
+  Run<Pose> jumpTo(Pose to, {String? lane, double? at}) =>
+      run(timed.jumpTo, to, lane: lane, at: at);
+
   /// Eases each property of [to] there over [ms] milliseconds, delegating to
   /// `run(easeTo, EaseToParams(...))`.
   Run<timed.EaseToParams> easeTo(

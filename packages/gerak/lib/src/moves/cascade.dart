@@ -1,6 +1,6 @@
 import '../../gerak.dart';
 import 'scrub.dart';
-import 'timed.dart';
+import 'shorthand.dart';
 
 /// The rows of a sheet that follows a number from 0 (shut) to 1 (open), such as a bottom sheet's
 /// route: each time the sheet opens its rows come in one after another once it is nearly up, and
@@ -121,16 +121,12 @@ final class SheetCascade<N> {
   }) {
     if (calm) {
       for (final row in order) {
-        wayIn(row)
-          ..cut()
-          ..run(jumpTo, const {'opacity': 1.0, 'y': 0.0});
+        wayIn(row).jumpTo(const {'opacity': 1, 'y': 0});
       }
       return () {};
     }
     for (final row in order) {
-      wayIn(row)
-        ..cut()
-        ..run(jumpTo, out);
+      wayIn(row).jumpTo(out);
     }
     void play() {
       for (final (place, row) in order.indexed) {

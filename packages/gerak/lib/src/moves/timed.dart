@@ -22,8 +22,9 @@ final class EaseToParams {
   /// key takes the shortest path to its target modulo that period.
   final Map<String, double>? wrap;
 
-  /// Optional per-property full-span distance above `0` (for example `{'x': 200}`) so [ms] scales
-  /// by the longest listed property's share of its span.
+  /// How long the way is that takes [ms], for each property that counts, such as `{'x': 200}`: a
+  /// shorter way takes less time and a longer one more. Of several, the one with the largest share
+  /// left to go decides. Left out, every way takes [ms].
   final Map<String, double>? distance;
 
   /// Creates parameters for [easeTo] targeting [to] over [ms] milliseconds.
@@ -144,10 +145,15 @@ void _validateArc(ArcParams params) {
   return (gravity: gravity, spin: spin);
 }
 
-/// Places each property of the pose at once, from `t = 0`, and ends right after.
+/// Places each property of the pose there at once and ends: what `element.set` does, but it takes an
+/// `at`, for a jump that comes later.
 final jumpTo = Move<Pose>(
-  (t, _, pose, _) => t <= 0 ? pose : null,
+  (t, _, pose, _) {
+    checkFinite('jumpTo', pose);
+    return t <= 0 ? pose : null;
+  },
   name: 'jumpTo',
+  cuts: true,
   timing: (_, _) => const (lands: 0, settles: 0),
 );
 
