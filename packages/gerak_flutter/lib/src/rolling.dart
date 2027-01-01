@@ -205,6 +205,7 @@ class _RollingCharState extends State<_RollingChar>
   GerakElement<Object?>? _outElement;
   late final GerakElement<Object?> _inElement;
   String? _old;
+  bool _everRolled = false;
 
   String get _prefix => widget.name.isEmpty ? '' : '${widget.name} ';
 
@@ -218,14 +219,26 @@ class _RollingCharState extends State<_RollingChar>
       name: '${_prefix}roll in',
     );
     // Started while the frame builds, so drawn at once: the new digit never shows at rest.
-    if (enter) _inElement.run(_rollIn, widget.roll);
+    if (enter) {
+      _everRolled = true;
+      _inElement.run(_rollIn, widget.roll);
+    }
   }
 
   @override
   void didUpdateWidget(_RollingChar old) {
     super.didUpdateWidget(old);
+    if (widget.reduced && !old.reduced && _everRolled) {
+      _inElement
+        ..stop()
+        ..set(const {'y': 0, 'opacity': 1});
+      _outElement
+        ?..stop()
+        ..set({'y': -widget.roll.height, 'opacity': 0});
+    }
     if (old.char == widget.char || widget.reduced) return;
     _old = old.char;
+    _everRolled = true;
     // Both rolls start while the frame builds, so they are drawn in this frame: the new
     // character never shows at rest before the old one goes.
     final out = _outElement ??= own(widget.engine, const {
