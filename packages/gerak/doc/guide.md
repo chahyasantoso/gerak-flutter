@@ -1127,6 +1127,33 @@ final report = await renderReel(tester, () => const ShopApp(), script: trip, fps
     out: 'build/reel/trip', verify: true, size: const Size(390, 844), mp4: 'build/reel/trip.mp4');
 ```
 
+With `against:` it tells whether a change of the code changed anything that is seen. Each frame is compared, pixel for
+pixel, with the approved picture of the same name in that folder. `report.pictureDifferences` says what differs, as a
+`ChangedPicture`, a `ResizedPicture`, a `NewPicture` or a `MissingPicture`, and `report.diffSheet` is a picture of the
+first 20 frames that changed: as approved, as now, and where. Look at that sheet; when all of it is wanted, approve it
+with `flutter test --update-goldens`, which puts the frames in the folder in place of the old ones. Another operating
+system or Flutter version draws text a little differently, so approve and compare on the same machine.
+
+```dart
+final report = await renderReel(tester, () => const BangMotionApp(),
+    ms: 4800, out: 'build/reel', against: 'test/goldens/bumper');
+expect(report.pictureDifferences, isEmpty, reason: '$report');
+```
+
+To film an app that runs, in a browser or on a phone, give its stage a `HeldClock`. Its time stands still, whatever
+Flutter draws, until `forward` moves it on, so the program that takes the pictures decides how far the motion is:
+
+```dart
+final held = HeldClock();
+final stage = GerakStage(clock: held);
+
+// The program outside calls this, takes a picture, and calls it again.
+registerExtension('ext.reel.forward', (_, args) async {
+  await held.forward(double.parse(args['ms']!)); // done once the frame with that time is drawn
+  return ServiceExtensionResponse.result('{}');
+});
+```
+
 ## Command line
 
 | Command | Does |

@@ -50,6 +50,35 @@ Future<Uint8List> pngBytes(WidgetTester tester, ui.Image image) async {
   return data!.buffer.asUint8List();
 }
 
+/// The picture in the PNG [file].
+Future<ui.Image> readPng(WidgetTester tester, File file) async {
+  final image = await tester.runAsync(() async {
+    final codec = await ui.instantiateImageCodec(file.readAsBytesSync());
+    final frame = await codec.getNextFrame();
+    codec.dispose();
+    return frame.image;
+  });
+  return image!;
+}
+
+final _framePattern = RegExp(r'^frame-(\d{5})\.png$');
+
+/// The name a reel's frame has: `frame-00000` and on.
+String frameName(int frame) => 'frame-${frame.toString().padLeft(5, '0')}';
+
+/// Where a reel in [folder] has the picture of [frame].
+String framePath(Directory folder, int frame) =>
+    '${folder.path}/${frameName(frame)}.png';
+
+/// The pictures of a reel's frames in [folder], by their number. Empty where there is no folder.
+Map<int, File> frameFiles(Directory folder) => {
+  if (folder.existsSync())
+    for (final file in folder.listSync().whereType<File>())
+      if (_framePattern.firstMatch(file.uri.pathSegments.last)
+          case final match?)
+        int.parse(match[1]!): file,
+};
+
 /// The image's pixels, 4 bytes each: red, green, blue, alpha.
 Future<Uint8List> pixelBytes(WidgetTester tester, ui.Image image) async {
   final data = await tester.runAsync(
@@ -58,12 +87,12 @@ Future<Uint8List> pixelBytes(WidgetTester tester, ui.Image image) async {
   return data!.buffer.asUint8List();
 }
 
-/// The box round all pixels in which [a] and [b] differ, both of pictures [width] wide and as high
-/// as each other, or null where they are the same.
+/// The box round all pixels in which [a] and [b] differ and how many there are, both of pictures
+/// [width] wide and as high as each other, or null where they are the same.
 ///
 /// With [loosely] a pixel counts only when it isn't between the colours next to it in the other
 /// picture: what was drawn from a picture, or a fraction of a pixel away, is no difference then.
-Rect? differenceBetween(
+({Rect bounds, int pixels})? differenceBetween(
   Uint8List a,
   Uint8List b,
   int width, {
@@ -71,12 +100,13 @@ Rect? differenceBetween(
 }) {
   final one = a.buffer.asUint32List(a.offsetInBytes, a.lengthInBytes ~/ 4);
   final other = b.buffer.asUint32List(b.offsetInBytes, b.lengthInBytes ~/ 4);
-  var left = width, right = -1, top = -1, bottom = -1;
+  var left = width, right = -1, top = -1, bottom = -1, pixels = 0;
   for (var i = 0; i < one.length; i += 1) {
     if (one[i] == other[i]) continue;
     if (loosely && (_isAmong(a, b, i, width) || _isAmong(b, a, i, width))) {
       continue;
     }
+    pixels += 1;
     final x = i % width;
     left = math.min(left, x);
     right = math.max(right, x);
@@ -84,11 +114,14 @@ Rect? differenceBetween(
     if (top < 0) top = bottom;
   }
   if (top < 0) return null;
-  return Rect.fromLTRB(
-    left.toDouble(),
-    top.toDouble(),
-    right + 1.0,
-    bottom + 1.0,
+  return (
+    bounds: Rect.fromLTRB(
+      left.toDouble(),
+      top.toDouble(),
+      right + 1.0,
+      bottom + 1.0,
+    ),
+    pixels: pixels,
   );
 }
 

@@ -25,7 +25,7 @@ export 'package:gerak/moves.dart'
 export 'src/as_picture.dart' show AsPicture, FadesApart;
 export 'src/canvas.dart'
     show CanvasWriter, GerakCanvas, CanvasDraw, SpriteWriter;
-export 'src/clock.dart' show FrameClock;
+export 'src/clock.dart' show FrameClock, HeldClock;
 export 'src/curved/bent_mesh.dart'
     show BentMesh, cardMatrix, nearnessOf, projectPoint;
 export 'src/collapsing_header.dart' show CollapsingHeader;

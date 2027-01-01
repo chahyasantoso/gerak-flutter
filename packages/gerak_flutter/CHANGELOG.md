@@ -11,6 +11,10 @@
   covers; `allowNumberJumps` names those that may. It waits for them too before it ends.
 - `checkScene(checkRepaints: true)` holds the page against the same page built and painted anew after every step, and
   reports what still showed something old (`OldPictureFinding`).
+- `renderReel(against:)` compares each frame, pixel for pixel, with a folder of approved pictures. `pictureDifferences` in the
+  report says what differs, and `diffSheet` shows it: as approved, as now, and where. `flutter test --update-goldens` approves.
+- `HeldClock` stands still until `forward(ms)` moves it on, for pictures of an app that runs, taken step by step.
+- `renderReel` with a `sheet:` and a single frame no longer fails.
 - `package:gerak_flutter/theater.dart`, a library of its own: `GerakTheater` shows a screen with several states as a list of
   `Prop`s, each with a place in every state. What moves paints and builds nothing, what leaves stays until it is gone, and
   what is called back keeps its widget's state. `Shared` holds numbers with a place in every state and nothing to show.

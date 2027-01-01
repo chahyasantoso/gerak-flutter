@@ -9,6 +9,7 @@ import 'package:gerak/gerak.dart'
 import 'package:gerak/tools.dart' show formatNumber;
 
 import '../clock.dart';
+import 'approved_pictures.dart';
 import 'calm_switch.dart';
 import 'capture.dart';
 import 'scene_finding.dart';
@@ -17,7 +18,8 @@ import 'script_input.dart';
 
 /// What [renderReel] made.
 final class ReelReport {
-  /// True when there were no errors and, with `verify`, both renders drew the same frames.
+  /// True when there were no errors, both renders of `verify` drew the same frames, and every frame
+  /// is as it was approved in `against`.
   final bool clean;
 
   /// Errors thrown while rendering, with the frame they happened in.
@@ -37,6 +39,16 @@ final class ReelReport {
 
   /// With `verify`: the frames the second render drew differently.
   final List<String> differences;
+
+  // How many picture differences [toString] gives; [pictureDifferences] has them all.
+  static const _printed = 20;
+
+  /// With `against`: where the frames differ from the approved ones, in order.
+  final List<PictureDifference> pictureDifferences;
+
+  /// With `against`: a picture of the frames that changed, as approved, as now, and where they
+  /// differ. Null when none changed.
+  final String? diffSheet;
 
   /// The MP4's path, when one was asked for and ffmpeg made it.
   final String? mp4;
@@ -58,6 +70,8 @@ final class ReelReport {
     required this.verified,
     required this.same,
     required this.differences,
+    this.pictureDifferences = const [],
+    this.diffSheet,
     this.mp4,
     this.sheet,
     this.cues = const [],
@@ -73,6 +87,8 @@ final class ReelReport {
     'verified': verified,
     'same': ?same,
     'differences': differences,
+    'pictureDifferences': [for (final d in pictureDifferences) d.toJson()],
+    'diffSheet': ?diffSheet,
     'mp4': ?mp4,
     'sheet': ?sheet,
     'cues': [for (final c in cues) cueToJson(c)],
@@ -87,6 +103,10 @@ final class ReelReport {
           ? 'verified: both renders drew the same frames'
           : 'verified: renders differ',
     ...differences.map((d) => '  $d'),
+    ...pictureDifferences.take(_printed).map((d) => '  $d'),
+    if (pictureDifferences.length > _printed)
+      '  and ${pictureDifferences.length - _printed} more frames',
+    if (diffSheet != null) 'diff sheet: $diffSheet',
     ...errors.map((e) => 'error: $e'),
     if (mp4 != null) 'mp4: $mp4',
     if (sheet != null) 'sheet: $sheet',
@@ -104,6 +124,13 @@ final class ReelReport {
 /// [padding] gives the view a notch and home bar, as `checkScene`'s does. With [sheet], writes a
 /// contact sheet of up to [sheetFrames] frames spread over the reel.
 ///
+/// With [against], compares each frame pixel for pixel with the approved picture of the same name in
+/// that folder: [ReelReport.pictureDifferences] says what differs, and `diff-sheet.png` in [out]
+/// shows the first 20 frames that changed. `flutter test --update-goldens` approves the frames as
+/// they are now: it puts them in the folder in place of the old ones and compares nothing. Another
+/// operating system or Flutter version draws text a little differently, so approve and compare on
+/// the same machine.
+///
 /// Call it inside `testWidgets`. Every `FrameClock` reads the test's frame time while it runs.
 Future<ReelReport> renderReel(
   WidgetTester tester,
@@ -113,6 +140,7 @@ Future<ReelReport> renderReel(
   required String out,
   double fps = 60,
   bool verify = false,
+  String? against,
   String? mp4,
   String? sheet,
   int sheetFrames = 12,
@@ -192,15 +220,21 @@ Future<ReelReport> renderReel(
   }
   final count = (length * fps / 1000).floor() + 1;
   final frameMicros = 1e6 / fps;
+  final samples = math.min(sheetFrames, count);
   final sampled = <int>{
-    for (var i = 0; i < math.min(sheetFrames, count); i += 1)
-      sheetFrames <= 1
-          ? 0
-          : (i * (count - 1) / (math.min(sheetFrames, count) - 1)).round(),
+    for (var i = 0; i < samples; i += 1)
+      samples == 1 ? 0 : (i * (count - 1) / (samples - 1)).round(),
   };
   final dir = Directory(out)..createSync(recursive: true);
-  for (final old in dir.listSync().whereType<File>()) {
-    if (RegExp(r'frame-\d{5}\.png$').hasMatch(old.path)) old.deleteSync();
+  final approved = against == null ? null : Directory(against);
+  if (approved != null &&
+      approved.existsSync() &&
+      FileSystemEntity.identicalSync(approved.path, dir.path)) {
+    throw ArgumentError.value(against, 'against', 'is the folder of out');
+  }
+  final diffSheet = File('${dir.path}/diff-sheet.png');
+  for (final old in [...frameFiles(dir).values, diffSheet]) {
+    if (old.existsSync()) old.deleteSync();
   }
 
   void takeErrors(int frame) {
@@ -213,7 +247,7 @@ Future<ReelReport> renderReel(
     }
   }
 
-  String name(int frame) => 'frame-${frame.toString().padLeft(5, '0')}';
+  double msOf(int frame) => frame * 1000 / fps;
 
   Future<List<String>> render({
     required bool write,
@@ -304,13 +338,13 @@ Future<ReelReport> renderReel(
         final image = await captureBoundaryImage(tester, key);
         hashes.add(await pixelHash(tester, image));
         if (write) {
-          await writePng(tester, image, '${dir.path}/${name(frame)}.png');
+          await writePng(tester, image, framePath(dir, frame));
         }
         if (keep != null && sampled.contains(frame)) {
           keep.add(
             CapturedFrame(
               image,
-              '${name(frame)} · ${formatNumber(frame * 1000 / fps)} ms',
+              '${frameName(frame)} · ${formatNumber(msOf(frame))} ms',
             ),
           );
         } else {
@@ -370,7 +404,7 @@ Future<ReelReport> renderReel(
       same = differing.isEmpty;
       for (final frame in differing.take(10)) {
         differences.add(
-          'frame $frame (${formatNumber(frame * 1000 / fps)} ms) differed on the second render',
+          'frame $frame (${formatNumber(msOf(frame))} ms) differed on the second render',
         );
       }
       if (differing.length > 10) {
@@ -378,6 +412,18 @@ Future<ReelReport> renderReel(
       }
     }
     if (sheet != null) await writeSheet(tester, kept, sheet);
+    var pictureDifferences = const <PictureDifference>[];
+    if (approved != null && autoUpdateGoldenFiles) {
+      approvePictures(dir, approved);
+    } else if (approved != null) {
+      pictureDifferences = await comparePictures(
+        tester,
+        drawn: dir,
+        approved: approved,
+        msOf: msOf,
+        sheet: diffSheet.path,
+      );
+    }
     String? video;
     if (mp4 != null) {
       final result = await tester
@@ -411,13 +457,15 @@ Future<ReelReport> renderReel(
       }
     }
     return ReelReport(
-      clean: errors.isEmpty && same != false,
+      clean: errors.isEmpty && same != false && pictureDifferences.isEmpty,
       errors: errors,
       frames: count,
       out: dir.path,
       verified: verify,
       same: same,
       differences: differences,
+      pictureDifferences: pictureDifferences,
+      diffSheet: diffSheet.existsSync() ? diffSheet.path : null,
       mp4: video,
       sheet: sheet,
       cues: [for (final entry in cueObserver.captured) entry.event],

@@ -1431,7 +1431,7 @@ Future<SceneReport> checkScene(
       await look(),
       size.width.ceil(),
       loosely: true,
-    );
+    )?.bounds;
     if (where == null) return;
     final label = drawnAt(where.center);
     if (!oldPictures.add(label)) return;
