@@ -217,7 +217,6 @@ SECTION = [
     (GROOVE + GROOVE_HALF, -GROOVE_DEPTH), (GROOVE + GROOVE_HALF, 0),
     (BED_HALF - r, 0), (BED_HALF - k, -k), (BED_HALF, -r), (BED_HALF, -BED_DEPTH),
 ]
-GROOVE_FACES = {4, 5, 6, 8, 9, 10}  # the section's segments that line the grooves
 
 bm = bmesh.new()
 rings = []
@@ -228,10 +227,8 @@ for _, px, py, h in stations():
 for i in range(len(rings)):
     a, b = rings[i], rings[(i + 1) % len(rings)]
     for j in range(len(SECTION) - 1):
-        face = bm.faces.new((a[j], a[j + 1], b[j + 1], b[j]))
-        face.material_index = 1 if j in GROOVE_FACES else 0
-bed = mesh('track bed', bm, birch, track, angle=50, normals=False)
-bed.data.materials.append(beech)  # the groove faces' material, index 1
+        bm.faces.new((a[j], a[j + 1], b[j + 1], b[j]))
+mesh('track bed', bm, birch, track, angle=50, normals=False)
 print(f'track: {len(rings)} stations')
 
 # ---------------------------------------------------------------------------------------------

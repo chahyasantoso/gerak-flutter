@@ -439,7 +439,9 @@ the phone keeps no edge for its own gesture (iOS, Android with 3-button navigati
   so the 3D paint matches the swatch dots.
 - Draw calls: the shelf joins meshes by material, inside each group (`join_by_material(groups=)`
   keeps the `tree` pivot and each `present <i> under|big|small` apart so they can move; 46 meshes).
-  The digger (77 meshes) and train (55) could join meshes per part by material, as `robot.py` does.
+  Each toy has two materials: its paint, and one palette for all its other colours
+  (`palette_join`, also for a part that is a single mesh), so a toy that stands still is drawn in
+  two pieces. `test/models/toy_materials_test.dart` holds that.
 - The digger has a `snow` empty with a `snow heap` at front right (`SNOW_AT` in `digger.py`).
 - Previews: `flutter test --enable-impeller --enable-flutter-gpu test/gpu/model_preview_test.dart`
   writes `build/previews/<id>-<view>.png` (front, three-quarter, side, exploded, hotspots, paint).
