@@ -87,8 +87,16 @@ Future<Uint8List> pixelBytes(WidgetTester tester, ui.Image image) async {
   return data!.buffer.asUint8List();
 }
 
+/// Where [box] is on the page under [root], as far as it lies within [size].
+Rect areaOn(RenderObject root, RenderBox box, Size size) =>
+    MatrixUtils.transformRect(
+      box.getTransformTo(root),
+      Offset.zero & box.size,
+    ).intersect(Offset.zero & size);
+
 /// The box round all pixels in which [a] and [b] differ and how many there are, both of pictures
-/// [width] wide and as high as each other, or null where they are the same.
+/// [width] wide and as high as each other, or null where they are the same. With [within] only that
+/// part is looked at.
 ///
 /// With [loosely] a pixel counts only when it isn't between the colours next to it in the other
 /// picture: what was drawn from a picture, or a fraction of a pixel away, is no difference then.
@@ -96,22 +104,27 @@ Future<Uint8List> pixelBytes(WidgetTester tester, ui.Image image) async {
   Uint8List a,
   Uint8List b,
   int width, {
+  Rect? within,
   bool loosely = false,
 }) {
   final one = a.buffer.asUint32List(a.offsetInBytes, a.lengthInBytes ~/ 4);
   final other = b.buffer.asUint32List(b.offsetInBytes, b.lengthInBytes ~/ 4);
+  final all = Rect.fromLTRB(0, 0, width * 1.0, (one.length ~/ width) * 1.0);
+  final area = within == null ? all : all.intersect(within);
   var left = width, right = -1, top = -1, bottom = -1, pixels = 0;
-  for (var i = 0; i < one.length; i += 1) {
-    if (one[i] == other[i]) continue;
-    if (loosely && (_isAmong(a, b, i, width) || _isAmong(b, a, i, width))) {
-      continue;
+  for (var y = area.top.floor(); y < area.bottom; y += 1) {
+    for (var x = area.left.floor(); x < area.right; x += 1) {
+      final i = y * width + x;
+      if (one[i] == other[i]) continue;
+      if (loosely && (_isAmong(a, b, i, width) || _isAmong(b, a, i, width))) {
+        continue;
+      }
+      pixels += 1;
+      left = math.min(left, x);
+      right = math.max(right, x);
+      bottom = y;
+      if (top < 0) top = y;
     }
-    pixels += 1;
-    final x = i % width;
-    left = math.min(left, x);
-    right = math.max(right, x);
-    bottom = i ~/ width;
-    if (top < 0) top = bottom;
   }
   if (top < 0) return null;
   return (

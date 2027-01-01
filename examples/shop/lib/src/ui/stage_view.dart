@@ -200,7 +200,9 @@ class StageView extends StatelessWidget {
                 ),
               ),
               // The sleigh and the shooting stars, far off: behind everything but the sky.
-              Positioned.fill(child: SkySpace(writer: stage.sky)),
+              Positioned.fill(
+                child: _WhileUncovered(child: SkySpace(writer: stage.sky)),
+              ),
               // Behind the shelf, so the toy at the front stands over its letters.
               if (mastheadTop case final top?)
                 Positioned(
@@ -251,10 +253,12 @@ class StageView extends StatelessWidget {
                 ),
               // The falling snow, in the air between the shelf and the screen.
               Positioned.fill(
-                child: Moved(
-                  node: stage.product.snow,
-                  selfFade: true,
-                  child: SkySpace(writer: stage.snow),
+                child: _WhileUncovered(
+                  child: Moved(
+                    node: stage.product.snow,
+                    selfFade: true,
+                    child: SkySpace(writer: stage.snow),
+                  ),
                 ),
               ),
               Positioned.fill(
@@ -279,4 +283,18 @@ class StageView extends StatelessWidget {
       },
     );
   }
+}
+
+/// Leaves [child] out while the loading page lies over the shop front.
+class _WhileUncovered extends StatelessWidget {
+  final Widget child;
+
+  const _WhileUncovered({required this.child});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: context.read<ShopStage>().loadingCovered,
+    builder: (_, covered, child) => Offstage(offstage: covered, child: child),
+    child: child,
+  );
 }

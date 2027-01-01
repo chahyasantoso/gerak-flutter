@@ -244,6 +244,9 @@ Not worth a change now: the engine looks at every resting element on each frame.
   The runs on a phone found two mistakes that no test had. While the phone is mirrored, Android lists the mirror's screen first, and no
   app is in front there: it now looks at the screen that it touches, and warns of the mirror, which makes frames late. And every Flutter
   app on the phone writes in the same log: it now reads only the lines of the app it measures.
+- **Step 7b:** a widget is only told of when nothing it shows changed in the whole run of frames. The last frames of a spring look alike
+  too, and there is nothing wrong with those. Something painted with nothing on it counts as hidden as well: in the shop that was the
+  sky, painted again in every frame for a shooting star nobody could see.
 - **Step 7c:** the camera for a part wraps the whole page's own, so it works for every kind of camera and follows it. The colours of a skin
   have to wait for `flutter_scene`: in 0.25 it has no public call that writes over them. A mesh without a skin can do it already, with
   `MeshGeometry.updateColors`. On the phone the gain only shows when the chip is busy: with four views at once 3% of the frames were late

@@ -91,13 +91,13 @@ final MotionPath sleighPath = pathOf(const [
   Cubic(0, 0, 190, -80, 380, 60, 600, -110),
 ]);
 
-/// How often the shooting stars come round: three, at [_streaks]' times in each round.
+/// How often each of the shooting stars comes round.
 const shootingEveryMs = 36000.0;
 
 /// How long a shooting star streaks for, in ms.
 const _streakMs = 750.0;
 
-/// The shooting stars in each round: when each starts, in ms, and where it goes from and to.
+/// The shooting stars: when each starts in a round, in ms, and where it goes from and to.
 const _streaks = [
   (at: 6000.0, from: (x: 300.0, y: 120.0), to: (x: 140.0, y: 205.0)),
   (at: 17500.0, from: (x: 70.0, y: 95.0), to: (x: 250.0, y: 175.0)),
@@ -110,7 +110,7 @@ MotionInputs sky<N>(MotionScene<N> scene) => skyWith(scene);
 /// The night sky over the shelf, in [skyWidth] by [skyHeight] px: snow (`snow`) falls without
 /// end, each flake at its own pace, the nearer and bigger ones faster, drifting from side to side;
 /// every [sleighEveryMs] the sleigh (`sleigh`) flies across along [sleighPath],
-/// turning with it; and now and then a shooting star (`shooting star`) streaks across the top of
+/// turning with it; and now and then a shooting star (`shooting star 1` to `3`) streaks across the top of
 /// the sky, its `tail` (0 to 1) growing behind it as it goes and its `rotate` its heading. No
 /// inputs.
 ///
@@ -129,14 +129,13 @@ MotionInputs skyWith<N>(
   Signal? time,
 }) {
   final engine = scene.engine;
-  final clock = time ?? engine.time();
-  final now = clock.current;
+  final now = (time ?? engine.time()).current;
 
   final snow = engine.element(
     scene.node('snow', {'flakes': snowfall(seed: seed)}),
     const {'t': 0},
   );
-  if (!calm) snow.run(_snowing, null, time: clock);
+  if (!calm) snow.run(_snowing, null, time: time);
 
   final sleigh = engine.element(scene.node('sleigh'), const {
     'x': -100,
@@ -150,54 +149,40 @@ MotionInputs skyWith<N>(
       loop(along, ms: sleighEveryMs),
       AlongParams(path: sleighPath, ms: sleighFlightMs, rotate: true),
       at: now + 3500,
-      time: clock,
+      time: time,
     );
   }
-  final star = engine.element(scene.node('shooting star'), {
-    'x': _streaks.last.to.x,
-    'y': _streaks.last.to.y,
-    'rotate': 0,
-    'tail': 0,
-    'opacity': 0,
-  });
-  if (!calm) {
-    // Between streaks it moves on to the next one's start unseen, so it never jumps.
-    final stops = <Keyframe>[];
-    for (final streak in _streaks) {
-      final heading =
-          math.atan2(streak.to.y - streak.from.y, streak.to.x - streak.from.x) *
-          180 /
-          math.pi;
-      stops.addAll([
-        Keyframe(
-          at: streak.at - 1000,
-          to: {
-            'x': streak.from.x,
-            'y': streak.from.y,
-            'rotate': heading,
-            'tail': 0,
-            'opacity': 0,
-          },
-        ),
-        Keyframe(at: streak.at, to: const {'opacity': 0}),
-        Keyframe(at: streak.at + 120, to: const {'opacity': 1}),
-        Keyframe(
-          at: streak.at + _streakMs * 0.45,
-          to: const {'tail': 1},
-          ease: Eases.sineOut,
-        ),
-        Keyframe(
-          at: streak.at + _streakMs,
-          to: {'x': streak.to.x, 'y': streak.to.y, 'opacity': 0, 'tail': 0.5},
-          ease: Eases.sineIn,
-        ),
-      ]);
-    }
-    // After the last streak the loop holds it, hidden, till the next round.
+  for (final (i, streak) in _streaks.indexed) {
+    final (:at, :from, :to) = streak;
+    final star = engine.element(scene.node('shooting star ${i + 1}'), {
+      'x': from.x,
+      'y': from.y,
+      'rotate': math.atan2(to.y - from.y, to.x - from.x) * 180 / math.pi,
+      'tail': 0,
+      'opacity': 0,
+    });
+    if (calm) continue;
+    // As with the sleigh: one streak, and then it stays where it ended, out of sight, till the next
+    // round. So between streaks nothing changes, and the sky isn't painted for it.
     star.run(
       loop(keyframes, ms: shootingEveryMs),
-      KeyframesParams(stops: stops),
-      time: clock,
+      KeyframesParams(
+        stops: [
+          const Keyframe(at: 120, to: {'opacity': 1}),
+          const Keyframe(
+            at: _streakMs * 0.45,
+            to: {'tail': 1},
+            ease: Eases.sineOut,
+          ),
+          Keyframe(
+            at: _streakMs,
+            to: {'x': to.x, 'y': to.y, 'opacity': 0, 'tail': 0.5},
+            ease: Eases.sineIn,
+          ),
+        ],
+      ),
+      at: now + at,
+      time: time,
     );
   }
   return const {};

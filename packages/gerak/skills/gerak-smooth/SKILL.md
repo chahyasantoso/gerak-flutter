@@ -184,7 +184,7 @@ frame is listed as slow.
 | The same, and the list has numbers to fill in | Each is a text field all the time, the most expensive way there is to show a number | Plain text, and a field from the tap on it until it is left |
 | Everything below an `InheritedWidget` is built again on every frame | Its data is made anew with the same values and has no `==` | Give it one. And let `==` begin with `identical`: comparing a large value with itself took 0.7 to 1.3 ms a frame |
 | Raster time high all the time | A rim or a shadow made of copies of a picture: twelve in a circle, six for a soft edge. Impeller keeps no layer from the last frame, so all are drawn again | One shader that does it in one go. *Measured*: from about 60% late frames in every state to none at rest, raster 25 ms to between 5 and 15 |
-| The same, and leaving the figure out isn't enough | Something large lies hidden behind an opaque page and is painted whole, with its soft shadows | Paint only what can be seen of it. *Measured*: 16.0 ms a frame to 11.1. It was the most expensive thing on the page, and nothing pointed at it |
+| The same, and leaving the figure out isn't enough | Something large lies hidden behind an opaque page and is painted whole, with its soft shadows | Paint only what can be seen of it. *Measured*: 16.0 ms a frame to 11.1. It was the most expensive thing on the page. `checkCost` names it now, as "hidden paint" |
 | A small 3D figure costs as much as a page | Its view is as large as the page, so that it can stand anywhere: every dot is cleared, resolved and mixed | Draw only a window round it with `cameraOnPart` and `partInWholeDots` (`gerak_scene`), always of the same size. A size that changes makes new targets in the middle of a move. *Measured* with four views at once: 3% late frames to none, the 90th percentile of the raster time from 24 ms to 1. With one or two there was nothing to gain on that phone |
 | 3D stands still although nothing is late | One picture may be on its way to the chip at a time | First give the chip less to do; then `Scene.maxGpuFramesInFlight = 2`. The other way round it only moves the wait to the raster thread (12 to 15 ms, *measured*) |
 | A hole of 3 to 10 ms in the profile, in a function that does nothing much | A new buffer for the graphics chip: colours or points sent as new geometry on every step | Make room a few times when it is loaded and write over it in turns; send only what is different |
@@ -235,9 +235,10 @@ decides for itself when to paint can miss a reason. So compare it with itself:
 
 For counting:
 
-- `checkScene(..., checkCost: true)` finds large fades, elements awake at rest, pictures taken again for nothing and
-  resized text. Turn it on in the scene checks the app already has, and lower `costlyOpacityArea` (e.g. `2000`) when
-  hunting smaller `saveLayer`s on buttons and headers.
+- `checkScene(..., checkCost: true)` finds large fades, elements awake at rest, pictures taken again for nothing,
+  resized text, widgets built again and again that look the same, and large things painted while nobody can see them.
+  Turn it on in the scene checks the app already has, and lower `costlyOpacityArea` (e.g. `2000`) when hunting smaller
+  `saveLayer`s on buttons and headers.
 - For boundary repaints and offscreen opacity layers, use `RepaintTracker` and `fractionalOpacityLayerCount` from
   `package:gerak_flutter/testing.dart`:
 

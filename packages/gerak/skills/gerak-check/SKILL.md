@@ -78,7 +78,10 @@ Read in this order, and stop as soon as one says the check did not run as meant.
    pose with `GerakNode(rest: ...)`. "Dropped keys" is a move that stopped returning a key it returned before, usually when
    it became calm: return the same keys every time. "Old picture" (with `checkRepaints`) is a part of the page that looks
    different once all of it is built and painted anew: what is drawn there was never told of a change. Give its painter a
-   `repaint:`, or use `Painted`, which hears of its own numbers.
+   `repaint:`, or use `Painted`, which hears of its own numbers. With `checkCost`, "same build" is a widget
+   that is built again frame after frame while what it shows stays the same: use `Posed`, or listen to less. "Hidden
+   paint" is a large repaint boundary that is painted again and again while nothing of it can be seen: leave it out with
+   `Offstage` while something covers it, or stop what moves in it.
    A finding names the named node it is drawn inside, as `roll in#19 (in track 3)`; name a `RollingCount` with `name:`.
 8. **`stillMoving`** (scene check). Nodes still moving when `settle` ran out. A node that loops on purpose for as long
    as the screen shows, such as a creature breathing, goes in `idle`: the wait stops waiting for it and the report
