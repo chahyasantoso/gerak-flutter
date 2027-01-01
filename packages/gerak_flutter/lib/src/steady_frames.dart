@@ -1,6 +1,10 @@
+import 'dart:developer' show Timeline;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+
+import 'frame_pace.dart';
 
 /// The app's binding, drawing 60 frames a second on an Android screen that runs at 120, as
 /// [SteadyFrames] says.
@@ -39,27 +43,28 @@ class SteadyBinding extends WidgetsFlutterBinding with SteadyFrames {
 /// touch), so this keeps the pace in the app itself.
 ///
 /// The price is that nothing runs at 120, scrolling included. A screen at 60 or 90 Hz draws on each
-/// refresh, and so does any other platform.
+/// refresh, and so does any other platform. A frame that takes a little too long is made up for, as
+/// on a real 60 Hz screen: the next one begins right after it.
 mixin SteadyFrames on SchedulerBinding {
-  /// The least time between two frames: more than a refresh at 120 Hz, less than one at 90.
-  static const _apart = Duration(milliseconds: 10);
-
-  Duration? _last;
+  final FramePace _pace = FramePace();
   bool _skipping = false;
 
   @override
   void handleBeginFrame(Duration? rawTimeStamp) {
-    final last = _last;
-    if (rawTimeStamp != null &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        last != null &&
-        rawTimeStamp >= last &&
-        rawTimeStamp - last < _apart) {
-      _skipping = true;
+    if (rawTimeStamp == null ||
+        defaultTargetPlatform != TargetPlatform.android) {
+      super.handleBeginFrame(rawTimeStamp);
       return;
     }
-    if (rawTimeStamp != null) _last = rawTimeStamp;
-    super.handleBeginFrame(rawTimeStamp);
+    switch (_pace.offer(
+      rawTimeStamp,
+      now: Duration(microseconds: Timeline.now),
+    )) {
+      case DrawNow(:final due):
+        super.handleBeginFrame(due);
+      case WaitForNext():
+        _skipping = true;
+    }
   }
 
   @override

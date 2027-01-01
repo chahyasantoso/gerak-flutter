@@ -209,4 +209,29 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(reports, ['open /detail', 'back from /detail', 'back from /quiet']);
   });
+
+  testWidgets('measures since from frame time stamps, not uneven vsync gaps', (
+    tester,
+  ) async {
+    final reports = <FrameReport>[];
+    final log = FrameLog(onReport: reports.add);
+    await tester.pumpWidget(const SizedBox());
+    log.start();
+    addTearDown(log.stop);
+    const vsyncSteps = [17, 17, 8, 26, 17, 17, 17, 17];
+    var vsync = 1000;
+    log.begin('steady');
+    for (final step in vsyncSteps) {
+      tester.binding.scheduleFrame();
+      await tester.pump(const Duration(milliseconds: 17));
+      vsync += step;
+      _time(tester, vsyncMs: vsync);
+    }
+    log.end();
+    await tester.pump(const Duration(seconds: 2));
+
+    final report = reports.single;
+    expect([for (final f in report.frames.skip(1)) f.since], everyElement(17));
+    expect(report.slow, isEmpty);
+  });
 }

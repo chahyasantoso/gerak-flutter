@@ -8,6 +8,46 @@ import 'package:gerak_flutter/gerak_flutter.dart';
 
 // On the app's own binding, so in a file of its own with no widget tests.
 void main() {
+  test('uses vsyncStart for a warm-up frame with no time stamp', () async {
+    final binding = FrameLogBinding.ensureInitialized();
+    final reports = <FrameReport>[];
+    final log = FrameLog(onReport: reports.add)..start();
+    log.begin('warm-up');
+
+    binding.handleBeginFrame(null);
+    binding.handleDrawFrame();
+    binding.platformDispatcher.onReportTimings!([
+      FrameTiming(
+        vsyncStart: 5000000,
+        buildStart: 5000000,
+        buildFinish: 5004000,
+        rasterStart: 5004000,
+        rasterFinish: 5008000,
+        rasterFinishWallTime: 5008000,
+        frameNumber: binding.platformDispatcher.frameData.frameNumber,
+      ),
+    ]);
+
+    binding.handleBeginFrame(const Duration(microseconds: 5016000));
+    binding.handleDrawFrame();
+    binding.platformDispatcher.onReportTimings!([
+      FrameTiming(
+        vsyncStart: 5016000,
+        buildStart: 5016000,
+        buildFinish: 5020000,
+        rasterStart: 5020000,
+        rasterFinish: 5024000,
+        rasterFinishWallTime: 5024000,
+        frameNumber: binding.platformDispatcher.frameData.frameNumber,
+      ),
+    ]);
+
+    log.end();
+    await Future<void>.delayed(const Duration(seconds: 2));
+    expect(reports.single.frames[1].since, 16);
+    log.stop();
+  });
+
   test('FrameLogBinding times the parts of a frame', () async {
     final binding = FrameLogBinding.ensureInitialized();
     expect(binding, t.isA<FrameLogBinding>());
