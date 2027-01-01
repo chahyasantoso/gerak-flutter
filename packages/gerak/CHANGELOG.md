@@ -8,6 +8,9 @@
 - `jumpTo`, a move for a jump that comes later (`at:`), and `Move(cuts: true)` for a move of your own that jumps on purpose:
   the checks then don't report it.
 - `EaseToParams(distance:)`: how long the way is that takes `ms`, so a shorter one takes less.
+- `package:gerak/theater.dart`, a library of its own for screens with several states. A `Role` says where a thing is in each
+  state, a `Choreography` brings everything there from wherever it is, and `checkStates` goes from every state to every
+  other, interrupted by every third, and gives what isn't in its place.
 - What `Engine.after` starts begins when it was due, in place of up to a frame late, and timers that start timers no longer
   add up those waits. Timers that come due in one frame run in the order of their times.
 - Fixed: a run started right after `set`, or after any move that jumps, took the jump for speed and flew off. It now sets

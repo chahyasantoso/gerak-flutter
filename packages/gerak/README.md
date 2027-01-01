@@ -31,6 +31,8 @@ is [`doc/guide.md`](doc/guide.md).
 - **Reduced motion:** one `MotionPolicy` per engine, which every built-in move and a replay honour.
 - **Timeline:** `createTimeline` builds a scene once and plays, pauses, seeks and loops it, giving
   the same frame at a time however it was reached.
+- **States:** `package:gerak/theater.dart` brings everything on a screen to its place in the state the app is in, from
+  wherever it is, and `checkStates` tries every state after every other.
 - **Rig:** `package:gerak/rig.dart` chains joints with forward kinematics and two-bone IK.
 - **Tools:** `package:gerak/tools.dart` records and replays calls, finds jumps, and runs the
   motion check (`checkMotion`), which plays a script and reports what moved wrongly.
@@ -108,6 +110,7 @@ wobble fades out from 600 ms while the spring carries on.
 | `package:gerak/gerak.dart` | the engine, elements, lanes, values, the timeline and `ManualClock` |
 | `package:gerak/moves.dart` | the moves and their params, eases and the path reader |
 | `package:gerak/rig.dart` | joint chains with FK and two-bone IK |
+| `package:gerak/theater.dart` | where each thing is in each state of a screen, and how it gets there |
 | `package:gerak/tools.dart` | record, replay, jumps, the motion check and doc lookup |
 | `package:gerak/cli.dart` | the commands behind `dart run gerak:...` |
 
