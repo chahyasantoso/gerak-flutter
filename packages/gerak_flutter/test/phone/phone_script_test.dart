@@ -221,5 +221,64 @@ void main() {
         );
       },
     );
+
+    test('parses optional fps and step names', () {
+      const json = '''
+{
+  "app": "dev.gerak.shop",
+  "fps": 60,
+  "steps": [
+    {"name": "open toy", "tap": [0.5, 0.92], "wait": 1500},
+    {"swipe": [0.5, 0.8, 0.5, 0.3], "name": "scroll", "wait": 1200},
+    {"back": true, "wait": 1200}
+  ]
+}
+''';
+      final script = parsePhoneScript(json);
+      expect(script.fps, 60.0);
+      expect(script.steps[0].name, 'open toy');
+      expect(script.steps[0].describe(), startsWith('open toy: '));
+      expect(script.steps[1].name, 'scroll');
+      expect(script.steps[2].name, isNull);
+    });
+
+    test('rejects invalid fps and empty step names', () {
+      expect(
+        () => parsePhoneScript(
+          '{"app": "dev.gerak.shop", "fps": 0, "steps": [{"wait": 100}]}',
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('fps'),
+          ),
+        ),
+      );
+      expect(
+        () => parsePhoneScript(
+          '{"app": "dev.gerak.shop", "fps": "60", "steps": [{"wait": 100}]}',
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('fps'),
+          ),
+        ),
+      );
+      expect(
+        () => parsePhoneScript(
+          '{"app": "dev.gerak.shop", "steps": [{"name": "  ", "wait": 100}]}',
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('steps[0].name'),
+          ),
+        ),
+      );
+    });
   });
 }

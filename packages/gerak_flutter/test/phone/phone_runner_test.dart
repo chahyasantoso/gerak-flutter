@@ -13,6 +13,11 @@ final class _FakePhone implements Phone {
   String? cannotSet;
   int? leaveOnStep;
   int? dndOffOnStep;
+  String? layer = 'SurfaceView[dev.gerak.shop/dev.gerak.shop.MainActivity]#1';
+  int pictureLayerCalls = 0;
+  Duration? shownBefore;
+  final List<ShownPictures> shownReads = [];
+  int _readIndex = 0;
   List<String> logLines = const [
     '01-01 12:00:00.000  1000  1000 I flutter : FRAMES '
         '{"what":"open toy","frames":30,"period":16.67,"late":1,"slow":1,'
@@ -74,7 +79,12 @@ final class _FakePhone implements Phone {
   }
 
   @override
-  Future<StepResult> step(String app, PhoneStep step, ScreenSize size) async {
+  Future<StepResult> step(
+    String app,
+    PhoneStep step,
+    ScreenSize size, {
+    String? layer,
+  }) async {
     stepCount += 1;
     events.add('step:${step.describe()}');
     if (leaveOnStep != null && stepCount == leaveOnStep) {
@@ -83,7 +93,30 @@ final class _FakePhone implements Phone {
     if (dndOffOnStep != null && stepCount == dndOffOnStep) {
       return const StepDndOff();
     }
-    return const StepOk();
+    return StepOk(shownBefore: layer == null ? null : shownBefore);
+  }
+
+  @override
+  Future<String?> pictureLayer(String app) async {
+    pictureLayerCalls += 1;
+    events.add('pictureLayer:$app');
+    return layer;
+  }
+
+  @override
+  Future<ShownPictures> shownPictures(String layer) async {
+    events.add('shownPictures:$layer');
+    if (shownReads.isEmpty) {
+      return const ShownPictures(
+        refresh: Duration(microseconds: 8333),
+        times: [],
+      );
+    }
+    final index = _readIndex < shownReads.length
+        ? _readIndex
+        : shownReads.length - 1;
+    _readIndex += 1;
+    return shownReads[index];
   }
 
   @override
@@ -235,5 +268,113 @@ void main() {
         expect(phone.stepCount, 1);
       },
     );
+
+    test('measures named steps every 800ms during wait, joins without duplicates, and skips unnamed steps', () async {
+      final phone = _FakePhone()
+        ..shownBefore = const Duration(milliseconds: 100)
+        ..shownReads.addAll(const [
+          ShownPictures(
+            refresh: Duration(microseconds: 8333),
+            times: [
+              Duration(milliseconds: 80),
+              Duration(milliseconds: 100),
+              Duration(milliseconds: 117),
+            ],
+          ),
+          ShownPictures(
+            refresh: Duration(microseconds: 8333),
+            times: [Duration(milliseconds: 117), Duration(milliseconds: 133)],
+          ),
+          ShownPictures(
+            refresh: Duration(microseconds: 8333),
+            times: [Duration(milliseconds: 133), Duration(milliseconds: 150)],
+          ),
+        ]);
+      final waits = <int>[];
+      final script = PhoneScript(
+        app: 'dev.gerak.shop',
+        activity: '.MainActivity',
+        settleMs: 500,
+        fps: 60,
+        ways: const {'a': PhoneWay(name: 'a')},
+        steps: const [
+          TapStep(name: 'open toy', x: 0.5, y: 0.5, waitMs: 2000),
+          BackStep(waitMs: 400),
+        ],
+      );
+
+      final session =
+          await PhoneRunner(
+            phone,
+            delay: (d) async => waits.add(d.inMilliseconds),
+            reportWaitMs: 0,
+          ).run(
+            size: const ScreenSize(1080, 2400),
+            script: script,
+            ways: [script.ways['a']!],
+            starts: 1,
+            rounds: 1,
+          );
+
+      expect(session.fps, 60);
+      expect(phone.pictureLayerCalls, 1);
+      // Settle (500) + named step (800, 800, 400) + unnamed step (400).
+      expect(waits, [500, 800, 800, 400, 400]);
+      final finished = session.runs.single.outcome as RunFinished;
+      expect(finished.noLayer, isFalse);
+      expect(finished.shown, hasLength(1));
+      expect(finished.shown.single.name, 'open toy');
+      expect(finished.shown.single.times, const [
+        Duration(milliseconds: 100),
+        Duration(milliseconds: 117),
+        Duration(milliseconds: 133),
+        Duration(milliseconds: 150),
+      ]);
+    });
+
+    test('records noLayer when pictureLayer returns null', () async {
+      final phone = _FakePhone()..layer = null;
+      final script = PhoneScript(
+        app: 'dev.gerak.shop',
+        activity: '.MainActivity',
+        settleMs: 0,
+        ways: const {'a': PhoneWay(name: 'a')},
+        steps: const [TapStep(name: 'open toy', x: 0.5, y: 0.5, waitMs: 500)],
+      );
+
+      final session =
+          await PhoneRunner(phone, delay: (_) async {}, reportWaitMs: 0).run(
+            size: const ScreenSize(1080, 2400),
+            script: script,
+            ways: [script.ways['a']!],
+            starts: 1,
+            rounds: 1,
+          );
+
+      final finished = session.runs.single.outcome as RunFinished;
+      expect(finished.noLayer, isTrue);
+      expect(finished.shown, isEmpty);
+    });
+
+    test('does not ask for pictureLayer when no step has a name', () async {
+      final phone = _FakePhone();
+      final script = PhoneScript(
+        app: 'dev.gerak.shop',
+        activity: '.MainActivity',
+        settleMs: 0,
+        ways: const {'a': PhoneWay(name: 'a')},
+        steps: const [TapStep(x: 0.5, y: 0.5, waitMs: 100)],
+      );
+
+      await PhoneRunner(phone, delay: (_) async {}, reportWaitMs: 0).run(
+        size: const ScreenSize(1080, 2400),
+        script: script,
+        ways: [script.ways['a']!],
+        starts: 1,
+        rounds: 1,
+      );
+
+      expect(phone.pictureLayerCalls, 0);
+    });
   });
 }

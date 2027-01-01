@@ -51,7 +51,8 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
 - **Debugging:** `GerakInspector` slows, freezes and inspects motion, and `GerakPerfOverlay` shows
   frame times. `FrameLog` writes each page transition's slow frames to the phone's log, and
   `dart run gerak_flutter:phone phone.json` taps through an installed Android app and makes one
-  table of what it reports, or compares several ways to run it, in turns.
+  table of what it reports and one of what the screen really showed, or compares several ways to
+  run it, in turns.
 - **Screens with states:** `package:gerak_flutter/theater.dart` has `GerakTheater`, `Prop`, and
   `Shared` (along with `package:gerak/theater.dart`) for screens where each thing has a place in
   each state.

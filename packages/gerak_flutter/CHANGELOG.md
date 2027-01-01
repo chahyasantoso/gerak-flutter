@@ -20,7 +20,8 @@
 - `dart run gerak_flutter:phone phone.json` taps through an installed Android app and makes one table of what
   `FrameLog.printJson` wrote: late frames, and the time between frames, on the UI thread and on the GPU. Several builds, or
   settings of one build, run in turns (A B A B) and are compared: a way is better only when every start of it is. It checks
-  before each touch that the app is in front, and leaves the phone alone when it isn't.
+  before each touch that the app is in front, and leaves the phone alone when it isn't. For each step with a `name` it also
+  says what the screen really showed: pictures a second, and how many of them stayed too briefly or too long.
 - `renderReel(against:)` compares each frame, pixel for pixel, with a folder of approved pictures. `pictureDifferences` in the
   report says what differs, and `diffSheet` shows it: as approved, as now, and where. `flutter test --update-goldens` approves.
 - `HeldClock` stands still until `forward(ms)` moves it on, for pictures of an app that runs, taken step by step.

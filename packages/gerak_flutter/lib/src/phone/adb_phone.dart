@@ -1,6 +1,7 @@
 import 'phone.dart';
 import 'phone_script.dart';
 import 'process_runner.dart';
+import 'screen_times.dart';
 
 /// Quotes [value] for a POSIX shell using single quotes.
 String shellQuote(String value) => "'${value.replaceAll("'", r"'\''")}'";
@@ -170,7 +171,12 @@ final class AdbPhone implements Phone {
   }
 
   @override
-  Future<StepResult> step(String app, PhoneStep step, ScreenSize size) async {
+  Future<StepResult> step(
+    String app,
+    PhoneStep step,
+    ScreenSize size, {
+    String? layer,
+  }) async {
     final action = switch (step) {
       TapStep(:final x, :final y) => 'input tap ${size.x(x)} ${size.y(y)}',
       SwipeStep(
@@ -184,6 +190,7 @@ final class AdbPhone implements Phone {
       BackStep() => 'input keyevent 4',
       WaitStep() => ':',
     };
+    final look = layer == null ? '' : '${_latencyOf(layer)}; ';
     // All in one shell command, so nothing can come in front between looking and touching. Screen 0
     // is the one that is touched; a mirrored phone has a second one, which may be listed first.
     final cmd =
@@ -191,18 +198,49 @@ final class AdbPhone implements Phone {
         'case "\$zen" in 0|""|null) echo GERAK_DND_OFF; exit 0 ;; esac; '
         'fg=\$(dumpsys window 2>/dev/null | '
         'sed -n "/Display: mDisplayId=0/,/mCurrentFocus=/p" | grep -m1 mCurrentFocus); '
-        'case "\$fg" in *"$app/"*) $action; echo GERAK_OK ;; '
+        'case "\$fg" in *"$app/"*) $look$action; echo GERAK_OK ;; '
         '*) echo "GERAK_LEFT:\$fg" ;; esac';
     final out = await _shell(cmd);
     for (final line in _splitLines(out.stdout)) {
       final trimmed = line.trim();
-      if (trimmed == 'GERAK_OK') return const StepOk();
+      if (trimmed == 'GERAK_OK') {
+        return StepOk(shownBefore: parseLatency(out.stdout).times.lastOrNull);
+      }
       if (trimmed == 'GERAK_DND_OFF') return const StepDndOff();
       if (trimmed.startsWith('GERAK_LEFT:')) {
         return StepLeftApp(trimmed.substring('GERAK_LEFT:'.length).trim());
       }
     }
     return StepLeftApp(out.stdout.trim());
+  }
+
+  /// The command that tells when the last pictures of [layer] came on the screen.
+  static String _latencyOf(String layer) =>
+      'dumpsys SurfaceFlinger --latency ${shellQuote(layer)}';
+
+  @override
+  Future<String?> pictureLayer(String app) async {
+    final listOut = await _shell(
+      'dumpsys SurfaceFlinger --list',
+      allowFailure: true,
+    );
+    final candidates = parseAppLayers(listOut.stdout, app);
+    String? bestLayer;
+    var bestCount = 0;
+    for (final layer in candidates) {
+      final shown = await shownPictures(layer);
+      if (shown.times.length > bestCount) {
+        bestCount = shown.times.length;
+        bestLayer = layer;
+      }
+    }
+    return bestLayer;
+  }
+
+  @override
+  Future<ShownPictures> shownPictures(String layer) async {
+    final out = await _shell(_latencyOf(layer), allowFailure: true);
+    return parseLatency(out.stdout);
   }
 
   @override
