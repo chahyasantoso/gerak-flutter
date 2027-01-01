@@ -30,6 +30,18 @@ Future<ui.Image> captureBoundaryImage(
   return image!;
 }
 
+/// Waits for the images that are still loading, such as an `Image.asset` that was just built, and
+/// shows them. They load in real time, which a test's clock leaves out. Gives up after a second.
+Future<void> loadImages(WidgetTester tester) async {
+  final cache = PaintingBinding.instance.imageCache;
+  for (var i = 0; i < 100 && cache.pendingImageCount > 0; i += 1) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump();
+  }
+}
+
 /// The image as PNG bytes.
 Future<Uint8List> pngBytes(WidgetTester tester, ui.Image image) async {
   final data = await tester.runAsync(
@@ -38,12 +50,76 @@ Future<Uint8List> pngBytes(WidgetTester tester, ui.Image image) async {
   return data!.buffer.asUint8List();
 }
 
-/// A 64-bit FNV-1a hash of the image's pixels, to compare two renders of one frame.
-Future<String> pixelHash(WidgetTester tester, ui.Image image) async {
+/// The image's pixels, 4 bytes each: red, green, blue, alpha.
+Future<Uint8List> pixelBytes(WidgetTester tester, ui.Image image) async {
   final data = await tester.runAsync(
     () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
   );
-  final bytes = data!.buffer.asUint8List();
+  return data!.buffer.asUint8List();
+}
+
+/// The box round all pixels in which [a] and [b] differ, both of pictures [width] wide and as high
+/// as each other, or null where they are the same.
+///
+/// With [loosely] a pixel counts only when it isn't between the colours next to it in the other
+/// picture: what was drawn from a picture, or a fraction of a pixel away, is no difference then.
+Rect? differenceBetween(
+  Uint8List a,
+  Uint8List b,
+  int width, {
+  bool loosely = false,
+}) {
+  final one = a.buffer.asUint32List(a.offsetInBytes, a.lengthInBytes ~/ 4);
+  final other = b.buffer.asUint32List(b.offsetInBytes, b.lengthInBytes ~/ 4);
+  var left = width, right = -1, top = -1, bottom = -1;
+  for (var i = 0; i < one.length; i += 1) {
+    if (one[i] == other[i]) continue;
+    if (loosely && (_isAmong(a, b, i, width) || _isAmong(b, a, i, width))) {
+      continue;
+    }
+    final x = i % width;
+    left = math.min(left, x);
+    right = math.max(right, x);
+    bottom = i ~/ width;
+    if (top < 0) top = bottom;
+  }
+  if (top < 0) return null;
+  return Rect.fromLTRB(
+    left.toDouble(),
+    top.toDouble(),
+    right + 1.0,
+    bottom + 1.0,
+  );
+}
+
+/// Whether pixel [i] of [a] is between the darkest and the lightest of the nine round it in [b], in
+/// each of its colours, or as good as: see-through layers over each other add up to this much.
+bool _isAmong(Uint8List a, Uint8List b, int i, int width) {
+  const slack = 16;
+  final height = b.length ~/ 4 ~/ width;
+  final x = i % width, y = i ~/ width;
+  for (var channel = 0; channel < 4; channel += 1) {
+    var least = 255, most = 0;
+    for (var ny = math.max(0, y - 1); ny <= math.min(height - 1, y + 1); ny++) {
+      for (
+        var nx = math.max(0, x - 1);
+        nx <= math.min(width - 1, x + 1);
+        nx++
+      ) {
+        final value = b[(ny * width + nx) * 4 + channel];
+        least = math.min(least, value);
+        most = math.max(most, value);
+      }
+    }
+    final value = a[i * 4 + channel];
+    if (value < least - slack || value > most + slack) return false;
+  }
+  return true;
+}
+
+/// A 64-bit FNV-1a hash of the image's pixels, to compare two renders of one frame.
+Future<String> pixelHash(WidgetTester tester, ui.Image image) async {
+  final bytes = await pixelBytes(tester, image);
   var hash = 0xcbf29ce484222325;
   const prime = 0x100000001b3;
   for (final byte in bytes) {

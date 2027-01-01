@@ -129,21 +129,57 @@ class _Capture extends SingleChildRenderObjectWidget {
       _RenderCapture(image, ratio, bleed);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderCapture render) {
-    render
-      ..image = image
-      ..ratio = ratio
-      ..bleed = bleed;
+  void updateRenderObject(BuildContext context, _RenderCapture render) =>
+      render.takeFor(image, ratio, bleed);
+}
+
+/// A layer that says when it is made up anew for the screen: when anything in it was painted again,
+/// also behind a repaint boundary, of which no render object above hears. Flutter hands the screen
+/// what it had for a layer in which nothing changed.
+final class _TellingLayer extends OffsetLayer {
+  final VoidCallback onChanged;
+  _TellingLayer(this.onChanged);
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    onChanged();
+    super.addToScene(builder);
   }
 }
 
+/// Whether [layer] holds one that is made up anew for every frame, changed or not.
+bool _holdsFollower(ContainerLayer layer) {
+  for (var at = layer.firstChild; at != null; at = at.nextSibling) {
+    if (at is FollowerLayer) return true;
+    if (at is ContainerLayer && _holdsFollower(at)) return true;
+  }
+  return false;
+}
+
 class _RenderCapture extends RenderProxyBox {
-  SnapshotImage image;
-  double ratio;
-  double bleed;
+  SnapshotImage _image;
+  double _ratio;
+  double _bleed;
+  final _child = LayerHandle<_TellingLayer>();
+
+  /// Whether a picture is to be taken after this frame, or is being taken.
   bool _waiting = false;
 
-  _RenderCapture(this.image, this.ratio, this.bleed);
+  _RenderCapture(this._image, this._ratio, this._bleed);
+
+  void takeFor(SnapshotImage image, double ratio, double bleed) {
+    if (identical(image, _image) && ratio == _ratio && bleed == _bleed) return;
+    if (!identical(image, _image)) _letGo();
+    _image = image;
+    _ratio = ratio;
+    _bleed = bleed;
+    if (attached) _image._box = this;
+    markNeedsPaint();
+  }
+
+  void _letGo() {
+    if (identical(_image._box, this)) _image._box = null;
+  }
 
   @override
   bool get isRepaintBoundary => true;
@@ -151,34 +187,61 @@ class _RenderCapture extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    image._box = this;
+    _image._box = this;
   }
 
   @override
   void detach() {
-    if (identical(image._box, this)) image._box = null;
+    _letGo();
     super.detach();
   }
 
   @override
+  void dispose() {
+    _child.layer = null;
+    super.dispose();
+  }
+
+  @override
   void paint(PaintingContext context, Offset offset) {
-    super.paint(context, offset);
-    image._box = this;
-    // Takes the picture once this frame is composited, so it shows what was just painted.
+    _image._box = this;
+    context.pushLayer(
+      _child.layer ??= _TellingLayer(_onChangedInside),
+      super.paint,
+      offset,
+    );
+    _takeSoon();
+  }
+
+  void _onChangedInside() {
+    // With a follower in it this is told in every frame, and as a new picture asks for the next
+    // frame, that would never end.
+    if (!_waiting && !_holdsFollower(_child.layer!)) _takeSoon();
+  }
+
+  /// Takes the picture once this frame is composited, so it shows what was just painted.
+  void _takeSoon() {
     if (_waiting) return;
     _waiting = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      _waiting = false;
-      if (!attached || debugNeedsPaint || !hasSize || size.isEmpty) return;
-      final picture = (layer! as OffsetLayer).toImageSync(
-        (Offset.zero & size).inflate(bleed),
-        pixelRatio: ratio,
-      );
-      assert(() {
-        debugOnSnapshotTaken?.call(this, picture);
-        return true;
-      }());
-      image._set(picture, ratio, bleed);
+      try {
+        _take();
+      } finally {
+        _waiting = false;
+      }
     });
+  }
+
+  void _take() {
+    if (!attached || debugNeedsPaint || !hasSize || size.isEmpty) return;
+    final picture = (layer! as OffsetLayer).toImageSync(
+      (Offset.zero & size).inflate(_bleed),
+      pixelRatio: _ratio,
+    );
+    assert(() {
+      debugOnSnapshotTaken?.call(this, picture);
+      return true;
+    }());
+    _image._set(picture, _ratio, _bleed);
   }
 }

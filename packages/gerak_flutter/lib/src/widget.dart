@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -60,6 +61,7 @@ class GerakNode extends ChangeNotifier {
   int _writes = 0;
   _RenderLayoutProbe? _probe;
   _RelayoutBatch? _batch;
+  ValueNotifier<Pose>? _numbers;
 
   GerakNode({this.name = '', this.onRemoved, this.rest = const {}})
     : _pose = rest,
@@ -67,6 +69,16 @@ class GerakNode extends ChangeNotifier {
 
   /// The last pose written, finite numbers only, or [rest] while none was.
   Pose get pose => _pose;
+
+  /// The keys of the [pose] that are no place, turn, scale or opacity (see [transformKeys]): what a
+  /// painter or a builder shows. It tells its listeners only when one of them has changed, so not
+  /// while the node just moves or fades. `Painted` paints with it.
+  ValueListenable<Pose> get numbers =>
+      _numbers ??= ValueNotifier(numbersOf(_pose));
+
+  /// The number written for [key], or the one that changes nothing while there is none: 1 for a
+  /// scale and the opacity, else 0.
+  double read(String key) => _pose[key] ?? identity(key);
 
   /// The pose's transform, or null when it has no transform keys.
   Matrix4? get transform => _transform;
@@ -101,9 +113,17 @@ class GerakNode extends ChangeNotifier {
               if (value.isFinite) key: value,
           };
     _transform = poseTransform(_pose);
+    _tellNumbers();
     _writes += 1;
     _state = _state == NodeState.leaving ? NodeState.leaving : NodeState.placed;
     notifyListeners();
+  }
+
+  void _tellNumbers() {
+    final numbers = _numbers;
+    if (numbers == null) return;
+    final now = numbersOf(_pose);
+    if (!_samePose(numbers.value, now)) numbers.value = now;
   }
 
   static bool _samePose(Pose a, Pose b) {
@@ -133,6 +153,12 @@ class GerakNode extends ChangeNotifier {
     _state = NodeState.removed;
     notifyListeners();
     onRemoved?.call(this);
+  }
+
+  @override
+  void dispose() {
+    _numbers?.dispose();
+    super.dispose();
   }
 
   @override

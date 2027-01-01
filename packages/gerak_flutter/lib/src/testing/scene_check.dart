@@ -15,7 +15,7 @@ import 'package:gerak/gerak.dart'
         InspectableEngine,
         Pose,
         RunStatus;
-import 'package:gerak/tools.dart' show JumpStep, formatNumber, jumpsIn;
+import 'package:gerak/tools.dart' show formatNumber;
 
 import '../as_picture.dart';
 import '../clock.dart';
@@ -24,6 +24,8 @@ import '../morph_box.dart';
 import '../widget.dart';
 import 'calm_switch.dart';
 import 'capture.dart';
+import 'leaps.dart';
+import 'number_tracks.dart';
 import 'scene_finding.dart';
 import 'scene_script.dart';
 import 'script_input.dart';
@@ -43,14 +45,15 @@ final class SceneReport {
   final int moved;
 
   /// A node drawn much further from one frame to the next than in the frames around it, or drawn
-  /// somewhere else for a single frame.
+  /// somewhere else for a single frame, and the same for a number that a painter or a builder
+  /// shows.
   final List<String> jumps;
 
   /// "drawn differs" (something other than the pose changed a transform or opacity inside a
   /// `Moved`), "held over text" (a node that moved came to rest over text it paints over),
   /// "drawn unmoved" (a `Moved` drawn as it is until the engine first wrote its node, whose first
   /// pose then put it somewhere else or faded it in one frame, as a veil whose element only comes
-  /// when its motion starts), and optional reduced-motion or frame-cost findings.
+  /// when its motion starts), and optional reduced-motion, old-picture or frame-cost findings.
   final List<String> findings;
 
   /// Typed, structured counterpart to [findings].
@@ -133,11 +136,8 @@ final class SceneReport {
   }
 }
 
-final class _Sample {
-  final int frame;
-  final double time;
-  final Pose drawn;
-  final int cuts;
+/// A frame of a [Moved] node: how it is drawn, and its own pose.
+final class _Sample extends Shown {
   final double poseX;
   final double poseY;
   final double poseRotate;
@@ -147,10 +147,10 @@ final class _Sample {
   final double poseScaleY;
 
   const _Sample(
-    this.frame,
-    this.time,
-    this.drawn,
-    this.cuts, {
+    super.frame,
+    super.time,
+    super.drawn,
+    super.cuts, {
     required this.poseX,
     required this.poseY,
     required this.poseRotate,
@@ -727,9 +727,9 @@ int _cutsWithAncestors(Element element, GerakNode node) {
 
 /// Plays [script] on the app that [app] builds, a frame at a time on the test's fake clock, and
 /// reports what would look wrong on screen: jumps of any `Moved` as it is drawn (layout and
-/// transform together), a transform or opacity inside a `Moved` changed by something other than
-/// its pose, and a node that moved and came to rest over text. With [sheet], writes a contact
-/// sheet of each `frame` step as a PNG.
+/// transform together) and of the numbers a painter or a builder shows, a transform or opacity
+/// inside a `Moved` changed by something other than its pose, and a node that moved and came to rest
+/// over text. With [sheet], writes a contact sheet of each `frame` step as a PNG.
 ///
 /// Call it inside `testWidgets`. Every `FrameClock` reads the test's frame time while it runs, so
 /// the app needs no clock of its own. Name nodes (`GerakNode(name: ...)`) so findings can name
@@ -754,6 +754,17 @@ int _cutsWithAncestors(Element element, GerakNode node) {
 /// [maxTextSizes] sizes, too: each letter is drawn again for every size.
 /// [allowCostlyOpacity], [allowSamePictures] and [allowResizedText] name nodes to leave out, as
 /// [allowOverlap] does.
+///
+/// A number with no place on screen, such as how full a glass is that a painter draws, is judged by
+/// the range it covers. What is set on purpose, by `set`, `jumpTo` or `cut`, is no jump.
+/// [allowNumberJumps] names what may jump, such as a count that goes up by one: a node for all its
+/// numbers, or `node.key` for one of them.
+///
+/// [checkRepaints] looks for things that still show what was there before: after every step it
+/// holds the page against the same page with everything on it built and painted anew, as a hot
+/// reload does, and reports where the two differ by more than a pixel's shift. What keeps something
+/// across builds, as a `State` that caches a picture, has to let go of it in `State.reassemble`, or
+/// this can't see through it.
 Future<SceneReport> checkScene(
   WidgetTester tester,
   Widget Function() app,
@@ -780,6 +791,8 @@ Future<SceneReport> checkScene(
   Set<String> allowAutoMotion = const {},
   Set<String> allowReducedTravel = const {},
   Set<String> allowDroppedKeys = const {},
+  Set<String> allowNumberJumps = const {},
+  bool checkRepaints = false,
 }) async {
   final errors = <String>[];
   final structuredFindings = <SceneFinding>[];
@@ -793,34 +806,42 @@ Future<SceneReport> checkScene(
         ({double sinceMs, Offset centre, double opacity})
       >.identity();
   final tracks = LinkedHashMap<GerakNode, _Track>.identity();
+  final numbers = NumberTracks();
   final opacityTrackers =
       LinkedHashMap<RenderOpacity, _OpacityTracker>.identity();
   final textSizes = LinkedHashMap<RenderParagraph, _TextSizes>.identity();
   final nodeScales = LinkedHashMap<GerakNode, int>.identity();
   final picturesTaken = <(RenderBox, ui.Image)>[];
+  // What was found to show something old, each told of once.
+  final oldPictures = <String?>{};
   final pictureTrackers = LinkedHashMap<RenderBox, _PictureTracker>.identity();
   final nameCounts = <String, int>{};
+  final names =
+      LinkedHashMap<GerakNode, ({String name, String base})>.identity();
   final captured = <CapturedFrame>[];
   final boundaryKey = GlobalKey();
   final frameMicros = 1e6 / fps;
   var frame = 0;
   var startMicros = 0;
+  final calmSwitch = CalmSwitch(on: calm);
 
   double timeMs() => frame * 1000 / fps;
   String at() => '${formatNumber(timeMs())} ms';
 
   bool isIdle(_Track track) => _allowed(idle, track);
 
-  _Track trackOf(GerakNode node, Element element) =>
-      tracks.putIfAbsent(node, () {
+  ({String name, String base}) nameOf(GerakNode node) =>
+      names.putIfAbsent(node, () {
         final base = node.name.isEmpty ? 'node' : node.name;
         final count = (nameCounts[base] ?? 0) + 1;
         nameCounts[base] = count;
-        return _Track(
-          count == 1 ? base : '$base#$count',
-          base,
-          _namedAbove(element, node.name),
-        );
+        return (name: count == 1 ? base : '$base#$count', base: base);
+      });
+
+  _Track trackOf(GerakNode node, Element element) =>
+      tracks.putIfAbsent(node, () {
+        final (:name, :base) = nameOf(node);
+        return _Track(name, base, _namedAbove(element, node.name));
       });
 
   void takeErrors() {
@@ -1040,6 +1061,15 @@ Future<SceneReport> checkScene(
         },
       );
     }
+
+    numbers.add(
+      calmSwitch.engines,
+      frame: frame,
+      time: timeMs(),
+      drawnOf: (node) => recordedNodes.contains(node)
+          ? tracks[node]?.samples.last.drawn
+          : null,
+    );
 
     if (checkCost) {
       final root = boundaryKey.currentContext;
@@ -1349,6 +1379,77 @@ Future<SceneReport> checkScene(
     }
   }
 
+  Future<Uint8List> look() async {
+    final image = await captureBoundaryImage(tester, boundaryKey);
+    final pixels = await pixelBytes(tester, image);
+    image.dispose();
+    return pixels;
+  }
+
+  /// The label of the smallest tracked node that is drawn at [point].
+  String? drawnAt(Offset point) {
+    String? label;
+    var least = double.infinity;
+    for (final element in find.byType(Moved).evaluate()) {
+      final box = _drawnBox(element);
+      final track = tracks[(element.widget as Moved).node];
+      if (box == null || track == null) continue;
+      final drawn = MatrixUtils.transformRect(
+        box.getTransformTo(null),
+        Offset.zero & box.size,
+      );
+      final area = drawn.width * drawn.height;
+      if (area >= least || !drawn.contains(point)) continue;
+      least = area;
+      label = track.label;
+    }
+    return label;
+  }
+
+  // Holds the page against the same page with everything on it built and painted anew, as a hot
+  // reload does it: what nobody told to paint again shows something old until then. The time stands
+  // still meanwhile.
+  Future<void> compareBuiltAnew() async {
+    final page = boundaryKey.currentContext?.findRenderObject();
+    if (!checkRepaints || page == null) return;
+    await loadImages(tester);
+    // What shows a picture of something has the new one a frame later: here, and below.
+    await tester.pump();
+    final shown = await look();
+    tester.binding.buildOwner!.reassemble(tester.binding.rootElement!);
+    page.reassemble();
+    await tester.pump();
+    await tester.pump();
+    takeErrors();
+    // These were taken for this alone, and say nothing of what the app costs.
+    for (final (_, picture) in picturesTaken) {
+      picture.dispose();
+    }
+    picturesTaken.clear();
+    final where = differenceBetween(
+      shown,
+      await look(),
+      size.width.ceil(),
+      loosely: true,
+    );
+    if (where == null) return;
+    final label = drawnAt(where.center);
+    if (!oldPictures.add(label)) return;
+    final now = timeMs();
+    structuredFindings.add(
+      OldPictureFinding(
+        label: label,
+        where: where,
+        at: now,
+        message:
+            'old picture: ${label ?? 'the page'} shows something old at ${at()}: with everything '
+            'built and painted anew it looks different in the ${formatNumber(where.width)} x '
+            '${formatNumber(where.height)} px at ${formatNumber(where.left)}, '
+            '${formatNumber(where.top)}; tell what is painted or built there when to do it again',
+      ),
+    );
+  }
+
   Future<void> capture(String label) async {
     if (atFrame case final draw?) {
       await draw(label);
@@ -1369,7 +1470,6 @@ Future<SceneReport> checkScene(
   setViewPadding(tester, padding);
   FrameClock.debugNowOverride = () => fakeNowMicros(tester) / 1000;
   final previousObserver = EngineObserver.debugObserver;
-  final calmSwitch = CalmSwitch(on: calm);
   // Where motion was reduced: from after the first frame number to the second, or to the end.
   final calmSpans = <(int, int?)>[if (calm) (-1, null)];
   double? calmSinceClockMs;
@@ -1510,9 +1610,17 @@ Future<SceneReport> checkScene(
         case FrameStep(:final label):
           await capture(label);
       }
+      await compareBuiltAnew();
     }
 
-    final stillMoving = <String>[];
+    Iterable<String> numbersMoving() => [
+      for (final node in numbers.movingAt(frame))
+        if (nameOf(node) case (:final name, :final base)
+            when !_allowedName(idle, name, base))
+          name,
+    ];
+
+    final stillMoving = <String>{};
     final settleFrames = (script.settle / (1000 / fps)).round();
     var quiet = 0;
     for (var i = 0; i < settleFrames && quiet < 10; i += 1) {
@@ -1544,7 +1652,7 @@ Future<SceneReport> checkScene(
                     ) >
                     0.001),
       );
-      quiet = moving ? 0 : quiet + 1;
+      quiet = moving || numbersMoving().isNotEmpty ? 0 : quiet + 1;
     }
     if (quiet < 10) {
       for (final track in tracks.values) {
@@ -1554,7 +1662,9 @@ Future<SceneReport> checkScene(
           stillMoving.add(track.name);
         }
       }
+      stillMoving.addAll(numbersMoving());
     }
+    await compareBuiltAnew();
     checkOverText();
     for (final (at, event) in dropped) {
       final track = tracks[event.node];
@@ -1717,10 +1827,18 @@ Future<SceneReport> checkScene(
 
     final jumps = <String>[
       for (final track in tracks.values) ..._jumpsOf(track),
+      ...numbers.jumps(
+        labelOf: (node) => tracks[node]?.label ?? nameOf(node).name,
+        allowed: (node, key) {
+          final (:name, :base) = nameOf(node);
+          return _allowedName(allowNumberJumps, name, base) ||
+              allowNumberJumps.contains('$base.$key');
+        },
+      ),
     ];
     final moved = tracks.values.where((t) => t.moved).length;
-    if (tracks.isEmpty) {
-      errors.add('followed no Moved node: the app showed nothing gerak moves');
+    if (tracks.isEmpty && numbers.isEmpty) {
+      errors.add('followed no node: the app showed nothing gerak moves');
     }
     final warnings = <String>[];
     final warned = <String>{};
@@ -1749,7 +1867,7 @@ Future<SceneReport> checkScene(
       structuredFindings: structuredFindings,
       cues: List.of(observer.cues),
       awakeAtRest: awakeAtRest,
-      stillMoving: stillMoving,
+      stillMoving: [...stillMoving],
       warnings: warnings,
       frames: frame + 1,
       sheet: sheet,
@@ -1770,179 +1888,36 @@ Future<SceneReport> checkScene(
   }
 }
 
-/// The track's samples cut into runs of neighbouring frames.
-List<List<_Sample>> _runsOf(_Track track) {
-  final runs = <List<_Sample>>[];
-  for (final sample in track.samples) {
-    if (runs.isEmpty ||
-        runs.last.last.frame != sample.frame - 1 ||
-        runs.last.last.cuts != sample.cuts) {
-      runs.add([sample]);
-    } else {
-      runs.last.add(sample);
-    }
-  }
-  return runs;
-}
+const Leap _position = (
+  distance: _distance,
+  floor: 2,
+  jumps: 'drawn position jumps',
+  blinks: 'is drawn somewhere else for one frame',
+  unit: ' px',
+);
+
+const Leap _size = (
+  distance: _sizeDistance,
+  floor: 2,
+  jumps: 'drawn size jumps',
+  blinks: 'drawn size blinks for one frame',
+  unit: ' px',
+);
+
+const Leap _radius = (
+  distance: _radiusDistance,
+  floor: 2,
+  jumps: 'drawn radius jumps',
+  blinks: 'drawn radius blinks for one frame',
+  unit: ' px',
+);
 
 List<String> _jumpsOf(_Track track) {
-  final found = <String>[];
-  var count = 0;
-  var largest = 0.0;
-  double? first;
-  var blinks = 0;
-  double? firstBlink;
-  var sizeCount = 0;
-  var largestSize = 0.0;
-  double? firstSize;
-  var sizeBlinks = 0;
-  double? firstSizeBlink;
-  var radiusCount = 0;
-  var largestRadius = 0.0;
-  double? firstRadius;
-  var radiusBlinks = 0;
-  double? firstRadiusBlink;
-
-  bool isHiddenStep(Pose a, Pose b) =>
-      (a['opacity'] ?? 1) < 0.05 ||
-      (b['opacity'] ?? 1) < 0.05 ||
-      (a['inView'] == 0 && b['inView'] == 0);
-
-  for (final run in _runsOf(track)) {
-    final poses = [for (final s in run) s.drawn];
-    var span = 0.0;
-    for (final pose in poses) {
-      span = math.max(span, _distance(poses.first, pose));
-    }
-    final allowed = math.max(0.05 * span, 2.0);
-    final steps = [
-      for (var i = 1; i < poses.length; i += 1)
-        JumpStep(
-          size: _distance(poses[i - 1], poses[i]),
-          frameLength: 1,
-          allowed: allowed,
-        ),
-    ];
-    for (final index in jumpsIn(steps)) {
-      final a = poses[index];
-      final b = poses[index + 1];
-      // A step that no one sees is no jump: one end faded out, or both ends out of view, as a
-      // looping part wrapping round off screen. Keeping real step sizes in `steps` avoids faking
-      // zero velocity on the frame a moving node fades in.
-      if (isHiddenStep(a, b)) continue;
-      count += 1;
-      largest = math.max(largest, steps[index].size);
-      first ??= run[index + 1].time;
-    }
-    // Drawn somewhere else for one frame and back: both steps are large, so neither stands out
-    // from its neighbour, and only the round trip shows it.
-    for (var i = 1; i + 1 < poses.length; i += 1) {
-      if ((poses[i]['opacity'] ?? 1) < 0.05) continue;
-      final out = _distance(poses[i - 1], poses[i]);
-      final back = _distance(poses[i], poses[i + 1]);
-      final across = _distance(poses[i - 1], poses[i + 1]);
-      if (math.min(out, back) > allowed &&
-          across < 0.25 * math.min(out, back)) {
-        blinks += 1;
-        firstBlink ??= run[i].time;
-      }
-    }
-
-    if (poses.first.containsKey('width')) {
-      var sizeSpan = 0.0;
-      var radiusSpan = 0.0;
-      for (final pose in poses) {
-        sizeSpan = math.max(sizeSpan, _sizeDistance(poses.first, pose));
-        radiusSpan = math.max(radiusSpan, _radiusDistance(poses.first, pose));
-      }
-      final allowedSize = math.max(0.05 * sizeSpan, 2.0);
-      final allowedRadius = math.max(0.05 * radiusSpan, 2.0);
-      final sizeSteps = [
-        for (var i = 1; i < poses.length; i += 1)
-          JumpStep(
-            size: _sizeDistance(poses[i - 1], poses[i]),
-            frameLength: 1,
-            allowed: allowedSize,
-          ),
-      ];
-      for (final index in jumpsIn(sizeSteps)) {
-        if (isHiddenStep(poses[index], poses[index + 1])) continue;
-        sizeCount += 1;
-        largestSize = math.max(largestSize, sizeSteps[index].size);
-        firstSize ??= run[index + 1].time;
-      }
-      final radiusSteps = [
-        for (var i = 1; i < poses.length; i += 1)
-          JumpStep(
-            size: _radiusDistance(poses[i - 1], poses[i]),
-            frameLength: 1,
-            allowed: allowedRadius,
-          ),
-      ];
-      for (final index in jumpsIn(radiusSteps)) {
-        if (isHiddenStep(poses[index], poses[index + 1])) continue;
-        radiusCount += 1;
-        largestRadius = math.max(largestRadius, radiusSteps[index].size);
-        firstRadius ??= run[index + 1].time;
-      }
-      for (var i = 1; i + 1 < poses.length; i += 1) {
-        if ((poses[i]['opacity'] ?? 1) < 0.05) continue;
-        final sizeOut = _sizeDistance(poses[i - 1], poses[i]);
-        final sizeBack = _sizeDistance(poses[i], poses[i + 1]);
-        final sizeAcross = _sizeDistance(poses[i - 1], poses[i + 1]);
-        if (math.min(sizeOut, sizeBack) > allowedSize &&
-            sizeAcross < 0.25 * math.min(sizeOut, sizeBack)) {
-          sizeBlinks += 1;
-          firstSizeBlink ??= run[i].time;
-        }
-        final radiusOut = _radiusDistance(poses[i - 1], poses[i]);
-        final radiusBack = _radiusDistance(poses[i], poses[i + 1]);
-        final radiusAcross = _radiusDistance(poses[i - 1], poses[i + 1]);
-        if (math.min(radiusOut, radiusBack) > allowedRadius &&
-            radiusAcross < 0.25 * math.min(radiusOut, radiusBack)) {
-          radiusBlinks += 1;
-          firstRadiusBlink ??= run[i].time;
-        }
-      }
-    }
-  }
-  if (count > 0) {
-    found.add(
-      '${track.label} drawn position jumps $count ${count == 1 ? 'time' : 'times'}, the largest '
-      '${formatNumber(largest)} px, the first at ${formatNumber(first!)} ms',
-    );
-  }
-  if (blinks > 0) {
-    found.add(
-      '${track.label} is drawn somewhere else for one frame $blinks '
-      '${blinks == 1 ? 'time' : 'times'}, the first at ${formatNumber(firstBlink!)} ms',
-    );
-  }
-  if (sizeCount > 0) {
-    found.add(
-      '${track.label} drawn size jumps $sizeCount ${sizeCount == 1 ? 'time' : 'times'}, the largest '
-      '${formatNumber(largestSize)} px, the first at ${formatNumber(firstSize!)} ms',
-    );
-  }
-  if (sizeBlinks > 0) {
-    found.add(
-      '${track.label} drawn size blinks for one frame $sizeBlinks '
-      '${sizeBlinks == 1 ? 'time' : 'times'}, the first at ${formatNumber(firstSizeBlink!)} ms',
-    );
-  }
-  if (radiusCount > 0) {
-    found.add(
-      '${track.label} drawn radius jumps $radiusCount ${radiusCount == 1 ? 'time' : 'times'}, the largest '
-      '${formatNumber(largestRadius)} px, the first at ${formatNumber(firstRadius!)} ms',
-    );
-  }
-  if (radiusBlinks > 0) {
-    found.add(
-      '${track.label} drawn radius blinks for one frame $radiusBlinks '
-      '${radiusBlinks == 1 ? 'time' : 'times'}, the first at ${formatNumber(firstRadiusBlink!)} ms',
-    );
-  }
-  return found;
+  final runs = unbrokenRuns(track.samples);
+  return [
+    for (final leap in const [_position, _size, _radius])
+      ...leapsIn(track.label, runs, leap),
+  ];
 }
 
 /// Checks each tracked node's continuous non-cut runs for translation, rotation, or scale
@@ -1959,7 +1934,7 @@ void _checkReducedTravel(
     var maxRotation = 0.0;
     var maxScale = 0.0;
     double? violatedAt;
-    for (final run in _runsOf(track)) {
+    for (final run in unbrokenRuns(track.samples)) {
       _Sample? origin;
       for (final s in run) {
         final visible =

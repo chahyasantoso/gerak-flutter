@@ -116,6 +116,31 @@ Moved(node: box, builder: (context, pose, child) => Text('${pose['x']?.round()}'
   render objects that read the node themselves, so a pose costs a repaint only. Pass `repaintBoundary: true` to isolate
   both the enclosing parent boundary (such as a sheet, shadow, viewport, or route) and the child itself while keeping
   outside-bounds hit-testing intact.
+- What a pose holds besides its place, turns, scales (`transformKeys`) and opacity is a number for the app to show, such
+  as how full a glass is. Show it with these, so that a thing that only moves paints and builds nothing again:
+  - `Painted(node:, size:, paint: (canvas, size, numbers) => ...)` paints with those numbers, and again only when one of
+    them has changed. `repaint:` is for anything else it goes by, and it builds nothing. Put it in a
+    `Moved(repaintBoundary: true)`, as what moves without one is painted wherever it goes.
+  - `Posed(node:, pick: (pose) => (pose['count'] ?? 0).round(), builder: (context, count, child) => ...)` builds only
+    when what it picks is another one. Pick a number, a bool or a record of them.
+  - `node.numbers` is the same as a `ValueListenable<Pose>`, for a painter of your own, and `node.read('fill')` the number
+    written, or the one that changes nothing while there is none.
+
+```dart
+Moved(
+  node: glass,
+  repaintBoundary: true,
+  child: Painted(
+    node: glass,
+    size: const Size(40, 60),
+    paint: (canvas, size, numbers) => canvas.drawRect(
+      Offset.zero & Size(size.width, size.height * (numbers['fill'] ?? 0)),
+      Paint()..color = const Color(0xFF7A4B2A),
+    ),
+  ),
+);
+```
+
 - `Moved.mirror(node:, child:)` draws a node that another `Moved` shows, at the same pose, without owning it: a
   reflection, a thumbnail, or a small plate that spins as the big one does, all from one element. `place(node)` still
   reads the other `Moved`, and the scene check follows the node there and skips the copy, where two plain `Moved`s of
@@ -929,7 +954,8 @@ jump limits. In a test, `checkMotion(jar, parseMotionScript(json))` returns the 
 
 ## Checking a scene
 
-`checkScene` drives the real app in a widget test on the fake clock and follows every `GerakNode` on screen.
+`checkScene` drives the real app in a widget test on the fake clock and follows every `GerakNode` on screen, and the
+numbers of those that only a painter shows.
 
 ```dart
 testWidgets('jar scene is clean', (tester) async {
@@ -959,7 +985,9 @@ testWidgets('jar scene is clean', (tester) async {
            {"hold": {"text": "Squat"}, "ms": 700, "by": [0, 120], "moveMs": 300}]}
 ```
 - The report holds `errors`, the `nodes` followed and how many `moved` (0 means nothing was checked), `jumps` (including a node
-  drawn somewhere else for a single frame, the usual sign of a layout change drawn a frame before its offset), and
+  drawn somewhere else for a single frame, the usual sign of a layout change drawn a frame before its offset, and a
+  number such as `bar number fill`, judged by the range it covers; `allowNumberJumps` names what may jump, `'bar'` or
+  `'bar.digit'`, and a `set`, a `jumpTo` and a `cut` never count), and
   `findings`: drawing that differs from the pose (a second owner of the transform, named with the widget that built it,
   such as `FadeTransition in AnimatedOpacity`; for Flutter's own implicit animations it suggests `Eased`) and a moving
   node left resting over text it can be seen over (`allowOverlap` names the nodes where that is meant, and `'title *'` covers `title` and every node named after it, such as the letters of a `SwapText` named `title`; a node turned
@@ -987,6 +1015,11 @@ testWidgets('jar scene is clean', (tester) async {
   `Snapshot`, or an `AsPicture` without a node, whose picture was taken again more than twice with nothing changed
   (`maxSamePictures`, `allowSamePictures`): keep the widget it pictures so it does not rebuild. It also reports 20
   letters or more that one move drew at more than 6 sizes (`resizedTextLetters`, `maxTextSizes`, `allowResizedText`).
+- `checkRepaints: true` finds what still shows something old, as a painter that nobody told to paint again does. After every
+  step it holds the page against the same page with everything on it built and painted anew, as a hot reload does, and
+  reports an "old picture" where the two differ by more than a pixel's shift. Turn it on when you make something paint or
+  build less. A `State` that keeps something across builds has to let go of it in `reassemble`, or this can't see
+  through it.
 - For per-frame repaint and layer regression tests, `package:gerak_flutter/testing.dart` also exports `RepaintTracker`
   (counts direct picture repaints on an enclosing repaint boundary, ignoring nested boundaries) and
   `fractionalOpacityLayerCount` (counts active `0 < alpha < 255` `OpacityLayer`s).

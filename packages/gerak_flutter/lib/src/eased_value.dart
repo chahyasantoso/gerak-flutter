@@ -104,12 +104,17 @@ class EasedValue<T> extends StatefulWidget {
 
 Color _lerpColor(Color a, Color b, double t) => Color.lerp(a, b, t)!;
 
-/// `t` from 0 to 1 over `ms`, whatever it was: each change blends afresh from what shows.
-final _blend = Move<({double ms, Ease ease})>((t, _, p, _) {
-  // Held a moment past the end, so a frame that comes late still writes it.
-  if (t > p.ms + 40) return null;
-  return {'t': p.ease((t / p.ms).clamp(0.0, 1.0))};
-}, name: 'blend');
+/// `t` from 0 to 1 over `ms`, whatever it was: each change blends afresh from what shows, so that it
+/// goes back to 0 is no jump.
+final _blend = Move<({double ms, Ease ease})>(
+  (t, _, p, _) {
+    // Held a moment past the end, so a frame that comes late still writes it.
+    if (t > p.ms + 40) return null;
+    return {'t': p.ease((t / p.ms).clamp(0.0, 1.0))};
+  },
+  name: 'blend',
+  cuts: true,
+);
 
 class _EasedValueState<T> extends State<EasedValue<T>>
     with GerakOwner<EasedValue<T>> {
@@ -157,16 +162,16 @@ class _EasedValueState<T> extends State<EasedValue<T>>
   bool get _reduced => widget.reduced ?? _engine.policy.isReduced;
 
   void _go() {
-    final reduced = _reduced;
-    if (reduced) {
-      // Shows the new value at once, whatever `t` reads; the run only ends any blend still going.
+    if (_reduced) {
+      // Shows the new value at once, whatever `t` still reads.
       _start = _end;
       _changedAt = null;
-    } else {
-      _changedAt = _element.gerakNode.writes;
+      _element.set(const {'t': 1});
+      return;
     }
+    _changedAt = _element.gerakNode.writes;
     _element.run(_blend, (
-      ms: reduced ? 1.0 : widget.ms,
+      ms: widget.ms,
       ease: widget.ease ?? Eases.cubicInOut,
     ));
   }

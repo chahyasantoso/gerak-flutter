@@ -334,6 +334,7 @@ void main() {
             padding: EdgeInsets.only(top: phone.top, bottom: phone.bottom),
             allowOverlap: tripOverlap,
             sheet: sheetPath('trip-${phone.name}'),
+            checkRepaints: true,
           );
           expect(report.errors, isEmpty, reason: '$report');
           expect(report.clean, isTrue, reason: '$report');

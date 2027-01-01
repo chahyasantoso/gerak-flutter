@@ -58,6 +58,7 @@ export 'src/morph_box.dart' show MorphBox;
 export 'src/motion_scope.dart' show GerakMotionScope;
 export 'src/combine.dart' show composeWriters, routeWriters;
 export 'src/cue_sink.dart' show GerakHapticCueSink, GerakHapticKind;
+export 'src/painted.dart' show Painted, Posed;
 export 'src/pause_when_hidden.dart' show PauseWhenHidden;
 export 'src/perf_overlay.dart' show GerakPerfOverlay;
 export 'src/presence.dart'
@@ -121,7 +122,7 @@ export 'src/swap_text.dart' show SwapText;
 export 'src/switcher.dart' show GerakSwitcher;
 export 'src/swipe_aside.dart' show SwipeAside, swipedAside;
 export 'src/ticker_scope.dart' show GerakTickerScope;
-export 'src/transform.dart' show poseTransform;
+export 'src/transform.dart' show poseTransform, transformKeys;
 export 'src/typed_text.dart' show TypedText;
 export 'src/veil.dart' show PageVeil, Scrim;
 export 'src/widget.dart'

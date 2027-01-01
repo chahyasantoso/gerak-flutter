@@ -47,8 +47,10 @@ and `package:gerak_scene/gerak_scene.dart` (SceneWriter, rigSkeleton, lensOf, po
 - **Never set `Transform`, `Opacity`, `FractionalTranslation` or an implicit animation yourself on a widget gerak
   moves.** `Moved` owns its transform and opacity and writes them every frame, so your own is a second owner: it
   fights, lags a frame or flickers, and the scene check reports it as "drawn differs". Drive every other property as
-  a pose key too (a colour mix, a blur, a clip), and read it in `Moved(builder: (context, pose, child) => ...)`, so
-  `keyframes`, `scrub` and smoothing reach it and the checks see it.
+  a pose key too (a colour mix, a blur, a clip), so `keyframes`, `scrub` and smoothing reach it and the checks see it.
+  Show it with `Painted(node:, paint:)`, or with `Posed(node:, pick:, builder:)` where a widget has to be built from it:
+  both do nothing while the node only moves. `Moved(builder:)` builds on every pose, so keep it for a small widget whose
+  look changes as often.
 - **A move is a pure function of its own time.** No `DateTime.now()`, `Stopwatch`, `Random()` or frame counting
   inside one: the same calls must draw the same frames at 60 and 30 fps, and `check` reports a move that does not.
   Use `seeded(seed)` for scatter and the run's own time `t` for anything that runs with time.
