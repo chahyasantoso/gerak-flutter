@@ -47,6 +47,7 @@ export 'src/eased_value.dart' show EasedValue;
 export 'src/fade.dart' show FadeScope, fadeColour, fadeTextStyle;
 export 'src/frame_log.dart'
     show FrameLog, FrameLogBinding, FrameNote, FrameReport;
+export 'src/tools/frame_lines.dart' show FrameSpread;
 export 'src/inspector.dart'
     show
         FrozenPlayback,

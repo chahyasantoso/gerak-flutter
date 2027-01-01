@@ -233,3 +233,5 @@ Not worth a change now: the engine looks at every resting element on each frame.
 - **Step 5a:** what `away` leaves out is as in the thing's place, so `{'y': -640}` falls straight down wherever that is. What goes along
   with a movement is a named cue and no callback, so a way stays plain data. `checkStates` also goes through reduced motion, and tells
   an error that the table throws on a change nobody thought of.
+- **Step 6a:** the 3D view already counts the pictures it skips, `Scene.pacedFrameCount`. So `FrameLog` takes any count an app has,
+  `counters:`, and knows nothing of 3D.
