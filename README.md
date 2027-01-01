@@ -24,7 +24,8 @@ To see what gerak_flutter gives you over plain Flutter, and what it costs, read
   `RollingCount`, `GerakPageRoute` / `RouteMotion` / `HandSwipe` / `RouteFlight`, `GerakPresence` /
   `SliverGerakPresence` / `GerakReorder`, the `Scrubber` widget for timelines, `scrollValue` and
   `CollapsingHeader`, `place` and `relayout` for layout moves, `DepthStack` with `Perspective` for
-  3D scenes, `SteadyBinding` and `FrameLog`, and `checkScene`, `renderReel`, `RepaintTracker`, and
+  3D scenes, `SteadyBinding` and `FrameLog`, `GerakTheater`, `Prop`, and `Shared` in
+  `package:gerak_flutter/theater.dart`, and `checkScene`, `renderReel`, `RepaintTracker`, and
   `fractionalOpacityLayerCount` in `package:gerak_flutter/testing.dart`. It exports the core too,
   with `Element` as `GerakElement` so Flutter's own `Element` keeps its name.
 - `packages/gerak_flutter/example`: the cookie jar demo, with cookies as widgets, crumbs on a canvas
@@ -229,7 +230,7 @@ Commands for agents (and people), from a project that depends on gerak (or `gera
 place of `gerak:` for an app that depends only on gerak_flutter):
 
 ```sh
-dart run gerak:skills                      # install the gerak, gerak-app, gerak-check and gerak-smooth skills into .claude/skills
+dart run gerak:skills                      # install the gerak, gerak-app, gerak-check, gerak-smooth and gerak-states skills into .claude/skills
 dart run gerak:skills --check              # list installed skill files that are missing, differ or extra
 dart run gerak:docs springTo               # an export's signature and doc comment (gerak, gerak_flutter, gerak_scene)
 dart run gerak:docs                        # every documented name, by file

@@ -56,5 +56,8 @@ final class TitleStage implements JarMotion {
     }
   }
 
-  void dispose() => split.dispose();
+  void dispose() {
+    _engine.dispose();
+    split.dispose();
+  }
 }

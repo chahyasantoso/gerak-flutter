@@ -16,6 +16,8 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
   it was due.
 - **gerak:** `package:gerak/theater.dart` says where each thing is in each state of a screen and brings it there, and
   `checkStates` tries every state after every other, also interrupted.
+- **gerak_flutter:** `GerakTheater` shows such a screen as a list of props, in `package:gerak_flutter/theater.dart`. The example
+  app has an order that goes through four states, and there is a new skill, `gerak-states`.
 - **gerak_flutter:** `Painted` and `Posed` show the numbers of a node and do nothing while it only moves.
 - **gerak_flutter:** `FrameLog.change` follows each change of state, and `printJson` and `counters:` make a table of it.
 - **Checks:** `checkScene` follows numbers that only a painter shows, and `checkRepaints: true` finds what still shows

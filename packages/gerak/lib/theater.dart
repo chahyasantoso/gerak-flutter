@@ -4,6 +4,7 @@
 /// A library of its own, since names as short as [Back] and [Jump] don't belong in every app.
 library;
 
+export 'src/moves/math/ease.dart' show Ease, Eases;
 export 'src/theater/check_states.dart';
 export 'src/theater/choreography.dart' show Choreography;
 export 'src/theater/role.dart';

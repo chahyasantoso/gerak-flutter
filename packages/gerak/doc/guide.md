@@ -33,6 +33,7 @@ Libraries:
 | `package:gerak/theater.dart` | `Choreography`, `Role`, the ways (`Swing`, `Glide`, `Jump`, `Apart`) and exits (`Back`, `Off`), `checkStates` |
 | `package:gerak/tools.dart` | `checkMotion`, `record`, `replay`, `jumpsIn`, the docs reader |
 | `package:gerak_flutter/gerak_flutter.dart` | everything above but tools and rig, plus the Flutter clock, writers and widgets |
+| `package:gerak_flutter/theater.dart` | `GerakTheater`, `Prop`, `Shared`, plus `package:gerak/theater.dart` |
 | `package:gerak_flutter/testing.dart` | `checkScene`, `SceneScript`, `renderReel`, `RepaintTracker`, `fractionalOpacityLayerCount` |
 | `package:gerak_scene/gerak_scene.dart` | `SceneWriter`, `SceneSpriteWriter`, `rigSkeleton`, `lensOf`, `pointOnPlane` |
 
@@ -247,6 +248,76 @@ onTap: () {
   ```
 - `MorphBox(node:, child:)` draws a box whose size and corners come from the pose keys `width`, `height` and `radius`
   (or `radiusTL`, `radiusTR`, `radiusBR`, `radiusBL`), clipping its child instead of stretching it.
+
+## Screens with states
+
+For a screen with several states, import `package:gerak_flutter/theater.dart` (or `package:gerak/theater.dart` in
+pure Dart). `GerakTheater<S, E>` takes the current `state` and a list of `Prop<S, E>`s (back to front) and moves each
+one to its place for that state. It decides nothing: the app's state is the truth, and `Choreography` compares only
+the places, so updating state data without changing a prop's place moves nothing.
+
+```dart
+sealed class Order { const Order(); }
+final class Packing extends Order { const Packing(); }
+final class OnItsWay extends Order { const OnItsWay(); }
+final class Delivered extends Order { const Delivered(); }
+
+final parcel = Role<Order, Never>(
+  'parcel',
+  at: (order) => switch (order) {
+    Packing() => const {'x': -60},
+    OnItsWay() => const {},
+    Delivered() => const {'x': 60},
+  },
+);
+final receipt = Role<Order, Never>(
+  'receipt',
+  at: (order) => switch (order) {
+    Packing() => const {'y': -40},
+    OnItsWay() || Delivered() => null, // not there
+  },
+  away: const {'y': -90, 'opacity': 0},
+  leaves: (_, _) => const Off({'y': 60, 'opacity': 0}, Glide(240)),
+);
+final roles = [parcel, receipt];
+```
+
+In Flutter a `Prop` is a `Role` with a `child`, and `GerakTheater` shows them, the first at the back:
+
+```dart
+GerakTheater<Order, Never>(
+  state: order, // from whatever holds the app's state
+  props: [
+    Prop.of(parcel, child: const Parcel()), // a role from a file with no widgets in it
+    Prop('sign', at: (_) => const {'y': 90}, child: const Sign()),
+  ],
+)
+```
+
+`Prop.always` is for what never moves from its place, and `Prop.during(on:)` for what is there or not; there the
+compiler can't find a state you forgot. Inside a prop, `GerakTheater.nodeOf(context)` returns its
+`GerakNode` for `Painted` and `Posed`. Each prop sits in a `Moved(repaintBoundary: true)`, so a prop that only moves
+paints and builds nothing.
+
+- **Ways (`Go`):** `Go.settle` (default spring), `Go.bounce`, `Go.glide`, `Go.jump`, or `Swing(ms, bounce:)`,
+  `Glide(ms, ease:, distance:)`, and `Jump()`.
+- **`Apart` and `after`:** `Apart({'opacity': Go.glide}, rest: Go.settle)` gives each number its own way.
+  `way.after(ms)` delays a way from the state change (not one timer inside another).
+- **Exits (`Back` and `Off`):** returning `null` from `at` (or dropping a prop from `props`) runs `leaves`. `Back`
+  returns to `away` and can be called back halfway with the same node and widget `State`. `Off(to, way)` leaves for
+  good, so a successor can enter while the old one is still leaving.
+- **Time (`timed`):** `(state, now) => ...` drives numbers that change every frame, such as a countdown or progress
+  ring, without putting frame ticks into app state.
+- **Effects (`effects` and `feels`):** pass a `Stream<E>` to `GerakTheater.effects` (or call `Choreography.tell`).
+  Props whose `feels` returns a `Knock` spring and settle back to their place without changing state.
+- **Shared numbers (`Shared<S>`):** holds numbers with a place in every state and nothing to show (such as how far a
+  drawer is open), backed by a one-role `Choreography`.
+- **Testing (`checkStates`):** `checkStates(states: [...], roles: (_) => roles)` tests every state transition and
+  mid-flight interruption under full and reduced motion, returning an empty list when every role reaches its place.
+- **Reduced motion:** nothing waits and everything is in its place on the next frame, also when it is switched on
+  halfway. Only an opacity that glides still fades, and what leaves fades where it is. Put a `GerakMotionScope` round
+  the theater, so that it follows the phone's setting.
+- **Measuring (`frames`):** give the theater your `FrameLog`, and each change of state is a row of its table.
 
 ## Elements and runs
 
@@ -1062,7 +1133,7 @@ final report = await renderReel(tester, () => const ShopApp(), script: trip, fps
 | --- | --- |
 | `dart run gerak:check motion.dart script.json --name <function>` | The motion check as JSON on stdout (`--text` for a summary); exit 1 when it finds something, 2 when it can't run. |
 | `dart run gerak:docs <name>` | Prints the doc comment and signature of an export of gerak, gerak_flutter or gerak_scene (the ones the app depends on), such as `springTo` or `Engine.watch`; with no name, lists them all. |
-| `dart run gerak:skills` | Installs the gerak, gerak-app, gerak-check and gerak-smooth agent skills into `.claude/skills` (`--dir` for another folder); `--check` lists files that are missing or differ. |
+| `dart run gerak:skills` | Installs the gerak, gerak-app, gerak-check, gerak-smooth and gerak-states agent skills into `.claude/skills` (`--dir` for another folder); `--check` lists files that are missing or differ. |
 
 An app that depends only on gerak_flutter runs the same commands as `dart run gerak_flutter:<command>`.
 

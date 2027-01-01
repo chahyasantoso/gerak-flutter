@@ -180,8 +180,7 @@ final class JarStage extends ChangeNotifier implements JarMotion {
 
   @override
   void dispose() {
-    _widgets.dispose();
-    crumbs.dispose();
+    _engine.dispose(); // and with it both writers
     lidNode.dispose();
     super.dispose();
   }

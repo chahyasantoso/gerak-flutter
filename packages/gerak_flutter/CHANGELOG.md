@@ -11,6 +11,9 @@
   covers; `allowNumberJumps` names those that may. It waits for them too before it ends.
 - `checkScene(checkRepaints: true)` holds the page against the same page built and painted anew after every step, and
   reports what still showed something old (`OldPictureFinding`).
+- `package:gerak_flutter/theater.dart`, a library of its own: `GerakTheater` shows a screen with several states as a list of
+  `Prop`s, each with a place in every state. What moves paints and builds nothing, what leaves stays until it is gone, and
+  what is called back keeps its widget's state. `Shared` holds numbers with a place in every state and nothing to show.
 - `FrameLog.change` follows a change of state and then, as a stretch of its own, what is still drawn when everything should
   stand still. `FrameReport` counts the late frames and has the middle, the slowest tenth and the slowest of the gaps and
   of both threads. `FrameLog.printJson` prints each report as JSON for a program that reads the phone's log, and `counters:`

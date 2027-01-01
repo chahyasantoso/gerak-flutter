@@ -1,5 +1,4 @@
 import 'package:gerak/gerak.dart';
-import 'package:gerak/moves.dart';
 import 'package:gerak/theater.dart';
 import 'package:gerak/tools.dart';
 import 'package:test/test.dart';
@@ -529,6 +528,55 @@ void main() {
       final pose = poseOf(page.nodeOf('van')!);
       expect(pose['y'], 0);
       expect(pose['opacity'], closeTo(.5, 1e-6));
+    });
+
+    test('what leaves fades where it is, and does not travel first', () {
+      const torn = Off({
+        'y': 900,
+        'opacity': 0,
+      }, Glide(200, ease: Eases.linear));
+      final roles = [van(leaves: torn)];
+      final page = open(const Driving(), roles, policy: MotionPolicy.reduced);
+      final node = page.nodeOf('van')!;
+      page.show(const Delivered(), roles);
+      wait(100);
+      expect(at(node, 'y'), 0);
+      expect(at(node, 'opacity'), closeTo(.5, 1e-6));
+      wait(110);
+      expect(b.engine.inspectNode(node), isNull);
+    });
+
+    test('switched on while something leaves, it stays where it got to', () {
+      const torn = Off({
+        'y': 900,
+        'opacity': 0,
+      }, Glide(200, ease: Eases.linear));
+      final roles = [van(leaves: torn)];
+      final page = open(const Driving(), roles);
+      final node = page.nodeOf('van')!;
+      page.show(const Delivered(), roles);
+      wait(100);
+      b.engine.policy = MotionPolicy.reduced;
+      wait(50);
+      expect(at(node, 'y'), closeTo(450, 1e-6));
+      expect(at(node, 'opacity'), lessThan(.5));
+      wait(300);
+      expect(b.engine.inspectNode(node), isNull);
+    });
+
+    test('what leaves in a spring is gone, and never seen elsewhere', () {
+      final page = open(const Driving(), [van()], policy: MotionPolicy.reduced);
+      final node = page.nodeOf('van')!;
+      wait(20);
+      page.show(const Delivered(), [van()]);
+      wait(3);
+      expect(b.engine.inspectNode(node), isNull);
+      expect(
+        b.writer.writes
+            .where((it) => it.node == node)
+            .map((it) => it.pose['y'] ?? 0),
+        everyElement(0),
+      );
     });
 
     test('switched on halfway, what moves is in its place at once', () {

@@ -49,6 +49,9 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
   `PauseWhenHidden` pauses what nobody sees, and `GerakHapticCueSink` plays haptics on cues.
 - **Debugging:** `GerakInspector` slows, freezes and inspects motion, and `GerakPerfOverlay` shows
   frame times. `FrameLog` writes each page transition's slow frames to the phone's log.
+- **Screens with states:** `package:gerak_flutter/theater.dart` has `GerakTheater`, `Prop`, and
+  `Shared` (along with `package:gerak/theater.dart`) for screens where each thing has a place in
+  each state.
 - **Testing:** `package:gerak_flutter/testing.dart` has `checkScene`, which drives an app in a
   widget test (tap, drag, type, hold and wait steps) and reports jumps, drawing that differs from
   the pose and motion held over text; `renderReel`, which saves PNG frames, a contact sheet and an

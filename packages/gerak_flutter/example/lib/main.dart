@@ -1,5 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import 'app.dart';
+import 'demos.dart';
 
-void main() => runApp(const JarApp());
+void main() => runApp(const DemosApp());
