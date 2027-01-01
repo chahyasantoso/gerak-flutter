@@ -60,7 +60,10 @@ void main() {
             (vm.Vector3(back.x, back.y, back.z) - world).length,
             lessThan(1e-4),
           );
-          final ray = camera.screenPointToRay(vm.Vector2(ours.x, ours.y), size.toSize2D());
+          final ray = camera.screenPointToRay(
+            vm.Vector2(ours.x, ours.y),
+            size.toSize2D(),
+          );
           final toBack = vm.Vector3(back.x, back.y, back.z) - ray.origin;
           final off =
               toBack -

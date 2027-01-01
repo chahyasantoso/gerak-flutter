@@ -77,27 +77,30 @@ void main() {
       expect(writer.poseAt(dim.node, 100), {'opacity': 0.5});
     });
 
-    test('are drawn by a draw before the held one, which then draws nothing', () {
-      final clock = HoldingClock();
-      final writer = CollectingWriter<Node>(clock);
-      final engine = createEngine(clock: clock, writer: writer);
-      final route = engine.value(0);
-      final sheet = engine.element(Node('sheet'), {'y': 0});
-      sheet.run(onValue, (double t) => {'y': 100 * t}, time: route);
-      clock.inner.to(100);
-      writer.writes.clear();
+    test(
+      'are drawn by a draw before the held one, which then draws nothing',
+      () {
+        final clock = HoldingClock();
+        final writer = CollectingWriter<Node>(clock);
+        final engine = createEngine(clock: clock, writer: writer);
+        final route = engine.value(0);
+        final sheet = engine.element(Node('sheet'), {'y': 0});
+        sheet.run(onValue, (double t) => {'y': 100 * t}, time: route);
+        clock.inner.to(100);
+        writer.writes.clear();
 
-      // As a route's ticker that runs before the engine's tick in the frame.
-      clock.midFrame = true;
-      route.set(0.5);
-      engine.draw();
-      expect(writer.poseAt(sheet.node, 100), {'y': 50});
-      writer.writes.clear();
+        // As a route's ticker that runs before the engine's tick in the frame.
+        clock.midFrame = true;
+        route.set(0.5);
+        engine.draw();
+        expect(writer.poseAt(sheet.node, 100), {'y': 50});
+        writer.writes.clear();
 
-      clock.release();
+        clock.release();
 
-      expect(writer.writes, isEmpty);
-    });
+        expect(writer.writes, isEmpty);
+      },
+    );
 
     test('are drawn at once when the clock is past holding, as while widgets build', () {
       final clock = HoldingClock()..holding = false;

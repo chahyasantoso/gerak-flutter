@@ -19,11 +19,8 @@ Widget _box(Engine<Object?> engine, Color colour, {bool reduced = false}) =>
         value: colour,
         ms: 200,
         reduced: reduced,
-        builder: (context, colour, child) => ColoredBox(
-          key: const ValueKey('box'),
-          color: colour,
-          child: child,
-        ),
+        builder: (context, colour, child) =>
+            ColoredBox(key: const ValueKey('box'), color: colour, child: child),
         child: const SizedBox.square(dimension: 20),
       ),
     );
@@ -65,10 +62,7 @@ class _ButtonState extends State<_Button> {
           ),
           child: GerakSwitcher(
             engine: engine,
-            child: Text(
-              _playing ? 'Done' : 'Play',
-              key: ValueKey(_playing),
-            ),
+            child: Text(_playing ? 'Done' : 'Play', key: ValueKey(_playing)),
           ),
         ),
       ),
@@ -77,36 +71,39 @@ class _ButtonState extends State<_Button> {
 }
 
 void main() {
-  testWidgets('EasedValue shows its first value at once, then blends to each new one', (
+  testWidgets(
+    'EasedValue shows its first value at once, then blends to each new one',
+    (tester) async {
+      final clock = ManualClock(0);
+      final engine = createEngine(clock: clock, writer: WidgetWriter());
+      addTearDown(engine.dispose);
+      await tester.pumpWidget(_box(engine, _red));
+      expect(_shown(tester), _red);
+
+      await tester.pumpWidget(_box(engine, _blue));
+      // Until the engine draws its next frame, the change shows from where it starts.
+      expect(_shown(tester), _red);
+      clock.step(100);
+      await tester.pump();
+      final mid = _shown(tester);
+      expect(mid.r, greaterThan(0.1));
+      expect(mid.b, greaterThan(0.1));
+
+      // A change midway carries on from what shows, without a step.
+      await tester.pumpWidget(_box(engine, _green));
+      expect(_shown(tester), mid);
+      clock.step(16);
+      await tester.pump();
+      expect((_shown(tester).r - mid.r).abs(), lessThan(0.1));
+      clock.step(300);
+      await tester.pump();
+      expect(_shown(tester), _green);
+    },
+  );
+
+  testWidgets('EasedValue with reduced motion jumps to each value', (
     tester,
   ) async {
-    final clock = ManualClock(0);
-    final engine = createEngine(clock: clock, writer: WidgetWriter());
-    addTearDown(engine.dispose);
-    await tester.pumpWidget(_box(engine, _red));
-    expect(_shown(tester), _red);
-
-    await tester.pumpWidget(_box(engine, _blue));
-    // Until the engine draws its next frame, the change shows from where it starts.
-    expect(_shown(tester), _red);
-    clock.step(100);
-    await tester.pump();
-    final mid = _shown(tester);
-    expect(mid.r, greaterThan(0.1));
-    expect(mid.b, greaterThan(0.1));
-
-    // A change midway carries on from what shows, without a step.
-    await tester.pumpWidget(_box(engine, _green));
-    expect(_shown(tester), mid);
-    clock.step(16);
-    await tester.pump();
-    expect((_shown(tester).r - mid.r).abs(), lessThan(0.1));
-    clock.step(300);
-    await tester.pump();
-    expect(_shown(tester), _green);
-  });
-
-  testWidgets('EasedValue with reduced motion jumps to each value', (tester) async {
     final clock = ManualClock(0);
     final engine = createEngine(clock: clock, writer: WidgetWriter());
     addTearDown(engine.dispose);
@@ -117,41 +114,44 @@ void main() {
     expect(_shown(tester), _blue);
   });
 
-  testWidgets('GerakSwitcher swaps its child out and the next in, then lets the old one go', (
-    tester,
-  ) async {
-    final clock = ManualClock(0);
-    final engine = createEngine(clock: clock, writer: WidgetWriter());
-    addTearDown(engine.dispose);
-    Widget host(String label) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: GerakSwitcher(
-        engine: engine,
-        ms: 200,
-        child: Text(label, key: ValueKey(label)),
-      ),
-    );
-    await tester.pumpWidget(host('Play'));
-    expect(find.text('Play'), findsOneWidget);
+  testWidgets(
+    'GerakSwitcher swaps its child out and the next in, then lets the old one go',
+    (tester) async {
+      final clock = ManualClock(0);
+      final engine = createEngine(clock: clock, writer: WidgetWriter());
+      addTearDown(engine.dispose);
+      Widget host(String label) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: GerakSwitcher(
+          engine: engine,
+          ms: 200,
+          child: Text(label, key: ValueKey(label)),
+        ),
+      );
+      await tester.pumpWidget(host('Play'));
+      expect(find.text('Play'), findsOneWidget);
 
-    await tester.pumpWidget(host('Done'));
-    clock.step(100);
-    await tester.pump();
-    expect(find.text('Play'), findsOneWidget);
-    expect(find.text('Done'), findsOneWidget);
+      await tester.pumpWidget(host('Done'));
+      clock.step(100);
+      await tester.pump();
+      expect(find.text('Play'), findsOneWidget);
+      expect(find.text('Done'), findsOneWidget);
 
-    clock.step(300);
-    await tester.pump();
-    await tester.pump();
-    expect(find.text('Play'), findsNothing);
-    expect(find.text('Done'), findsOneWidget);
-  });
+      clock.step(300);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Play'), findsNothing);
+      expect(find.text('Done'), findsOneWidget);
+    },
+  );
 
-  testWidgets('a colour and a face swapping on gerak draw nothing out of place', (tester) async {
-    final report = await checkScene(
-      tester,
-      () => const _Button(),
-      SceneScript.parse('''
+  testWidgets(
+    'a colour and a face swapping on gerak draw nothing out of place',
+    (tester) async {
+      final report = await checkScene(
+        tester,
+        () => const _Button(),
+        SceneScript.parse('''
 {"steps": [
   {"frame": "start"},
   {"tap": {"key": "play"}}, {"wait": 100},
@@ -159,7 +159,8 @@ void main() {
   {"frame": "end"}
 ]}
 '''),
-    );
-    expect(report.clean, isTrue, reason: '$report');
-  });
+      );
+      expect(report.clean, isTrue, reason: '$report');
+    },
+  );
 }

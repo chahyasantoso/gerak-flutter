@@ -34,17 +34,21 @@ class _PlatesState extends State<_Plates> {
 
   @override
   Widget build(BuildContext context) {
-    const face = SizedBox.square(dimension: 60, child: ColoredBox(color: Color(0xFF222222)));
-    const small = SizedBox.square(dimension: 20, child: ColoredBox(color: Color(0xFF222222)));
+    const face = SizedBox.square(
+      dimension: 60,
+      child: ColoredBox(color: Color(0xFF222222)),
+    );
+    const small = SizedBox.square(
+      dimension: 20,
+      child: ColoredBox(color: Color(0xFF222222)),
+    );
     return Directionality(
       textDirection: TextDirection.ltr,
       child: GestureDetector(
         key: const ValueKey('spin'),
         behavior: HitTestBehavior.opaque,
-        onTap: () => plate.run(
-          easeTo,
-          const EaseToParams(to: {'rotate': 180}, ms: 600),
-        ),
+        onTap: () =>
+            plate.run(easeTo, const EaseToParams(to: {'rotate': 180}, ms: 600)),
         child: Align(
           alignment: Alignment.topLeft,
           child: Row(
@@ -69,7 +73,9 @@ final _spinAndWait = SceneScript.parse('''
 ''');
 
 void main() {
-  testWidgets('a mirror draws the node pose the other Moved shows', (tester) async {
+  testWidgets('a mirror draws the node pose the other Moved shows', (
+    tester,
+  ) async {
     final clock = ManualClock(0);
     final engine = createEngine(clock: clock, writer: WidgetWriter());
     final node = GerakNode(name: 'plate');
@@ -106,19 +112,24 @@ void main() {
     node.dispose();
   });
 
-  testWidgets('the scene check follows the node at its own Moved and skips the mirror', (
-    tester,
-  ) async {
-    final mirrored = await checkScene(tester, () => const _Plates(), _spinAndWait);
-    expect(mirrored.clean, isTrue, reason: '$mirrored');
+  testWidgets(
+    'the scene check follows the node at its own Moved and skips the mirror',
+    (tester) async {
+      final mirrored = await checkScene(
+        tester,
+        () => const _Plates(),
+        _spinAndWait,
+      );
+      expect(mirrored.clean, isTrue, reason: '$mirrored');
 
-    // Two plain Moveds of one node are what a mirror replaces: the check sees the node jump
-    // between them.
-    final twice = await checkScene(
-      tester,
-      () => const _Plates(mirror: false),
-      _spinAndWait,
-    );
-    expect(twice.clean, isFalse, reason: '$twice');
-  });
+      // Two plain Moveds of one node are what a mirror replaces: the check sees the node jump
+      // between them.
+      final twice = await checkScene(
+        tester,
+        () => const _Plates(mirror: false),
+        _spinAndWait,
+      );
+      expect(twice.clean, isFalse, reason: '$twice');
+    },
+  );
 }

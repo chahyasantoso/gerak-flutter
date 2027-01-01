@@ -48,31 +48,37 @@ MotionReport run(List<Map<String, Object?>> burst) => checkMotion(
 );
 
 void main() {
-  test('typed inputs are called as functions, and listed by name for the check', () {
-    final log = <String>[];
-    final look = Input<double>('look', (x) => log.add('look $x'));
-    final blink = Input0('blink', () => log.add('blink'));
-    look(0.5);
-    blink();
-    expect(log, ['look 0.5', 'blink']);
+  test(
+    'typed inputs are called as functions, and listed by name for the check',
+    () {
+      final log = <String>[];
+      final look = Input<double>('look', (x) => log.add('look $x'));
+      final blink = Input0('blink', () => log.add('blink'));
+      look(0.5);
+      blink();
+      expect(log, ['look 0.5', 'blink']);
 
-    final map = inputsOf([look, blink]);
-    expect(map.keys, ['look', 'blink']);
-    Function.apply(map['look']!, [2.0]);
-    Function.apply(map['blink']!, const []);
-    expect(log, ['look 0.5', 'blink', 'look 2.0', 'blink']);
-  });
+      final map = inputsOf([look, blink]);
+      expect(map.keys, ['look', 'blink']);
+      Function.apply(map['look']!, [2.0]);
+      Function.apply(map['blink']!, const []);
+      expect(log, ['look 0.5', 'blink', 'look 2.0', 'blink']);
+    },
+  );
 
-  test('a check runs a typed motion, a JSON number turned into an int or a double', () {
-    final report = run([
-      {
-        'call': 'push',
-        'args': [1, 300],
-      },
-      {'call': 'reset', 'after': 400},
-    ]);
-    expect(report.errors, isEmpty, reason: '$report');
-  });
+  test(
+    'a check runs a typed motion, a JSON number turned into an int or a double',
+    () {
+      final report = run([
+        {
+          'call': 'push',
+          'args': [1, 300],
+        },
+        {'call': 'reset', 'after': 400},
+      ]);
+      expect(report.errors, isEmpty, reason: '$report');
+    },
+  );
 
   test('an argument of the wrong type is reported, naming the input', () {
     final report = run([

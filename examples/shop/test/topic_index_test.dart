@@ -23,7 +23,8 @@ void main() {
     );
     await frames(tester, 1800);
     final line = find.byWidgetPredicate(
-      (widget) => widget is SizedBox &&
+      (widget) =>
+          widget is SizedBox &&
           widget.height == 2 &&
           widget.width == indexLineWidth,
     );

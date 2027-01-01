@@ -32,7 +32,8 @@ class JarStatus extends StatelessWidget {
 /// What the status line says for [state].
 String jarStatus(JarState state) {
   final cookies = state.cookies;
-  final count = '${cookies.length} ${cookies.length == 1 ? 'cookie' : 'cookies'}';
+  final count =
+      '${cookies.length} ${cookies.length == 1 ? 'cookie' : 'cookies'}';
   return switch (state) {
     SealedJar() when cookies.isEmpty => 'Sealed, and empty',
     SealedJar() => 'Sealed with $count',

@@ -66,9 +66,8 @@ class _TopicIndexState extends State<TopicIndex> {
   /// Springs the line to [filter]'s topic; the first time it is simply there.
   void _underline(ToyCategory? filter) {
     // As a [Text] makes its style: over the font and size it inherits, and bold if asked for.
-    var style = DefaultTextStyle.of(
-      context,
-    ).style.merge(_topicStyle(const Color(0xFF000000)));
+    var style = DefaultTextStyle.of(context).style
+        .merge(_topicStyle(const Color(0xFF000000)));
     if (MediaQuery.boldTextOf(context)) {
       style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
     }
@@ -112,7 +111,8 @@ class _TopicIndexState extends State<TopicIndex> {
                     key: ValueKey<String>('chip ${category?.name ?? 'all'}'),
                     label: label,
                     on: filter == category,
-                    onTap: () => context.read<ShopController>().choose(category),
+                    onTap: () =>
+                        context.read<ShopController>().choose(category),
                   ),
                 ],
               ],

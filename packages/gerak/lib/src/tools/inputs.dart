@@ -107,8 +107,9 @@ final class Input3<A, B, C> implements MotionInput {
   void call(A a, B b, C c) => _run(a, b, c);
 
   @override
-  Function get untyped => (Object? a, Object? b, Object? c) =>
-      _run(_as<A>(a, name, 0), _as<B>(b, name, 1), _as<C>(c, name, 2));
+  Function get untyped =>
+      (Object? a, Object? b, Object? c) =>
+          _run(_as<A>(a, name, 0), _as<B>(b, name, 1), _as<C>(c, name, 2));
 }
 
 /// The map a check calls by name, made from typed [inputs]. Two inputs with one name are an

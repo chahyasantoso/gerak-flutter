@@ -73,7 +73,6 @@ bool swipedAside(
   bool left = true,
   bool right = true,
 }) {
-  bool goes(double sign) =>
-      offset * sign > distance || speed * sign > fling;
+  bool goes(double sign) => offset * sign > distance || speed * sign > fling;
   return (left && goes(-1)) || (right && goes(1));
 }

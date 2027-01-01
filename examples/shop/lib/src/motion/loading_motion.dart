@@ -165,14 +165,17 @@ LoadingInputs loadingWith<N>(
         at: now + twinkleMs,
       );
     }),
-    fade: Input0('fade', () => page.run(
-      easeTo,
-      EaseToParams(
-        to: const {'opacity': 0},
-        ms: loadingFadeMs.toDouble(),
-        ease: Eases.quadOut,
+    fade: Input0(
+      'fade',
+      () => page.run(
+        easeTo,
+        EaseToParams(
+          to: const {'opacity': 0},
+          ms: loadingFadeMs.toDouble(),
+          ease: Eases.quadOut,
+        ),
       ),
-    )),
+    ),
     gone: Input0('gone', () {
       for (final element in [page, sack, ...lights]) {
         element.remove();
