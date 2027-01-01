@@ -244,6 +244,11 @@ Not worth a change now: the engine looks at every resting element on each frame.
   The runs on a phone found two mistakes that no test had. While the phone is mirrored, Android lists the mirror's screen first, and no
   app is in front there: it now looks at the screen that it touches, and warns of the mirror, which makes frames late. And every Flutter
   app on the phone writes in the same log: it now reads only the lines of the app it measures.
+- **Step 7a:** no shader. On the phone the first one took twice as long as the copies it was to replace, as it read the picture 47 times
+  for a dot where the copies read it 19 times. A sticker that only moves needs neither: `Rimmed` draws rim and shadow once and keeps
+  them with `AsPicture`. Four large ones went from 32% late frames to none. For a picture that changes in every frame a shader with no
+  more reads than copies does help, 60 ms to 25 for twelve, and the gerak-smooth skill says how. gerak doesn't ship one, as no app
+  needs it that doesn't have its own.
 - **Step 7b:** a widget is only told of when nothing it shows changed in the whole run of frames. The last frames of a spring look alike
   too, and there is nothing wrong with those. Something painted with nothing on it counts as hidden as well: in the shop that was the
   sky, painted again in every frame for a shooting star nobody could see.

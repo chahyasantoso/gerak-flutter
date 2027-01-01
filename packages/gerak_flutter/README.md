@@ -45,6 +45,7 @@ using a real app, is in [`doc/why-gerak.md`](doc/why-gerak.md).
   `AnimatedOpacity` and its kin, `RollingCount` rolls a number's changed digits like an odometer,
   and `RouteFlight` with `FlightSpot` flies a widget from one page to the next.
 - **Shapes:** `MorphBox` animates size and corners without stretching its child.
+- **Stickers:** `Rimmed` shows a cut-out picture with a rim and a soft shadow, drawn once and kept.
 - **Less motion, less work:** `GerakMotionScope` follows the phone's reduced motion setting,
   `PauseWhenHidden` pauses what nobody sees, and `GerakHapticCueSink` plays haptics on cues.
 - **Debugging:** `GerakInspector` slows, freezes and inspects motion, and `GerakPerfOverlay` shows

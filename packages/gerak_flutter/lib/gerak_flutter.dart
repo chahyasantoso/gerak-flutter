@@ -87,6 +87,7 @@ export 'src/reorder.dart'
         ReorderItemContext,
         ReorderItemLabel,
         ReorderState;
+export 'src/rimmed.dart' show Rimmed;
 export 'src/route.dart' show GerakPageRoute, RouteValue, routeValue;
 export 'src/route_motion.dart'
     show

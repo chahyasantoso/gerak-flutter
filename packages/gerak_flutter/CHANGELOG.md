@@ -1,5 +1,8 @@
 ## Unreleased
 
+- `Rimmed` shows a cut-out picture with a rim round it and a soft shadow under both, like a sticker. Both are drawn once
+  and kept with `AsPicture`, so it costs no more in a frame than the picture alone. On a phone, four large ones drawn as
+  copies made 32% of the frames late, and with `Rimmed` none.
 - An item of `GerakPresence` or `SliverGerakPresence` that comes back while it leaves turns round where it is, at the speed
   it had, on the same node and in the same widget, so what the widget remembers lives on. Before, it was made anew at
   rest. A returning row of `SliverGerakPresence` also keeps its place among the rows that still leave.
