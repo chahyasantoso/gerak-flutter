@@ -138,6 +138,9 @@ Decide it for each button. *Seen:* a double tap on "Next" also pressed the next 
   late at up to 120, 14 of 1000 at 60. The price is that scrolling never runs at 120, so it is the app owner's choice.
 - **Asking Android isn't enough:** the phone went back to 120 at every touch. Call `SteadyBinding.ensureInitialized()`
   first in `main` instead: it draws on every second refresh on Android.
+- **It also gives back the slow cores.** HyperOS makes the app's thread real-time for a second after each touch, and
+  Linux then leaves it on a slow core. *Measured* in the shop: swipes went from 46 to 51 pictures a second to 60. So an app
+  that stutters only by hand needs `SteadyBinding` before anything else.
 - **An app that is only 2D** may well keep up at 120. Measure before you slow it down.
 
 ## Tests to write

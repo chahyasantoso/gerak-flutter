@@ -162,12 +162,15 @@ calm version of its move (`calm: true`).
   the graphics side fills up too: a frame took it 10 ms opening a toy, against 4 at 60. The heaviest
   part of a toy page move takes 11 to 12 ms on a Poco X6's fast cores, and 120 Hz leaves only 8.3.
   The user chose the steady 60 (2026-12-23). iOS is left as it is.
-- **Slow cores after a tap:** a Poco X6 often moves the main thread, where Flutter runs Dart, to its
-  slow cores after a tap, and a frame of a toy page move takes about twice as long there (20.6 ms
-  against 9.8 when the shop plays by itself). The phone refuses `sched_setaffinity` about a second
-  after the app opens, and a higher thread priority changes nothing, so the work itself has to fit.
-  Measure page moves with taps (`adb shell input tap` shows it too): a run that plays by itself, or
-  goes back with a key, hides this.
+- **Slow cores after a tap** (solved 2027-01-02): a Poco X6 makes the main thread, where Flutter runs
+  Dart, real-time for about a second after a touch, and Linux leaves a real-time thread on a slow
+  core. The same frame took 17.5 ms there in place of 3.2. `SteadyBinding` gives the class back at
+  each frame, so swipes show 60 pictures a second in place of 46 to 51, and scrolling a toy's page 60
+  in place of 45. Found with a system trace; how, and all the numbers: "The cores" in the
+  `gerak-smooth` skill's `references/what-costs.md`. Measure with taps and swipes (`adb shell input`
+  shows it too): a run that plays by itself, or goes back with a key, hides this.
+- **Tried on top of that** (2027-01-02, 3 starts each), with no clear gain: toys of two materials,
+  and `EnableHcpp` off, which had helped a lot without the fix.
 - **Fewer 3D pieces:** `models/joined.dart` draws the shelf with its presents and tree, and each
   toy's pieces of one material, as one mesh while none of them has moved in its model; a moved piece
   splits its model again (`JoinWriter`, beside the `SceneWriter`). `test/gpu/joined_3d_test.dart`.

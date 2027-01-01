@@ -73,6 +73,49 @@ after a quiet minute as it did right after the start of the app.
 - Less work for the calm frames doesn't help the first ones of a change.
 - Android's hints for this (`PerformanceHintManager`) weren't supported on that phone.
 
+## The cores: which one runs the app?
+
+A phone has slow cores and fast ones, and Android moves a busy thread to a fast one within some ms. So a whole frame that
+is suddenly two to five times as slow, in every part, asks for another question than "what costs so much": **where did it
+run, and why there?**
+
+*Measured* on a Poco X6 with HyperOS: for about a second after a touch the phone makes the app's main thread, where
+Flutter runs Dart, a *real-time* thread, to answer faster. It does the opposite. Linux moves only normal threads for
+their load, so a real-time one stays on whichever core it woke up on. It filled a slow core for up to 270 ms at a stretch
+while the fast ones were 5 to 15% busy, and the same frame took 17.5 ms in place of 3.2.
+
+An app may give the class back, and `SteadyFrames` (so `SteadyBinding` too) does at the start of each frame: one question
+to the system, and an answer only when it is needed, three times in a trip through the shop. Time lost to pictures that
+came late, in ms of each second (3 starts each):
+
+| | Without | With |
+| --- | --- | --- |
+| Swipe to the next toy | 198 | 13 |
+| Swipe back | 328 | 24 |
+| Open a toy's page (two toys) | 148, 147 | 65, 27 |
+| Scroll it | 319 | 22 |
+| Leave it | 19 | 30 |
+
+Nothing else came near that, and lighter 3D models on top of it gave no gain that could be measured. So **look for this
+first**, before you make anything cheaper.
+
+How to see it, in a profile build:
+
+```sh
+adb shell am start -n <app>/.MainActivity --ez trace-systrace true      # Flutter's own parts go into the trace too
+adb shell perfetto -t 6s -o /data/misc/perfetto-traces/touch.pftrace sched freq gfx view input      # touch the app meanwhile
+adb pull /data/misc/perfetto-traces/touch.pftrace
+```
+
+Open the file on [ui.perfetto.dev](https://ui.perfetto.dev), which reads it in the browser, and click the main thread's
+slices: the core each ran on, and its priority. Below 100 is real-time; a normal thread in front has about 110.
+
+What didn't work on that phone: choosing the cores (`sched_setaffinity` is refused about a second after the start), a
+higher priority, and asking for a faster clock (`uclamp`). In a pace keeper of your own, mind that the class comes with a
+mark, "a new thread starts out normal" (`SCHED_RESET_ON_FORK`): a wish that leaves it out is refused.
+
+Other makers' phones weren't tried. Where a phone never does this, nothing changes.
+
 ## The pace: is it asking too late?
 
 If an app is held to 60 on a screen of 120, put each late frame beside the one before it. *Measured*: after 3,167 of

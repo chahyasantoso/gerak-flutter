@@ -113,11 +113,11 @@ bool isOn(String name) => '${Process.runSync('getprop', ['debug.myapp.$name']).s
 adb shell setprop debug.myapp.old 1     # then start the app again
 ```
 
-**Use real taps, or `dart run gerak_flutter:phone phone.json`.** Motion that the app plays by itself can look fine
-while the same motion stutters by hand: on one phone, a touch moved the app to the slow cores and doubled its frame
-times. The `phone` command checks before each tap in one shell call that the app is in front, stops if another app
-comes up, and never unlocks the phone or changes its settings (see [references/phone-runs.md](references/phone-runs.md)
-for how to leave the phone alone).
+**Use real taps, or `dart run gerak_flutter:phone phone.json`.** Motion that the app plays by itself can look fine while
+the same motion stutters by hand: on one phone, a touch kept the app on the slow cores for a second, and the same frame
+took five times as long. The `phone` command checks before each tap in one shell call that the app is in front, stops if
+another app comes up, and never unlocks the phone or changes its settings (see
+[references/phone-runs.md](references/phone-runs.md) for how to leave the phone alone).
 
 ## Reading the log
 
@@ -143,9 +143,10 @@ frame is listed as slow.
   until that little fills most of the time. The change then starts at the low speed. What counts is the frame with the
   most to do, not the mean one, so move work away from the first 150 ms.
 - **`wait` is high but UI is not:** something ran between frames, such as a message from a plugin or loading data.
-- **Every part is about twice as slow, with nothing extra done:** the phone is probably running the app on its slow
-  cores, so don't look for one expensive widget. The phone we tried refused to keep the app on the fast ones. Less work
-  per frame is what helped.
+- **Every part is two to five times as slow, with nothing extra done:** the phone is probably running the app on its slow
+  cores, so don't look for one expensive widget. If it comes right after a touch and is over within about a second, the
+  phone may have made the app's thread real-time, which keeps it there. `SteadyBinding` gives that back at each frame.
+  How to see it, and what it was worth: [references/what-costs.md](references/what-costs.md), "The cores".
 - **On a 120 Hz screen** a frame has 8.3 ms, not 16.7. If only some frames make that, motion is uneven. Asking Android
   for 60 Hz may not hold, as one phone went to 120 at every touch. The app can keep the pace itself by drawing on every
   second refresh: `SteadyBinding.ensureInitialized()` first in `main`. A frame that takes a little too long is made up
