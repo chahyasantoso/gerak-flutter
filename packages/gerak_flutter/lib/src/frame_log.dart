@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+
+import 'tools/frame_lines.dart';
 
 /// One frame as a [FrameLog] timed it. Times are in ms.
 final class FrameNote {
@@ -44,18 +47,37 @@ final class FrameNote {
   /// What was noted in the frame, or since the one before it.
   final List<String> notes = [];
 
+  /// Whether the frame came late after the last one, though it was asked for.
+  bool isLate(double period) => !idle && _isLate(period);
+
   /// Whether the frame took longer than [period], started late, or came late after the last one
   /// though it was asked for.
   bool isSlow(double period) =>
-      ui > period ||
-      gpu > period ||
-      wait > period / 2 ||
-      (!idle && _isLate(period));
+      ui > period || gpu > period || wait > period / 2 || isLate(period);
 
   bool _isLate(double period) => since > period * 1.5;
 
   @override
   String toString() => _line(1000 / 60);
+
+  Map<String, Object?> get _json => {
+    'at': roundMs(progress),
+    'since': roundMs(since),
+    if (idle) 'idle': true,
+    'wait': roundMs(wait),
+    'ui': roundMs(ui),
+    'gpu': roundMs(gpu),
+    if (parts case final parts?)
+      'parts': {
+        'tick': roundMs(parts.tick),
+        'build': roundMs(parts.build),
+        'layout': roundMs(parts.layout),
+        'paint': roundMs(parts.paint),
+        'send': roundMs(parts.send),
+        'post': roundMs(parts.post),
+      },
+    if (notes.isNotEmpty) 'notes': [...notes],
+  };
 
   String _line(double period) {
     String ms(double value) => value.toStringAsFixed(1);
@@ -79,8 +101,11 @@ final class FrameReport {
   /// Its frames, in order, and those of the quarter second after it.
   final List<FrameNote> frames;
 
+  /// Differences of each counter passed to [FrameLog] between the start and end of the stretch.
+  final Map<String, int> counters;
+
   /// Creates a report of [frames].
-  const FrameReport(this.what, this.frames);
+  const FrameReport(this.what, this.frames, {this.counters = const {}});
 
   /// The screen's time per frame, in ms, told from the shortest times between the frames. Where most
   /// frames come late, the middle one of those times is two of the screen's frames or more.
@@ -88,6 +113,42 @@ final class FrameReport {
     final steps = [for (final frame in frames.skip(1)) frame.since]..sort();
     return steps.isEmpty ? 1000 / 60 : steps[steps.length ~/ 10];
   }
+
+  /// Non-idle gaps between frames, in ms.
+  Iterable<double> get _gaps => [
+    for (final frame in frames.skip(1))
+      if (!frame.idle) frame.since,
+  ];
+
+  /// How many frames came late after the previous one, using [FrameNote.isLate].
+  int get lateCount {
+    final period = this.period;
+    var count = 0;
+    for (final frame in frames) {
+      if (frame.isLate(period)) count += 1;
+    }
+    return count;
+  }
+
+  /// The average non-idle time per frame, in ms, or 0 when there are no non-idle gaps.
+  double get averageFrame {
+    var sum = 0.0;
+    var count = 0;
+    for (final step in _gaps) {
+      sum += step;
+      count += 1;
+    }
+    return count == 0 ? 0 : sum / count;
+  }
+
+  /// The middle, slowest tenth, and slowest non-idle gap between frames, in ms.
+  FrameSpread get gap => FrameSpread.of(_gaps);
+
+  /// The middle, slowest tenth, and slowest UI thread time, in ms.
+  FrameSpread get ui => FrameSpread.of([for (final f in frames) f.ui]);
+
+  /// The middle, slowest tenth, and slowest GPU (raster) time, in ms.
+  FrameSpread get gpu => FrameSpread.of([for (final f in frames) f.gpu]);
 
   /// The slow frames, with their place in [frames].
   List<(int, FrameNote)> get slow {
@@ -127,8 +188,64 @@ final class FrameReport {
         'FRAMES   middle (0.1 to 0.9): ${middle.length} frames, '
             'longest gap ${worst((f) => f.idle ? math.min(f.since, period) : f.since, middle)}, '
             'worst GPU ${worst((f) => f.gpu, middle)}',
+      if (counters.isNotEmpty)
+        'FRAMES   ${[for (final e in counters.entries) '${e.key}: ${e.value}'].join(', ')}',
       for (final (i, frame) in slow) 'FRAMES   #$i ${frame._line(period)}',
     ];
+  }
+
+  /// Summary numbers of this report as a JSON map with short keys.
+  Map<String, Object?> toJson() {
+    final middle = this.middle;
+    final period = this.period;
+    return {
+      'what': what,
+      'frames': frames.length,
+      'period': roundMs(period),
+      'late': lateCount,
+      'slow': slow.length,
+      'avg': roundMs(averageFrame),
+      'gap': gap.toJson(),
+      'ui': ui.toJson(),
+      'gpu': gpu.toJson(),
+      if (middle.isNotEmpty)
+        'middle': {
+          'frames': middle.length,
+          'gap': roundMs(
+            middle
+                .map((f) => f.idle ? math.min(f.since, period) : f.since)
+                .reduce(math.max),
+          ),
+          'gpu': roundMs(middle.map((f) => f.gpu).reduce(math.max)),
+        },
+      if (counters.isNotEmpty) 'counters': counters,
+    };
+  }
+
+  /// The summary as one `FRAMES {...}` line, and the slow frames in lines of their own, as many in each
+  /// as stay below the 1000 or so characters at which Android cuts a line. A frame with too many notes
+  /// for that loses the last of them.
+  List<String> get jsonLines {
+    const longest = 950;
+    String line(List<Map<String, Object?>> slow) =>
+        'FRAMES ${jsonEncode({'what': what, 'slow': slow})}';
+    final lines = ['FRAMES ${jsonEncode(toJson())}'];
+    var group = <Map<String, Object?>>[];
+    for (final (index, frame) in slow) {
+      final item = {'i': index, ...frame._json};
+      if (item['notes'] case final List<String> notes) {
+        while (notes.isNotEmpty && line([item]).length > longest) {
+          notes.removeLast();
+        }
+      }
+      if (group.isNotEmpty && line([...group, item]).length > longest) {
+        lines.add(line(group));
+        group = [];
+      }
+      group.add(item);
+    }
+    if (group.isNotEmpty) lines.add(line(group));
+    return lines;
   }
 
   @override
@@ -162,12 +279,22 @@ final class FrameLog {
   /// times only once a second.
   final void Function(FrameReport report) onReport;
 
-  /// A log that hands its reports to [onReport], or else prints them.
-  FrameLog({this.onReport = _print});
+  final Map<String, int Function()> _counters;
+
+  /// A log that hands its reports to [onReport], or else prints them. Each entry in [counters] is
+  /// read at the start and end of a stretch, and the difference is stored on [FrameReport.counters].
+  FrameLog({
+    this.onReport = _print,
+    Map<String, int Function()> counters = const {},
+  }) : _counters = Map.unmodifiable(counters);
 
   // Not debugPrint, which holds lines back.
   // ignore: avoid_print
   static void _print(FrameReport report) => report.lines.forEach(print);
+
+  /// Prints [report] as `FRAMES {...}` JSON lines, for a program that reads the phone's log.
+  // ignore: avoid_print
+  static void printJson(FrameReport report) => report.jsonLines.forEach(print);
 
   /// How long after a stretch its frames still count: landing often costs the most.
   static const _after = Duration(milliseconds: 250);
@@ -181,6 +308,7 @@ final class FrameLog {
   // Frames drawn whose times haven't come yet, by the engine's number.
   final Map<int, (_Stretch, FrameNote)> _drawn = {};
   final List<Timer> _timers = [];
+  Timer? _changeTimer;
   _Stretch? _stretch;
   // Whether the last frame was done with no other one asked for.
   bool _idle = false;
@@ -220,6 +348,8 @@ final class FrameLog {
       timer.cancel();
     }
     _timers.clear();
+    _changeTimer?.cancel();
+    _changeTimer = null;
     _notes.clear();
     _drawn.clear();
     _stretch = null;
@@ -237,15 +367,40 @@ final class FrameLog {
   /// that is still going on ends here.
   void begin(String what, {double Function()? progress}) {
     if (!_on) return;
+    _changeTimer?.cancel();
+    _changeTimer = null;
     if (_stretch case final before? when !before.over) {
       note('began before "${before.what}" was over');
       _finish(before);
     }
-    _stretch = _Stretch(what, progress);
+    _stretch = _Stretch(what, progress, _readCounters());
+  }
+
+  /// Follows a state change called [what] for [moves], then `'$what, after'` for [rest] to show what
+  /// is still drawn when everything should stand still. Another [change] or [begin] ends whichever
+  /// stretch is going on.
+  void change(
+    String what, {
+    Duration moves = const Duration(milliseconds: 1400),
+    Duration rest = const Duration(seconds: 2),
+  }) {
+    if (!_on) return;
+    begin(what);
+    _changeTimer = Timer(moves, () {
+      _changeTimer = null;
+      end();
+      begin('$what, after');
+      _changeTimer = Timer(rest, () {
+        _changeTimer = null;
+        end();
+      });
+    });
   }
 
   /// The stretch is over. Its report follows about two seconds later.
   void end() {
+    _changeTimer?.cancel();
+    _changeTimer = null;
     final stretch = _stretch;
     if (!_on || stretch == null || stretch.over) return;
     note('over');
@@ -255,11 +410,21 @@ final class FrameLog {
     });
   }
 
+  Map<String, int> _readCounters() => {
+    for (final entry in _counters.entries) entry.key: entry.value(),
+  };
+
   void _finish(_Stretch stretch) {
     stretch.over = true;
+    final endCounters = _readCounters();
+    final diffs = <String, int>{
+      for (final entry in stretch.startCounters.entries)
+        entry.key: (endCounters[entry.key] ?? entry.value) - entry.value,
+    };
     _later(
       _reportAfter,
-      () => onReport(FrameReport(stretch.what, stretch.frames)),
+      () =>
+          onReport(FrameReport(stretch.what, stretch.frames, counters: diffs)),
     );
   }
 
@@ -327,10 +492,11 @@ final class FrameLog {
 final class _Stretch {
   final String what;
   final double Function()? progress;
+  final Map<String, int> startCounters;
   final List<FrameNote> frames = [];
   bool over = false;
 
-  _Stretch(this.what, this.progress);
+  _Stretch(this.what, this.progress, this.startCounters);
 }
 
 /// Follows each route's own animation, from when it sets off until it rests.

@@ -78,22 +78,27 @@ The observer follows pages. Put `frames.begin('reorder', progress: () => ...)` a
 motion; without `progress`, every frame says `at 0.00`. If the app already makes a binding of its own, leave
 `FrameLogBinding` out: the log still works, without the parts of the UI time.
 
-**One page with many states** has no page moves to follow. Begin a stretch at each change of state, and another when it
-has settled. Its name becomes the row of the table, such as `resting > ready` and `ready, after`:
+**One page with many states** has no page moves to follow. Call `frames.change` at each state change: it follows the
+move (`moves:`, default 1400 ms) and then `'<what>, after'` (`rest:`, default 2 s) to catch work still drawn at rest.
+Its name becomes the row of the table, such as `resting > ready` and `resting > ready, after`:
 
 ```dart
-Timer? settled;
-
 void onStateChange(String from, String to) {
-  follow('$from > $to');
-  settled?.cancel();
-  settled = Timer(const Duration(milliseconds: 1400), () => follow('$to, after'));
-}
-
-void follow(String stretch) {
-  frames.begin(stretch);
+  final stretch = '$from > $to';
+  frames.change(stretch);
   UserTag(stretch).makeCurrent(); // from dart:developer: a profile then knows the stretch by this name too
 }
+```
+
+**Machine-readable JSON lines** and **counters**: pass `onReport: FrameLog.printJson` so a script can read `FRAMES {...}`
+lines from logcat (slow frames go on follow-up lines kept below Android's ~1000-character limit), and pass `counters:`
+for anything not in frame times, such as 3D pictures skipped:
+
+```dart
+final frames = FrameLog(
+  onReport: FrameLog.printJson,
+  counters: {'3D pictures skipped': () => scene.pacedFrameCount},
+);
 ```
 
 Let the measured build take its orders from the phone, so that one build can be compared with itself. A release build

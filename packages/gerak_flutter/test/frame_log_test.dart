@@ -234,4 +234,141 @@ void main() {
     expect([for (final f in report.frames.skip(1)) f.since], everyElement(17));
     expect(report.slow, isEmpty);
   });
+
+  testWidgets('change follows the move and then the rest after it', (
+    tester,
+  ) async {
+    final reports = <FrameReport>[];
+    final log = FrameLog(onReport: reports.add);
+    await tester.pumpWidget(const SizedBox());
+    log.start();
+    addTearDown(log.stop);
+
+    log.change(
+      'idle > ready',
+      moves: const Duration(milliseconds: 500),
+      rest: const Duration(milliseconds: 600),
+    );
+    tester.binding.scheduleFrame();
+    await tester.pump(const Duration(milliseconds: 16));
+    _time(tester, vsyncMs: 1000);
+
+    // Move ends at 500 ms; 'idle > ready, after' begins.
+    await tester.pump(const Duration(milliseconds: 500));
+    tester.binding.scheduleFrame();
+    await tester.pump(const Duration(milliseconds: 16));
+    _time(tester, vsyncMs: 1516);
+
+    // Rest ends at 600 ms after move; wait for both reports.
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(
+      [for (final r in reports) r.what],
+      ['idle > ready', 'idle > ready, after'],
+    );
+    expect(reports[0].frames, hasLength(1));
+    expect(reports[1].frames, hasLength(1));
+  });
+
+  testWidgets('another change or begin ends the stretch and cancels timers', (
+    tester,
+  ) async {
+    final reports = <FrameReport>[];
+    final log = FrameLog(onReport: reports.add);
+    await tester.pumpWidget(const SizedBox());
+    log.start();
+    addTearDown(log.stop);
+
+    log.change(
+      'a > b',
+      moves: const Duration(milliseconds: 500),
+      rest: const Duration(milliseconds: 500),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    log.change(
+      'b > c',
+      moves: const Duration(milliseconds: 400),
+      rest: const Duration(milliseconds: 400),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    log.begin('manual');
+    await tester.pump(const Duration(milliseconds: 200));
+    log.end();
+    await tester.pump(const Duration(seconds: 3));
+
+    expect([for (final r in reports) r.what], ['a > b', 'b > c', 'manual']);
+  });
+
+  testWidgets('stop cancels pending change timers', (tester) async {
+    final reports = <FrameReport>[];
+    final log = FrameLog(onReport: reports.add);
+    await tester.pumpWidget(const SizedBox());
+    log.start();
+
+    log.change(
+      'a > b',
+      moves: const Duration(milliseconds: 500),
+      rest: const Duration(milliseconds: 500),
+    );
+    log.stop();
+    await tester.pump(const Duration(seconds: 5));
+    expect(reports, isEmpty);
+  });
+
+  test('computes lateCount, averageFrame, and spreads ignoring idle gaps', () {
+    FrameNote note({
+      required double since,
+      required double ui,
+      required double gpu,
+      bool idle = false,
+    }) => FrameNote()
+      ..since = since
+      ..ui = ui
+      ..gpu = gpu
+      ..idle = idle;
+
+    // Period is 10 ms (10th percentile of steps: [10, 10, 10, 10, 20, 30, 100]).
+    // Non-idle steps: [10, 10, 10, 10, 20, 30] -> mean 15.0, median 10 (idx 3), p90 30 (idx 5), max 30.
+    // Late frames (!idle && since > 15): 20 and 30 -> 2.
+    final report = FrameReport('move', [
+      note(since: 0, ui: 2, gpu: 1),
+      note(since: 10, ui: 3, gpu: 2),
+      note(since: 10, ui: 4, gpu: 3),
+      note(since: 10, ui: 5, gpu: 4),
+      note(since: 10, ui: 6, gpu: 5),
+      note(since: 20, ui: 12, gpu: 8),
+      note(since: 30, ui: 18, gpu: 14),
+      note(since: 100, ui: 2, gpu: 1, idle: true),
+    ]);
+
+    expect(report.period, 10);
+    expect(report.lateCount, 2);
+    expect(report.averageFrame, 15.0);
+    expect(report.gap, const FrameSpread(median: 10, p90: 30, max: 30));
+    expect(report.ui, const FrameSpread(median: 5, p90: 18, max: 18));
+    expect(report.gpu, const FrameSpread(median: 4, p90: 14, max: 14));
+  });
+
+  testWidgets('reads counters at start and end of each stretch', (
+    tester,
+  ) async {
+    var skipped = 10;
+    final reports = <FrameReport>[];
+    final log = FrameLog(
+      onReport: reports.add,
+      counters: {'3D pictures skipped': () => skipped},
+    );
+    await tester.pumpWidget(const SizedBox());
+    log.start();
+    addTearDown(log.stop);
+
+    log.begin('spin');
+    skipped += 3;
+    log.end();
+    // Changes after end() do not count toward the ended stretch.
+    skipped += 5;
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(reports.single.counters, {'3D pictures skipped': 3});
+  });
 }

@@ -844,10 +844,15 @@ are what made the difference in the shop example. To hunt down a stutter, follow
 - `FrameLog` writes down each page's slow frames, for a stutter that comes now and then: when in the motion they came,
   how long the UI thread and the GPU took, and what the app noted then. It does nothing until `start()`, so start it only
   in a test build. Give its `observer` to `navigatorObservers`, or call `begin(what, progress:)` and `end()` yourself,
-  and add what happened with `note(what)`. `FrameLogBinding.ensureInitialized()`, first in `main`, also times build,
-  layout and paint apart and notes messages to the phone. Read it with `adb logcat -s flutter`, lines starting `FRAMES`.
-  Each report has a line for the middle of the motion, from 10% to 90% of the way, with its longest gap between frames and
-  worst GPU time: judge by that one. A gap in which no frame was asked for, as after a landing, is not counted as slow.
+  and add what happened with `note(what)`. For an app with states on one page, call `change('idle > ready')` to follow
+  the move (`moves:`, default 1400 ms) and then `'idle > ready, after'` (`rest:`, default 2 s) to catch work drawn at
+  rest. Pass `onReport: FrameLog.printJson` to print `FRAMES {...}` JSON lines (slow frames split into lines below
+  Android's ~1000-character limit) for a tool that reads logcat, and `counters: {'3D pictures skipped': () => scene.pacedFrameCount}`
+  to record counter differences over each stretch. `FrameLogBinding.ensureInitialized()`, first in `main`, also times
+  build, layout and paint apart and notes messages to the phone. Read it with `adb logcat -s flutter`, lines starting
+  `FRAMES`. Each report has a line for the middle of the motion, from 10% to 90% of the way, with its longest gap
+  between frames and worst GPU time: judge by that one. A gap in which no frame was asked for, as after a landing, is
+  not counted as slow.
 - `GerakInspector` slows motion down, freezes and scrubs the last few seconds, and shows a tapped node's lanes and runs.
   It is off outside debug builds.
 

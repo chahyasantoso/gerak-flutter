@@ -11,6 +11,10 @@
   covers; `allowNumberJumps` names those that may. It waits for them too before it ends.
 - `checkScene(checkRepaints: true)` holds the page against the same page built and painted anew after every step, and
   reports what still showed something old (`OldPictureFinding`).
+- `FrameLog.change` follows a change of state and then, as a stretch of its own, what is still drawn when everything should
+  stand still. `FrameReport` counts the late frames and has the middle, the slowest tenth and the slowest of the gaps and
+  of both threads. `FrameLog.printJson` prints each report as JSON for a program that reads the phone's log, and `counters:`
+  adds what no frame time shows, such as the pictures a 3D scene skipped.
 - Fixed: a `Snapshot` kept an old picture when something behind a `RepaintBoundary` inside its child was painted again, as
   every row of a list is, and when it was given another `image`, `oversample` or `bleed`.
 - Fixed: an `EasedValue` under reduced motion ran a blend of 1 ms. It now goes there at once.
