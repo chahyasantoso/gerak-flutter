@@ -78,6 +78,11 @@ and `package:gerak_scene/gerak_scene.dart` (SceneWriter, rigSkeleton, lensOf, po
 - **Input is a value.** A scroll offset, a drag or a slider is `engine.value(0)` set from the listener
   (`scrollController.addListener(() => offset.set(controller.offset))`). Smooth one source once with
   `engine.smooth` and share the signal; every run reading it then agrees.
+- **Add a drag to the raw value,** never to the smoothed one: `turn.set(turn.current + delta)` with `turn` the
+  `engine.value`, not what `engine.smooth` made of it. The smoothed one is still on its way, so each move of the finger
+  would lose the rest of that way.
+- **A pose that is a function of time** is `element.run(onValue, (t) => ...)` with no `time:`: `t` is then the ms since it
+  began. No move of your own is needed for it.
 - **State changes go through the app, motion follows.** The app's state (a list, a selection, a mode) is the truth;
   the motion turns each change into runs. Never read a pose back to decide app state.
 - **Look before you write.** Reaching for a spring solver, a lerp table, an `AnimationController`, a `Tween`, a
@@ -98,6 +103,7 @@ and `package:gerak_scene/gerak_scene.dart` (SceneWriter, rigSkeleton, lensOf, po
 | Many small things on one canvas: particles, crumbs, confetti | [references/particles.md](references/particles.md) |
 | A scene to play, loop, pause, seek or scrub, or a video reel | [references/timeline-reel.md](references/timeline-reel.md) |
 | Items that move to new places when the layout changes: a reorder, a shuffle, a filter, a grid that reflows | [references/lists.md](references/lists.md), Layout moves |
+| Something that follows several values at once, such as a 3D camera or a painter | `dart run gerak:docs Engine.watchAny`, and `SignalListenable` for a `Listenable` |
 | A tap or press reaction on top of other motion | a lane per kind of motion, so a reaction adds to what runs below it: `dart run gerak:docs Element.lane`, then `springTo` or `kick` |
 | Letters or words that enter one by one | `splitText` and `SplitText`, then `stagger` over `split.nodes` |
 | A 2D joint chain whose end is a node | `rig` from `package:gerak/rig.dart`; `dart run gerak:docs rig` |

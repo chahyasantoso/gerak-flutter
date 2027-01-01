@@ -1,5 +1,6 @@
 import '../../gerak.dart';
 import 'scrub.dart';
+import 'shorthand.dart';
 
 /// The rows of a sheet that follows a number from 0 (shut) to 1 (open), such as a bottom sheet's
 /// route: each time the sheet opens its rows come in one after another once it is nearly up, and
@@ -120,16 +121,12 @@ final class SheetCascade<N> {
   }) {
     if (calm) {
       for (final row in order) {
-        wayIn(row)
-          ..cut()
-          ..run(_jumpTo, const {'opacity': 1.0, 'y': 0.0});
+        wayIn(row).jumpTo(const {'opacity': 1, 'y': 0});
       }
       return () {};
     }
     for (final row in order) {
-      wayIn(row)
-        ..cut()
-        ..run(_jumpTo, out);
+      wayIn(row).jumpTo(out);
     }
     void play() {
       for (final (place, row) in order.indexed) {
@@ -157,12 +154,6 @@ final class SheetCascade<N> {
     };
   }
 }
-
-/// Puts the pose at once and holds it for a moment: after a `cut`.
-final _jumpTo = Move<Pose>(
-  (t, _, to, _) => t <= 40 ? to : null,
-  name: 'jump to',
-);
 
 /// Row `place`'s way in: it waits its turn, then fades in and rises into place.
 final _rowIn = Move<({int place, SheetCascade<Object?> cascade})>((t, _, p, _) {

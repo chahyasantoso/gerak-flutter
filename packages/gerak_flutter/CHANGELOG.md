@@ -3,7 +3,10 @@
 - An item of `GerakPresence` or `SliverGerakPresence` that comes back while it leaves turns round where it is, at the speed
   it had, on the same node and in the same widget, so what the widget remembers lives on. Before, it was made anew at
   rest. A returning row of `SliverGerakPresence` also keeps its place among the rows that still leave.
-- From gerak: `Element.stay()`, `Element.stop(waiting: true)`, and a fix for runs started right after a `set`.
+- `SignalListenable`, several signals of an engine as one `Listenable`, for a painter's `repaint:` or a `ListenableBuilder`.
+- Fixed: a `RollingCount` that was rolling when reduced motion was switched on rolled to its end. It now rests at once.
+- From gerak: `Element.stay()`, `Element.stop(waiting: true)`, `Engine.watchAny`, `jumpTo`, `EaseToParams(distance:)`, timers
+  that keep time, and a fix for runs started right after a `set`.
 - `Scrim` draws a dimming backdrop from a `GerakNode`'s opacity inside its own `RepaintBoundary`, with 8-bit alpha
   quantisation, zero widget rebuilds, zero `OpacityLayer`, and `onTap` / `absorbPointers` gated on `hiddenBelow`.
 - `Moved(repaintBoundary: true)` now isolates both the enclosing parent boundary and its child while preserving

@@ -14,7 +14,8 @@ Move<P> scrub<P>(Move<P> move, {required double ms}) {
 }
 
 /// A pose as a function of a value's number: run on a value (such as `routeValue`, `scrollValue`,
-/// or `engine.smooth`), its `t` is the value's current number.
+/// or `engine.smooth`), its `t` is the value's current number. Run without a value, `t` is the ms
+/// since it began, for motion that is a function of time; it never ends.
 final onValue = Move<Pose Function(double t)>(
   (t, _, at, _) => at(t),
   name: 'onValue',

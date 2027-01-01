@@ -247,6 +247,8 @@ if (card.stay()) card.springTo({'x': 0, 'y': 0, 'opacity': 1}); // no, come back
   There are no end callbacks: time things against each other with times the app works out, with
   `engine.after(ms, fn)`, or with `engine.cross` on `engine.time()`. An element made now for a run `at` later
   shows its rest pose until then.
+- What `engine.after` starts begins when it was due, although the frame that calls it comes a little later: meanwhile
+  `engine.time()` stands at that moment. So timers that start timers keep time.
 - `element.set(pose, lane:)` marks a cut and places `pose` immediately in that lane (default `main`), overtaking
   earlier runs on those keys while leaving other keys in the lane alone. A run started right after it sets off from
   that pose, at rest: `card..set({'x': 300})..springTo({'x': 0})`.
@@ -311,7 +313,8 @@ same poses at 30 and 60 fps.
 | Move | Params | What it does |
 | --- | --- | --- |
 | `springTo` | `SpringToParams(to:, stiffness:, damping:)` | Springs each property of `to` there, from where it is and as fast as it moves. Defaults 170 and 26. |
-| `easeTo` | `EaseToParams(to:, ms:, ease:)` | Eases there over `ms`, from where it is; sets its own speed. Default `Eases.cubicInOut`. |
+| `easeTo` | `EaseToParams(to:, ms:, ease:, wrap:, distance:)` | Eases there over `ms`, from where it is; sets its own speed. Default `Eases.cubicInOut`. |
+| `jumpTo` | `Pose` | Is there at once: `set` with an `at`, for a jump that comes later. Marked as a cut, as `set` is. |
 | `arc` | `ArcParams(to:, ms:, height:)` | Travels to `to` along a path lifted by `height` toward negative `y` (up on screen), arriving at rest. |
 | `kick` | `KickParams(speed:, rest:, stiffness:, damping:)` | Adds `speed` to each property's speed and springs it back: a knock that rings and settles. |
 | `shift` | `ShiftParams(x:, y:, stiffness:, damping:)` | Adds `x` and `y` at the start and springs each back to 0. |
@@ -349,6 +352,8 @@ Wrappers and helpers:
   fades and colours, each `fast`, `normal` or `slow`. Every API that takes `stiffness` and `damping` takes `spring` too.
 - `decay` coasts to a stop and `snapTo` coasts to the nearest of its `points`, both from the speed the property has.
   `wrap: {'rotate': 360}` on `springTo` or `easeTo`, or `wrap: 360` on `snapTo`, turns the short way round.
+- `distance: {'x': 200}` on `easeTo` says how long the way is that takes `ms`. A shorter way takes less, so a page that is
+  turned back halfway is there in half the time. With several properties the one with the longest way to go counts.
 - `element.springTo({'x': 60})`, `easeTo`, `kick`, `shift`, `snapTo` and `decay` are short for `run` with the params
   class, and take whole numbers. `pose(x: 60, opacity: 1)` builds a pose whose keys the compiler checks.
 
@@ -383,6 +388,9 @@ drag.set(details.localPosition.dx / width - 0.5);
 - `engine.watch(signal, fn)` calls `fn(value)` once per tick in which the signal changed, after the poses are written.
   It is the place for side effects that follow motion, such as `setState` on a label or a sound. It returns a
   function that stops it.
+- `engine.watchAny([turn, tilt, near], (values) => ...)` does it for several signals together, once per tick however many
+  of them changed: a camera, or a picture made from a few values. In Flutter, `SignalListenable(engine, [turn, tilt])` is
+  the same as a `Listenable`, for a `CustomPainter`'s `repaint:` or a `ListenableBuilder`; its `values` read them now.
 - `engine.cross(signal, at, (direction) {...})` calls back with `Direction.forward` when the signal goes from below
   `at` to `at` or above, and `Direction.back` the other way. Use it on `engine.time()` for "when this lands", or on a
   scroll value for a section boundary. It returns a function that stops it.

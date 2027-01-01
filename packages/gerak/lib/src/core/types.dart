@@ -85,9 +85,19 @@ base class Move<P> {
   /// The move's name as `runs()` lists it.
   final String name;
 
+  /// Whether it jumps on purpose: when its first pose is somewhere else than the element was, the
+  /// element is marked as cut there, so that the checks don't report the jump.
+  final bool cuts;
+
   /// Creates a named move with optional [timing] metadata, and [holds] for one that can hold still
   /// without ending.
-  const Move(this._fn, {this.name = 'anonymous', this._timing, this._holds});
+  const Move(
+    this._fn, {
+    this.name = 'anonymous',
+    this.cuts = false,
+    this._timing,
+    this._holds,
+  });
 
   /// Runs the move at its own time [t] in ms; null once it is finished.
   Pose? call(double t, Start start, P params, World world) =>
@@ -715,6 +725,13 @@ abstract interface class Engine<N> implements InspectableEngine {
   /// the first tick after `watch`. Returns a function that stops it.
   void Function() watch(Signal signal, void Function(double value) fn);
 
+  /// As [watch], for what follows several [signals], such as a camera or a painter: calls [fn] with
+  /// their values in order, once for each tick in which any of them changed.
+  void Function() watchAny(
+    Iterable<Signal> signals,
+    void Function(List<double> values) fn,
+  );
+
   /// Calls [listener] with [Direction.forward] when [signal] goes from below [at] to [at] or above, and
   /// [Direction.back] the other way; never at creation. Returns a function that stops it.
   void Function() cross(
@@ -734,6 +751,10 @@ abstract interface class Engine<N> implements InspectableEngine {
 
   /// Calls [fn] once after [ms] on this engine's clock; returns a function that cancels it.
   /// Pending callbacks do not run after [dispose].
+  ///
+  /// The first frame after that time calls it, but what it starts begins when it was due: [time]
+  /// stands there meanwhile, so timers that start timers don't add up the waits for a frame. It is
+  /// never before the last frame that was drawn nor before the last call made on the engine.
   void Function() after(double ms, void Function() fn);
 
   /// Schedules a named cue [name] at [at], when [run] lands, or on the next tick. A cue at a

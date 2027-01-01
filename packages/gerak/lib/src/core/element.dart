@@ -25,8 +25,9 @@ final class Learned {
   /// The properties that were somewhere else until the move put them where it begins at `t = 0`.
   final Set<String> jumped;
 
-  /// Whether learning this segment under reduced motion snapped its pose at `t = 0`.
-  bool calmCut;
+  /// Whether the jump at `t = 0` is on purpose and still to be told: the move's own, or a snap under
+  /// reduced motion.
+  bool cut;
 
   /// Every property the move has returned, kept only where asserts run, to tell when it leaves one
   /// out.
@@ -40,7 +41,7 @@ final class Learned {
     required this.endedAt,
     required this.seen,
     this.jumped = const {},
-    this.calmCut = false,
+    this.cut = false,
   });
 }
 
@@ -69,6 +70,9 @@ final class MoveSegment extends Segment {
 
   /// Whether the move holds one pose from the start it gets on.
   final bool Function(Start start) holds;
+
+  /// Whether the move jumps on purpose, where its first pose is somewhere else.
+  final bool cuts;
   Learned? learned;
 
   /// On a pausable time, what it read at [from], once the engine has fixed it: the time may
@@ -81,6 +85,7 @@ final class MoveSegment extends Segment {
     super.from,
     this.step, {
     required this.holds,
+    this.cuts = false,
     this.timing,
     this.policyOnly = false,
   });
@@ -846,7 +851,7 @@ Learned _learnMove<N>(
       endedAt: done ? at : null,
       seen: 0,
       jumped: jumped,
-      calmCut: calm && jumped.isNotEmpty,
+      cut: (calm || segment.cuts) && jumped.isNotEmpty,
     );
     segment.learned = learned;
     assert(() {
@@ -956,8 +961,8 @@ void learnStarted<N>(ElementState<N> element, double now) {
   }
 }
 
-/// Clears and returns whether any started segment of [element] snapped under reduced motion.
-bool takeCalmCuts<N>(ElementState<N> element, double now) {
+/// Clears and returns whether any started segment of [element] jumped on purpose.
+bool takeCuts<N>(ElementState<N> element, double now) {
   var cut = false;
   for (final lane in lanesInOrder(element)) {
     for (final run in lane.runs) {
@@ -965,8 +970,8 @@ bool takeCalmCuts<N>(ElementState<N> element, double now) {
         if (segment.from > now) continue;
         if (segment is MoveSegment) {
           final learned = segment.learned;
-          if (learned != null && learned.calmCut) {
-            learned.calmCut = false;
+          if (learned != null && learned.cut) {
+            learned.cut = false;
             cut = true;
           }
         }
@@ -1045,11 +1050,11 @@ void _refreshValueSegmentCalm<N>(
     );
     return;
   }
-  var calmCut = false;
+  var cut = false;
   for (final MapEntry(key: name, :value) in after.entries) {
     final prev = before?[name] ?? s.pose[name] ?? identity(name);
     if ((value - prev).abs() > 1e-9) {
-      calmCut = true;
+      cut = true;
       break;
     }
   }
@@ -1075,7 +1080,7 @@ void _refreshValueSegmentCalm<N>(
     rest: null,
     endedAt: null,
     seen: old.seen,
-    calmCut: calmCut,
+    cut: cut,
   );
 }
 

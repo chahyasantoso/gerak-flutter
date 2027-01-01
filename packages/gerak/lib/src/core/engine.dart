@@ -77,14 +77,14 @@ final class _PendingCue<N> {
 }
 
 final class _Watcher<N> {
-  final _Watched<N> source;
-  final void Function(double value) fn;
+  final List<_Watched<N>> sources;
+  final void Function(List<double> values) fn;
   final bool stopOnError;
 
-  /// The number it last passed, once it has passed one.
-  ({double n})? passed;
+  /// The number of each source as it last passed them, once it has.
+  List<double>? passed;
 
-  _Watcher(this.source, this.fn, this.stopOnError);
+  _Watcher(this.sources, this.fn, this.stopOnError);
 }
 
 final class _Crossing {
@@ -222,10 +222,30 @@ final class _EngineClock implements Clock {
   /// The time it stands at while the engine is held in a rewind.
   double? held;
 
+  /// The time it stands at while a timer that was due then runs.
+  double? _due;
+
   _EngineClock(this.base);
 
   @override
-  double now() => held ?? base.now() - _takenBack;
+  double now() => held ?? _due ?? base.now() - _takenBack;
+
+  /// Now on the caller's clock, which a rewind doesn't take back.
+  double get called => switch (_due) {
+    final due? => due + _takenBack,
+    null => base.now(),
+  };
+
+  /// Runs [fn] with the time standing at [due].
+  void runAt(double due, void Function() fn) {
+    final before = _due;
+    _due = due;
+    try {
+      fn();
+    } finally {
+      _due = before;
+    }
+  }
 
   @override
   void schedule(void Function() tick) => base.schedule(tick);
@@ -236,6 +256,7 @@ final class _EngineClock implements Clock {
     if (from == null) return;
     _takenBack = base.now() - from;
     held = null;
+    _due = null;
   }
 }
 
@@ -358,6 +379,8 @@ final class _Engine<N> implements Engine<N> {
   RunState<N>? _failed;
 
   final Set<_Watcher<N>> _watchers = {};
+
+  /// The timers still to come, by the time they are due.
   final List<_AfterTimer> _afterTimers = [];
   final List<_PendingCue<N>> _pendingCues = [];
   final Set<void Function(CueEvent event)> _cueListeners = {};
@@ -525,9 +548,14 @@ final class _Engine<N> implements Engine<N> {
   }
 
   /// The time on the caller's clock, which a rewind doesn't take back: what a [Call] is stamped with.
-  double get _calledAt => _clock.base.now();
+  double get _calledAt => _clock.called;
+
+  /// The last time something was asked of the engine or drawn. What a late timer starts never begins
+  /// before it, so that it changes nothing that was seen and comes after what was asked for before.
+  double _touchedAt = double.negativeInfinity;
 
   void _emit(Call<N> call) {
+    _touchedAt = _clock.now();
     for (final listener in [..._listeners]) {
       listener(call);
     }
@@ -633,16 +661,27 @@ final class _Engine<N> implements Engine<N> {
     return false;
   }
 
-  /// Calls each due one-shot timer; removes it before invoking [fn].
-  void _runTimers(double now, _OnError onError) {
+  /// Adds [timer] after those that are due before it or with it.
+  void _addTimer(_AfterTimer timer) {
+    var i = _afterTimers.length;
+    while (i > 0 && _afterTimers[i - 1].at > timer.at) {
+      i -= 1;
+    }
+    _afterTimers.insert(i, timer);
+  }
+
+  /// Calls each due one-shot timer, taken out first, with the time standing at when it was due.
+  void _runTimers(_OnError onError) {
     if (_afterTimers.isEmpty) return;
     for (final timer in [..._afterTimers]) {
       if (disposed || _hold != null) break;
-      if (timer.at > now) continue;
+      final now = _clock.now();
+      if (timer.at > now) break;
       if (!_afterTimers.remove(timer)) continue;
-      _history?.timers.add((what: timer, made: timer.made, fired: now));
+      final due = math.min(now, math.max(timer.at, _touchedAt));
+      _history?.timers.add((what: timer, made: timer.made, fired: due));
       try {
-        timer.fn();
+        _clock.runAt(due, timer.fn);
       } catch (error, stack) {
         onError(error, stack);
       }
@@ -844,7 +883,7 @@ final class _Engine<N> implements Engine<N> {
     ) {
       if (_elements.contains(next.item)) {
         learnStarted(next.item, now);
-        if (takeCalmCuts(next.item, now)) _markCut(next.item);
+        if (takeCuts(next.item, now)) _markCut(next.item);
       }
       _starts.shift();
     }
@@ -862,7 +901,7 @@ final class _Engine<N> implements Engine<N> {
       learnStarted(element, now);
     }
     for (final element in which) {
-      if (takeCalmCuts(element, now)) _markCut(element);
+      if (takeCuts(element, now)) _markCut(element);
     }
   }
 
@@ -944,18 +983,25 @@ final class _Engine<N> implements Engine<N> {
     }
   }
 
-  /// Calls each watcher whose value changed since it last passed one; a throwing watcher is stopped.
+  /// Calls each watcher of which a value changed since it last passed them; a throwing watcher is
+  /// stopped.
   bool _runWatchers(double now, _OnError onError) {
+    bool same(double a, double b) => a == b || (a.isNaN && b.isNaN);
     var fired = false;
     for (final watcher in [..._watchers]) {
       if (!_watchers.contains(watcher)) continue;
-      final n = _watchedAt(watcher.source, now);
+      final values = [
+        for (final source in watcher.sources) _watchedAt(source, now),
+      ];
       final last = watcher.passed;
-      if (last != null && (last.n == n || (last.n.isNaN && n.isNaN))) continue;
-      watcher.passed = (n: n);
+      if (last != null &&
+          values.indexed.every((entry) => same(entry.$2, last[entry.$1]))) {
+        continue;
+      }
+      watcher.passed = values;
       fired = true;
       try {
-        watcher.fn(n);
+        watcher.fn(values);
       } catch (error, stack) {
         if (watcher.stopOnError) _watchers.remove(watcher);
         onError(error, stack);
@@ -965,11 +1011,11 @@ final class _Engine<N> implements Engine<N> {
   }
 
   void Function() _addWatcher(
-    _Watched<N> source,
-    void Function(double value) fn,
-    bool stopOnError,
-  ) {
-    final watcher = _Watcher<N>(source, fn, stopOnError);
+    List<_Watched<N>> sources,
+    void Function(List<double> values) fn, {
+    bool stopOnError = true,
+  }) {
+    final watcher = _Watcher<N>(sources, fn, stopOnError);
     _watchers.add(watcher);
     _schedule();
     return () {
@@ -985,21 +1031,23 @@ final class _Engine<N> implements Engine<N> {
     return state;
   }
 
-  @override
-  void Function() watch(Signal signal, void Function(double value) fn) {
-    if (identical(signal, _timeSignal)) {
-      return _addWatcher(_WatchedTime<N>(), fn, true);
-    }
-    final poseSignal = _elementSignals[signal];
-    if (poseSignal != null) {
-      return _addWatcher(
-        _WatchedPose<N>(poseSignal.element, poseSignal.key),
-        fn,
-        true,
-      );
-    }
-    return _addWatcher(_WatchedValue<N>(_watchedState(signal)), fn, true);
+  _Watched<N> _watched(Signal signal) {
+    if (identical(signal, _timeSignal)) return _WatchedTime<N>();
+    return switch (_elementSignals[signal]) {
+      (:final element, :final key) => _WatchedPose<N>(element, key),
+      null => _WatchedValue<N>(_watchedState(signal)),
+    };
   }
+
+  @override
+  void Function() watch(Signal signal, void Function(double value) fn) =>
+      _addWatcher([_watched(signal)], (values) => fn(values.single));
+
+  @override
+  void Function() watchAny(
+    Iterable<Signal> signals,
+    void Function(List<double> values) fn,
+  ) => _addWatcher([for (final signal in signals) _watched(signal)], fn);
 
   void Function() _crossWatched(
     Signal signal,
@@ -1013,7 +1061,8 @@ final class _Engine<N> implements Engine<N> {
       var prev = initial;
       late final _CrossGroup made;
       late final void Function() stop;
-      stop = _addWatcher(source, (n) {
+      stop = _addWatcher([source], (values) {
+        final n = values.single;
         final before = prev;
         prev = n;
         _Caught? caught;
@@ -1025,7 +1074,7 @@ final class _Engine<N> implements Engine<N> {
           stop();
         }
         caught?.rethrowIt();
-      }, false);
+      }, stopOnError: false);
       made = _CrossGroup(entries, stop);
       group = made;
       _watchedCrossings[signal] = made;
@@ -1049,44 +1098,23 @@ final class _Engine<N> implements Engine<N> {
     void Function(Direction direction) listener,
   ) {
     final entry = _Crossing(at, _crossOrder++, listener);
-    if (identical(signal, _timeSignal)) {
-      return _crossWatched(signal, _WatchedTime<N>(), _clock.now(), entry);
+    final now = _clock.now();
+    final source = _watched(signal);
+    if (source case _WatchedValue(:final SetValueState state)) {
+      final tracker =
+          _setCrossings[state] ??
+          (_setCrossings[state] = _SetCrossTracker(valueAt(state, now)));
+      if (tracker.entries.isEmpty) tracker.last = valueAt(state, now);
+      tracker.entries.add(entry);
+      if (settling(state, now)) {
+        _flingingValues.add(state);
+        _schedule();
+      }
+      return () {
+        tracker.entries.remove(entry);
+      };
     }
-    final poseSignal = _elementSignals[signal];
-    if (poseSignal != null) {
-      final source = _WatchedPose<N>(poseSignal.element, poseSignal.key);
-      return _crossWatched(
-        signal,
-        source,
-        _watchedAt(source, _clock.now()),
-        entry,
-      );
-    }
-    final state = _watchedState(signal);
-    switch (state) {
-      case SetValueState():
-        final now = _clock.now();
-        final tracker =
-            _setCrossings[state] ??
-            (_setCrossings[state] = _SetCrossTracker(valueAt(state, now)));
-        if (tracker.entries.isEmpty) tracker.last = valueAt(state, now);
-        tracker.entries.add(entry);
-        if (settling(state, now)) {
-          _flingingValues.add(state);
-          _schedule();
-        }
-        return () {
-          tracker.entries.remove(entry);
-        };
-      case SmoothValueState():
-      case PausableTimeState():
-        return _crossWatched(
-          signal,
-          _WatchedValue<N>(state),
-          valueAt(state, _clock.now()),
-          entry,
-        );
-    }
+    return _crossWatched(signal, source, _watchedAt(source, now), entry);
   }
 
   // Whether a change made part way through a frame waits for the draw its clock holds.
@@ -1133,7 +1161,6 @@ final class _Engine<N> implements Engine<N> {
     _Caught? caught;
     try {
       _failed = null;
-      final now = _clock.now();
       var again = false;
       var writesThisTick = 0;
       // A drop can change elements already written this tick, so the next tick draws them again.
@@ -1145,6 +1172,16 @@ final class _Engine<N> implements Engine<N> {
       void onWatchError(Object error, StackTrace stack) {
         caught ??= _Caught(error, stack);
       }
+
+      // First, so that this draw shows what they start.
+      _runTimers(onWatchError);
+      _redraw = false;
+      if (disposed || _hold != null) {
+        caught?.rethrowIt();
+        return;
+      }
+      final now = _clock.now();
+      _touchedAt = now;
 
       final leaving = <ElementState<N>>[];
       final candidates = <ElementState<N>>[];
@@ -1173,7 +1210,7 @@ final class _Engine<N> implements Engine<N> {
           _dropFailed(error, stack, now, onError);
           pose = _recover(now, () => compose(element, now), onError);
         }
-        if (takeCalmCuts(element, now)) _markCut(element);
+        if (takeCuts(element, now)) _markCut(element);
         final cut = _pendingCuts.contains(element);
         if (element.written == null ||
             cut ||
@@ -1260,9 +1297,10 @@ final class _Engine<N> implements Engine<N> {
         }
       }
       for (final watcher in _watchers) {
-        if (_watchedMoving(watcher.source, now)) again = true;
+        again =
+            again ||
+            watcher.sources.any((source) => _watchedMoving(source, now));
       }
-      _runTimers(now, onWatchError);
       if (_afterTimers.isNotEmpty) again = true;
       _runCues(now, onWatchError);
       if (_pendingCues.isNotEmpty) again = true;
@@ -1464,7 +1502,7 @@ final class _Engine<N> implements Engine<N> {
 
     // What went off after this moment is still to come, if it was asked for by then.
     for (final fired in history.timers) {
-      if (fired.fired > to) _afterTimers.add(fired.what);
+      if (fired.fired > to) _addTimer(fired.what);
     }
     _afterTimers.removeWhere((timer) => timer.made > to);
     for (final fired in history.cues) {
@@ -1562,6 +1600,7 @@ final class _Engine<N> implements Engine<N> {
     ValueState? time,
     String moveName, {
     required bool Function(Start start) holds,
+    bool cuts = false,
     MoveTiming? Function(Start start)? timing,
   }) {
     final run = RunState<N>(
@@ -1577,6 +1616,7 @@ final class _Engine<N> implements Engine<N> {
         startAt,
         _guard(run, _stepOn(time, step)),
         holds: holds,
+        cuts: cuts,
         timing: timing,
       ),
     );
@@ -1975,7 +2015,7 @@ final class _Engine<N> implements Engine<N> {
     if (disposed) return () {};
     final now = _clock.now();
     final entry = _AfterTimer(now, now + ms, fn);
-    _afterTimers.add(entry);
+    _addTimer(entry);
     _schedule(drawNow: false);
     return () {
       _afterTimers.remove(entry);
@@ -2375,6 +2415,7 @@ final class _ElementHandle<N> implements Element<N> {
         timeState,
         move.name,
         holds: move.holds,
+        cuts: move.cuts,
         timing: (start) => move.timing(start, params),
       );
       if (timeState != null) engine._use(_state, timeState);
@@ -2700,6 +2741,7 @@ final class _RunHandle<N, P> implements Run<P> {
           runState.startAt,
           step,
           holds: _move.holds,
+          cuts: _move.cuts,
           timing: nextTiming,
         ),
       ];
@@ -2709,7 +2751,13 @@ final class _RunHandle<N, P> implements Run<P> {
       return;
     } else {
       runState.segments.add(
-        MoveSegment(now, step, holds: _move.holds, timing: nextTiming),
+        MoveSegment(
+          now,
+          step,
+          holds: _move.holds,
+          cuts: _move.cuts,
+          timing: nextTiming,
+        ),
       );
       runState.lastEvalTime = null;
       engine._starts.push(now, state);

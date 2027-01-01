@@ -11,6 +11,12 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
   leaves turns round where it is, in the same widget.
 - **gerak, fixed:** a run started right after a `set` took the jump for speed, and a smoothed value set twice at one moment
   lost a jump.
+- **gerak:** `Engine.watchAny` and, in gerak_flutter, `SignalListenable` for what follows several values; `jumpTo` for a jump
+  that comes later; `EaseToParams(distance:)` for a pace in place of a duration. What `Engine.after` starts now begins when
+  it was due.
+- **gerak_flutter, fixed:** a digit that was rolling when reduced motion was switched on rolled to its end.
+- **Skills:** `gerak`, `gerak-check` and `gerak-app` name the traps that are left: calling a leaving element back, runs that
+  wait, drags on smoothed values, numbers that only a painter reads, state that ticks, and a mouse on a web prototype.
 - **Checks:** every pull request now also runs the tests of the two example apps in `packages/gerak_flutter/example` and
   `packages/gerak_scene/example`, and asks for `dart format`.
 - **gerak_flutter:** `Scrim` paints a dimming backdrop from a `GerakNode`'s opacity inside its own `RepaintBoundary`,

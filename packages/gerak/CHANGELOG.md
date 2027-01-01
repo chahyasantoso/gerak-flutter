@@ -4,12 +4,18 @@
   speed it had. It returns false once the element is gone. In debug builds a run on an element that is leaving prints a
   line, since it does nothing.
 - `Element.stop(waiting: true)` stops only the runs that have not begun.
+- `Engine.watchAny` hears of several signals together, once a tick.
+- `jumpTo`, a move for a jump that comes later (`at:`), and `Move(cuts: true)` for a move of your own that jumps on purpose:
+  the checks then don't report it.
+- `EaseToParams(distance:)`: how long the way is that takes `ms`, so a shorter one takes less.
+- What `Engine.after` starts begins when it was due, in place of up to a frame late, and timers that start timers no longer
+  add up those waits. Timers that come due in one frame run in the order of their times.
 - Fixed: a run started right after `set`, or after any move that jumps, took the jump for speed and flew off. It now sets
   off from where the jump ended, at the speed the element has there. `Element.speeds` goes by the same rule.
 - Fixed: a smoothed value set twice at one moment, the first time with `jump: true`, lost the jump and trailed from where
   it was before.
 - `Call` has a new kind, `StayCall`: a `switch` over every kind needs it. A class of your own that implements `Element`
-  needs `stay` and the new argument of `stop`.
+  needs `stay` and the new argument of `stop`, and one that implements `Engine` needs `watchAny`.
 - Updated the `gerak`, `gerak-app`, and `gerak-smooth` agent skills, `routes.md` and `lists.md` references, and
   `doc/guide.md` with the shop smoothness lessons (`Scrim`, `Moved(repaintBoundary: true)` parent/child isolation,
   `AsPicture` node scaling and `bleedInsets`, Material ripple and `Hero` shuttle isolation, granular `MediaQuery.*Of`,

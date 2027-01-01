@@ -182,4 +182,80 @@ void main() {
       expect(_shown(tester), '42');
     },
   );
+
+  testWidgets('switching reduced on mid-roll stops it on the next frame', (
+    tester,
+  ) async {
+    final clock = ManualClock(0);
+    final engine = createEngine(clock: clock, writer: WidgetWriter());
+    addTearDown(engine.dispose);
+
+    await tester.pumpWidget(_host(engine, '11'));
+    clock.step(16);
+    await tester.pump();
+
+    await tester.pumpWidget(_host(engine, '18'));
+    clock.step(100);
+    await tester.pump();
+    expect(
+      tester
+          .widgetList<Moved>(find.byType(Moved))
+          .any((m) => (m.node.pose['y'] ?? 0).abs() > 2),
+      isTrue,
+      reason: 'midway through its roll',
+    );
+
+    await tester.pumpWidget(_host(engine, '18', reduced: true));
+    clock.step(16);
+    await tester.pump();
+    expect(_shown(tester), '18');
+    expect(clock.pending(), isFalse);
+  });
+
+  testWidgets(
+    'switching reduced on mid-roll while the digit changes shows the new digit at rest',
+    (tester) async {
+      final clock = ManualClock(0);
+      final engine = createEngine(clock: clock, writer: WidgetWriter());
+      addTearDown(engine.dispose);
+
+      await tester.pumpWidget(_host(engine, '11'));
+      clock.step(16);
+      await tester.pump();
+
+      await tester.pumpWidget(_host(engine, '18'));
+      clock.step(100);
+      await tester.pump();
+
+      await tester.pumpWidget(_host(engine, '19', reduced: true));
+      clock.step(16);
+      await tester.pump();
+      expect(_shown(tester), '19');
+      expect(clock.pending(), isFalse);
+    },
+  );
+
+  testWidgets('switching reduced on leaves a count that never rolled alone', (
+    tester,
+  ) async {
+    final clock = ManualClock(0);
+    final collector = CollectingWriter<GerakNode>(clock);
+    final engine = createEngine(
+      clock: clock,
+      writer: composeWriters([WidgetWriter(), collector]),
+    );
+    addTearDown(engine.dispose);
+
+    await tester.pumpWidget(_host(engine, '42'));
+    final movedBefore = tester.widgetList<Moved>(find.byType(Moved)).length;
+    final cutsBefore = collector.cuts.length;
+
+    await tester.pumpWidget(_host(engine, '42', reduced: true));
+    clock.step(16);
+    await tester.pump();
+    expect(_shown(tester), '42');
+    expect(tester.widgetList<Moved>(find.byType(Moved)).length, movedBefore);
+    expect(collector.cuts.length, cutsBefore);
+    expect(clock.pending(), isFalse);
+  });
 }

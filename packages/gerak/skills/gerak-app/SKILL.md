@@ -34,6 +34,14 @@ or a *guess*. One with no mark is how the shop does it, with no other way compar
 
 - Make events and effects `sealed`, and `switch` over them with no `default`: a new effect then doesn't compile until
   the stage plays it.
+- **State tells what has changed, never that time went by.** A clock that notifies every 100 ms has every widget below it
+  built again for nothing. What shows the time reads it while it is painted.
+- **Data handed down has an `==`, and it begins with `identical(this, other) ||`.** Without an `==`, data made anew with the
+  same content rebuilds everything that reads it. Without `identical`, comparing a large value with itself took 0.7 to
+  1.3 ms a frame (*measured* in one app).
+- **Switch on `strict-inference`, `strict-casts` and `strict-raw-types`** in `analysis_options.yaml`, under `analyzer:
+  language:`. *Seen:* a widget used without its types ran in the web build and failed only on the phone, because web builds
+  leave out that check by default (`-O2` keeps it).
 - The state is the truth and motion follows it, so an animation cut short can't leave the app in a wrong state.
 - Which pages are open is state too. Build the `Navigator`'s `pages` from it, and tell the controller in
   `onDidRemovePage` when a swipe closed one.
@@ -154,6 +162,9 @@ about speed; only a phone does.
 - **A web page first,** for a look or a small change: it builds faster than a phone app and opens from a link, 3D
   included. It says nothing about speed on a phone. `examples/motion_art/tool/build_site.sh` builds one that needs no
   other host.
+- **A computer has a mouse and a wheel.** A list takes a mouse drag only with a `ScrollBehavior` whose `dragDevices` hold
+  the mouse, and a scroller of your own needs `Listener(onPointerSignal: ...)` for the wheel. In a window that is smaller
+  than the phone, scale the page down; don't cut it.
 - **A phone build of its own.** Give it another app id (`applicationIdSuffix`) and name, so that it sits beside the real app
   and leaves its data alone. Build it with `--release`.
 - **Show which build it is.** Put a small tab at the screen's edge, away from the app's own buttons, with the pull
