@@ -18,6 +18,10 @@
   smoothness regression tests.
 - `SteadyBinding`, and the mixin `SteadyFrames` for a binding of your own, hold an app to an even 60 frames a second on
   an Android screen that runs at 120.
+- Fixed: under `SteadyFrames`, a frame that took about 1 ms too long cost the next one a whole turn. The next one now
+  begins right after it, and the motion goes on evenly.
+- `FrameNote.since`, and with it the gaps and the slow frames that `FrameLog` reports, goes by the frames' time stamps
+  instead of their vsyncs, so that a frame which makes up for a long one isn't reported as late.
 - `SpriteWriter`, a canvas writer that draws many nodes from one image in a single call.
 - `GerakStage(history:)` for an engine that can be rewound: `Engine.rewindTo` shows any moment of its last seconds, and
   `resume` goes on from there. On such an engine a node taken out hides at once, but `GerakNode.onRemoved` waits until no

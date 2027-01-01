@@ -11,8 +11,9 @@ final class FrameNote {
   /// How far the stretch had got, such as a route's animation from 0 (shut) to 1 (open).
   double progress = 0;
 
-  /// From the last frame's vsync to this one's.
+  /// From the last frame's time stamp to this one's, which is how far the motion moved on.
   double since = 0;
+  Duration _stamp = Duration.zero;
 
   /// Whether nobody had asked for this frame when the last one was done, so that [since] is mostly
   /// time in which nothing had to be drawn, and not a stutter.
@@ -181,7 +182,6 @@ final class FrameLog {
   final Map<int, (_Stretch, FrameNote)> _drawn = {};
   final List<Timer> _timers = [];
   _Stretch? _stretch;
-  double? _lastVsync;
   // Whether the last frame was done with no other one asked for.
   bool _idle = false;
   Finalizer<Object>? _swept;
@@ -223,7 +223,6 @@ final class FrameLog {
     _notes.clear();
     _drawn.clear();
     _stretch = null;
-    _lastVsync = null;
     _idle = false;
     FrameLogBinding._logs.remove(this);
   }
@@ -283,6 +282,7 @@ final class FrameLog {
     if (!_on || stretch == null) return;
     final note = FrameNote()
       ..progress = stretch.progress?.call() ?? 0
+      .._stamp = WidgetsBinding.instance.currentSystemFrameTimeStamp
       ..idle = _idle
       .._parts = FrameLogBinding._made?._now
       ..notes.addAll(_notes);
@@ -300,15 +300,22 @@ final class FrameLog {
 
   void _timed(List<ui.FrameTiming> timings) {
     for (final timing in timings) {
-      final vsync =
-          timing.timestampInMicroseconds(ui.FramePhase.vsyncStart) / 1000;
-      final since = vsync - (_lastVsync ?? vsync);
-      _lastVsync = vsync;
       final (stretch, note) = _drawn.remove(timing.frameNumber) ?? (null, null);
       if (stretch == null || note == null) continue;
+      // The app's first warm-up frame has no time stamp; its vsync is on the same clock.
+      if (note._stamp == Duration.zero) {
+        note._stamp = Duration(
+          microseconds: timing.timestampInMicroseconds(
+            ui.FramePhase.vsyncStart,
+          ),
+        );
+      }
+      final since = stretch.frames.isEmpty
+          ? 0.0
+          : (note._stamp - stretch.frames.last._stamp).inMicroseconds / 1000;
       note
         // The wait before the first frame is not a part of the motion.
-        ..since = stretch.frames.isEmpty ? 0 : since
+        ..since = since
         ..wait = timing.vsyncOverhead.inMicroseconds / 1000
         ..ui = timing.buildDuration.inMicroseconds / 1000
         ..gpu = timing.rasterDuration.inMicroseconds / 1000;

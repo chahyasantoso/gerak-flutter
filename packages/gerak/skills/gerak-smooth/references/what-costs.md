@@ -1,0 +1,116 @@
+# Finding what the slow frames are busy with
+
+Read this once you know that frames are late and in which change (the `FrameLog` in [SKILL.md](../SKILL.md)), and before
+you change any code. It goes from the cheapest question to the dearest. All of it was done on one phone, a Poco X6.
+
+| What the table says | Go to |
+| --- | --- |
+| The UI thread is slow | [The processor](#the-processor-a-profile-with-a-name-for-each-change) |
+| The raster thread is slow, or a 3D picture stands still | [The graphics chip](#the-graphics-chip-leave-one-part-out) |
+| Neither, only the first frames of a change | [The phone's speed](#the-phones-own-speed) |
+| All is well, and it still doesn't look even | [The screen](#the-screen-when-each-picture-was-there) |
+
+## The processor: a profile with a name for each change
+
+A profile over a whole run says what the app does. You want to know what it does in the frames that come late.
+
+1. Build with `flutter build apk --profile`. A release build can't be looked into, a debug build does other work. A
+   profile build is a bit slower than a release one, so read shares and not times.
+2. Name each stretch with `UserTag(what).makeCurrent()`, from `dart:developer`: every sample then says in which change
+   it was.
+3. Start the app, take the address of its VM service from the log, and `adb forward` that port. With
+   `package:vm_service`: `setFlag('profiler', 'true')` first, as it is off by default and says only "Feature is
+   disabled"; `clearCpuSamples`; play the gestures by script; `getCpuSamples` for that time.
+4. **Look at the slow frames only.** Put the samples into frames (one begins at `handleBeginFrame`), and keep those over
+   14 ms. A function that costs 5 ms in 30 frames of 6,000 is at the bottom of any list of the whole run.
+5. **Read it twice:** by function of your own, sorted by phase (tick, build, layout, paint), and as the way down from
+   the frame. The first says where in your code, the second says why it is called.
+6. **Look at the holes.** Where nothing was sampled for 3 to 10 ms in the middle of a frame, native code was at work,
+   and it is in no list. What is sampled just after the hole tells what called it. *Measured:* the largest single cost
+   of one change was such a hole, a new vertex buffer of 1.2 MB.
+
+A function that turns up with a share of the *whole* thing (a third for drawing 3D, say) is no news. Look for work that
+has no reason to be there in this change: a list being built while it only fades, a value compared with itself.
+
+## The graphics chip: leave one part out
+
+A release build tells how long the raster thread was busy, and not what the chip did. A normal phone doesn't let its
+shell read the traces of the chip. But this works:
+
+1. Hold nothing back: let the app draw as fast as it can, without a pace keeper, and with no limit on the pictures of a
+   scene that are on their way.
+2. Take the **mean** time from one frame to the next, in a state where nothing changes. Where the chip is the slowest of
+   all, that is what the chip needs for a frame.
+3. Leave one part of the page out, take it again, and do that for each part. All in one build with switches, in turns:
+   the phone gets warm.
+
+*Measured* in the third app, in a state that should have been cheap:
+
+| | ms a frame |
+| --- | --- |
+| Everything | 16.0 |
+| Without a full-size sheet that lies hidden behind the page | 11.1 |
+| 3D at half the sharpness | 12.6 |
+| Without the shader for the figure's rim | 14.7 |
+| Without a small panel on the page | 15.8 |
+| Without the 3D figure | 8.3 or less |
+
+The hidden sheet was on nobody's mind. It had been read past more than once while the code was searched for suspects,
+since painting a sheet is a reasonable thing to do.
+
+Then ask three questions: is the same thing drawn more than once, is anything drawn that something opaque lies over, and
+is anything drawn much larger than what can be seen of it?
+
+## The phone's own speed
+
+A phone runs slower when there is little to do. Between two changes the third app needed 5 ms a frame, and the phone
+lowered its speed until that filled most of the time. So the first frames of a change, with two or three times as much
+to do, come late, and after a moment the speed goes up and they don't. *Measured:* the same code took 1.7 times as long
+after a quiet minute as it did right after the start of the app.
+
+- Compare two builds only from the same start and in turns.
+- Move work away from the first 150 ms: have it done before, or later, or spread it.
+- Less work for the calm frames doesn't help the first ones of a change.
+- Android's hints for this (`PerformanceHintManager`) weren't supported on that phone.
+
+## The pace: is it asking too late?
+
+If an app is held to 60 on a screen of 120, put each late frame beside the one before it. *Measured*: after 3,167 of
+3,169 frames of up to 15 ms the next came on time, and after 149 of 151 frames of over 16 ms it came a whole turn late.
+Such a sharp edge isn't work, it is a rule in the code. Here the refresh in between was offered only when the frame was
+done, and by then it was too late to ask for the next. `SteadyFrames` begins the next frame at once in that case. In a
+pace keeper of your own, mind that a phone offers its refreshes some microseconds early or late: a refresh just before
+the last frame's time stamp is that frame's own, not a new one.
+
+## The screen: when each picture was there
+
+What the app writes down is when it was done. What the eye gets is another list, and Android has it:
+
+```sh
+adb shell dumpsys SurfaceFlinger --list | grep '(BLAST)'          # the name of the app's layer
+adb shell "dumpsys SurfaceFlinger --latency '<that name>'"        # three times a picture; the middle one is when it was shown
+```
+
+- It keeps the last 128 pictures only: ask again every 0.8 s, and put them together.
+- The times are on the monotonic clock. `adb logcat -v monotonic` is too, so each picture finds its change.
+- A picture that isn't shown yet has 0 or a number near 2^63.
+- Leave out what stays for a quarter of a second and more: nothing moved, so nothing was drawn.
+
+*Measured* in the finished app, whose time stamps are even: while nothing changed 0 to 7% of the pictures did not stay
+for 1/60 s (in one state up to 36), in the changes 14 to 49%. The app holds 60, the screen runs at 120 and shows a light
+picture after one refresh and a heavy one after two. A package can't change that (Android can be told when a picture is
+meant, but only the engine can say it), and the app's owner called it smooth.
+
+## The tools
+
+The numbers above came from small scripts of the app that was measured. They aren't in gerak, so write the ones you
+need. What was worth having, each the size of a page or two:
+
+| What | What it says |
+| --- | --- |
+| A log in the app, on `FrameLog` | A line in the phone's log for each change and each rest: late frames by their time stamps, pictures of the 3D scene that were skipped, and what the frame before each late one was busy with |
+| A script that plays the app with taps | The table, a row for each state and each change; also two or more ways of starting it, in turns |
+| A script that takes the profile | The profile, by change, with the holes |
+| A script that reads that profile | Only the slow frames, by phase or as the way down |
+| A script that asks for the screen's times | When each picture was on the screen, by change |
+| A script that puts mistakes in, one by one | Which of them the tests notice. It runs the tests without a mistake first |
