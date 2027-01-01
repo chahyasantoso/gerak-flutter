@@ -359,9 +359,10 @@ def _point_uvs_at(obj, u):
 
 
 def palette_join(name, groups=(), keep=(), rest=None, skip_paint=True):
-    """Joins meshes of different plain materials into one mesh, for fewer draw calls, with no
-    change to how they look: each material becomes a pixel of a palette, a small texture of their
-    colours, roughness and metalness, and every mesh reads its own pixel through its UVs.
+    """Gives meshes of different plain materials one material and joins them, for fewer draw calls,
+    with no change to how they look: each material becomes a pixel of a palette, a small texture
+    of their colours, roughness and metalness, and every mesh reads its own pixel through its
+    UVs.
 
     Meshes under an empty named in [groups] (the nearest one above them) are joined among
     themselves into '<group> <name>' under that empty, so the group still moves as one. The rest
@@ -398,8 +399,9 @@ def palette_join(name, groups=(), keep=(), rest=None, skip_paint=True):
         if group is None and rest is None:
             continue
         buckets.setdefault(group, []).append(obj)
-    buckets = {group: objs for group, objs in buckets.items() if len(objs) > 1}
-    if not buckets:
+    # A group of a single mesh takes the palette too: the app draws pieces that stand still as one,
+    # but only those that share a material.
+    if sum(len(objs) for objs in buckets.values()) < 2:
         return []
     mats = sorted({obj.data.materials[0] for objs in buckets.values() for obj in objs},
                   key=lambda m: m.name)

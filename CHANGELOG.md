@@ -6,6 +6,8 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
 
 ## Unreleased
 
+- **Shop:** each toy has two materials, its paint and one palette for its other colours, so a toy that stands still is drawn
+  in two pieces instead of up to four. They look as they did.
 - **gerak_flutter:** `Rimmed` shows a cut-out picture with a rim and a soft shadow, like a sticker. Both are drawn once and
   kept, so it costs no more in a frame than the picture alone.
 - **gerak_scene:** `cameraOnPart` and `partInWholeDots` draw only the part of a page that a 3D model fills, with the same
