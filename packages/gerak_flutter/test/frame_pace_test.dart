@@ -92,7 +92,165 @@ void main() {
         final turn = pace.offer(offered, now: now);
         expect(turn, isA<DrawNow>());
         expect((turn as DrawNow).due, offered);
+        expect(
+          pace.holdBack(now: now + const Duration(milliseconds: 3)),
+          Duration.zero,
+          reason: 'refresh $refresh us must never hold back',
+        );
       }
     }
+  });
+
+  group('holdBack', () {
+    test('is zero on the first frame before refresh rate is known', () {
+      final pace = FramePace();
+      pace.offer(
+        const Duration(microseconds: refresh120 * 2),
+        now: const Duration(microseconds: refresh120),
+      );
+      expect(
+        pace.holdBack(now: const Duration(microseconds: refresh120 + 3000)),
+        Duration.zero,
+      );
+    });
+
+    test('holds back a light frame at 120 Hz and not a heavy one', () {
+      final pace = FramePace();
+      // Frame 0.
+      pace.offer(
+        const Duration(microseconds: refresh120 * 101),
+        now: const Duration(microseconds: refresh120 * 100),
+      );
+      // In-between refresh teaches _refresh = 8333 us.
+      expect(
+        pace.offer(
+          const Duration(microseconds: refresh120 * 102),
+          now: const Duration(microseconds: refresh120 * 101),
+        ),
+        isA<WaitForNext>(),
+      );
+      // Frame 1: due at 103 * refresh120, started at 102 * refresh120.
+      expect(
+        pace.offer(
+          const Duration(microseconds: refresh120 * 103),
+          now: const Duration(microseconds: refresh120 * 102),
+        ),
+        isA<DrawNow>(),
+      );
+      // Light frame finishes 3 ms after start -> 5333 us before due.
+      expect(
+        pace.holdBack(
+          now: const Duration(microseconds: refresh120 * 102 + 3000),
+        ),
+        const Duration(microseconds: refresh120 - 3000),
+      );
+      // Heavy frame finishes after due -> zero.
+      expect(
+        pace.holdBack(
+          now: const Duration(microseconds: refresh120 * 103 + 2000),
+        ),
+        Duration.zero,
+      );
+      // More than one refresh early (e.g. clock mismatch) -> zero.
+      expect(
+        pace.holdBack(now: const Duration(microseconds: refresh120 * 102 - 1)),
+        Duration.zero,
+      );
+    });
+
+    test('holds back a light frame that makes up for a long one', () {
+      final pace = FramePace();
+      pace.offer(
+        const Duration(microseconds: refresh120 * 101),
+        now: const Duration(microseconds: refresh120 * 100),
+      );
+      // Long frame took 18 ms: offered is 102 * refresh120, now is 102 * refresh120 + 1334.
+      final turn = pace.offer(
+        const Duration(microseconds: refresh120 * 102),
+        now: const Duration(microseconds: refresh120 * 102 + 1334),
+      );
+      expect(turn, isA<DrawNow>());
+      expect(
+        (turn as DrawNow).due,
+        const Duration(microseconds: refresh120 * 103),
+      );
+      // Make-up frame takes 4 ms, finishing at 102 * refresh120 + 5334 -> 2999 us before due.
+      expect(
+        pace.holdBack(
+          now: const Duration(microseconds: refresh120 * 102 + 5334),
+        ),
+        const Duration(microseconds: refresh120 - 5334),
+      );
+    });
+
+    test(
+      'clears refresh when screen drops from 120 to 60 Hz and resumes at 120',
+      () {
+        final pace = FramePace();
+        var t = refresh120 * 100;
+        // Establish 120 Hz.
+        pace.offer(
+          Duration(microseconds: t + refresh120),
+          now: Duration(microseconds: t),
+        );
+        t += refresh120;
+        expect(
+          pace.offer(
+            Duration(microseconds: t + refresh120),
+            now: Duration(microseconds: t),
+          ),
+          isA<WaitForNext>(),
+        );
+        t += refresh120;
+        expect(
+          pace.offer(
+            Duration(microseconds: t + refresh120),
+            now: Duration(microseconds: t),
+          ),
+          isA<DrawNow>(),
+        );
+        expect(
+          pace.holdBack(now: Duration(microseconds: t + 3000)),
+          const Duration(microseconds: refresh120 - 3000),
+        );
+
+        // Screen switches to 60 Hz (16667 us refreshes, no in-between refresh).
+        const refresh60 = 16667;
+        t += refresh120; // now at last due
+        for (var i = 0; i < 4; i++) {
+          final offered = Duration(microseconds: t + refresh60);
+          final turn = pace.offer(offered, now: Duration(microseconds: t));
+          expect(turn, isA<DrawNow>());
+          expect((turn as DrawNow).due, offered);
+          expect(
+            pace.holdBack(now: Duration(microseconds: t + 3000)),
+            Duration.zero,
+            reason: '60 Hz frame $i must not hold back',
+          );
+          t += refresh60;
+        }
+
+        // Screen switches back to 120 Hz.
+        expect(
+          pace.offer(
+            Duration(microseconds: t + refresh120),
+            now: Duration(microseconds: t),
+          ),
+          isA<WaitForNext>(),
+        );
+        t += refresh120;
+        expect(
+          pace.offer(
+            Duration(microseconds: t + refresh120),
+            now: Duration(microseconds: t),
+          ),
+          isA<DrawNow>(),
+        );
+        expect(
+          pace.holdBack(now: Duration(microseconds: t + 3000)),
+          const Duration(microseconds: refresh120 - 3000),
+        );
+      },
+    );
   });
 }

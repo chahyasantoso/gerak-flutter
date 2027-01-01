@@ -29,6 +29,7 @@ void main() {
           ..since = i == 0 ? 0 : (i % 5 == 0 ? 25.4 : 8.33)
           ..wait = i % 5 == 0 ? 1.2 : 0.1
           ..ui = i % 5 == 0 ? 14.5 : 3.2
+          ..held = i % 5 == 0 ? 3.2 : 0
           ..gpu = i % 5 == 0 ? 11.8 : 2.1
           ..notes.addAll([
             if (i % 5 == 0) 'note for frame $i with some details',

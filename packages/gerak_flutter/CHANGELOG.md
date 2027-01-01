@@ -4,6 +4,11 @@
   They make the app's main thread real-time then, and Linux leaves such a thread on a slow core, where a frame took up to
   five times as long. Each frame now gives that class back. In the shop's swipes, on a Poco X6, 4 to 6% of the pictures
   come at uneven times, in place of 44 to 53%.
+- `SteadyFrames`, and so `SteadyBinding`, holds a picture that is done early until its turn on a 120 Hz screen. Before, the
+  screen showed light pictures a refresh too soon and heavier ones not, so they stayed for 8, 17 or 25 ms. In the shop's
+  swipes, on a Poco X6, under 1% come at uneven times, in place of 4 to 7%. A picture comes up to 8 ms later for it.
+  `FrameLog` gives that wait as `held` and leaves it out of `ui` and `send`. The mixin now needs a `RendererBinding`, which
+  every app's binding is.
 - `Rimmed` shows a cut-out picture with a rim round it and a soft shadow under both, like a sticker. Both are drawn once
   and kept with `AsPicture`, so it costs no more in a frame than the picture alone. On a phone, four large ones drawn as
   copies made 32% of the frames late, and with `Rimmed` none.

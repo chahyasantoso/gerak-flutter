@@ -150,8 +150,9 @@ frame is listed as slow.
 - **On a 120 Hz screen** a frame has 8.3 ms, not 16.7. If only some frames make that, motion is uneven. Asking Android
   for 60 Hz may not hold, as one phone went to 120 at every touch. The app can keep the pace itself by drawing on every
   second refresh: `SteadyBinding.ensureInitialized()` first in `main`. A frame that takes a little too long is made up
-  for, as the next one begins right after it. `after` in the log goes by the frames' time stamps, which is how far the
-  motion moved on, so the frame that makes up for a long one isn't listed as late.
+  for, as the next one begins right after it. One that is done early waits for its turn, so that pictures stay for equal
+  times; the log gives that as `held`, which is no work. `after` in the log goes by the frames' time stamps, which is
+  how far the motion moved on, so the frame that makes up for a long one isn't listed as late.
 
 ## Causes and fixes
 

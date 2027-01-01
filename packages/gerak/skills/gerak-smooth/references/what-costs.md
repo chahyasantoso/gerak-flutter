@@ -152,8 +152,12 @@ adb shell "dumpsys SurfaceFlinger --latency '<that name>'"        # three times 
 
 *Measured* in the finished app, whose time stamps are even: while nothing changed 0 to 7% of the pictures did not stay
 for 1/60 s (in one state up to 36), in the changes 14 to 49%. The app holds 60, the screen runs at 120 and shows a light
-picture after one refresh and a heavy one after two. A package can't change that (Android can be told when a picture is
-meant, but only the engine can say it), and the app's owner called it smooth.
+picture after one refresh and a heavy one after two.
+
+So a picture that is done early has to wait for its turn, and `SteadyFrames` lets it: up to one refresh, 8 ms. *Measured*
+in the shop, with the app off the slow cores, 5 starts each in turns: uneven pictures in swipes went from 7 and 4% to
+under 1%, in every start. Scrolling (16 to 11%), leaving a page (12 to 8%) and opening one (20 and 9% to 20 and 14%)
+showed no clear difference. `FrameLog` gives the wait as `held`, and `ui` leaves it out.
 
 ## The tools
 
