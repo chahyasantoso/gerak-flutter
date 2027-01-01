@@ -22,6 +22,9 @@ final class Learned {
   /// For a run on a value, the time of the set that made the move return null.
   double? endedAt;
 
+  /// The properties that were somewhere else until the move put them where it begins at `t = 0`.
+  final Set<String> jumped;
+
   /// Whether learning this segment under reduced motion snapped its pose at `t = 0`.
   bool calmCut;
 
@@ -36,6 +39,7 @@ final class Learned {
     required this.rest,
     required this.endedAt,
     required this.seen,
+    this.jumped = const {},
     this.calmCut = false,
   });
 }
@@ -191,15 +195,25 @@ double _weightAt<N>(LaneState<N> lane, double time) {
 }
 
 /// The element's pose at [time]: every lane below [stop] composed over the rest pose.
-Pose compose<N>(ElementState<N> element, double time, [LaneState<N>? stop]) {
+Pose compose<N>(ElementState<N> element, double time, [LaneState<N>? stop]) =>
+    _compose(element, time, stop: stop);
+
+/// As [compose], but the lane of [showing] shows the pose given with it in place of its own.
+Pose _compose<N>(
+  ElementState<N> element,
+  double time, {
+  LaneState<N>? stop,
+  (LaneState<N>, Pose)? showing,
+}) {
   // The first lane applied copies the rest pose and the lanes after it write into that copy, so
   // composing makes one new pose however many lanes apply.
   var pose = element.rest;
   var owned = false;
   for (final lane in lanesInOrder(element)) {
     if (identical(lane, stop)) break;
+    final given = identical(lane, showing?.$1) ? showing?.$2 : null;
     // A lane with no runs has no pose of its own.
-    if (lane.runs.isEmpty) continue;
+    if (lane.runs.isEmpty && given == null) continue;
     // A lane with no releases or starts to fade is at its whole weight and its own epoch.
     var fade = 1.0;
     var epoch = lane.epoch;
@@ -208,7 +222,7 @@ Pose compose<N>(ElementState<N> element, double time, [LaneState<N>? stop]) {
       fade = envelope.weight;
       epoch = envelope.epoch;
     }
-    final own = lanePose(element, lane, time, null, epoch);
+    final own = given ?? lanePose(element, lane, time, null, epoch);
     if (own.isEmpty) continue;
     final weight = _weightAt(lane, time) * fade;
     if (owned) {
@@ -219,6 +233,31 @@ Pose compose<N>(ElementState<N> element, double time, [LaneState<N>? stop]) {
     }
   }
   return owned ? pose : Pose.of(pose);
+}
+
+/// What [lane] has to show for the element, without its exit, to show [pose] at [time] while the
+/// other lanes do what they do. A key they cover whole is left out.
+Pose shareOf<N>(
+  ElementState<N> element,
+  LaneState<N> lane,
+  Pose pose,
+  double time,
+) {
+  // A lane mixes with, adds to or multiplies what is below it, so the element shows
+  // `none + share * (whole - none)`.
+  Pose at(double share) => _compose(
+    element,
+    time,
+    stop: element.exit,
+    showing: (lane, {for (final name in pose.keys) name: share}),
+  );
+  final none = at(0);
+  final whole = at(1);
+  return {
+    for (final MapEntry(key: name, :value) in pose.entries)
+      if ((whole[name]! - none[name]!).abs() > 1e-9)
+        name: (value - none[name]!) / (whole[name]! - none[name]!),
+  };
 }
 
 /// The pose of a lane or run with nothing to say; poses are read, never changed.
@@ -426,8 +465,8 @@ List<LaneInfo> inspectLanes<N>(ElementState<N> element, double time) {
 
 /// Approximate velocity of each property of [element] at [time], in units per second.
 ///
-/// Falls back to a forward 1 ms difference or `0.0` if sampling before [time] hits the engine
-/// horizon.
+/// What has just jumped goes by a forward 1 ms difference, and so does everything if sampling before
+/// [time] hits the engine horizon; `0.0` if that does too.
 Pose elementSpeeds<N>(ElementState<N> element, double time) {
   final Pose cur;
   try {
@@ -436,23 +475,57 @@ Pose elementSpeeds<N>(ElementState<N> element, double time) {
     final fallback = element.written ?? element.rest;
     return {for (final key in fallback.keys) key: 0.0};
   }
+  Pose onward(Iterable<String> keys) {
+    final next = withSample(time, () => compose(element, time + 1));
+    return {
+      for (final key in keys)
+        if (cur[key] case final value?)
+          key: ((next[key] ?? identity(key)) - value) * 1000,
+    };
+  }
+
   try {
     final prev = withSample(time, () => compose(element, time - 1));
+    final jumped = _justJumped(element, time);
     return {
       for (final MapEntry(:key, :value) in cur.entries)
         key: (value - (prev[key] ?? identity(key))) * 1000,
+      if (jumped.isNotEmpty) ...onward(jumped),
     };
   } on RangeError {
     try {
-      final next = withSample(time, () => compose(element, time + 1));
-      return {
-        for (final MapEntry(:key, :value) in cur.entries)
-          key: ((next[key] ?? identity(key)) - value) * 1000,
-      };
+      return onward(cur.keys);
     } on RangeError {
       return {for (final key in cur.keys) key: 0.0};
     }
   }
+}
+
+/// The properties that jumped in the ms before [time]: a run that starts then put them somewhere
+/// else, so where they were a ms ago says nothing about their speed. With a [cut], in its run's
+/// lane only what comes before it counts, and nothing in the lanes above.
+Set<String> _justJumped<N>(
+  ElementState<N> element,
+  double time, [
+  LaneCut<N>? cut,
+]) {
+  final names = <String>{};
+  for (final lane in lanesInOrder(element)) {
+    for (final run in lane.runs) {
+      final cutHere = cut != null && identical(run, cut.run);
+      final last = cutHere ? cut.before : run.segments.length;
+      for (var i = 0; i < last; i += 1) {
+        final segment = run.segments[i];
+        if (segment is MoveSegment &&
+            segment.from > time - 1 &&
+            segment.from <= time) {
+          names.addAll(learn(element, run, i).jumped);
+        }
+      }
+      if (cutHere) return names;
+    }
+  }
+  return names;
 }
 
 /// The run's own pose at [time] from its segments before [limit], or null before it starts.
@@ -713,6 +786,13 @@ Learned _learnMove<N>(
   return _afresh(() {
     final now = viewAt(at);
     final speed = _speedAt(run.time, at, now, viewAt);
+    final justJumped = _justJumped(element, at, LaneCut(run, i));
+    if (justJumped.isNotEmpty) {
+      final onward = _speedAt(run.time, at, now, viewAt, onward: true);
+      for (final name in justJumped) {
+        if (onward[name] case final after?) speed[name] = after;
+      }
+    }
     final mode = lane.mode;
     final calm = element.calm;
     final probe = segment.step(
@@ -750,21 +830,14 @@ Learned _learnMove<N>(
         ? segment.step(readValue(on, at), begun)
         : null;
     final done = isValueRun && valuePose == null;
-    var calmCut = false;
-    if (calm && props.isNotEmpty) {
-      final initial = isValueRun
-          ? valuePose
-          : (addedIdentity ? segment.step(0, begun) : probe);
-      if (initial != null) {
-        for (final MapEntry(key: name, :value) in initial.entries) {
-          final fromValue = begun.pose[name] ?? identity(name);
-          if ((value - fromValue).abs() > 1e-9) {
-            calmCut = true;
-            break;
-          }
-        }
-      }
-    }
+    final initial = isValueRun
+        ? valuePose
+        : (calm && addedIdentity ? segment.step(0, begun) : probe);
+    final jumped = {
+      if (initial != null)
+        for (final MapEntry(key: name, :value) in initial.entries)
+          if ((value - (begun.pose[name] ?? identity(name))).abs() > 1e-9) name,
+    };
     final learned = Learned(
       start: begun,
       props: props,
@@ -772,7 +845,8 @@ Learned _learnMove<N>(
       rest: null,
       endedAt: done ? at : null,
       seen: 0,
-      calmCut: calmCut,
+      jumped: jumped,
+      calmCut: calm && jumped.isNotEmpty,
     );
     segment.learned = learned;
     assert(() {
@@ -795,7 +869,7 @@ T _afresh<T>(T Function() work) =>
     outsideMove(() => withReading(null, 0, () => withSample(null, work)));
 
 /// The speed at [at] of what [viewAt] shows, [now] there, per second of the time [on] a run starting
-/// there goes by.
+/// there goes by: what changed in the ms before, or with [onward] what will in the ms after.
 ///
 /// On a pausable time, what other runs on it do counts by that time's own ms. So a run started
 /// while it is paused goes on, once it resumes, as fast as the one before it went; and what moves on
@@ -804,18 +878,22 @@ Pose _speedAt(
   ValueState? on,
   double at,
   Pose now,
-  Pose Function(double time) viewAt,
-) {
+  Pose Function(double time) viewAt, {
+  bool onward = false,
+}) {
+  final by = onward ? 1.0 : -1.0;
   Pose change(double? reading) {
-    final before = withSample(
+    final other = withSample(
       at,
       () => reading == null || on is! PausableTimeState
-          ? viewAt(at - 1)
-          : withReading(on, reading, () => viewAt(at - 1)),
+          ? viewAt(at + by)
+          : withReading(on, reading, () => viewAt(at + by)),
     );
     return {
       for (final MapEntry(key: name, :value) in now.entries)
-        name: value - (before[name] ?? value),
+        name: onward
+            ? (other[name] ?? value) - value
+            : value - (other[name] ?? value),
     };
   }
 
@@ -823,7 +901,7 @@ Pose _speedAt(
     return change(null)..updateAll((_, value) => value * 1000);
   }
   final reading = readingAt(on, at);
-  final both = change(reading - 1);
+  final both = change(reading + by);
   final rate = runningAt(on, at) ? rateAt(on, at) : 1.0;
   if (rate == 1) return both..updateAll((_, value) => value * 1000);
   final byClock = change(reading);

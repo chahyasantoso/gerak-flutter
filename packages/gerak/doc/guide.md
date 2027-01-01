@@ -192,7 +192,8 @@ onTap: () {
 
 - `GerakPresence(items:, itemKey:, builder:, layout:)` keeps an item on screen until its exit ends. `enterRest`,
   `enter` and `exit` set the moves, `staggerMs` spreads a batch out, and the other items glide to their new places. A
-  leaving item takes no taps and is hidden from screen readers. Pass `selfFade: true` to pair items with
+  leaving item takes no taps and is hidden from screen readers. One that comes back while it leaves turns round where it
+  is, in the same widget and on the same node. Pass `selfFade: true` to pair items with
   `AsPicture(node: node, child: ...)` and fade them without an `OpacityLayer` per item. `SliverGerakPresence` does the
   same in a `CustomScrollView` and builds only the items in view.
 - `GerakReorder(items:, itemKey:, onReorder:, builder:)` lifts an item on a long press and moves the others aside as it
@@ -229,6 +230,7 @@ final run = card.run(springTo, const SpringToParams(to: {'x': 120})); // starts 
 run.change(const SpringToParams(to: {'x': 60})); // starts again from where it is
 run.stop(); // freezes where it is
 card.removeWith(throwOut, const ThrowOutParams(vx: 200, vy: -500, ms: 600)); // exit, then let go
+if (card.stay()) card.springTo({'x': 0, 'y': 0, 'opacity': 1}); // no, come back from where you are
 ```
 
 - `engine.element(node, rest)` makes the element that writes `node` and writes `rest` at once. Hand each node to the
@@ -246,16 +248,23 @@ card.removeWith(throwOut, const ThrowOutParams(vx: 200, vy: -500, ms: 600)); // 
   `engine.after(ms, fn)`, or with `engine.cross` on `engine.time()`. An element made now for a run `at` later
   shows its rest pose until then.
 - `element.set(pose, lane:)` marks a cut and places `pose` immediately in that lane (default `main`), overtaking
-  earlier runs on those keys while leaving other keys in the lane alone.
+  earlier runs on those keys while leaving other keys in the lane alone. A run started right after it sets off from
+  that pose, at rest: `card..set({'x': 300})..springTo({'x': 0})`.
 - `element.runs()` lists the runs it holds at the clock's now, oldest first, as `RunInfo(lane, move, at, state)` with
   `state` one of `RunStatus.waiting`, `running`, `ended` and `stopped`. Reading it changes nothing.
 - When a move returns null, its last pose stays. The built-in moves land exactly on their end pose.
 - `element.cut()` marks the next written pose as a deliberate jump: the writer is told, and the checks split the
   element's frames there instead of reporting a jump. Elements derived from it are cut too.
 - `remove({at})` takes the element out at the next frame, or at `at`. `removeWith(exit, params, {at})` plays an exit
-  move first. After either, calls on the element do nothing, and the node's `onRemoved` runs when it is let go.
-  `remove(now: true)` on an element already leaving cuts its exit short, so it goes at the next frame.
+  move first. After either, calls on the element do nothing (a run on it prints a line in debug builds), and the node's
+  `onRemoved` runs when it is let go. `remove(now: true)` on an element already leaving cuts its exit short, so it goes
+  at the next frame.
+- `stay()` calls either off, as when something comes back while it leaves. What the exit moved rests where it is, and a
+  run started right after goes on from there at the speed it had. It returns false once the element is gone: then make
+  a new one.
 - `element.stop(lane:)` stops every run in that lane, or in all lanes, where they are, as `run.stop()` does for one.
+  `stop(waiting: true)` stops only those whose `at` is still to come, and what moves goes on. Call it before asking for
+  something else when the element may have been told to move later: a waiting run starts at its time whatever came since.
 - A move that throws loses its run. From `run`, `change` or `removeWith` the call is undone and throws; inside a frame
   that run is dropped, every other element still draws, and the frame throws the error once after it finishes.
 

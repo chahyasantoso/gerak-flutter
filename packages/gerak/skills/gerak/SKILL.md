@@ -71,6 +71,10 @@ and `package:gerak_scene/gerak_scene.dart` (SceneWriter, rigSkeleton, lensOf, po
   and restarting a loop, or fading its lane, jumps. `setRate(0.25, ms: 200)` on that time is slow motion.
 - **A rewind is the engine's.** `createEngine(history: ms)`, then `engine.rewindTo(time)` each frame and `resume()`.
   Never record poses to play them back: they can't be gone on from.
+- **Quick taps need two calls.** What comes back while it leaves takes its exit back with `element.stay()`, then a run:
+  `if (card.stay()) card.springTo(shown)`, and a new element only when it returns false. What may have been told to move
+  later (`at:`, a stagger) drops that first: `card..stop(waiting: true)..springTo(next)`. Without them the run does
+  nothing, or an old one starts after it.
 - **Input is a value.** A scroll offset, a drag or a slider is `engine.value(0)` set from the listener
   (`scrollController.addListener(() => offset.set(controller.offset))`). Smooth one source once with
   `engine.smooth` and share the signal; every run reading it then agrees.

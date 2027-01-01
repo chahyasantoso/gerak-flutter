@@ -1,8 +1,8 @@
 # Plan: what to fix and build next
 
-Written on 1 January 2027, against `main` at `0c7b632`. **A draft: nothing in it is approved or started.** It folds together the
-open ends of this repository and what came up while building apps on gerak. Ideas that are further off are in
-[next-ideas.md](next-ideas.md).
+Written on 1 January 2027, against `main` at `0c7b632`, and approved as a whole the same day. It folds together the open ends of
+this repository and what came up while building apps on gerak. Ideas that are further off are in [next-ideas.md](next-ideas.md).
+What turned out differently on the way is under [Changes on the way](#changes-on-the-way).
 
 "Measured" means it was tried on that commit. "Trial" means a fix was written in a throwaway copy to see whether it works. The
 rest is read from the code.
@@ -219,9 +219,8 @@ Not worth a change now: the engine looks at every resting element on each frame.
   something that is no longer true.
 - A phone is only used after asking.
 
-## To decide
+## Changes on the way
 
-1. **Step 1:** `stop(waiting: true)` and `stay()` as above?
-2. **Step 5:** imports of its own for the theater?
-3. **Step 6:** the phone kit in Dart, and the web filming later?
-4. **How far to go:** suggested are steps 1 to 4 now, then another look before the theater.
+- **Step 1:** no run has to know the speed it leaves with. The engine sees by itself which properties a run has just made jump, and
+  takes their speed from the ms after in place of the ms before. That covers every move that jumps, not only `set`, and works the
+  same in a recording.

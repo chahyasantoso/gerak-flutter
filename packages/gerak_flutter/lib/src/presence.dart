@@ -251,26 +251,8 @@ final class _PresenceEntry<T> {
   });
 }
 
-final class _LeavingEntry<T> {
-  final Object itemKey;
-  final T item;
-  final GerakNode node;
-  final GerakElement<Object?> element;
-  final GlobalKey measureKey;
-  final ValueKey<int> subtreeKey;
-  final Rect rect;
-  final PresenceItemState state;
-
-  const _LeavingEntry({
-    required this.itemKey,
-    required this.item,
-    required this.node,
-    required this.element,
-    required this.measureKey,
-    required this.subtreeKey,
-    required this.rect,
-  }) : state = const LeavingPresence();
-}
+/// An entry out of the layout, held where it was while its exit runs.
+typedef _Leaving<T> = ({_PresenceEntry<T> entry, Rect rect});
 
 class _GerakPresenceState<T> extends State<GerakPresence<T>> {
   static const Pose _atRest = {'opacity': 1};
@@ -283,7 +265,7 @@ class _GerakPresenceState<T> extends State<GerakPresence<T>> {
 
   final GlobalKey _stackKey = GlobalKey();
   List<_PresenceEntry<T>> _live = [];
-  final List<_LeavingEntry<T>> _leaving = [];
+  final List<_Leaving<T>> _leaving = [];
 
   bool get _reduced => widget.reduced ?? _engine.policy.isReduced;
 
@@ -312,7 +294,9 @@ class _GerakPresenceState<T> extends State<GerakPresence<T>> {
     removedNode.dispose();
     if (_closing || !mounted) return;
     final before = _leaving.length;
-    _leaving.removeWhere((entry) => identical(entry.node, removedNode));
+    _leaving.removeWhere(
+      (leaving) => identical(leaving.entry.node, removedNode),
+    );
     if (_leaving.length != before && !_updating) {
       setState(() {});
     }
@@ -447,26 +431,28 @@ class _GerakPresenceState<T> extends State<GerakPresence<T>> {
           calm: reduced,
         );
         leaveBatchIndex += 1;
-        _leaving.add(
-          _LeavingEntry<T>(
-            itemKey: entry.itemKey,
-            item: entry.item,
-            node: entry.node,
-            element: entry.element,
-            measureKey: entry.measureKey,
-            subtreeKey: entry.subtreeKey,
-            rect: rect,
-          ),
-        );
+        _leaving.add((entry: entry, rect: rect));
         _runExit(entry.element, cue);
       }
 
-      // 2. Capture surviving siblings' current layout boxes immediately so they
+      // 2. Call off the exit of each item that comes back while it leaves: it goes on from where it
+      //    is, as the same element in the same widget.
+      final returning = <Object, _PresenceEntry<T>>{};
+      _leaving.removeWhere((leaving) {
+        final entry = leaving.entry;
+        final comesBack =
+            incomingKeys.contains(entry.itemKey) && entry.element.stay();
+        if (comesBack) returning[entry.itemKey] = entry;
+        return comesBack;
+      });
+
+      // 3. Capture surviving siblings' current layout boxes immediately so they
       //    glide on the very first frame of the update.
       if (listChanged && widget.relayout) {
         final surviving = <GerakElement<Object?>>[
           for (final entry in _live)
             if (incomingKeys.contains(entry.itemKey)) entry.element,
+          for (final entry in returning.values) entry.element,
         ];
         if (surviving.isNotEmpty) {
           if (!reduced) {
@@ -479,7 +465,7 @@ class _GerakPresenceState<T> extends State<GerakPresence<T>> {
         }
       }
 
-      // 3. Reconcile surviving, re-entering, and newly entering items.
+      // 4. Reconcile surviving, returning, and newly entering items.
       final nextLive = <_PresenceEntry<T>>[];
       var enterBatchIndex = 0;
       for (var i = 0; i < widget.items.length; i += 1) {
@@ -503,27 +489,17 @@ class _GerakPresenceState<T> extends State<GerakPresence<T>> {
         );
         enterBatchIndex += 1;
 
-        Pose? reenterPose;
-        final cancelled = <_LeavingEntry<T>>[];
-        _leaving.removeWhere((leaving) {
-          if (leaving.itemKey != key) return false;
-          cancelled.add(leaving);
-          return true;
-        });
-        for (final leaving in cancelled) {
-          reenterPose = Pose.of(leaving.node.pose);
-          leaving.element.remove(now: true);
-        }
-
-        final rest = reenterPose != null && reenterPose.isNotEmpty
-            ? reenterPose
-            : _enterRest(cue);
-        final entry = _createLiveEntry(
-          itemKey: key,
-          item: item,
-          rest: rest,
-          state: const EnteringPresence(),
-        );
+        final entry =
+            returning[key] ??
+            _createLiveEntry(
+              itemKey: key,
+              item: item,
+              rest: _enterRest(cue),
+              state: const EnteringPresence(),
+            );
+        entry
+          ..item = item
+          ..state = const EnteringPresence();
         _runEnter(entry.element, cue);
         nextLive.add(entry);
       }
@@ -540,29 +516,24 @@ class _GerakPresenceState<T> extends State<GerakPresence<T>> {
       entry.element.remove(now: true);
     }
     for (final leaving in [..._leaving]) {
-      leaving.element.remove(now: true);
+      leaving.entry.element.remove(now: true);
     }
     super.dispose();
   }
 
-  Widget _buildLeaving(_LeavingEntry<T> leaving, BuildContext context) {
+  Widget _buildLeaving(_Leaving<T> leaving, BuildContext context) {
     final leavingBuilder = widget.leavingBuilder ?? widget.builder;
-    final excluded = switch (leaving.state) {
-      EnteringPresence() || PresentPresence() => false,
-      LeavingPresence() => true,
-    };
+    final (:entry, :rect) = leaving;
     return Positioned.fromRect(
-      key: leaving.subtreeKey,
-      rect: leaving.rect,
+      key: entry.subtreeKey,
+      rect: rect,
       child: ExcludeSemantics(
-        excluding: excluded,
         child: IgnorePointer(
-          ignoring: excluded,
           child: Moved(
-            key: leaving.measureKey,
-            node: leaving.node,
+            key: entry.measureKey,
+            node: entry.node,
             selfFade: widget.selfFade,
-            child: leavingBuilder(context, leaving.item, leaving.node),
+            child: leavingBuilder(context, entry.item, entry.node),
           ),
         ),
       ),
