@@ -10,52 +10,49 @@ runs of the shop example and of an app with a 3D figure on one Android phone (a 
   never opened.
 - **A script that plays the app writes in the user's data,** as soon as the app keeps any. Let the measured build open
   on a database of its own that is thrown away at each start.
-- **Close every mirror of the screen,** such as scrcpy: it costs frames. Its window may be gone while it runs on: `adb
-  shell ps -A | grep scrcpy`. It also has a display of its own that `dumpsys window` names first, so that no app is in
-  front (`mCurrentFocus=null`), and the script below stops.
+- **Close every mirror of the screen,** such as scrcpy: it costs frames. *Measured:* 14 of 43 frames late with a mirror,
+  and 1 in 42 without, in the same change. Its window may be gone while it runs on: `adb shell ps -A | grep scrcpy`. The
+  command below warns of it.
 - **Give the test build an app id of its own,** so that it installs beside the real app and can be cleared or removed
   without touching anyone's data. `pm clear` and `adb uninstall` erase an app's data: never run them on the real app.
 - **Check before every tap that the app is in front.** *Seen:* one run without that check opened a notification, and
   later taps landed in the app behind it.
 - **Keep taps away from the top of the screen.** A notification can slide in there while your app stays in front, and
   the check can't see it.
-- **Stopping the script on the computer doesn't stop it on the phone.** The script needs a way to stop there: here, a
-  file it looks for.
+- **Use the command below and no script of your own.** One that goes on when the phone is taken out of its hands taps
+  whatever is there instead.
 
-## The tap script
+## The command
 
-It runs on the phone. The check has passed at every tap of dozens of runs, and it has stopped by itself when the phone
-was locked in the middle of one. **Test the guard first all the same: open another app and start the script. It must
-stop without a tap.**
+`dart run gerak_flutter:phone phone.json` starts the app, taps through it, and makes one table of what it reports. The
+app needs a `FrameLog(onReport: FrameLog.printJson)` and a profile or release build. What is the app's own goes in the
+file:
 
-```sh
-app=your.test.app.id
-stop=/data/local/tmp/stop_taps
-halt() { echo "ABORT $1"; am force-stop $app; exit 1; }
-press() { # the check before every tap and key
-  [ -e $stop ] && halt "asked to stop"
-  [ "$(settings get global zen_mode)" = 0 ] && halt "switch Do Not Disturb on"
-  front=$(dumpsys window 2>/dev/null | grep -m1 mCurrentFocus)
-  case "$front" in *$app/*) input "$@" ;; *) halt "in front: $front" ;; esac
+```json
+{
+  "app": "your.test.app.id",
+  "settle": 6000,
+  "ways": {
+    "as it was": {"properties": {"debug.myapp.old": "1"}},
+    "new": {"properties": {"debug.myapp.old": "0"}}
+  },
+  "steps": [
+    {"tap": [0.5, 0.6], "wait": 2500},
+    {"back": true, "wait": 2500},
+    {"swipe": [0.5, 0.8, 0.5, 0.3], "ms": 250, "wait": 1500}
+  ]
 }
-p=$(pidof $app); [ -n "$p" ] || halt "not running"
-for round in 1 2 3; do
-  sleep 6
-  press tap 540 1500 # the gesture to measure, in the screen's own pixels
-  sleep 2.5
-  press keyevent KEYCODE_BACK
-done
-am force-stop $app; echo DONE
 ```
 
-```sh
-adb push taps.sh /data/local/tmp/taps.sh
-adb shell rm -f /data/local/tmp/stop_taps     # left from an earlier stop, it would end this run at once
-adb shell sh /data/local/tmp/taps.sh
-adb shell touch /data/local/tmp/stop_taps     # from another terminal: stops it before its next tap
-```
+- Places are shares of the screen, from 0 to 1, and times are in ms. `settle` is how long the app gets after it starts.
+- `ways` are what is compared, in turns. A way sets system properties, which are put back afterwards, or has an
+  `"apk"` of its own; then all of them need one.
+- Before each touch it looks, in the same call to the phone, whether the app is in front and Do Not Disturb is on. If
+  not, it stops for good, puts the properties back and closes the app. Ctrl-C does the same.
+- **Test that first all the same:** open another app while it runs. It must stop without a tap.
 
-Throw away any run that ended in `ABORT`, or in which someone touched the phone.
+`--dry-run` shows what it would do and touches nothing. `--starts 5` starts each way five times, `--slow` lists the slow
+frames, and `--json runs.json` keeps all the numbers.
 
 ## What to read from a run
 

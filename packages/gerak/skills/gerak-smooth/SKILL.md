@@ -43,8 +43,9 @@ hunt, from 60% late frames until its owner called it smooth, with the wrong turn
    knowing which one helped. Compare in turn, A B A B A B: a warm phone holds its processor back, and if it does so more
    in one of the runs, the comparison misleads. Identical code varies a lot too, so do at least three runs of each, and
    believe a change only if every run with it beats every run without it. Best of all is one build with a switch in it
-   for the old way. [references/phone-runs.md](references/phone-runs.md) has a safe tap script and what to read from a
-   run.
+   for the old way. Run `dart run gerak_flutter:phone phone.json` to do the interleaved starts, safe taps, property
+   restore, and comparison table in one command (see [references/phone-runs.md](references/phone-runs.md) for how to
+   leave the phone alone and what to read from a run).
 10. **See that it still looks the same.** What is painted less often can show something old (see "Guarding it").
 11. **Go round again.** Causes lie behind each other: with the first one gone the second is the slowest. In the third
     app it was the graphics chip, then painting, then building, then the chip again, and in the end the thing that keeps
@@ -112,10 +113,11 @@ bool isOn(String name) => '${Process.runSync('getprop', ['debug.myapp.$name']).s
 adb shell setprop debug.myapp.old 1     # then start the app again
 ```
 
-**Use real taps, or `adb shell input tap <x> <y>`.** Motion that the app plays by itself can look fine while the same
-motion stutters by hand: on one phone, a touch moved the app to the slow cores and doubled its frame times. A script
-that taps must check before each tap that the app is in front, or it taps whatever is there instead: use the one in
-[references/phone-runs.md](references/phone-runs.md).
+**Use real taps, or `dart run gerak_flutter:phone phone.json`.** Motion that the app plays by itself can look fine
+while the same motion stutters by hand: on one phone, a touch moved the app to the slow cores and doubled its frame
+times. The `phone` command checks before each tap in one shell call that the app is in front, stops if another app
+comes up, and never unlocks the phone or changes its settings (see [references/phone-runs.md](references/phone-runs.md)
+for how to leave the phone alone).
 
 ## Reading the log
 

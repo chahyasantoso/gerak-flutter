@@ -196,3 +196,15 @@ flutter test -x gpu test/widget_test.dart --plain-name "whole shopping trip" --d
 flutter test -x gpu test/widget_test.dart --plain-name "renders the same frames twice" --dart-define=REEL=true
 flutter test -t gpu --enable-impeller --enable-flutter-gpu test/gpu/trip_3d_test.dart
 ```
+
+## Measure on a phone
+
+Build and install a profile build with `FRAMES=true`, then run the phone command from `examples/shop`.
+The phone must be unlocked with Do Not Disturb on, and the command leaves it alone as soon as another
+app comes in front.
+
+```
+flutter build apk --profile --target-platform android-arm64 --dart-define=FRAMES=true
+adb install -r build/app/outputs/flutter-apk/app-profile.apk
+dart run gerak_flutter:phone phone.json
+```

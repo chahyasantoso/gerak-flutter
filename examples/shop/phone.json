@@ -1,0 +1,14 @@
+{
+  "app": "dev.gerak.shop",
+  "activity": ".MainActivity",
+  "settle": 6000,
+  "ways": {
+    "as it is": {}
+  },
+  "steps": [
+    {"tap": [0.5, 0.86], "wait": 3000},
+    {"back": true, "wait": 3000},
+    {"tap": [0.9, 0.08], "wait": 3000},
+    {"back": true, "wait": 3000}
+  ]
+}
