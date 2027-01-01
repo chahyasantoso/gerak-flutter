@@ -75,3 +75,34 @@ a tower and a wave, with a block lifted and spun on a lane of its own.
 and `viewSize3d` agree with what the camera draws. `pointOnPlane(camera, screen, viewSize,
 origin:, normal:)` returns where a screen point lands on a plane, or null when the plane isn't
 under it, such as the point on a model's plane that a tap lands on.
+
+## Drawing only part of the page
+
+A 3D model that can stand anywhere on a page is often drawn in a `SceneView` as large as the page,
+and then the graphics chip clears, resolves and mixes every dot of it. When the model fills only a
+part, draw only that part. Measured on a Poco X6 with four such views at once: 3% of the frames came
+late with whole pages and none with parts. With one or two views that phone kept up either way.
+`cameraOnPart` shows in the part exactly what the whole view showed there:
+
+```dart
+final part = partInWholeDots(
+  Rect.fromCenter(center: middle, width: 220, height: 320),
+  pixelRatio: MediaQuery.devicePixelRatioOf(context),
+);
+
+Positioned.fromRect(
+  rect: part,
+  child: SceneView(
+    scene,
+    camera: cameraOnPart(camera, view: pageSize, part: part),
+  ),
+)
+```
+
+- **Move the part, and keep its size.** A size that changes makes new pictures to draw into, in the
+  middle of a move.
+- **Keep the part on whole dots** with `partInWholeDots`. A scene draws in whole dots and stretches
+  that over its view, so between them the model trembles as it moves. The right and bottom edge may
+  lose less than a dot, so leave a little room round the model.
+- **Points on the page are still found with the camera of the whole page**, with `lensOf` and
+  `pointOnPlane`. The part follows that camera when it moves.
