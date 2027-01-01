@@ -235,3 +235,5 @@ Not worth a change now: the engine looks at every resting element on each frame.
   an error that the table throws on a change nobody thought of.
 - **Step 6a:** the 3D view already counts the pictures it skips, `Scene.pacedFrameCount`. So `FrameLog` takes any count an app has,
   `counters:`, and knows nothing of 3D.
+- **Step 5b:** under reduced motion, what leaves fades where it is and is never seen where it would have gone. `Prop.of` shows a role from a
+  file with no widgets in it, so `checkStates` runs in plain Dart. `GerakTheater(frames:)` tells a `FrameLog` each change.

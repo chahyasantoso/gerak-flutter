@@ -287,6 +287,7 @@ class Lens {
           contains('gerak-smooth/references/phone-runs.md'),
         );
         expect(installed.out, contains('gerak-app/SKILL.md'));
+        expect(installed.out, contains('gerak-states/SKILL.md'));
         expect(
           File('$dir/gerak/SKILL.md').readAsStringSync(),
           contains('name: gerak'),
@@ -315,7 +316,7 @@ class Lens {
       final shipped = await shippedSkillsDir();
       expect(shipped, isNotNull);
       final skills = shipped!.listSync().whereType<Directory>().toList();
-      expect(skills, hasLength(4));
+      expect(skills, hasLength(5));
       for (final skill in skills) {
         final text = File('${skill.path}/SKILL.md')
             .readAsStringSync()

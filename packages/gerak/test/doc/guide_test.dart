@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:gerak/gerak.dart';
 import 'package:gerak/moves.dart';
 import 'package:gerak/rig.dart';
+import 'package:gerak/theater.dart';
 import 'package:gerak/tools.dart';
 import 'package:test/test.dart';
 
@@ -215,5 +216,34 @@ void main() {
     final again = CollectingWriter<String>(replayClock);
     replay(recording.calls, clock: replayClock, writer: again, times: [200]);
     expect(again.writes.last.pose['x'], writer.writes.last.pose['x']);
+  });
+
+  test('screens with states', () {
+    final roles = [
+      Role<String, Never>(
+        'parcel',
+        at: (s) => switch (s) {
+          'packing' => const {'x': -60},
+          'onItsWay' => const {'x': 0},
+          _ => const {'x': 60},
+        },
+        go: (_, _) => Go.settle,
+      ),
+      Role<String, Never>(
+        'receipt',
+        at: (s) => switch (s) {
+          'packing' => const {'y': -40, 'opacity': 1},
+          _ => null,
+        },
+        leaves: (_, _) => const Off({'y': 60, 'opacity': 0}, Glide(240)),
+      ),
+    ];
+    expect(
+      checkStates(
+        states: const ['packing', 'onItsWay', 'delivered'],
+        roles: (_) => roles,
+      ),
+      isEmpty,
+    );
   });
 }

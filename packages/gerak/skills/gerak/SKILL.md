@@ -15,7 +15,7 @@ keyframes, stagger, `along` a `path` and the rest), `package:gerak/rig.dart`, `p
 and `package:gerak_flutter/gerak_flutter.dart` (FrameClock, WidgetWriter, GerakNode, Moved, FadeScope, AsPicture,
 Scrim, PageVeil, CanvasWriter, DepthStack, Perspective, SplitText, Scrubber, scrollValue, routeValue, GerakPageRoute,
 HandSwipe, EdgeSwipe, BackGesture, place, relayout), which also exports the core with its `Element` as `GerakElement`,
-and `package:gerak_scene/gerak_scene.dart` (SceneWriter, rigSkeleton, lensOf, pointOnPlane) for flutter_scene models.
+`package:gerak_flutter/theater.dart` (GerakTheater, Prop, Shared), and `package:gerak_scene/gerak_scene.dart` (SceneWriter, rigSkeleton, lensOf, pointOnPlane) for flutter_scene models.
 
 ## Workflow
 
@@ -101,6 +101,7 @@ and `package:gerak_scene/gerak_scene.dart` (SceneWriter, rigSkeleton, lensOf, po
 | A page that opens, closes or is swiped back; motion that follows a route's animation | [references/routes.md](references/routes.md) |
 | Motion that stutters or drops frames on a phone | the `gerak-smooth` skill, before changing any code |
 | A whole app or a new screen: its layers, pages, buttons, 3D under pages, tests and test builds | the `gerak-app` skill |
+| A screen with several states where things move between places (`GerakTheater`, `Prop`, `Shared`) | the `gerak-states` skill |
 | Many moving things, or motion that must stay cheap from the start | the guide's "Keeping it smooth" section |
 | Many small things on one canvas: particles, crumbs, confetti | [references/particles.md](references/particles.md) |
 | A scene to play, loop, pause, seek or scrub, or a video reel | [references/timeline-reel.md](references/timeline-reel.md) |

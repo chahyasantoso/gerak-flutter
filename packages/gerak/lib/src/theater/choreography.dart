@@ -263,10 +263,27 @@ final class _Part<S, E, N> {
     _astray.addAll(to.keys);
     final at = _startOf(exit.way);
     exit.way.to(to)<void>(
-      <P>(move, params) => element.removeWith(move, params, at: at),
+      <P>(move, params) =>
+          element.removeWith(_withoutTravel(move), params, at: at),
     );
     if (exit.way.cue case final cue?) _hushExit = engine.cue(cue, at: at);
   }
+
+  /// [exit], but under reduced motion only the opacity changes: a thing fades where it is, or is gone,
+  /// and is never seen on the way out or where it would have ended.
+  static Move<P> _withoutTravel<P>(Move<P> exit) => Move(
+    (t, start, params, world) {
+      final pose = exit(t, start, params, world);
+      if (pose == null || !start.calm) return pose;
+      return {
+        for (final MapEntry(:key, :value) in pose.entries)
+          key: key == 'opacity' ? value : start.pose[key] ?? identity(key),
+      };
+    },
+    name: exit.name,
+    cuts: exit.cuts,
+    timing: exit.timing,
+  );
 
   /// Calls [leave] off, if the element is still there. Its numbers wait to be sent somewhere.
   bool stay() {
