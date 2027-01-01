@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
 import '../tools/frame_lines.dart';
 import 'phone.dart';
 import 'phone_script.dart';
+import 'screen_summary.dart';
+import 'screen_times.dart';
 
 /// How one start of one way ended.
 sealed class RunOutcome {
@@ -15,8 +19,19 @@ final class RunFinished extends RunOutcome {
   /// Error lines spotted in the app's log, if any.
   final List<String> errors;
 
+  /// What the screen showed in each step that has a name.
+  final List<ShownStep> shown;
+
+  /// Whether the steps could not be measured, as Android knew of no pictures of the app.
+  final bool noLayer;
+
   /// Creates a finished run outcome.
-  const RunFinished({required this.reports, this.errors = const []});
+  const RunFinished({
+    required this.reports,
+    this.errors = const [],
+    this.shown = const [],
+    this.noLayer = false,
+  });
 }
 
 /// Another app came in front, so the session stopped to leave the phone alone.
@@ -58,9 +73,9 @@ final class PhoneRunResult {
     required this.outcome,
   });
 
-  /// Encodes this run as JSON for `--json`.
-  Map<String, Object?> toJson() => switch (outcome) {
-    RunFinished(:final reports, :final errors) => {
+  /// Encodes this run as JSON for `--json`, for an app that aims for [fps] pictures a second.
+  Map<String, Object?> toJson({double? fps}) => switch (outcome) {
+    RunFinished(:final reports, :final errors, :final shown) => {
       'way': way,
       'start': startIndex + 1,
       'status': 'finished',
@@ -80,6 +95,8 @@ final class PhoneRunResult {
             if (r.counters.isNotEmpty) 'counters': r.counters,
           },
       ],
+      if (shown.isNotEmpty)
+        'shown': [for (final step in shown) step.toJson(fps: fps)],
     },
     RunLeftApp(:final foreground) => {
       'way': way,
@@ -104,6 +121,9 @@ final class PhoneSession {
   /// Names of the ways measured, in order.
   final List<String> ways;
 
+  /// How many pictures a second the app aims for, or null for one in each refresh of the screen.
+  final double? fps;
+
   /// Every run executed, in interleaved order.
   final List<PhoneRunResult> runs;
 
@@ -112,6 +132,7 @@ final class PhoneSession {
     required this.app,
     required this.ways,
     required this.runs,
+    this.fps,
   });
 
   /// The non-finished outcome that ended the session early, or null if all starts ran.
@@ -129,7 +150,8 @@ final class PhoneSession {
   Map<String, Object?> toJson() => {
     'app': app,
     'ways': ways,
-    'runs': [for (final run in runs) run.toJson()],
+    'fps': ?fps,
+    'runs': [for (final run in runs) run.toJson(fps: fps)],
   };
 }
 
@@ -141,6 +163,9 @@ final _errorLine = RegExp(r'^\S+ \S+ +\d+ +\d+ E ');
 final class PhoneRunner {
   final Phone _phone;
   final Future<void> Function(Duration) _delay;
+
+  /// How often the times of the pictures are read: Android keeps 128, about a second at 120 Hz.
+  static const _readEveryMs = 800;
 
   /// How long to wait after the last step for the app's last report, in ms.
   final int reportWaitMs;
@@ -192,6 +217,7 @@ final class PhoneRunner {
     return PhoneSession(
       app: script.app,
       ways: [for (final way in ways) way.name],
+      fps: script.fps,
       runs: runs,
     );
   }
@@ -223,10 +249,17 @@ final class PhoneRunner {
     await _phone.clearLog();
     await _phone.startApp(script.app, script.activity);
     await _wait(script.settleMs);
+    final measures = script.steps.any((step) => step.name != null);
+    // It has a new name after each start.
+    final layer = measures ? await _phone.pictureLayer(script.app) : null;
+    final shown = <ShownStep>[];
     for (var round = 0; round < rounds; round += 1) {
       for (final step in script.steps) {
         if (cancelled()) return const RunCancelled();
-        switch (await _phone.step(script.app, step, size)) {
+        final watched = step.name == null ? null : layer;
+        switch (await _phone.step(script.app, step, size, layer: watched)) {
+          case StepOk(:final shownBefore) when watched != null:
+            shown.add(await _watch(step, watched, from: shownBefore));
           case StepOk():
             await _wait(step.waitMs);
           case StepLeftApp(:final foreground):
@@ -245,6 +278,32 @@ final class PhoneRunner {
         for (final line in log)
           if (_errorLine.hasMatch(line)) line.trim(),
       ],
+      shown: shown,
+      noLayer: measures && layer == null,
+    );
+  }
+
+  /// Waits after [step] as the script says, and reads meanwhile when its pictures came on the screen,
+  /// starting with the one at [from], the last before the touch.
+  Future<ShownStep> _watch(
+    PhoneStep step,
+    String layer, {
+    Duration? from,
+  }) async {
+    final reads = <ShownPictures>[];
+    var left = step.waitMs;
+    do {
+      final ms = math.min(left, _readEveryMs);
+      await _wait(ms);
+      left -= ms;
+      reads.add(await _phone.shownPictures(layer));
+    } while (left > 0);
+    return ShownStep(
+      name: step.name!,
+      refresh: reads.last.refresh,
+      times: mergeShownTimes([
+        for (final read in reads) read.times,
+      ], from: from),
     );
   }
 

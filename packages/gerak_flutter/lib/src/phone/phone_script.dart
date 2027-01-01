@@ -2,13 +2,19 @@ import 'dart:convert';
 
 /// One step in a phone measurement script.
 sealed class PhoneStep {
+  /// Optional name of this step. Named steps are measured on the screen.
+  final String? name;
+
   /// How long to wait after the step, in milliseconds.
   final int waitMs;
 
-  const PhoneStep({required this.waitMs});
+  const PhoneStep({this.name, required this.waitMs});
 
   /// Short human-readable description for dry-run output.
-  String describe();
+  String describe() =>
+      name == null ? _describeAction() : '$name: ${_describeAction()}';
+
+  String _describeAction();
 }
 
 /// Taps a point on the screen, given as shares of width and height from 0 to 1.
@@ -20,10 +26,15 @@ final class TapStep extends PhoneStep {
   final double y;
 
   /// Creates a tap step.
-  const TapStep({required this.x, required this.y, required super.waitMs});
+  const TapStep({
+    super.name,
+    required this.x,
+    required this.y,
+    required super.waitMs,
+  });
 
   @override
-  String describe() =>
+  String _describeAction() =>
       'tap (${x.toStringAsFixed(2)}, ${y.toStringAsFixed(2)}), wait ${waitMs}ms';
 }
 
@@ -46,6 +57,7 @@ final class SwipeStep extends PhoneStep {
 
   /// Creates a swipe step.
   const SwipeStep({
+    super.name,
     required this.x1,
     required this.y1,
     required this.x2,
@@ -55,7 +67,7 @@ final class SwipeStep extends PhoneStep {
   });
 
   @override
-  String describe() =>
+  String _describeAction() =>
       'swipe (${x1.toStringAsFixed(2)}, ${y1.toStringAsFixed(2)}) -> '
       '(${x2.toStringAsFixed(2)}, ${y2.toStringAsFixed(2)}) in ${durationMs}ms, '
       'wait ${waitMs}ms';
@@ -64,19 +76,19 @@ final class SwipeStep extends PhoneStep {
 /// Presses the Android back button.
 final class BackStep extends PhoneStep {
   /// Creates a back step.
-  const BackStep({required super.waitMs});
+  const BackStep({super.name, required super.waitMs});
 
   @override
-  String describe() => 'back, wait ${waitMs}ms';
+  String _describeAction() => 'back, wait ${waitMs}ms';
 }
 
 /// Waits without touching the screen.
 final class WaitStep extends PhoneStep {
   /// Creates a wait step.
-  const WaitStep({required super.waitMs});
+  const WaitStep({super.name, required super.waitMs});
 
   @override
-  String describe() => 'wait ${waitMs}ms';
+  String _describeAction() => 'wait ${waitMs}ms';
 }
 
 /// One variant to measure, with optional system properties and APK path.
@@ -105,6 +117,9 @@ final class PhoneScript {
   /// Time to wait after starting the app before running steps, in milliseconds.
   final int settleMs;
 
+  /// Target pictures a second, or null to use the screen's own refresh rate.
+  final double? fps;
+
   /// Named ways to measure, in the order listed in the file.
   final Map<String, PhoneWay> ways;
 
@@ -116,6 +131,7 @@ final class PhoneScript {
     required this.app,
     required this.activity,
     required this.settleMs,
+    this.fps,
     required this.ways,
     required this.steps,
   });
@@ -171,6 +187,16 @@ PhoneScript parsePhoneScript(String source) {
     settleMs = _nonNegativeInt(rawSettle, 'settle');
   }
 
+  final rawFps = decoded['fps'];
+  final double? fps;
+  if (rawFps == null) {
+    fps = null;
+  } else if (rawFps is num && rawFps.isFinite && rawFps > 0) {
+    fps = rawFps.toDouble();
+  } else {
+    throw const FormatException('fps must be a number above 0');
+  }
+
   final ways = _parseWays(decoded['ways']);
   final steps = _parseSteps(decoded['steps']);
 
@@ -178,6 +204,7 @@ PhoneScript parsePhoneScript(String source) {
     app: appTrimmed,
     activity: activity,
     settleMs: settleMs,
+    fps: fps,
     ways: ways,
     steps: steps,
   );
@@ -257,18 +284,30 @@ List<PhoneStep> _parseSteps(Object? raw) {
       );
     }
 
+    final rawName = item['name'];
+    String? name;
+    if (rawName != null) {
+      if (rawName is! String || rawName.trim().isEmpty) {
+        throw FormatException('$path.name must be a non-empty string');
+      }
+      name = rawName.trim();
+    }
+
     final rawWait = item['wait'];
     final waitMs = rawWait == null ? 0 : _nonNegativeInt(rawWait, '$path.wait');
 
     if (hasTap) {
       final coords = _shares(item['tap'], 2, '$path.tap');
-      steps.add(TapStep(x: coords[0], y: coords[1], waitMs: waitMs));
+      steps.add(
+        TapStep(name: name, x: coords[0], y: coords[1], waitMs: waitMs),
+      );
     } else if (hasSwipe) {
       final coords = _shares(item['swipe'], 4, '$path.swipe');
       final rawMs = item['ms'];
       final durationMs = rawMs == null ? 300 : _positiveInt(rawMs, '$path.ms');
       steps.add(
         SwipeStep(
+          name: name,
           x1: coords[0],
           y1: coords[1],
           x2: coords[2],
@@ -281,12 +320,12 @@ List<PhoneStep> _parseSteps(Object? raw) {
       if (item['back'] != true) {
         throw FormatException('$path.back must be true');
       }
-      steps.add(BackStep(waitMs: waitMs));
+      steps.add(BackStep(name: name, waitMs: waitMs));
     } else {
       if (rawWait == null) {
         throw FormatException('$path must have tap, swipe, back, or wait');
       }
-      steps.add(WaitStep(waitMs: waitMs));
+      steps.add(WaitStep(name: name, waitMs: waitMs));
     }
   }
   return steps;

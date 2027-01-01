@@ -24,27 +24,30 @@ runs of the shop example and of an app with a 3D figure on one Android phone (a 
 
 ## The command
 
-`dart run gerak_flutter:phone phone.json` starts the app, taps through it, and makes one table of what it reports. The
-app needs a `FrameLog(onReport: FrameLog.printJson)` and a profile or release build. What is the app's own goes in the
-file:
+`dart run gerak_flutter:phone phone.json` starts the app, taps through it, and makes two tables: what the app reports, and
+what the screen really showed. For the first one the app needs a `FrameLog(onReport: FrameLog.printJson)`; both need a
+profile or release build. What is the app's own goes in the file:
 
 ```json
 {
   "app": "your.test.app.id",
   "settle": 6000,
+  "fps": 60,
   "ways": {
     "as it was": {"properties": {"debug.myapp.old": "1"}},
     "new": {"properties": {"debug.myapp.old": "0"}}
   },
   "steps": [
-    {"tap": [0.5, 0.6], "wait": 2500},
+    {"name": "open a page", "tap": [0.5, 0.6], "wait": 2500},
     {"back": true, "wait": 2500},
-    {"swipe": [0.5, 0.8, 0.5, 0.3], "ms": 250, "wait": 1500}
+    {"name": "scroll", "swipe": [0.5, 0.8, 0.5, 0.3], "ms": 250, "wait": 1500}
   ]
 }
 ```
 
 - Places are shares of the screen, from 0 to 1, and times are in ms. `settle` is how long the app gets after it starts.
+- A step with a `name` is measured on the screen, from the touch to the end of its `wait`. `fps` is how many pictures a
+  second the app aims for, 60 with `SteadyBinding`; without it, one in each refresh of the screen.
 - `ways` are what is compared, in turns. A way sets system properties, which are put back afterwards, or has an
   `"apk"` of its own; then all of them need one.
 - Before each touch it looks, in the same call to the phone, whether the app is in front and Do Not Disturb is on. If
@@ -56,6 +59,13 @@ frames, and `--json runs.json` keeps all the numbers.
 
 ## What to read from a run
 
+- **Believe the screen's table first.** Its times come from Android (`dumpsys SurfaceFlinger --latency`), and say when each
+  picture was there to see. *Measured:* an app's own log had 0 to 2% late frames where the screen showed 20 to 50% of the
+  pictures too briefly or too long. A frame that is done in time can still miss its refresh.
+- **Uneven** is the share of pictures that stayed clearly shorter or longer than their turn, **held** of those that stayed
+  longer. On a 120 Hz screen an app that draws 60 times a second can show one picture for 8 ms and the next for 25: still
+  60 a second, and it judders. A gap of half a second or more counts as an app that stood still.
+- When the screen's table is bad and the app's log is good, look at when the frames are *done*, not only how long they take.
 - `FrameLog` is enough for most hunts: compare the `middle` lines. For a median, give it an `onReport`: each frame in
   `report.frames` has its `since`, `ui` and `gpu` (the raster thread's time).
 - The shop's numbers came from a probe of its own: the times `addTimingsCallback` gives for each frame, with
