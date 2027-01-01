@@ -7,7 +7,7 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
 ## Unreleased
 
 - **gerak_flutter, fixed:** some phones kept an app on their slow cores for about a second after each touch. `SteadyBinding` now
-  prevents that: the shop's swipes show 60 pictures a second on a Poco X6, in place of 46 to 51.
+  prevents that: in the shop's swipes on a Poco X6, 4 to 6% of the pictures come at uneven times, in place of 44 to 53%.
 - **Shop:** each toy has two materials, its paint and one palette for its other colours, so a toy that stands still is drawn
   in two pieces instead of up to four. They look as they did.
 - **gerak_flutter:** `Rimmed` shows a cut-out picture with a rim and a soft shadow, like a sticker. Both are drawn once and

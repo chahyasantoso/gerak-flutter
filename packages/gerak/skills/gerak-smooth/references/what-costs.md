@@ -85,21 +85,32 @@ their load, so a real-time one stays on whichever core it woke up on. It filled 
 while the fast ones were 5 to 15% busy, and the same frame took 17.5 ms in place of 3.2.
 
 An app may give the class back, and `SteadyFrames` (so `SteadyBinding` too) does at the start of each frame: one question
-to the system, and an answer only when it is needed, three times in a trip through the shop. Time lost to pictures that
-came late, in ms of each second (3 starts each):
+to the system, and an answer only when it is needed, three times in a trip through the shop. What the screen then showed,
+with the release build, 5 starts each in turns (uneven: pictures that stayed for more or less than 1/60 s):
 
 | | Without | With |
 | --- | --- | --- |
-| Swipe to the next toy | 198 | 13 |
-| Swipe back | 328 | 24 |
-| Open a toy's page (two toys) | 148, 147 | 65, 27 |
-| Scroll it | 319 | 22 |
-| Leave it | 19 | 30 |
+| Swipe to the next toy | 44% uneven | 6% |
+| Swipe back | 53% uneven | 4% |
+| Scroll a toy's page | 12% uneven, 56 pictures a second | 5%, 60 |
+| Open a toy's page (two toys) | 14 and 12% uneven, 55 and 56 a second | 12 and 12%, 58 and 59 |
+| Leave it, with the back key | 9% uneven | 18% (12% in another 5 starts) |
 
-Nothing else came near that, and lighter 3D models on top of it gave no gain that could be measured. So **look for this
-first**, before you make anything cheaper.
+- **The last line isn't the fix's doing:** after a key the thread stays normal, with and without it. One build alone ran
+  from 6 to 33% there.
+- **In a profile build it mattered more:** swipes went from 46 to 51 pictures a second to 60, and scrolling from 45 to 60.
+- Lighter 3D models on top of it gave no gain that could be measured. So **look for this first**, before you make
+  anything cheaper.
 
-How to see it, in a profile build:
+How to see it, in any build: touch the app and ask for its main thread at once, a few times.
+
+```sh
+adb shell 'input swipe 900 2200 300 2200 160 & P=$(pidof <app>); for i in 1 2 3 4 5 6; do ps -T -p $P -o TID,SCH,CPU,CMD | sed -n 2p; done'
+```
+
+`SCH` 1 or 2 is real-time and 0 normal, and `CPU` is the core: on that phone 0 to 3 are the slow ones. Without the fix it
+said 1 for a whole second, on a slow core 29 times out of 31; after the back key, 0 on a fast one. What the thread does in
+that time is in a system trace, of a profile build:
 
 ```sh
 adb shell am start -n <app>/.MainActivity --ez trace-systrace true      # Flutter's own parts go into the trace too
@@ -107,8 +118,8 @@ adb shell perfetto -t 6s -o /data/misc/perfetto-traces/touch.pftrace sched freq 
 adb pull /data/misc/perfetto-traces/touch.pftrace
 ```
 
-Open the file on [ui.perfetto.dev](https://ui.perfetto.dev), which reads it in the browser, and click the main thread's
-slices: the core each ran on, and its priority. Below 100 is real-time; a normal thread in front has about 110.
+[ui.perfetto.dev](https://ui.perfetto.dev) reads the file in the browser and shows each slice's core and priority. Below
+100 is real-time; a normal thread in front has about 110.
 
 What didn't work on that phone: choosing the cores (`sched_setaffinity` is refused about a second after the start), a
 higher priority, and asking for a faster clock (`uclamp`). In a pace keeper of your own, mind that the class comes with a

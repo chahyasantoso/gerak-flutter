@@ -165,8 +165,8 @@ calm version of its move (`calm: true`).
 - **Slow cores after a tap** (solved 2027-01-02): a Poco X6 makes the main thread, where Flutter runs
   Dart, real-time for about a second after a touch, and Linux leaves a real-time thread on a slow
   core. The same frame took 17.5 ms there in place of 3.2. `SteadyBinding` gives the class back at
-  each frame, so swipes show 60 pictures a second in place of 46 to 51, and scrolling a toy's page 60
-  in place of 45. Found with a system trace; how, and all the numbers: "The cores" in the
+  each frame: in the release build's swipes 4 to 6% of the pictures come at uneven times, in place of
+  44 to 53%. Found with a system trace; how, and all the numbers: "The cores" in the
   `gerak-smooth` skill's `references/what-costs.md`. Measure with taps and swipes (`adb shell input`
   shows it too): a run that plays by itself, or goes back with a key, hides this.
 - **Tried on top of that** (2027-01-02, 3 starts each), with no clear gain: toys of two materials,

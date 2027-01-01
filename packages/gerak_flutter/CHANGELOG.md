@@ -2,8 +2,8 @@
 
 - Fixed: an app with `SteadyBinding` or `SteadyFrames` stuttered for about a second after each touch on phones with HyperOS.
   They make the app's main thread real-time then, and Linux leaves such a thread on a slow core, where a frame took up to
-  five times as long. Each frame now gives that class back. In the shop, on a Poco X6, swipes show 60 pictures a second in
-  place of 46 to 51.
+  five times as long. Each frame now gives that class back. In the shop's swipes, on a Poco X6, 4 to 6% of the pictures
+  come at uneven times, in place of 44 to 53%.
 - `Rimmed` shows a cut-out picture with a rim round it and a soft shadow under both, like a sticker. Both are drawn once
   and kept with `AsPicture`, so it costs no more in a frame than the picture alone. On a phone, four large ones drawn as
   copies made 32% of the frames late, and with `Rimmed` none.
