@@ -76,6 +76,10 @@ class ShopApp extends StatelessWidget {
   /// `--dart-define=GERAK_INSPECTOR=true` by default.
   final bool showInspector;
 
+  /// Optional [FrameLog] whose observer follows page transitions; enabled in `main.dart` via
+  /// `--dart-define=FRAMES=true`.
+  final FrameLog? frames;
+
   const ShopApp({
     super.key,
     this.clock,
@@ -89,6 +93,7 @@ class ShopApp extends StatelessWidget {
     this.form,
     this.showPerfOverlay = const bool.fromEnvironment('GERAK_PERF'),
     this.showInspector = const bool.fromEnvironment('GERAK_INSPECTOR'),
+    this.frames,
   });
 
   @override
@@ -144,6 +149,7 @@ class ShopApp extends StatelessWidget {
           loading: waits,
           showPerfOverlay: showPerfOverlay,
           showInspector: showInspector,
+          frames: frames,
         ),
       );
     },
@@ -164,12 +170,14 @@ class _Screen extends StatefulWidget {
   final bool loading;
   final bool showPerfOverlay;
   final bool showInspector;
+  final FrameLog? frames;
 
   const _Screen({
     required this.followPhone,
     required this.loading,
     required this.showPerfOverlay,
     required this.showInspector,
+    required this.frames,
   });
 
   @override
@@ -315,6 +323,10 @@ class _ScreenState extends State<_Screen> with WidgetsBindingObserver {
                             child: NotificationListener<NavigationNotification>(
                               onNotification: _pagesChanged,
                               child: Navigator(
+                                observers: [
+                                  if (widget.frames case final frames?)
+                                    frames.observer,
+                                ],
                                 pages: [
                                   const _ShopRoutePage(),
                                   if (open != null)

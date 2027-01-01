@@ -239,3 +239,8 @@ Not worth a change now: the engine looks at every resting element on each frame.
   file with no widgets in it, so `checkStates` runs in plain Dart. `GerakTheater(frames:)` tells a `FrameLog` each change.
 - **Step 6c:** pictures are approved with Flutter's own `--update-goldens`, so there is no new flag to learn. Comparing is exact, with no
   margin: text is drawn a little differently on another system, so approving and comparing belong on the same machine.
+- **Step 6b:** the phone has to have Do Not Disturb on, as a message that slides in would be tapped. Three numbers are compared and not
+  only the time between frames: on a screen that waits for its own turn, a way that halves the GPU time looks the same without them.
+  The runs on a phone found two mistakes that no test had. While the phone is mirrored, Android lists the mirror's screen first, and no
+  app is in front there: it now looks at the screen that it touches, and warns of the mirror, which makes frames late. And every Flutter
+  app on the phone writes in the same log: it now reads only the lines of the app it measures.
