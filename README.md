@@ -14,7 +14,8 @@ To see what gerak_flutter gives you over plain Flutter, and what it costs, read
 - `packages/gerak`: the pure Dart core (engine, lanes, values, smooth, watch, cross, derive, and the
   timeline) and the
   moves (springTo, kick, shift, easeTo, arc, throwOut, keyframes, follow, oscillate, loop, scrub,
-  stepped, carrySpeed, stagger, and `along` on a `path`), the joint chain in `package:gerak/rig.dart`, and record, replay and the motion
+  stepped, carrySpeed, stagger, and `along` on a `path`), the joint chain in `package:gerak/rig.dart`, a choreography for
+  screens with several states in `package:gerak/theater.dart`, and record, replay and the motion
   check in `package:gerak/tools.dart`. No Flutter import.
 - `packages/gerak_flutter`: a frame clock, `GerakStage`, a widget writer (`GerakNode` and `Moved`),
   layer-free fades and picture caching (`Scrim`, `PageVeil`, `FadeScope`, `AsPicture`), a canvas

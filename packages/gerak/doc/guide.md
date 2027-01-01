@@ -30,6 +30,7 @@ Libraries:
 | `package:gerak/gerak.dart` | `createEngine`, `createTimeline`, the types, `ManualClock`, `CollectingWriter`, `identity` |
 | `package:gerak/moves.dart` | every move and its params, eases, springs, `path`, `stagger`, `seeded`, the 3D math |
 | `package:gerak/rig.dart` | `rig` and its spec types |
+| `package:gerak/theater.dart` | `Choreography`, `Role`, the ways (`Swing`, `Glide`, `Jump`, `Apart`) and exits (`Back`, `Off`), `checkStates` |
 | `package:gerak/tools.dart` | `checkMotion`, `record`, `replay`, `jumpsIn`, the docs reader |
 | `package:gerak_flutter/gerak_flutter.dart` | everything above but tools and rig, plus the Flutter clock, writers and widgets |
 | `package:gerak_flutter/testing.dart` | `checkScene`, `SceneScript`, `renderReel`, `RepaintTracker`, `fractionalOpacityLayerCount` |

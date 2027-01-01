@@ -230,3 +230,6 @@ Not worth a change now: the engine looks at every resting element on each frame.
   page built anew is not compared pixel by pixel: a picture that is drawn again lies a fraction of a pixel further, which in the
   shop was taken for a fault over a hundred times. Nothing is left there now. The check found a fault of our own too: a `Snapshot`
   kept an old picture when something behind a `RepaintBoundary` inside it was painted again.
+- **Step 5a:** what `away` leaves out is as in the thing's place, so `{'y': -640}` falls straight down wherever that is. What goes along
+  with a movement is a named cue and no callback, so a way stays plain data. `checkStates` also goes through reduced motion, and tells
+  an error that the table throws on a change nobody thought of.

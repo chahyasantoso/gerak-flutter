@@ -14,6 +14,8 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
 - **gerak:** `Engine.watchAny` and, in gerak_flutter, `SignalListenable` for what follows several values; `jumpTo` for a jump
   that comes later; `EaseToParams(distance:)` for a pace in place of a duration. What `Engine.after` starts now begins when
   it was due.
+- **gerak:** `package:gerak/theater.dart` says where each thing is in each state of a screen and brings it there, and
+  `checkStates` tries every state after every other, also interrupted.
 - **gerak_flutter:** `Painted` and `Posed` show the numbers of a node and do nothing while it only moves.
 - **Checks:** `checkScene` follows numbers that only a painter shows, and `checkRepaints: true` finds what still shows
   something old. The shop's whole trip runs with it.
