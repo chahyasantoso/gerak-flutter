@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../core/compose.dart';
 import '../core/types.dart';
 import 'check.dart';
@@ -20,12 +22,17 @@ final class EaseToParams {
   /// key takes the shortest path to its target modulo that period.
   final Map<String, double>? wrap;
 
+  /// Optional per-property full-span distance above `0` (for example `{'x': 200}`) so [ms] scales
+  /// by the longest listed property's share of its span.
+  final Map<String, double>? distance;
+
   /// Creates parameters for [easeTo] targeting [to] over [ms] milliseconds.
   const EaseToParams({
     required this.to,
     required this.ms,
     this.ease,
     this.wrap,
+    this.distance,
   });
 }
 
@@ -77,23 +84,47 @@ final class ThrowOutParams {
 double? _shareAt(double t, double ms) =>
     t >= ms + 1 ? null : clamp(t / ms, 0, 1);
 
-Pose _resolveEaseTo(Start start, EaseToParams params) {
+({Pose to, double ms}) _resolveEaseTo(Start start, EaseToParams params) {
   checkMs('easeTo', params.ms);
   checkFinite('easeTo', params.to);
-  final wrapPeriods = params.wrap;
-  if (wrapPeriods == null) return params.to;
-  for (final MapEntry(:key, :value) in wrapPeriods.entries) {
-    if (!(value.isFinite && value > 0)) {
-      throw RangeError('easeTo: wrap[$key] must be a finite number above 0.');
-    }
-  }
   final from = start.pose;
-  return {
-    for (final MapEntry(:key, :value) in params.to.entries)
-      key: wrapPeriods[key] != null
-          ? shortestTarget(from[key] ?? identity(key), value, wrapPeriods[key]!)
-          : value,
-  };
+  final wrapPeriods = params.wrap;
+  Pose resolvedTo = params.to;
+  if (wrapPeriods != null) {
+    for (final MapEntry(:key, :value) in wrapPeriods.entries) {
+      if (!(value.isFinite && value > 0)) {
+        throw RangeError('easeTo: wrap[$key] must be a finite number above 0.');
+      }
+    }
+    resolvedTo = {
+      for (final MapEntry(:key, :value) in params.to.entries)
+        key: wrapPeriods[key] != null
+            ? shortestTarget(
+                from[key] ?? identity(key),
+                value,
+                wrapPeriods[key]!,
+              )
+            : value,
+    };
+  }
+  var ms = params.ms;
+  final distances = params.distance;
+  if (distances != null) {
+    double? maxShare;
+    for (final MapEntry(:key, :value) in distances.entries) {
+      if (!(value.isFinite && value > 0)) {
+        throw RangeError(
+          'easeTo: distance[$key] must be a finite number above 0.',
+        );
+      }
+      final target = resolvedTo[key];
+      if (target == null) continue;
+      final share = (target - (from[key] ?? identity(key))).abs() / value;
+      maxShare = maxShare == null ? share : math.max(maxShare, share);
+    }
+    if (maxShare != null) ms = math.max(params.ms * maxShare, 1);
+  }
+  return (to: resolvedTo, ms: ms);
 }
 
 void _validateArc(ArcParams params) {
@@ -116,22 +147,22 @@ void _validateArc(ArcParams params) {
 /// Eases each property of `to` there over `ms`, from where it is; it sets its own speed.
 final easeTo = Move<EaseToParams>(
   (t, start, params, _) {
-    final resolvedTo = _resolveEaseTo(start, params);
+    final (:to, :ms) = _resolveEaseTo(start, params);
     final from = start.pose;
-    final u = _shareAt(t, params.ms);
+    final u = _shareAt(t, ms);
     if (u == null) return null;
-    if (u == 1) return Pose.of(resolvedTo);
+    if (u == 1) return Pose.of(to);
     final eased = (params.ease ?? Eases.cubicInOut)(u);
     final Pose pose = {};
-    resolvedTo.forEach((name, target) {
+    to.forEach((name, target) {
       pose[name] = mix(from[name] ?? identity(name), target, eased);
     });
     return pose;
   },
   name: 'easeTo',
   timing: (start, params) {
-    _resolveEaseTo(start, params);
-    return (lands: params.ms, settles: params.ms);
+    final (:ms, to: _) = _resolveEaseTo(start, params);
+    return (lands: ms, settles: ms);
   },
 );
 

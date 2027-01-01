@@ -311,7 +311,7 @@ same poses at 30 and 60 fps.
 | Move | Params | What it does |
 | --- | --- | --- |
 | `springTo` | `SpringToParams(to:, stiffness:, damping:)` | Springs each property of `to` there, from where it is and as fast as it moves. Defaults 170 and 26. |
-| `easeTo` | `EaseToParams(to:, ms:, ease:)` | Eases there over `ms`, from where it is; sets its own speed. Default `Eases.cubicInOut`. |
+| `easeTo` | `EaseToParams(to:, ms:, ease:, wrap:, distance:)` | Eases there over `ms`, from where it is; sets its own speed. Default `Eases.cubicInOut`. With `distance:`, `ms` is the pace for that span so a shorter way finishes sooner. |
 | `arc` | `ArcParams(to:, ms:, height:)` | Travels to `to` along a path lifted by `height` toward negative `y` (up on screen), arriving at rest. |
 | `kick` | `KickParams(speed:, rest:, stiffness:, damping:)` | Adds `speed` to each property's speed and springs it back: a knock that rings and settles. |
 | `shift` | `ShiftParams(x:, y:, stiffness:, damping:)` | Adds `x` and `y` at the start and springs each back to 0. |
@@ -348,7 +348,7 @@ Wrappers and helpers:
   `GerakMotion.standardDefaults` and `expressiveDefaults` hold ready ones: `spatial` for places and sizes, `effects` for
   fades and colours, each `fast`, `normal` or `slow`. Every API that takes `stiffness` and `damping` takes `spring` too.
 - `decay` coasts to a stop and `snapTo` coasts to the nearest of its `points`, both from the speed the property has.
-  `wrap: {'rotate': 360}` on `springTo` or `easeTo`, or `wrap: 360` on `snapTo`, turns the short way round.
+  `wrap: {'rotate': 360}` on `springTo` or `easeTo`, or `wrap: 360` on `snapTo`, turns the short way round. `distance: {'x': 200}` on `easeTo` scales `ms` by how far the longest listed property has to go.
 - `element.springTo({'x': 60})`, `easeTo`, `kick`, `shift`, `snapTo` and `decay` are short for `run` with the params
   class, and take whole numbers. `pose(x: 60, opacity: 1)` builds a pose whose keys the compiler checks.
 
