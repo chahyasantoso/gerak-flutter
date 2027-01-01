@@ -11,6 +11,8 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
   leaves turns round where it is, in the same widget.
 - **gerak, fixed:** a run started right after a `set` took the jump for speed, and a smoothed value set twice at one moment
   lost a jump.
+- **Checks:** every pull request now also runs the tests of the two example apps in `packages/gerak_flutter/example` and
+  `packages/gerak_scene/example`, and asks for `dart format`.
 - **gerak_flutter:** `Scrim` paints a dimming backdrop from a `GerakNode`'s opacity inside its own `RepaintBoundary`,
   with 8-bit alpha quantisation, zero rebuilds, zero `OpacityLayer`, and `onTap` / `absorbPointers` gated on
   `hiddenBelow`.
