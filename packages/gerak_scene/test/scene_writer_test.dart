@@ -96,8 +96,10 @@ void main() {
       writer.write(node, {'glow': 0.8});
       expect(glow, 0.8);
       expectVector(node.position, restPos);
-      expectVector(turned(node, vm.Vector3(1, 0, 0)),
-          restRot.asRotationMatrix().transformed(vm.Vector3(1, 0, 0)));
+      expectVector(
+        turned(node, vm.Vector3(1, 0, 0)),
+        restRot.asRotationMatrix().transformed(vm.Vector3(1, 0, 0)),
+      );
       expectVector(node.scale, restScale);
 
       writer.write(node, {'x': 2, 'rotateY': 90, 'scale': 2, 'glow': 0.4});
@@ -108,8 +110,10 @@ void main() {
       writer.write(node, {});
       expect(glow, 0.8);
       expectVector(node.position, restPos);
-      expectVector(turned(node, vm.Vector3(1, 0, 0)),
-          restRot.asRotationMatrix().transformed(vm.Vector3(1, 0, 0)));
+      expectVector(
+        turned(node, vm.Vector3(1, 0, 0)),
+        restRot.asRotationMatrix().transformed(vm.Vector3(1, 0, 0)),
+      );
       expectVector(node.scale, restScale);
     });
   });

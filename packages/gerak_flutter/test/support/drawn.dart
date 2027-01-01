@@ -6,7 +6,9 @@ import 'package:gerak_flutter/gerak_flutter.dart';
 /// is drawn: a `Moved` without a builder reads its pose in its render objects, so there are no
 /// `Transform` or `Opacity` widgets to find.
 T movedRender<T extends RenderObject>(WidgetTester tester, {int index = 0}) {
-  RenderObject? at = tester.renderObjectList(find.byType(Moved)).elementAt(index);
+  RenderObject? at = tester
+      .renderObjectList(find.byType(Moved))
+      .elementAt(index);
   while (at != null && at is! T) {
     at = at is RenderObjectWithChildMixin ? at.child : null;
   }

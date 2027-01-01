@@ -30,41 +30,41 @@ final _failsLate = Move<EaseToParams>((t, start, params, world) {
 
 void main() {
   group('E23: a throwing move in a tick or value.set drops only its run and keeps the engine alive', () {
-    test('drops a move that throws while another element keeps moving and flushes', () {
-      final b = bench();
-      final bad = Node('bad-loop');
-      final good = Node('good-spring');
-      final badEl = b.engine.element(bad, rest);
-      final goodEl = b.engine.element(good, rest);
+    test(
+      'drops a move that throws while another element keeps moving and flushes',
+      () {
+        final b = bench();
+        final bad = Node('bad-loop');
+        final good = Node('good-spring');
+        final badEl = b.engine.element(bad, rest);
+        final goodEl = b.engine.element(good, rest);
 
-      badEl.run(
-        _failsLate,
-        const EaseToParams(to: {'x': 100}, ms: 500),
-      );
-      goodEl.run(springTo, const SpringToParams(to: {'x': 100}));
+        badEl.run(_failsLate, const EaseToParams(to: {'x': 100}, ms: 500));
+        goodEl.run(springTo, const SpringToParams(to: {'x': 100}));
 
-      b.clock.to(400);
-      final beforeGood = read(b.writer, good, 'x', 400, rest);
-      expect(beforeGood, greaterThan(0));
+        b.clock.to(400);
+        final beforeGood = read(b.writer, good, 'x', 400, rest);
+        expect(beforeGood, greaterThan(0));
 
-      // At 450 the move throws.
-      expect(() => b.clock.step(50), throwsRangeError);
+        // At 450 the move throws.
+        expect(() => b.clock.step(50), throwsRangeError);
 
-      // The other element still advanced in that same tick, flush ran, and the loop stayed scheduled.
-      final duringGood = read(b.writer, good, 'x', 450, rest);
-      expect(duringGood, greaterThan(beforeGood));
-      expect(b.writer.flushes, contains(450.0));
-      expect(b.clock.pending(), isTrue);
+        // The other element still advanced in that same tick, flush ran, and the loop stayed scheduled.
+        final duringGood = read(b.writer, good, 'x', 450, rest);
+        expect(duringGood, greaterThan(beforeGood));
+        expect(b.writer.flushes, contains(450.0));
+        expect(b.clock.pending(), isTrue);
 
-      // Later steps do not throw and the good element continues to settle.
-      expect(() => b.clock.step(50), returnsNormally);
-      expect(() => b.clock.step(200), returnsNormally);
-      expect(
-        read(b.writer, good, 'x', 700, rest),
-        greaterThanOrEqualTo(duringGood),
-      );
-      expect(read(b.writer, bad, 'x', 700, rest), equals(0));
-    });
+        // Later steps do not throw and the good element continues to settle.
+        expect(() => b.clock.step(50), returnsNormally);
+        expect(() => b.clock.step(200), returnsNormally);
+        expect(
+          read(b.writer, good, 'x', 700, rest),
+          greaterThanOrEqualTo(duringGood),
+        );
+        expect(read(b.writer, bad, 'x', 700, rest), equals(0));
+      },
+    );
 
     test('drops a scrubbed move that throws under value.set, keeps the new value, and lets later ticks run', () {
       final b = bench();

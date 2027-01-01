@@ -103,7 +103,9 @@ void main() {
       el.run(springTo, const SpringToParams(to: {'x': 120}));
 
       final times = everyMs(0, 300);
-      drive(b.clock, times, {100: () => el.set(const {'x': 25})});
+      drive(b.clock, times, {
+        100: () => el.set(const {'x': 25}),
+      });
       recording.stop();
 
       final replayedClock = ManualClock(0);
@@ -126,10 +128,7 @@ void main() {
     test('rejects non-finite pose values before mutating state', () {
       final b = bench();
       final el = b.engine.element(Node('x'), const {'x': 0});
-      expect(
-        () => el.set(const {'x': double.nan}),
-        throwsRangeError,
-      );
+      expect(() => el.set(const {'x': double.nan}), throwsRangeError);
     });
   });
 }

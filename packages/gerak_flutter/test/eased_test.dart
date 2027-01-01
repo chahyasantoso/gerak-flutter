@@ -20,8 +20,7 @@ Widget _host(
   ),
 );
 
-double _opacity(WidgetTester tester) =>
-    movedOpacity(tester);
+double _opacity(WidgetTester tester) => movedOpacity(tester);
 
 void main() {
   testWidgets(

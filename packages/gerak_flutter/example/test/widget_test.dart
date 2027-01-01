@@ -42,13 +42,13 @@ void main() {
     );
   });
 
-  testWidgets('the status line swaps letter by letter and draws nothing out of place', (
-    tester,
-  ) async {
-    final report = await checkScene(
-      tester,
-      () => const JarApp(),
-      SceneScript.parse('''
+  testWidgets(
+    'the status line swaps letter by letter and draws nothing out of place',
+    (tester) async {
+      final report = await checkScene(
+        tester,
+        () => const JarApp(),
+        SceneScript.parse('''
 {"steps": [
   {"frame": "start"},
   {"tap": {"text": "Add"}}, {"wait": 900},
@@ -58,9 +58,10 @@ void main() {
   {"frame": "end"}
 ]}
 '''),
-      size: const Size(400, 700),
-    );
-    expect(report.errors, isEmpty, reason: '$report');
-    expect(report.clean, isTrue, reason: '$report');
-  });
+        size: const Size(400, 700),
+      );
+      expect(report.errors, isEmpty, reason: '$report');
+      expect(report.clean, isTrue, reason: '$report');
+    },
+  );
 }

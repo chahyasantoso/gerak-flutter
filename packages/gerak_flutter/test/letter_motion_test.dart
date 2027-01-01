@@ -14,7 +14,10 @@ class _Titles extends StatefulWidget {
 }
 
 class _TitlesState extends State<_Titles> {
-  late final engine = createEngine<Object>(clock: FrameClock(), writer: WidgetWriter());
+  late final engine = createEngine<Object>(
+    clock: FrameClock(),
+    writer: WidgetWriter(),
+  );
   var _at = 0;
 
   @override
@@ -56,7 +59,10 @@ class _Name extends StatefulWidget {
 }
 
 class _NameState extends State<_Name> {
-  late final engine = createEngine<Object>(clock: FrameClock(), writer: WidgetWriter());
+  late final engine = createEngine<Object>(
+    clock: FrameClock(),
+    writer: WidgetWriter(),
+  );
   late var _name = widget.start;
 
   @override
@@ -92,75 +98,97 @@ Set<String> _letterNames(WidgetTester tester) => {
 };
 
 void main() {
-  testWidgets('SwapText swaps one title for the next, letter by letter, cleanly', (
-    tester,
-  ) async {
-    final report = await checkScene(
-      tester,
-      () => const _Titles(['Back day', 'Legs and core']),
-      SceneScript.parse('''
+  testWidgets(
+    'SwapText swaps one title for the next, letter by letter, cleanly',
+    (tester) async {
+      final report = await checkScene(
+        tester,
+        () => const _Titles(['Back day', 'Legs and core']),
+        SceneScript.parse('''
 {"steps": [{"wait": 900}, {"frame": "first"}, {"tap": {"key": "next"}}, {"wait": 300},
   {"frame": "swapping"}, {"wait": 1200}, {"frame": "second"}]}
 '''),
-    );
-    expect(report.clean, isTrue, reason: '$report');
-    expect(report.moved, greaterThanOrEqualTo(10));
-  });
+      );
+      expect(report.clean, isTrue, reason: '$report');
+      expect(report.moved, greaterThanOrEqualTo(10));
+    },
+  );
 
-  testWidgets('SwapText takes the old letters out of the tree once they are gone', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const _Titles(['Ab', 'Cde']));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.byKey(const ValueKey('next')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('A'), findsOneWidget, reason: 'still leaving');
-    for (var i = 0; i < 90; i++) {
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    expect(find.text('A'), findsNothing);
-    expect(find.text('C'), findsOneWidget);
-    expect(_letterNames(tester), containsAll(['title 0', 'title 1', 'title 2']));
-  });
+  testWidgets(
+    'SwapText takes the old letters out of the tree once they are gone',
+    (tester) async {
+      await tester.pumpWidget(const _Titles(['Ab', 'Cde']));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byKey(const ValueKey('next')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('A'), findsOneWidget, reason: 'still leaving');
+      for (var i = 0; i < 90; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(find.text('A'), findsNothing);
+      expect(find.text('C'), findsOneWidget);
+      expect(
+        _letterNames(tester),
+        containsAll(['title 0', 'title 1', 'title 2']),
+      );
+    },
+  );
 
-  testWidgets('TypedText types on a plain WidgetsApp, its letters dropping in cleanly', (
-    tester,
-  ) async {
-    final report = await checkScene(
-      tester,
-      () => const _Name(),
-      SceneScript.parse('''
+  testWidgets(
+    'TypedText types on a plain WidgetsApp, its letters dropping in cleanly',
+    (tester) async {
+      final report = await checkScene(
+        tester,
+        () => const _Name(),
+        SceneScript.parse('''
 {"steps": [{"type": {"key": "name"}, "text": "Squat", "ms": 600}, {"wait": 900},
   {"frame": "typed"}]}
 '''),
-    );
-    expect(report.clean, isTrue, reason: '$report');
-    expect(report.moved, greaterThanOrEqualTo(5));
-  });
+      );
+      expect(report.clean, isTrue, reason: '$report');
+      expect(report.moved, greaterThanOrEqualTo(5));
+    },
+  );
 
-  testWidgets('an edit in the middle moves only the letters it changes', (tester) async {
+  testWidgets('an edit in the middle moves only the letters it changes', (
+    tester,
+  ) async {
     await tester.pumpWidget(const _Name(start: 'Bench'));
     await tester.showKeyboard(find.byKey(const ValueKey('name')));
     final before = _letterNames(tester);
-    expect(before, {'letter 0', 'letter 1', 'letter 2', 'letter 3', 'letter 4'});
+    expect(before, {
+      'letter 0',
+      'letter 1',
+      'letter 2',
+      'letter 3',
+      'letter 4',
+    });
     // "Bench" to "Brunch": "e" goes, "ru" comes, the rest stay.
     tester.testTextInput.updateEditingValue(
-      const TextEditingValue(text: 'Brunch', selection: TextSelection.collapsed(offset: 3)),
+      const TextEditingValue(
+        text: 'Brunch',
+        selection: TextSelection.collapsed(offset: 3),
+      ),
     );
     await tester.pump();
     final after = _letterNames(tester);
     expect(after.difference(before), hasLength(2), reason: 'r and u are new');
     final writes = {
-      for (final m in tester.widgetList<Moved>(find.byType(Moved))) m.node.name: m.node.writes,
+      for (final m in tester.widgetList<Moved>(find.byType(Moved)))
+        m.node.name: m.node.writes,
     };
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
     final settled = _letterNames(tester);
     expect(settled, hasLength(6));
-    expect(settled.intersection(before), {'letter 0', 'letter 2', 'letter 3', 'letter 4'},
-        reason: 'the e has fallen away and is gone from the tree');
+    expect(settled.intersection(before), {
+      'letter 0',
+      'letter 2',
+      'letter 3',
+      'letter 4',
+    }, reason: 'the e has fallen away and is gone from the tree');
     for (final name in ['letter 0', 'letter 2', 'letter 3', 'letter 4']) {
       final node = tester
           .widgetList<Moved>(find.byType(Moved))
@@ -174,7 +202,10 @@ void main() {
     await tester.pumpWidget(const _Name(start: 'Row'));
     await tester.showKeyboard(find.byKey(const ValueKey('name')));
     tester.testTextInput.updateEditingValue(
-      const TextEditingValue(text: 'Row', selection: TextSelection.collapsed(offset: 1)),
+      const TextEditingValue(
+        text: 'Row',
+        selection: TextSelection.collapsed(offset: 1),
+      ),
     );
     await tester.pump();
     final caret = tester.getRect(find.byType(OverflowBox).last);
@@ -185,7 +216,10 @@ void main() {
   });
 
   testWidgets('a LetterMoves preset can be swapped in', (tester) async {
-    final engine = createEngine<GerakNode>(clock: FrameClock(), writer: WidgetWriter());
+    final engine = createEngine<GerakNode>(
+      clock: FrameClock(),
+      writer: WidgetWriter(),
+    );
     addTearDown(engine.dispose);
     await tester.pumpWidget(
       Directionality(
@@ -193,11 +227,19 @@ void main() {
         child: SwapText('Hi', engine: engine, moves: fadeLetters, enter: false),
       ),
     );
-    expect(tester.widgetList<Moved>(find.byType(Moved)).every((m) => m.node.opacity == 1), isTrue);
+    expect(
+      tester
+          .widgetList<Moved>(find.byType(Moved))
+          .every((m) => m.node.opacity == 1),
+      isTrue,
+    );
   });
 
   testWidgets('a left-aligned SwapText swaps on its left edge', (tester) async {
-    final engine = createEngine<Object>(clock: FrameClock(), writer: WidgetWriter());
+    final engine = createEngine<Object>(
+      clock: FrameClock(),
+      writer: WidgetWriter(),
+    );
     addTearDown(engine.dispose);
     Widget title(String text) => Directionality(
       textDirection: TextDirection.ltr,

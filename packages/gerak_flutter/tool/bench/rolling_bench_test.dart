@@ -17,7 +17,10 @@ class _Counts extends StatefulWidget {
 }
 
 class _CountsState extends State<_Counts> {
-  late final engine = createEngine<GerakNode>(clock: _clock, writer: WidgetWriter());
+  late final engine = createEngine<GerakNode>(
+    clock: _clock,
+    writer: WidgetWriter(),
+  );
 
   @override
   void dispose() {
@@ -47,7 +50,9 @@ class _CountsState extends State<_Counts> {
 
 Future<double> _time(WidgetTester tester, {required bool change}) async {
   final tick = ValueNotifier(0);
-  await tester.pumpWidget(_Counts(key: UniqueKey(), tick: tick, change: change));
+  await tester.pumpWidget(
+    _Counts(key: UniqueKey(), tick: tick, change: change),
+  );
   Future<void> frame() async {
     tick.value += 1;
     _clock.step(16);
@@ -69,7 +74,9 @@ void main() {
     final same = await _time(tester, change: false);
     final some = await _time(tester, change: true);
     // ignore: avoid_print
-    print('µs per frame, 200 RollingCounts rebuilt: none changed ${same.round()}, '
-        'one in ten changed ${some.round()}');
+    print(
+      'µs per frame, 200 RollingCounts rebuilt: none changed ${same.round()}, '
+      'one in ten changed ${some.round()}',
+    );
   });
 }

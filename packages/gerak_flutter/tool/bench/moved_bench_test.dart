@@ -6,7 +6,11 @@ import 'package:gerak/moves.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
 
 /// Times [frames] frames of [app] after a warm-up: µs, and children painted, per frame.
-Future<(double, double)> _time(WidgetTester tester, Widget app, {int frames = 240}) async {
+Future<(double, double)> _time(
+  WidgetTester tester,
+  Widget app, {
+  int frames = 240,
+}) async {
   await tester.pumpWidget(app);
   for (var i = 0; i < 30; i++) {
     _clock.step(16);
@@ -28,14 +32,21 @@ class _Many extends StatefulWidget {
   final int count;
   final int moving;
   final bool boundary;
-  const _Many({required this.count, required this.moving, this.boundary = false});
+  const _Many({
+    required this.count,
+    required this.moving,
+    this.boundary = false,
+  });
 
   @override
   State<_Many> createState() => _ManyState();
 }
 
 class _ManyState extends State<_Many> {
-  late final engine = createEngine<GerakNode>(clock: _clock, writer: WidgetWriter());
+  late final engine = createEngine<GerakNode>(
+    clock: _clock,
+    writer: WidgetWriter(),
+  );
   late final nodes = [
     for (var i = 0; i < widget.count; i++) GerakNode(name: 'n$i'),
   ];
@@ -46,7 +57,10 @@ class _ManyState extends State<_Many> {
     for (final (i, node) in nodes.indexed) {
       final element = engine.element(node, const {'x': 0, 'opacity': 1});
       if (i < widget.moving) {
-        element.run(oscillate, const OscillateParams(by: {'x': 8, 'opacity': -0.3}, ms: 900));
+        element.run(
+          oscillate,
+          const OscillateParams(by: {'x': 8, 'opacity': -0.3}, ms: 900),
+        );
       }
     }
   }

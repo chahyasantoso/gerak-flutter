@@ -1,4 +1,5 @@
-# Analyzes and tests every package on each pull request and on main.
+# Checks the format of every package and example, analyzes and tests them, on each pull request and
+# on main.
 #
 # Tests that draw in 3D need Flutter GPU, which these machines don't have: run those on a computer
 # that does, as packages/gerak_scene/README.md and examples/shop/README.md say.
@@ -29,8 +30,12 @@ jobs:
             test: dart test
           - directory: packages/gerak_flutter
             test: flutter test
+          - directory: packages/gerak_flutter/example
+            test: flutter test
           - directory: packages/gerak_scene
             test: flutter test test/lens_test.dart test/rig_skeleton_test.dart test/scene_sprite_writer_test.dart
+          - directory: packages/gerak_scene/example
+            test: flutter test
           - directory: examples/motion_art
             test: flutter test
           - directory: examples/shop
@@ -46,5 +51,6 @@ jobs:
           flutter-version: 3.50.4
           cache: true
       - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed .
       - run: flutter analyze --no-fatal-infos
       - run: ${{ matrix.test }}

@@ -52,20 +52,17 @@ void main() {
       expect(read(b.writer, node, 'x', 110, rest), closeTo(1, 5e-10));
     });
 
-    test(
-      'an `at` earlier than now starts there on a fresh element with an empty lane',
-      () {
-        final b = bench();
-        final node = Node('flake');
-        b.clock.to(100);
-        b.engine.element(node, rest).run(tick, 0.1, at: 40);
-        b.clock.to(100);
-        drive(b.clock, everyMs(100, 200));
+    test('an `at` earlier than now starts there on a fresh element with an empty lane', () {
+      final b = bench();
+      final node = Node('flake');
+      b.clock.to(100);
+      b.engine.element(node, rest).run(tick, 0.1, at: 40);
+      b.clock.to(100);
+      drive(b.clock, everyMs(100, 200));
 
-        expect(read(b.writer, node, 'x', 100, rest), closeTo(6, 5e-10));
-        expect(read(b.writer, node, 'x', 110, rest), closeTo(7, 5e-10));
-      },
-    );
+      expect(read(b.writer, node, 'x', 100, rest), closeTo(6, 5e-10));
+      expect(read(b.writer, node, 'x', 110, rest), closeTo(7, 5e-10));
+    });
 
     test(
       'a fresh element starts a looped move in the past even at clock 0',
@@ -76,11 +73,7 @@ void main() {
             .element(node, const {'y': 0})
             .run(
               loop(easeTo, ms: 1000),
-              const EaseToParams(
-                to: {'y': 100},
-                ms: 1000,
-                ease: Eases.linear,
-              ),
+              const EaseToParams(to: {'y': 100}, ms: 1000, ease: Eases.linear),
               at: -400,
             );
         b.clock.to(0);

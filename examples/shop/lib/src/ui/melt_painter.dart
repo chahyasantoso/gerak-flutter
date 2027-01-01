@@ -157,11 +157,7 @@ void drawMelt(Canvas canvas, MeltSheet sheet, Pose pose) {
     );
     _glintScratch.color = _glintColor.withValues(alpha: _glintColor.a * fade);
     canvas
-      ..drawCircle(
-        centre + Offset(0, bead.r * 0.5),
-        bead.r,
-        _beadShadeScratch,
-      )
+      ..drawCircle(centre + Offset(0, bead.r * 0.5), bead.r, _beadShadeScratch)
       ..drawCircle(centre, bead.r, _beadScratch)
       ..drawCircle(centre, bead.r, _beadRimScratch)
       ..drawCircle(
