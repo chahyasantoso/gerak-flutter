@@ -6,6 +6,8 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
 
 ## Unreleased
 
+- **gerak_scene:** `cameraOnPart` and `partInWholeDots` draw only the part of a page that a 3D model fills, with the same
+  picture, so the graphics chip has less to do.
 - **gerak:** `Element.stay()` calls an exit off and `Element.stop(waiting: true)` drops the runs that have not begun, for
   taps that come faster than the motion. `GerakPresence` and `SliverGerakPresence` use it: an item that comes back while it
   leaves turns round where it is, in the same widget.

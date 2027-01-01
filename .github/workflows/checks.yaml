@@ -33,7 +33,7 @@ jobs:
           - directory: packages/gerak_flutter/example
             test: flutter test
           - directory: packages/gerak_scene
-            test: flutter test test/lens_test.dart test/rig_skeleton_test.dart test/scene_sprite_writer_test.dart
+            test: flutter test test/lens_test.dart test/rig_skeleton_test.dart test/scene_sprite_writer_test.dart test/view_part_test.dart
           - directory: packages/gerak_scene/example
             test: flutter test
           - directory: examples/motion_art

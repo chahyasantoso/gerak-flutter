@@ -7,3 +7,4 @@ export 'src/lens.dart' show lensOf, pointOnPlane;
 export 'src/scene_sprite_writer.dart' show SceneSpriteWriter;
 export 'src/scene_writer.dart' show ScenePropertyWriter, SceneWriter;
 export 'src/rig_skeleton.dart' show RigSkeleton, jointNamed, rigSkeleton;
+export 'src/view_part.dart' show cameraOnPart, partInWholeDots;
