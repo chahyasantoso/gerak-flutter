@@ -775,7 +775,8 @@ are what made the difference in the shop example. To hunt down a stutter, follow
   and `oversample: 2` takes four times as many.
 - **A steady 60 can look better than an uneven 120.** On a 120 Hz screen a frame has 8.3 ms, and motion that makes only
   some of them is uneven. `SteadyBinding.ensureInitialized()`, first in `main`, draws on every second refresh on
-  Android. Scrolling then never runs at 120 either, so measure first.
+  Android, and begins the next frame at once after one that took a little too long. Scrolling then never runs at 120
+  either, so measure first.
 - **Many alike things are one element.** Each element costs its lanes and runs every frame it is awake. Things that all
   follow one rule, such as snow, are best as one element whose move gives the time (`{'t': t}`), with the painter
   placing every flake from it: 48 flake elements became one. Keep an element each for things that react on their own,

@@ -26,6 +26,10 @@ package's own code, see the changelogs of [gerak](packages/gerak/CHANGELOG.md) a
 - **Skills and docs:** `gerak`, `gerak-app`, `gerak-smooth`, `routes.md`, `lists.md`, and `doc/guide.md` updated with
   the measured smoothness patterns, `Scrim`, `Moved(repaintBoundary: true)`, `AsPicture` scaling/`bleedInsets`, and
   `RepaintTracker` / `fractionalOpacityLayerCount`.
+- **gerak_flutter, fixed:** an app held to 60 frames a second by `SteadyFrames` no longer loses a whole turn when a frame
+  takes a little too long. `FrameLog` goes by the frames' time stamps, so it doesn't report the frame after it as late.
+- **Skills:** `gerak-smooth` also says how to find what the slow frames are busy with, and has three new pages:
+  `what-costs.md`, `paint-what-changed.md` and `a-whole-hunt.md`.
 
 Rewind, slow motion and sprites ([#40](https://github.com/chahyasantoso/gerak-flutter/pull/40)).
 Where an entry came with another pull request, it says so.

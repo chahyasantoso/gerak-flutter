@@ -4,6 +4,8 @@
   `doc/guide.md` with the shop smoothness lessons (`Scrim`, `Moved(repaintBoundary: true)` parent/child isolation,
   `AsPicture` node scaling and `bleedInsets`, Material ripple and `Hero` shuttle isolation, granular `MediaQuery.*Of`,
   scoped `ValueNotifier` staging, and `RepaintTracker` / `fractionalOpacityLayerCount`).
+- The `gerak-smooth` skill also finds what the slow frames are busy with, on the processor and on the graphics chip, and
+  has three new pages: what costs the time, painting only what changed, and a whole hunt from start to finish.
 - Rewind: an engine made with a `history` shows any moment of it with `Engine.rewindTo`, and `resume` goes on from there
   at the speed everything had.
 - `PausableTime.setRate` for slow motion, and `Engine.pausableTime(rate:)`.

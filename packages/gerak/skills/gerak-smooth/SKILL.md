@@ -1,6 +1,6 @@
 ---
 name: gerak-smooth
-description: How to hunt down stutter in a Flutter app that uses gerak, in the order that works - measure on a real phone, find the slow frame in a FrameLog, fix its cause, guard it with a test. Use it whenever motion stutters, lags, jumps, janks, drops or skips frames, or feels heavy or "not smooth" on a phone, also when it happens only now and then, and before changing any code to make motion faster. Also for reading FRAMES lines or GerakPerfOverlay numbers, for comparing two builds on a phone, and before letting a script tap a phone.
+description: How to hunt down stutter in a Flutter app that uses gerak, in the order that works - measure on a real phone, find the slow frame in a FrameLog, find what it is busy with, fix the cause, guard it with a test. Use it whenever motion stutters, lags, jumps, janks, drops or skips frames, moves like stop motion, or feels heavy or "not smooth" on a phone, also when it happens only now and then, when a 3D picture jerks although no frame is late, and before changing any code to make motion faster. Also for reading FRAMES lines or GerakPerfOverlay numbers, for profiling on a phone, for comparing two builds on a phone, and before letting a script tap a phone.
 ---
 
 # Hunting stutter in a gerak app
@@ -10,32 +10,50 @@ guide's "Keeping it smooth" section (`doc/guide.md` in `package:gerak`) explains
 is the order to use them in. Motion that goes to the wrong place is another matter: see the `gerak-check` skill. To
 build a new app so that it starts out smooth, see `gerak-app`.
 
-The findings come from two apps on one Android phone (a Poco X6), so check them on yours. The newer ones say whether they
-were *measured*, only *seen*, or are a *guess*.
+The findings come from three apps on one Android phone (a Poco X6), so check them on yours. The newer ones say whether
+they were *measured*, only *seen*, or are a *guess*. The third app has a 3D figure on a page with many states. Its whole
+hunt, from 60% late frames until its owner called it smooth, with the wrong turns and what each step gained, is in
+[references/a-whole-hunt.md](references/a-whole-hunt.md): read that when you don't know where to begin.
 
 ## The order
 
 1. **Ask what the user did** when it stuttered, how fast, and whether it goes away on the second try. One answer can
-   rule out a whole theory, such as "it needs a warm-up".
-2. **Get a number from a real phone.** Use a release or profile build, never a debug build. Show `GerakPerfOverlay`
-   and write down the worst UI and GPU time for one exact gesture, done slowly and done fast.
+   rule out a whole theory, such as "it needs a warm-up". Take the words literally: who says it looks like stop
+   motion may mean exactly that.
+2. **Get a number from a real phone.** Use a release or profile build, never a debug build, and never the web. Show
+   `GerakPerfOverlay` and write down the worst UI and GPU time for one exact gesture, done slowly and done fast.
 3. **If it comes only now and then, let the phone write it down.** Take the overlay out, since it costs work itself,
    and start a `FrameLog` (below). The user just uses the app; nobody has to catch the moment.
-4. **Find the slow frame that matters,** and see whether the UI thread or the GPU was slow (see "Reading the log").
-   If the log doesn't say what the app was doing, add `note()` where it does something expensive, such as building a
-   page or taking a picture, and log again.
-   **Test your suspect by switching it off,** one part of the screen at a time, and measure what each one saves. In the
-   shop example everyone blamed the 3D shelf, but hiding it saved only 3 to 4 ms a frame.
-5. **Make the cause happen in a test that counts it:** pictures taken, layouts, pages drawn. A count is the same on
+4. **Give each state a row, also while nothing changes.** An app that is slow at rest is not slow because of its
+   transitions, and a log that only follows motion will not say so. Keep this first table: it is what every fix is
+   compared with.
+5. **See who is slow:** the UI thread, the raster thread, or neither (see "Reading the log"). With 3D on the page look
+   first at how many of its pictures were skipped: then no frame is late, and it still jerks.
+6. **Find out what the slow frames are busy with.** Don't read the code for suspects yet.
+   [references/what-costs.md](references/what-costs.md) says how: a profile with a name for each change, only the frames
+   that are too long, and for the graphics chip, one part of the screen left out at a time. In the shop example everyone
+   blamed the 3D shelf, but hiding it saved only 3 to 4 ms a frame. **A cause is found when taking it out makes the
+   number go away,** and not before: say "likely" until then.
+7. **Make the cause happen in a test that counts it:** pictures taken, layouts, paints, builds. A count is the same on
    every computer; a time is not. See it fail before the fix.
-6. **Change one thing per build,** and repeat the same gesture on the same phone. Two fixes in one build leave you not
-   knowing which one helped. Compare in turn, A B A B A B: a warm phone holds its processor back, and if it does so
-   more in one of the runs, the comparison misleads. Identical code varies a lot too, so do at least three runs of each,
-   and believe a change only if every run with it beats every run without it.
-   [references/phone-runs.md](references/phone-runs.md) has a safe tap script and what to read from a run.
-7. **Keep the counting test,** so it doesn't come back.
-8. **End with a try by hand,** all over the app. In the shop the numbers for one page already looked good when the
-   owner's hands found another that still stuttered.
+8. **Fix it where it comes from,** not where it shows. "The title is painted less often" is a patch; "a painter knows
+   what it has read" is a fix, and the next painter has it too. A number that is chosen by hand gets a comment that says
+   so.
+9. **Change one thing per build,** and repeat the same gesture on the same phone. Two fixes in one build leave you not
+   knowing which one helped. Compare in turn, A B A B A B: a warm phone holds its processor back, and if it does so more
+   in one of the runs, the comparison misleads. Identical code varies a lot too, so do at least three runs of each, and
+   believe a change only if every run with it beats every run without it. Best of all is one build with a switch in it
+   for the old way. [references/phone-runs.md](references/phone-runs.md) has a safe tap script and what to read from a
+   run.
+10. **See that it still looks the same.** What is painted less often can show something old (see "Guarding it").
+11. **Go round again.** Causes lie behind each other: with the first one gone the second is the slowest. In the third
+    app it was the graphics chip, then painting, then building, then the chip again, and in the end the thing that keeps
+    the pace.
+12. **When the app's own numbers are good, ask Android** when each picture was on the screen
+    ([references/what-costs.md](references/what-costs.md)). The app does not know.
+13. **Keep the counting test, take the switches out,** and look whether each fix also belongs in the package.
+14. **End with a try by hand,** all over the app. In the shop the numbers for one page already looked good when the
+    owner's hands found another that still stuttered.
 
 ## Logging frames
 
@@ -60,9 +78,38 @@ The observer follows pages. Put `frames.begin('reorder', progress: () => ...)` a
 motion; without `progress`, every frame says `at 0.00`. If the app already makes a binding of its own, leave
 `FrameLogBinding` out: the log still works, without the parts of the UI time.
 
+**One page with many states** has no page moves to follow. Begin a stretch at each change of state, and another when it
+has settled. Its name becomes the row of the table, such as `resting > ready` and `ready, after`:
+
+```dart
+Timer? settled;
+
+void onStateChange(String from, String to) {
+  follow('$from > $to');
+  settled?.cancel();
+  settled = Timer(const Duration(milliseconds: 1400), () => follow('$to, after'));
+}
+
+void follow(String stretch) {
+  frames.begin(stretch);
+  UserTag(stretch).makeCurrent(); // from dart:developer: a profile then knows the stretch by this name too
+}
+```
+
+Let the measured build take its orders from the phone, so that one build can be compared with itself. A release build
+ignores what an intent brings along from outside, but it can read a property (`Process` is from `dart:io`):
+
+```dart
+bool isOn(String name) => '${Process.runSync('getprop', ['debug.myapp.$name']).stdout}'.trim() == '1';
+```
+
+```sh
+adb shell setprop debug.myapp.old 1     # then start the app again
+```
+
 **Use real taps, or `adb shell input tap <x> <y>`.** Motion that the app plays by itself can look fine while the same
-motion stutters by hand: on one phone, a touch moved the app to the slow cores and doubled its frame times. A script that
-taps must check before each tap that the app is in front, or it taps whatever is there instead: use the one in
+motion stutters by hand: on one phone, a touch moved the app to the slow cores and doubled its frame times. A script
+that taps must check before each tap that the app is in front, or it taps whatever is there instead: use the one in
 [references/phone-runs.md](references/phone-runs.md).
 
 ## Reading the log
@@ -70,22 +117,33 @@ taps must check before each tap that the app is in front, or it taps whatever is
 `FRAMES   #7 at 0.42 after 33.4, wait 0.3, UI 21.0 (tick 1.0, build 14.2, ...), GPU 6.1 | notes` is one slow frame: 42%
 of the way, 33.4 ms after the frame before it. All times are in ms.
 
-`FRAMES   middle (0.1 to 0.9): 41 frames, longest gap 16.7, worst GPU 9.8` sums up the middle of the move. Read it first:
-it matches what a user feels better than the number of slow frames does. A motion followed without `progress` has no such
-line. A gap marked `idle` is a wait in which no frame was asked for, which nobody sees; it is never the reason a frame is
-listed as slow.
+`FRAMES   middle (0.1 to 0.9): 41 frames, longest gap 16.7, worst GPU 9.8` sums up the middle of the move. Read it
+first: it matches what a user feels better than the number of slow frames does. A motion followed without `progress` has
+no such line. A gap marked `idle` is a wait in which no frame was asked for, which nobody sees; it is never the reason a
+frame is listed as slow.
 
 - **Where (`at`).** Look between 0.1 and 0.9 first. A pause right at the tap, before anything has visibly moved, went
   unnoticed even at 60 ms; the same pause in the middle is a stutter.
 - **UI is high:** something was built, laid out or painted that didn't need to be. The parts say which.
 - **GPU is high:** offscreen layers, large fades, or letters drawn at a new size.
+- **Raster is high all the time, also at rest:** the same picture is drawn many times over, or things are drawn that
+  nobody can see. It is not the choreography.
+- **Neither is high, and a 3D picture jerks:** the scene shows its last picture again when the graphics chip isn't done,
+  and the page goes on without it. No frame is late, so the log says nothing. Count them: `Scene.pacedFrameCount` before
+  and after each stretch. *Measured* in the third app: the figure stood still in 15% of the frames of a state with no
+  late frame at all.
+- **The late frames are the first of a change:** between changes there is little to do, and the phone lowers its speed
+  until that little fills most of the time. The change then starts at the low speed. What counts is the frame with the
+  most to do, not the mean one, so move work away from the first 150 ms.
 - **`wait` is high but UI is not:** something ran between frames, such as a message from a plugin or loading data.
 - **Every part is about twice as slow, with nothing extra done:** the phone is probably running the app on its slow
   cores, so don't look for one expensive widget. The phone we tried refused to keep the app on the fast ones. Less work
   per frame is what helped.
 - **On a 120 Hz screen** a frame has 8.3 ms, not 16.7. If only some frames make that, motion is uneven. Asking Android
   for 60 Hz may not hold, as one phone went to 120 at every touch. The app can keep the pace itself by drawing on every
-  second refresh: `SteadyBinding.ensureInitialized()` first in `main`.
+  second refresh: `SteadyBinding.ensureInitialized()` first in `main`. A frame that takes a little too long is made up
+  for, as the next one begins right after it. `after` in the log goes by the frames' time stamps, which is how far the
+  motion moved on, so the frame that makes up for a long one isn't listed as late.
 
 ## Causes and fixes
 
@@ -112,10 +170,22 @@ listed as slow.
 | `Hero` shuttle child repaints on every interpolated frame | `FittedBox` resizes the shuttle each frame, forcing uncached custom painters to repaint | Wrap the child inside `FittedBox` in a `RepaintBoundary` (*measured in tests*: 38/48 open and 30/42 close repaints → 0) |
 | Custom painter listening to a `GerakNode` repaints during unrelated wobble or spring tails | `super(repaint: node)` fires on rotation/position changes and sub-1/255 opacity tails | Listen only to the quantised value the painter actually uses (e.g. `(opacity * 255).round()`), or use `Scrim` for flat dims (*measured in tests*: 20/20 idle wobble repaints → 0) |
 | Mid-transition frame spike on F2–F3 when deferred page sections mount | Full-screen `setState` rebuilds the whole route (including the scroll view) on the same frame `AsPicture` takes snapshots | Gate deferred sections with a `ValueNotifier<bool>` inside `ValueListenableBuilder` and stagger them past the snapshot frames (*measured in tests*: warm F2 rebuilds −51%, F3 −81%) |
+| Everything is painted on every frame, because something always moves: a figure that breathes, a clock | Painters and widgets that listen to everything that moves hear of every move, also of those they don't show | Let each know which numbers it read, and hear only of those. Give each thing that moves by itself a layer. *Measured* on a phone: about a quarter less work at rest. An example, with its two tests: [references/paint-what-changed.md](references/paint-what-changed.md) |
+| What lies round a moving widget is painted again, though the widget has a layer | Its place belongs to the layer it lies in | `Moved(repaintBoundary: true)`. *Measured in tests*: a page round a moving prop, 64 paints to 1 |
+| Everything is built again a few times a second | Something tells the app that time went by | Nobody needs to be told: what shows the time reads it while it is painted. Look out for what such a tick was hiding; one of the pages had only ever been right because of it |
+| Building and layout high while a list or a card only moves or folds | Its rows are built again on every step | Make them once, outside of what is built with the moving numbers, and hand them in as `child`; put them in place with a `Transform`. Keep a row for as long as all it is made from is the same. *Measured* on a phone: build and layout from 27 to 13% of the UI time as a page opened, from 16 to 5% in two other changes |
+| The same, and the list has numbers to fill in | Each is a text field all the time, the most expensive way there is to show a number | Plain text, and a field from the tap on it until it is left |
+| Everything below an `InheritedWidget` is built again on every frame | Its data is made anew with the same values and has no `==` | Give it one. And let `==` begin with `identical`: comparing a large value with itself took 0.7 to 1.3 ms a frame |
+| Raster time high all the time | A rim or a shadow made of copies of a picture: twelve in a circle, six for a soft edge. Impeller keeps no layer from the last frame, so all are drawn again | One shader that does it in one go. *Measured*: from about 60% late frames in every state to none at rest, raster 25 ms to between 5 and 15 |
+| The same, and leaving the figure out isn't enough | Something large lies hidden behind an opaque page and is painted whole, with its soft shadows | Paint only what can be seen of it. *Measured*: 16.0 ms a frame to 11.1. It was the most expensive thing on the page, and nothing pointed at it |
+| A small 3D figure costs as much as a page | Its view is as large as the page, so that it can stand anywhere: every dot is cleared, resolved and mixed | Draw only a window round it, always of the same size, with a camera that looks through just that window. A size that changes makes new targets in the middle of a move |
+| 3D stands still although nothing is late | One picture may be on its way to the chip at a time | First give the chip less to do; then `Scene.maxGpuFramesInFlight = 2`. The other way round it only moves the wait to the raster thread (12 to 15 ms, *measured*) |
+| A hole of 3 to 10 ms in the profile, in a function that does nothing much | A new buffer for the graphics chip: colours or points sent as new geometry on every step | Make room a few times when it is loaded and write over it in turns; send only what is different |
+| A few frames of a change late, most after one that took 16 to 20 ms | The pace keeper asked for its refresh too late, and lost a whole turn | gerak's `SteadyFrames` did that once, so update gerak. In one of your own, look at the clock when the refresh in between is offered; if it is too late for the next, begin at once. *Measured*, in turns in one build: 10 to 24% late to 0 to 3 |
 
 **What did not help:** drawing the new page fully transparent in its first frame, because Flutter then only lays it
 out. Joining the shop's 3D pieces, from 26 draws to 10, was a gain its owner barely felt, because the 3D wasn't the main
-cost. Three more, so try them again only with a new reason:
+cost. Five more, so try them again only with a new reason:
 
 - **Rehearsing the effects behind the loading page** (*measured*, 2 runs): no clear gain, and loading took 5 seconds
   longer. Warm up what is known to be slow the first time instead, as in the table.
@@ -124,6 +194,11 @@ cost. Three more, so try them again only with a new reason:
 - **Deferring a small form section on a shallow sheet onto F2** (*measured in tests* on the shop's checkout
   `DeliveryStep`): trimmed ~20 ms off F1 (before visible movement) but made F2 4× slower (12.5 → 42–76 ms) mid-slide.
   Always measure both F1 and F2–F3 before deferring.
+- **Asking Android for 60 pictures a second** (*measured*, a run through the whole app each): `preferredRefreshRate`,
+  `preferredDisplayModeId`, `Surface.setFrameRate(60)`, and the last two with the touch boost off. HyperOS kept the
+  screen at 120 and all numbers as they were. So a picture that is done early is also shown early, by 8 ms. Other phones
+  may listen.
+- **More pictures of a scene on their way to the chip,** as long as the chip had too much to do (in the table).
 
 **A 3D model that plays its own move while its page opens costs frames.** *Measured* in the shop, before and with
 [PR 44](https://github.com/chahyasantoso/gerak-flutter/pull/44), 3 alternating runs of each:
@@ -139,6 +214,19 @@ The extra 1.5 to 2 ms a frame is sure, as every run is apart. More late frames d
 proven, as those runs overlap. Starting the move once the page has landed should avoid it (a *guess*, not tried).
 
 ## Guarding it with a test
+
+A faster page can fail in two ways. It gets slow again, so count. And it shows something old, because a painter that
+decides for itself when to paint can miss a reason. So compare it with itself:
+
+- **The page against the same page made anew.** At each step through the app take a picture, mark everything dirty, pump
+  without moving the clock, take another: they have to be the same. `buildOwner.reassemble(rootElement)` and
+  `renderObject.reassemble()` mark it all; have whatever keeps a widget forget it in `State.reassemble`, or this test is
+  blind to exactly that. It found a note that stayed on a page it was not on, which no film had shown.
+- **Against the build from before,** picture by picture, on the web: the skill `gerak-film`.
+- **Put the mistakes in on purpose,** one by one, and see that a test notices. Run those tests without a mistake first:
+  a file that has moved doesn't load, and that looks like a test that noticed.
+
+For counting:
 
 - `checkScene(..., checkCost: true)` finds large fades, elements awake at rest, pictures taken again for nothing and
   resized text. Turn it on in the scene checks the app already has, and lower `costlyOpacityArea` (e.g. `2000`) when
@@ -195,4 +283,7 @@ class RenderDrawCount extends RenderProxyBox {
   GPU time at most 16 ms, with pauses of 15 to 60 ms left at the tap. In the shop, held to 60 frames a second, frames
   over 20 ms apart fell from 351 of 759 to 14 of 1000 as a toy opened, and from 17 of 175 to 4 of 188 as the checkout
   slid in.
+- In the third app, held to 60, the late frames in its changes went from 11 to 49% down to 0 to 3%, with none at rest.
+  By then the screen itself still showed 14 to 49% of the pictures of a change 8 ms early or late, since it ran at 120.
+  Its owner called that smooth. So that last part is worth knowing, not worth a week.
 - **The user's hands decide.** Once they call it smooth and the counting test is in, stop.
