@@ -144,6 +144,13 @@ void _validateArc(ArcParams params) {
   return (gravity: gravity, spin: spin);
 }
 
+/// Places each property of the pose at once, from `t = 0`, and ends right after.
+final jumpTo = Move<Pose>(
+  (t, _, pose, _) => t <= 0 ? pose : null,
+  name: 'jumpTo',
+  timing: (_, _) => const (lands: 0, settles: 0),
+);
+
 /// Eases each property of `to` there over `ms`, from where it is; it sets its own speed.
 final easeTo = Move<EaseToParams>(
   (t, start, params, _) {

@@ -312,6 +312,7 @@ same poses at 30 and 60 fps.
 | --- | --- | --- |
 | `springTo` | `SpringToParams(to:, stiffness:, damping:)` | Springs each property of `to` there, from where it is and as fast as it moves. Defaults 170 and 26. |
 | `easeTo` | `EaseToParams(to:, ms:, ease:, wrap:, distance:)` | Eases there over `ms`, from where it is; sets its own speed. Default `Eases.cubicInOut`. With `distance:`, `ms` is the pace for that span so a shorter way finishes sooner. |
+| `jumpTo` | `Pose` | Places each property there at once from `t = 0` and ends right after. |
 | `arc` | `ArcParams(to:, ms:, height:)` | Travels to `to` along a path lifted by `height` toward negative `y` (up on screen), arriving at rest. |
 | `kick` | `KickParams(speed:, rest:, stiffness:, damping:)` | Adds `speed` to each property's speed and springs it back: a knock that rings and settles. |
 | `shift` | `ShiftParams(x:, y:, stiffness:, damping:)` | Adds `x` and `y` at the start and springs each back to 0. |
