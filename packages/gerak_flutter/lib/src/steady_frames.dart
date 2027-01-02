@@ -5,6 +5,12 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'frame_pace.dart';
+import 'thread/android_thread.dart';
+import 'thread/thread_class.dart';
+
+/// The thread the app draws on, or null off Android.
+@visibleForTesting
+ThreadClass? drawingThread = androidThread();
 
 /// The app's binding, drawing 60 frames a second on an Android screen that runs at 120, as
 /// [SteadyFrames] says.
@@ -45,12 +51,17 @@ class SteadyBinding extends WidgetsFlutterBinding with SteadyFrames {
 /// The price is that nothing runs at 120, scrolling included. A screen at 60 or 90 Hz draws on each
 /// refresh, and so does any other platform. A frame that takes a little too long is made up for, as
 /// on a real 60 Hz screen: the next one begins right after it.
+///
+/// It also keeps the app off the slow cores after a touch. Some phones, such as those with HyperOS,
+/// then make the thread that draws real-time for about a second, and Android leaves such a thread on
+/// whichever core it is on, also a slow one. So each frame gives that class back, if it has it.
 mixin SteadyFrames on SchedulerBinding {
   final FramePace _pace = FramePace();
   bool _skipping = false;
 
   @override
   void handleBeginFrame(Duration? rawTimeStamp) {
+    drawingThread?.giveBackRealTime();
     if (rawTimeStamp == null ||
         defaultTargetPlatform != TargetPlatform.android) {
       super.handleBeginFrame(rawTimeStamp);
