@@ -169,6 +169,9 @@ calm version of its move (`calm: true`).
   44 to 53%. Found with a system trace; how, and all the numbers: "The cores" in the
   `gerak-smooth` skill's `references/what-costs.md`. Measure with taps and swipes (`adb shell input`
   shows it too): a run that plays by itself, or goes back with a key, hides this.
+- **Where it stands** (2027-01-02, release build, 3 starts): on a phone at 31 °C 0 to 2% of the pictures
+  come at uneven times, in swipes, opening and leaving a toy, and scrolling its page. At 37 to 41 °C
+  opening a toy still has up to 20%; at 41 °C the phone held its fast cores at half speed.
 - **Tried on top of that** (2027-01-02, 3 starts each), with no clear gain: toys of two materials,
   and `EnableHcpp` off, which had helped a lot without the fix.
 - **Fewer 3D pieces:** `models/joined.dart` draws the shelf with its presents and tree, and each

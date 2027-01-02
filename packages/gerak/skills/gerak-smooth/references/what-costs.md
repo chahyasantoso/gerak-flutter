@@ -159,6 +159,16 @@ in the shop, with the app off the slow cores, 5 starts each in turns: uneven pic
 under 1%, in every start. Scrolling (16 to 11%), leaving a page (12 to 8%) and opening one (20 and 9% to 20 and 14%)
 showed no clear difference. `FrameLog` gives the wait as `held`, and `ui` leaves it out.
 
+**Together with "The cores",** in a second app (Playlift, a workout tracker with a 3D figure), old and new in turns, 4
+starts each: uneven pictures went from 37 to 4% in the change to a rest, from 27 to 4% at its end, from 18 to 6% when a
+workout opens, and from 16 to 4% in a scroll. Seven of nine steps were better in every start, and none was worse. Its own
+log had shown nearly all of that as on time.
+
+**Mind the heat.** The shop's numbers above come from a phone at 37 to 41 °C. The same shop at 31 °C, 3 starts: 0 to 2%
+uneven in every step, opening a page included. At 41 °C the phone held its fast cores at half their speed
+(`adb shell cat /sys/devices/system/cpu/cpu4/cpufreq/scaling_max_freq`). So compare in turns, and note the temperature
+beside each number.
+
 ## The tools
 
 The numbers above came from small scripts of the app that was measured. They aren't in gerak, so write the ones you
