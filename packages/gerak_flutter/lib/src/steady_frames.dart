@@ -1,16 +1,19 @@
-import 'dart:developer' show Timeline;
-
 import 'package:flutter/foundation.dart';
-import 'package:flutter/scheduler.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'frame_pace.dart';
 import 'thread/android_thread.dart';
+import 'thread/refresh_clock.dart';
 import 'thread/thread_class.dart';
 
 /// The thread the app draws on, or null off Android.
 @visibleForTesting
 ThreadClass? drawingThread = androidThread();
+
+/// What tells the time for the pace.
+@visibleForTesting
+RefreshClock refreshClock = const RefreshClock();
 
 /// The app's binding, drawing 60 frames a second on an Android screen that runs at 120, as
 /// [SteadyFrames] says.
@@ -52,30 +55,52 @@ class SteadyBinding extends WidgetsFlutterBinding with SteadyFrames {
 /// refresh, and so does any other platform. A frame that takes a little too long is made up for, as
 /// on a real 60 Hz screen: the next one begins right after it.
 ///
+/// At 120 Hz a light picture would be done in time for the refresh before its own, and a heavier one
+/// wouldn't, so they would stay for unequal times. So a picture that is done early waits for its turn.
+/// It comes up to one refresh (8 ms) later for that.
+///
 /// It also keeps the app off the slow cores after a touch. Some phones, such as those with HyperOS,
 /// then make the thread that draws real-time for about a second, and Android leaves such a thread on
 /// whichever core it is on, also a slow one. So each frame gives that class back, if it has it.
-mixin SteadyFrames on SchedulerBinding {
+mixin SteadyFrames on RendererBinding {
   final FramePace _pace = FramePace();
   bool _skipping = false;
+  Duration _heldBack = Duration.zero;
+
+  /// How long the last picture waited, done, for its turn.
+  Duration get heldBack => _heldBack;
 
   @override
   void handleBeginFrame(Duration? rawTimeStamp) {
     drawingThread?.giveBackRealTime();
+    _heldBack = Duration.zero;
     if (rawTimeStamp == null ||
         defaultTargetPlatform != TargetPlatform.android) {
       super.handleBeginFrame(rawTimeStamp);
       return;
     }
-    switch (_pace.offer(
-      rawTimeStamp,
-      now: Duration(microseconds: Timeline.now),
-    )) {
+    switch (_pace.offer(rawTimeStamp, now: refreshClock.now)) {
       case DrawNow(:final due):
         super.handleBeginFrame(due);
       case WaitForNext():
         _skipping = true;
     }
+  }
+
+  /// Asked when a picture is painted, just before it is sent.
+  @override
+  bool get sendFramesToEngine {
+    if (!super.sendFramesToEngine) return false;
+    _holdBack();
+    return true;
+  }
+
+  void _holdBack() {
+    final from = refreshClock.now;
+    final wait = _pace.holdBack(now: from);
+    if (wait == Duration.zero) return;
+    refreshClock.wait(wait);
+    _heldBack += refreshClock.now - from;
   }
 
   @override

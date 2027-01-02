@@ -30,6 +30,7 @@ final class FramePace {
 
   Duration? _last;
   Duration? _refresh;
+  bool _waited = false;
 
   /// Decides what to do with the refresh whose time stamp is [offered], at the time [now] on the same
   /// clock.
@@ -39,21 +40,43 @@ final class FramePace {
     // Either direction: a phone offers its refreshes some microseconds early or late, and after a
     // frame that made up for a long one, [last] lies ahead of what is offered next.
     final gap = offered - last;
-    if (gap.abs() >= _apart) return _draw(offered);
+    if (gap.abs() >= _apart) {
+      // A normal second refresh at 120 Hz follows a skipped refresh; without one, the screen is
+      // slower (60 or 90 Hz) or the app was idle.
+      if (!_waited) _refresh = null;
+      return _draw(offered);
+    }
     if (gap > _ahead) _refresh = gap;
     final refresh = _refresh;
-    if (refresh == null) return const WaitForNext();
+    if (refresh == null) return _wait();
     // The next frame is due a step after the last one, and its turn begins one refresh before that.
     // A long frame keeps the phone from offering anything, so that turn may have begun already.
     final step = refresh * 2;
     final late = now - (last + refresh);
-    if (late < -_ahead) return const WaitForNext();
+    if (late < -_ahead) return _wait();
     final missed = late.inMicroseconds ~/ step.inMicroseconds;
     return _draw(last + step * (missed + 1));
   }
 
+  /// How long the picture of the frame last drawn has to wait, from [now], so that it is not shown
+  /// a refresh early.
+  Duration holdBack({required Duration now}) {
+    final last = _last;
+    final refresh = _refresh;
+    if (last == null || refresh == null) return Duration.zero;
+    final wait = last - now;
+    if (wait <= Duration.zero || wait > refresh) return Duration.zero;
+    return wait;
+  }
+
   DrawNow _draw(Duration due) {
     _last = due;
+    _waited = false;
     return DrawNow(due);
+  }
+
+  WaitForNext _wait() {
+    _waited = true;
+    return const WaitForNext();
   }
 }

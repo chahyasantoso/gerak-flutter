@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'steady_frames.dart';
 import 'tools/frame_lines.dart';
 
 /// One frame as a [FrameLog] timed it. Times are in ms.
@@ -28,6 +29,10 @@ final class FrameNote {
   /// The frame's whole time on the UI thread.
   double ui = 0;
 
+  /// How long the finished picture was held back so that pictures come evenly, in ms; not part of
+  /// [ui].
+  double held = 0;
+
   /// The frame's time on the raster thread, which drives the GPU.
   double gpu = 0;
 
@@ -41,7 +46,19 @@ final class FrameNote {
     double send,
     double post,
   })?
-  get parts => _parts?.times;
+  get parts {
+    final times = _parts?.times;
+    if (times == null || held == 0) return times;
+    return (
+      tick: times.tick,
+      build: times.build,
+      layout: times.layout,
+      paint: times.paint,
+      send: math.max(0, times.send - held),
+      post: times.post,
+    );
+  }
+
   _Parts? _parts;
 
   /// What was noted in the frame, or since the one before it.
@@ -66,6 +83,7 @@ final class FrameNote {
     if (idle) 'idle': true,
     'wait': roundMs(wait),
     'ui': roundMs(ui),
+    if (held > 0.05) 'held': roundMs(held),
     'gpu': roundMs(gpu),
     if (parts case final parts?)
       'parts': {
@@ -87,6 +105,7 @@ final class FrameNote {
       if (parts != null)
         ' (tick ${ms(parts.tick)}, build ${ms(parts.build)}, layout ${ms(parts.layout)}, '
             'paint ${ms(parts.paint)}, send ${ms(parts.send)}, post ${ms(parts.post)})',
+      if (held > 0.05) ', held ${ms(held)}',
       ', GPU ${ms(gpu)}',
       if (notes.isNotEmpty) ' | ${notes.join('; ')}',
     ].join();
@@ -445,10 +464,15 @@ final class FrameLog {
   void _frameDrawn(Duration _) {
     final stretch = _stretch;
     if (!_on || stretch == null) return;
+    final binding = WidgetsBinding.instance;
     final note = FrameNote()
       ..progress = stretch.progress?.call() ?? 0
-      .._stamp = WidgetsBinding.instance.currentSystemFrameTimeStamp
+      .._stamp = binding.currentSystemFrameTimeStamp
       ..idle = _idle
+      ..held = switch (binding) {
+        SteadyFrames(:final heldBack) => heldBack.inMicroseconds / 1000,
+        _ => 0,
+      }
       .._parts = FrameLogBinding._made?._now
       ..notes.addAll(_notes);
     _notes.clear();
@@ -482,7 +506,10 @@ final class FrameLog {
         // The wait before the first frame is not a part of the motion.
         ..since = since
         ..wait = timing.vsyncOverhead.inMicroseconds / 1000
-        ..ui = timing.buildDuration.inMicroseconds / 1000
+        ..ui = math.max(
+          0,
+          timing.buildDuration.inMicroseconds / 1000 - note.held,
+        )
         ..gpu = timing.rasterDuration.inMicroseconds / 1000;
       stretch.frames.add(note);
     }

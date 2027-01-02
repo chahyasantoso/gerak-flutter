@@ -3,6 +3,10 @@ import 'dart:developer' as dev show Timeline;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerak_flutter/gerak_flutter.dart';
+import 'package:gerak_flutter/src/steady_frames.dart' show refreshClock;
+import 'package:gerak_flutter/src/thread/refresh_clock.dart';
+
+import 'support/held_refresh_clock.dart';
 
 class _Binding extends AutomatedTestWidgetsFlutterBinding with SteadyFrames {}
 
@@ -79,4 +83,51 @@ void main() {
     expect(moved, greaterThan(Duration.zero));
     expect(moved.inMicroseconds % (2 * 8333), 0);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  group('a picture at 120 Hz', () {
+    const refresh = Duration(microseconds: 8333);
+
+    /// Draws a frame, skips a refresh, and draws a frame that is [work] long.
+    HeldRefreshClock draw(Duration work, {required Duration from}) {
+      final clock = HeldRefreshClock(from);
+      refreshClock = clock;
+      addTearDown(() => refreshClock = const RefreshClock());
+      for (var turn = 0; turn < 3; turn++) {
+        clock.now = from + refresh * turn;
+        if (turn == 2) {
+          clock.waits.clear();
+          binding.scheduleFrameCallback((_) => clock.now += work);
+        }
+        binding
+          ..handleBeginFrame(clock.now + refresh)
+          ..handleDrawFrame();
+      }
+      return clock;
+    }
+
+    testWidgets('waits for its turn when it is done early, once', (
+      tester,
+    ) async {
+      const work = Duration(milliseconds: 3);
+      final start = futureStart(6);
+      final clock = draw(work, from: start);
+      expect(clock.waits, [refresh - work]);
+      expect(clock.now, start + refresh * 3);
+      expect(binding.heldBack, refresh - work);
+
+      expect(binding.sendFramesToEngine, isTrue);
+      expect(clock.waits, hasLength(1));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('is sent at once when it is done late', (tester) async {
+      final clock = draw(const Duration(milliseconds: 9), from: futureStart(7));
+      expect(clock.waits, isEmpty);
+      expect(binding.heldBack, Duration.zero);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('never waits on another platform', (tester) async {
+      final clock = draw(const Duration(milliseconds: 3), from: futureStart(8));
+      expect(clock.waits, isEmpty);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  });
 }

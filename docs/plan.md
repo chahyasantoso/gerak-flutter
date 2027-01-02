@@ -208,9 +208,9 @@ Not worth a change now: the engine looks at every resting element on each frame.
   [next-ideas.md](next-ideas.md). The release is best after step 5, when the names have settled.
 - **Wrapping angles on a plain value, switching a layout curve at rest:** each was asked for once. Moves can take the short way round
   already (`wrap:`).
-- **Pictures that are shown too early.** An app held to 60 on a 120 Hz screen can finish a light picture early, and the screen shows
-  it early: one stays for 8 ms and the next for 25. Android can be told when to show a picture, but only Flutter's engine hands
-  pictures to Android. A package can't do it.
+- **Pictures that are shown too early** (done later, on 2 January 2027). An app held to 60 on a 120 Hz screen can finish a light
+  picture early, and the screen shows it early: one stays for 8 ms and the next for 25. `SteadyFrames` now lets such a picture wait
+  for its turn.
 
 ## How the work goes
 

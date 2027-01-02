@@ -371,4 +371,22 @@ void main() {
 
     expect(reports.single.counters, {'3D pictures skipped': 3});
   });
+
+  test('shows held in line and JSON only when over 0.05 ms', () {
+    final shown = FrameNote()
+      ..ui = 4.0
+      ..gpu = 3.0
+      ..held = 3.2;
+    expect('$shown', contains(', held 3.2'));
+    final shownReport = FrameReport('move', [shown..ui = 20]);
+    expect(shownReport.jsonLines.last, contains('"held":3.2'));
+
+    final tiny = FrameNote()
+      ..ui = 20.0
+      ..gpu = 3.0
+      ..held = 0.05;
+    expect('$tiny', isNot(contains('held')));
+    final tinyReport = FrameReport('move', [tiny]);
+    expect(tinyReport.jsonLines.last, isNot(contains('"held"')));
+  });
 }
