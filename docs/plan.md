@@ -203,7 +203,10 @@ Not worth a change now: the engine looks at every resting element on each frame.
 
 ## Not in this plan
 
-- **A rig for 3D figures:** large, and it waits for a project that needs it.
+- **A rig for 3D figures:** large, and it waits for a project that needs it. The Playlift character studio is that project: what it
+  needs, in what order, and what motion5 already had is in gerak's `plan/deferred-plan.md`, D93 to D97. The mixing of turns, clips as
+  moves and the two-bone solve are plain maths, so design them once and port them with the same numbers in the tests. Until then
+  flutter_scene's own `AnimationClip` plays the body, and a face runs through `custom`.
 - **Tuning on the phone, the public release, several devices, motion from a video, physics:** in
   [next-ideas.md](next-ideas.md). The release is best after step 5, when the names have settled.
 - **Wrapping angles on a plain value, switching a layout curve at rest:** each was asked for once. Moves can take the short way round
